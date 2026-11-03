@@ -12,6 +12,7 @@ const TAX_DIVISOR: Money = 5; // 20% sales tax, paid out of the seller's receipt
 struct Scratch {
     incoming: Vec<Inventory>,
     output: Vec<Inventory>,
+    local_output: Vec<Inventory>,
     targets: Vec<Inventory>,
     offers: Vec<Inventory>,
     bids: Vec<Inventory>,
@@ -53,6 +54,11 @@ impl Simulation {
     pub fn command(&mut self, command: Command) -> Result<(), String> {
         match command {
             Command::SetTrade { actor, open } => {
+                if self.world.local_freight.is_some() {
+                    return Err(
+                        "International trade is unavailable in the local logistics scenario".into(),
+                    );
+                }
                 self.world
                     .countries
                     .get_mut(actor.0 as usize)
@@ -82,6 +88,22 @@ impl Simulation {
         Ok(())
     }
 
+    /// Validated internal shipment between warehouses of the same country.
+    pub fn dispatch_local(
+        &mut self,
+        actor: CountryId,
+        from: ProvinceId,
+        to: ProvinceId,
+        good: Good,
+        amount: u32,
+    ) -> Result<(), String> {
+        self.world
+            .local_freight
+            .as_mut()
+            .ok_or("Local logistics is not enabled")?
+            .dispatch(actor, from, to, good, amount)
+    }
+
     pub fn advance(&mut self, days: u32) {
         for _ in 0..days {
             self.step();
@@ -90,9 +112,20 @@ impl Simulation {
 
     /// One economic day. No wall clock, rendering state or random iteration order enters rules.
     pub fn step(&mut self) {
+        if self
+            .world
+            .local_freight
+            .as_ref()
+            .is_some_and(|f| f.day() >= crate::provincial_freight::MAX_DAY)
+        {
+            return;
+        }
         let start = Instant::now();
         self.prepare();
         self.arrive();
+        if let Some(freight) = &mut self.world.local_freight {
+            freight.step().expect("local logistics day limit");
+        }
         self.construct();
         self.plan_targets();
         self.working_capital();
@@ -100,13 +133,17 @@ impl Simulation {
         self.produce();
         self.timings.production = production.elapsed();
         // Households buy existing domestic stocks before any goods depart for export.
-        self.consume();
+        if self.world.local_freight.is_none() {
+            self.consume();
+        }
         let market = Instant::now();
-        self.trade();
+        if self.world.local_freight.is_none() {
+            self.trade();
+        }
         self.timings.market = market.elapsed();
         self.dividends();
         self.fiscal_budget();
-        if self.world.day.is_multiple_of(7) {
+        if self.world.local_freight.is_none() && self.world.day.is_multiple_of(7) {
             self.invest_ai();
         }
         self.timings.total = start.elapsed();
@@ -127,6 +164,10 @@ impl Simulation {
         }
         self.scratch.workers.resize(self.world.provinces.len(), 0);
         self.scratch.workers.fill(0);
+        self.scratch
+            .local_output
+            .resize(self.world.provinces.len(), [0; GOOD_COUNT]);
+        self.scratch.local_output.fill([0; GOOD_COUNT]);
         self.scratch.population.resize(count, 0);
         self.scratch.population.fill(0);
         self.scratch.routes.resize(count * count, None);
@@ -196,6 +237,7 @@ impl Simulation {
             p.workers_used = 0;
             let owner = p.owner.0 as usize;
             let c = &mut self.world.countries[owner];
+            let freight = &mut self.world.local_freight;
             let mut plans = [0; INDUSTRY_COUNT];
             let mut causes = [Bottleneck::Idle; INDUSTRY_COUNT];
             for i in Industry::ALL {
@@ -214,7 +256,14 @@ impl Simulation {
                 };
                 for g in Good::ALL {
                     let input = r.inputs[g.index()];
-                    if let Some(available) = c.stock[g.index()].checked_div(input) {
+                    let stock = freight.as_ref().map_or(c.stock[g.index()], |f| {
+                        f.warehouses()
+                            .iter()
+                            .find(|w| w.province == p.id)
+                            .expect("validated warehouse")
+                            .stock[g.index()]
+                    });
+                    if let Some(available) = stock.checked_div(input) {
                         limit(available, Bottleneck::Input(g));
                     }
                 }
@@ -222,11 +271,28 @@ impl Simulation {
                     limit(p.iron_deposit / r.output_amount, Bottleneck::Deposit);
                 }
                 let output = r.output.index();
-                let committed = c.stock[output]
-                    + self.scratch.incoming[owner][output]
-                    + self.scratch.output[owner][output];
+                let (committed, capacity) = if let Some(f) = freight.as_ref() {
+                    let warehouse = f
+                        .warehouses()
+                        .iter()
+                        .find(|w| w.province == p.id)
+                        .expect("validated warehouse");
+                    (
+                        warehouse.stock[output]
+                            + f.incoming(p.id, r.output) as u32
+                            + self.scratch.local_output[index][output],
+                        warehouse.capacity,
+                    )
+                } else {
+                    (
+                        c.stock[output]
+                            + self.scratch.incoming[owner][output]
+                            + self.scratch.output[owner][output],
+                        STOCK_CAPACITY,
+                    )
+                };
                 limit(
-                    STOCK_CAPACITY.saturating_sub(committed) / r.output_amount,
+                    capacity.saturating_sub(committed) / r.output_amount,
                     Bottleneck::Storage,
                 );
                 // Firms replenish working buffers and observable export orders, rather than
@@ -283,12 +349,20 @@ impl Simulation {
                 // Every input is removed now; all outputs become available together after planning.
                 for (g, input) in r.inputs.into_iter().enumerate() {
                     let used = input * batches;
-                    c.stock[g] -= used;
+                    if let Some(f) = freight.as_mut() {
+                        f.warehouse_mut(p.id).expect("validated warehouse").stock[g] -= used;
+                    } else {
+                        c.stock[g] -= used;
+                    }
                     self.world.ledger.recipe_inputs[g] += u64::from(used);
                 }
                 let made = batches * r.output_amount;
                 let output = r.output.index();
-                self.scratch.output[owner][output] += made;
+                if freight.is_some() {
+                    self.scratch.local_output[index][output] += made;
+                } else {
+                    self.scratch.output[owner][output] += made;
+                }
                 c.report.produced[output] += made;
                 self.world.ledger.produced[output] += u64::from(made);
                 if i == Industry::Mine {
@@ -310,6 +384,16 @@ impl Simulation {
         for (c, output) in self.world.countries.iter_mut().zip(&self.scratch.output) {
             for (stock, made) in c.stock.iter_mut().zip(output) {
                 *stock += made;
+            }
+        }
+        if let Some(freight) = &mut self.world.local_freight {
+            for (province, output) in self.world.provinces.iter().zip(&self.scratch.local_output) {
+                let warehouse = freight
+                    .warehouse_mut(province.id)
+                    .expect("validated warehouse");
+                for (stock, made) in warehouse.stock.iter_mut().zip(output) {
+                    *stock += made;
+                }
             }
         }
     }

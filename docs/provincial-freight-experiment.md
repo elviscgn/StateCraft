@@ -1,10 +1,9 @@
 # Provincial freight experiment
 
-`statecraft_sim::provincial_freight` is an **isolated opt-in model**, not part of
-`World`, the game UI, campaign production or international trade. It exercises the
-accounting boundary needed before changing the live economy. Campaign stocks remain
-national and campaign save format and behavior are unchanged. It is not a claim that
-local logistics, paid construction or production control have been implemented.
+`statecraft_sim::provincial_freight` began as an isolated opt-in model. It is also
+used by the restricted, opt-in campaign integration described below. The default
+game UI and campaign continue to use national stocks; this is not a full local
+logistics, paid construction or production-control implementation.
 
 Each experimental warehouse is authoritative for its local inventory. A validated
 same-owner dispatch removes stock immediately and reserves destination capacity per
@@ -49,7 +48,7 @@ Opening balances are isolated scenario inputs, not imported campaign accounts.
 The original unfunded mode and checkpoints remain supported. Neither mode models
 sales, taxes, household purchases, construction or GDP. Dispatch remains an ownership-preserving
 internal transfer. Campaign production still uses national pooling; no live save
-migration or integration is claimed. Its separate versioned checkpoint validates
+migration or integration is claimed for that wrapper. Its separate versioned checkpoint validates
 both the wrapped freight world and site owners, operating limits and daily markers.
 
 ## Campaign inventory allocation prerequisite
@@ -84,3 +83,32 @@ bounded by actual stock, shared daily link capacity, and destination space.
 `save` and `load` encode and restore a validated checkpoint **in memory only**;
 it disappears on exit. `help` lists commands and `quit` exits. This is not a
 campaign integration, a transport market, or a full construction game.
+
+## Opt-in campaign production integration
+
+`inventory_migration::activate_local_freight` can explicitly switch an eligible
+**day-zero** campaign into a restricted local-logistics scenario. It requires a
+complete, exactly reconciled allocation for every province, no international
+cargo and no construction in progress. Activation validates the entire plan
+before moving national stock into the provincial warehouses; national stocks
+are then zero. `Simulation::dispatch_local` uses the same-owner, bounded freight
+command and actual saved warehouse stocks. The ordinary campaign production
+phase reads and consumes its province's inputs, reserves inbound and staged
+output space, pays the existing campaign wages from enterprise to household
+accounts, and publishes local output after the production phase. Freight arrives
+before production on its scheduled day. `World::total_goods` includes local
+warehouses and cargo, and the existing campaign checkpoint validates them.
+
+This is an opt-in simulation integration, **not yet a playable campaign feature**:
+there is no native UI to activate it or issue local dispatch. To prevent national
+stock consumers from bypassing transport, household purchases, international
+trade and AI construction are disabled in this mode; build and trade commands
+and ownership changes are rejected. Existing income transfers and working
+capital rules remain active. Warehouses and ownership are fixed after activation,
+and links are direct, scenario-provided and restricted to the freight model's
+limits. No freight charge, household access, import destination policy, automatic
+routing or migration from an in-progress campaign is implemented. Legacy worlds
+omit the optional field, retain their old format and continue using national pools.
+Restricted local saves use the distinct `foundation-local-freight-1` ruleset so
+older versions reject them rather than silently dropping local stocks. The local
+scenario stops advancing at day 10,000,000, the freight model's limit.

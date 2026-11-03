@@ -194,6 +194,9 @@ impl World {
     /// Ownership changes never replace geography, capital, population or inventory.
     /// Diplomatic/war validation belongs in future commands, not this data operation.
     pub fn assign_owner(&mut self, province: ProvinceId, owner: CountryId) -> Result<(), String> {
+        if self.local_freight.is_some() {
+            return Err("Ownership changes are unavailable in the local logistics scenario".into());
+        }
         if owner.0 as usize >= self.countries.len() {
             return Err("Unknown country".into());
         }

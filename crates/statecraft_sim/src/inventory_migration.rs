@@ -1,8 +1,4 @@
-//! Read-only validation of proposed allocation of campaign stocks to provinces.
-//!
-//! This is not a migration or a second inventory authority. No game state or
-//! save is changed; callers must revalidate against the actual world at the
-//! instant a future, separately implemented migration is performed.
+//! Validated allocation and restricted day-zero campaign activation.
 
 use crate::{CountryId, GOOD_COUNT, Inventory, ProvinceId, STOCK_CAPACITY, World, persistence};
 
@@ -21,6 +17,9 @@ pub struct StockAllocation {
 /// a country, and a future migration must choose and reserve a provincial port
 /// without altering the paid contract. No allocation is applied or serialized.
 pub fn validate_allocation(world: &World, allocations: &[StockAllocation]) -> Result<(), String> {
+    if world.local_freight.is_some() {
+        return Err("World already uses provincial stocks".into());
+    }
     persistence::validate(world)?;
     if !world.shipments.is_empty() {
         return Err("Outstanding international cargo requires a destination policy".into());
@@ -60,5 +59,38 @@ pub fn validate_allocation(world: &World, allocations: &[StockAllocation]) -> Re
             ));
         }
     }
+    Ok(())
+}
+
+/// Activate an explicitly restricted local-logistics campaign at day zero.
+/// This atomically moves the national stocks; no copies remain in the campaign.
+pub fn activate_local_freight(
+    world: &mut World,
+    allocations: &[StockAllocation],
+    links: Vec<crate::provincial_freight::Link>,
+) -> Result<(), String> {
+    validate_allocation(world, allocations)?;
+    if world.day != 0
+        || allocations.len() != world.provinces.len()
+        || world.provinces.iter().any(|p| p.construction.is_some())
+    {
+        return Err(
+            "Local logistics requires a complete day-zero allocation with no construction".into(),
+        );
+    }
+    let warehouses = allocations
+        .iter()
+        .map(|a| crate::provincial_freight::Warehouse {
+            province: a.province,
+            owner: a.owner,
+            capacity: a.capacity,
+            stock: a.stock,
+        })
+        .collect();
+    let freight = crate::provincial_freight::FreightWorld::new(warehouses, links)?;
+    for country in &mut world.countries {
+        country.stock = [0; GOOD_COUNT];
+    }
+    world.local_freight = Some(freight);
     Ok(())
 }

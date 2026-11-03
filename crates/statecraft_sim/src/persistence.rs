@@ -12,6 +12,7 @@ const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const VERSION: u16 = 1;
 const FORMAT: &str = "statecraft-world";
 const RULESET: &str = "foundation-1";
+const LOCAL_RULESET: &str = "foundation-local-freight-1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -74,6 +75,24 @@ pub fn validate(world: &World) -> Result<(), String> {
     }
     if world.total_money() > 1_000_000_000_000 {
         return fail("total monetary stock");
+    }
+    if let Some(freight) = &world.local_freight {
+        freight.validate()?;
+        if u64::from(freight.day()) != world.day
+            || !world.shipments.is_empty()
+            || world.countries.iter().any(|c| c.stock != [0; GOOD_COUNT])
+            || freight.warehouses().len() != world.provinces.len()
+            || freight.warehouses().iter().any(|w| {
+                w.capacity > STOCK_CAPACITY
+                    || world
+                        .provinces
+                        .get(w.province.0 as usize)
+                        .is_none_or(|p| p.owner != w.owner)
+            })
+            || world.provinces.iter().any(|p| p.construction.is_some())
+        {
+            return fail("local logistics authority or campaign restrictions");
+        }
     }
     for (index, p) in world.provinces.iter().enumerate() {
         if p.id.0 as usize != index
@@ -269,7 +288,11 @@ pub fn encode(world: &World) -> Result<String, String> {
     serde_json::to_string(&Borrowed {
         format: FORMAT,
         version: VERSION,
-        ruleset: RULESET,
+        ruleset: if world.local_freight.is_some() {
+            LOCAL_RULESET
+        } else {
+            RULESET
+        },
         world,
     })
     .map_err(|e| e.to_string())
@@ -281,7 +304,12 @@ pub fn decode(raw: &str) -> Result<World, String> {
     }
     let save: Checkpoint =
         serde_json::from_str(raw).map_err(|e| format!("Cannot read checkpoint: {e}"))?;
-    if save.format != FORMAT || save.version != VERSION || save.ruleset != RULESET {
+    let expected_ruleset = if save.world.local_freight.is_some() {
+        LOCAL_RULESET
+    } else {
+        RULESET
+    };
+    if save.format != FORMAT || save.version != VERSION || save.ruleset != expected_ruleset {
         return Err("Unsupported checkpoint format or version".into());
     }
     validate(&save.world)?;

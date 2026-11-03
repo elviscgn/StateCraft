@@ -309,6 +309,9 @@ pub enum MapKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct World {
+    /// Opt-in bounded local inventory mode. Absent in legacy campaigns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_freight: Option<crate::provincial_freight::FreightWorld>,
     #[serde(default)]
     pub deposits: Vec<crate::natural::Deposit>,
     #[serde(default)]
@@ -357,6 +360,11 @@ impl World {
         for s in &self.shipments {
             result[s.good.index()] += u64::from(s.amount);
         }
+        if let Some(freight) = &self.local_freight {
+            for (total, local) in result.iter_mut().zip(freight.total_goods()) {
+                *total += local;
+            }
+        }
         result
     }
     /// Stable diagnostic checksum, not a cryptographic integrity guarantee.
@@ -374,6 +382,9 @@ impl World {
         province: ProvinceId,
         build: Build,
     ) -> Result<Money, String> {
+        if self.local_freight.is_some() {
+            return Err("Construction is unavailable in the local logistics scenario".into());
+        }
         let p = self
             .provinces
             .get(province.0 as usize)

@@ -181,6 +181,7 @@ pub fn small_world() -> World {
     })
     .collect();
     World {
+        local_freight: None,
         map: MapKind::Prototype,
         deposits: Vec::new(),
         day: 0,

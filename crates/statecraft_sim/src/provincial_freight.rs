@@ -1,13 +1,13 @@
-//! Isolated, opt-in local freight experiment. This is not the campaign economy.
+//! Opt-in local freight model, also used by the restricted campaign experiment.
 //!
-//! Warehouses own all stocks in this model; there is no bridge to national stocks.
+//! Warehouses own all stocks after the validated campaign allocation.
 //! A link's capacity is shared by both directions and all goods within a day.
 use crate::{CountryId, GOOD_COUNT, Good, Inventory, ProvinceId};
 use serde::{Deserialize, Serialize};
 
 const VERSION: u8 = 1;
 const LIMIT: u32 = 1_000_000;
-const MAX_DAY: u32 = 10_000_000;
+pub(crate) const MAX_DAY: u32 = 10_000_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,12 +81,16 @@ impl FreightWorld {
             .iter()
             .position(|l| (l.a == a && l.b == b) || (l.a == b && l.b == a))
     }
-    fn incoming(&self, to: ProvinceId, good: Good) -> u64 {
+    pub(crate) fn incoming(&self, to: ProvinceId, good: Good) -> u64 {
         self.cargo
             .iter()
             .filter(|c| c.to == to && c.good == good)
             .map(|c| u64::from(c.quantity))
             .sum()
+    }
+    pub(crate) fn warehouse_mut(&mut self, id: ProvinceId) -> Option<&mut Warehouse> {
+        let index = self.warehouse(id)?;
+        Some(&mut self.warehouses[index])
     }
     /// Same-owner movement only: neither a sale nor a transfer of ownership.
     /// Rejects the whole order if any capacity, stock, or reservation is insufficient.
