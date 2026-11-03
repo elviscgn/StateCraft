@@ -1,0 +1,9 @@
+{
+  "file": "dm-sans-500.ttf",
+  "source": "https://fonts.google.com/specimen/DM+Sans",
+  "license": "SIL Open Font License 1.1",
+  "license_file": "dmsans-OFL.txt",
+  "sha256": "376427b5322148d8de1e03f263bcca4935a2d60ba71d9f94f4947ab664c711ae",
+  "copied_from": "Industrialise/public/fonts at commit 374f2f1",
+  "usage": "Embedded at compile time; no runtime fetch"
+}

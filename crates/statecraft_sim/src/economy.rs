@@ -1,0 +1,580 @@
+use crate::*;
+use std::time::{Duration, Instant};
+
+const BATCHES_PER_LEVEL: u32 = 4;
+const WAGE: Money = 2;
+const TAX_DIVISOR: Money = 5; // 20% sales tax, paid out of the seller's receipts
+
+#[derive(Default)]
+struct Scratch {
+    incoming: Vec<Inventory>,
+    output: Vec<Inventory>,
+    targets: Vec<Inventory>,
+    offers: Vec<Inventory>,
+    bids: Vec<Inventory>,
+    workers: Vec<u32>,
+    population: Vec<u32>,
+    routes: Vec<Option<usize>>,
+}
+
+/// Wall-clock diagnostics live outside the saved, deterministic World.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StepTimings {
+    pub production: Duration,
+    pub market: Duration,
+    pub total: Duration,
+}
+
+pub struct Simulation {
+    pub world: World,
+    scratch: Scratch,
+    pub timings: StepTimings,
+}
+
+impl Default for Simulation {
+    fn default() -> Self {
+        Self::new(small_world())
+    }
+}
+
+impl Simulation {
+    pub fn new(world: World) -> Self {
+        Self {
+            world,
+            scratch: Scratch::default(),
+            timings: StepTimings::default(),
+        }
+    }
+
+    /// Commands apply between days. Player and AI call this same validated boundary.
+    pub fn command(&mut self, command: Command) -> Result<(), String> {
+        match command {
+            Command::SetTrade { actor, open } => {
+                self.world
+                    .countries
+                    .get_mut(actor.0 as usize)
+                    .ok_or("Unknown country")?
+                    .trade_open = open;
+            }
+            Command::Build {
+                actor,
+                province,
+                build,
+            } => {
+                let price = self.world.build_quote(actor, province, build)?;
+                let c = &mut self.world.countries[actor.0 as usize];
+                c.treasury -= price;
+                // Aggregate domestic contractors are included in the enterprise account.
+                c.industry_cash += price;
+                for (g, material) in build.materials().into_iter().enumerate() {
+                    c.stock[g] -= material;
+                    self.world.ledger.construction[g] += u64::from(material);
+                }
+                self.world.provinces[province.0 as usize].construction = Some(Construction {
+                    build,
+                    days_left: 5,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    pub fn advance(&mut self, days: u32) {
+        for _ in 0..days {
+            self.step();
+        }
+    }
+
+    /// One economic day. No wall clock, rendering state or random iteration order enters rules.
+    pub fn step(&mut self) {
+        let start = Instant::now();
+        self.prepare();
+        self.arrive();
+        self.construct();
+        self.plan_targets();
+        self.working_capital();
+        let production = Instant::now();
+        self.produce();
+        self.timings.production = production.elapsed();
+        // Households buy existing domestic stocks before any goods depart for export.
+        self.consume();
+        let market = Instant::now();
+        self.trade();
+        self.timings.market = market.elapsed();
+        self.dividends();
+        self.fiscal_budget();
+        if self.world.day.is_multiple_of(7) {
+            self.invest_ai();
+        }
+        self.timings.total = start.elapsed();
+    }
+
+    fn prepare(&mut self) {
+        self.world.day += 1;
+        let count = self.world.countries.len();
+        for table in [
+            &mut self.scratch.incoming,
+            &mut self.scratch.output,
+            &mut self.scratch.targets,
+            &mut self.scratch.offers,
+            &mut self.scratch.bids,
+        ] {
+            table.resize(count, [0; GOOD_COUNT]);
+            table.fill([0; GOOD_COUNT]);
+        }
+        self.scratch.workers.resize(self.world.provinces.len(), 0);
+        self.scratch.workers.fill(0);
+        self.scratch.population.resize(count, 0);
+        self.scratch.population.fill(0);
+        self.scratch.routes.resize(count * count, None);
+        self.scratch.routes.fill(None);
+        for (index, route) in self.world.routes.iter().enumerate() {
+            let a = route.a.0 as usize;
+            let b = route.b.0 as usize;
+            self.scratch.routes[a * count + b] = Some(index);
+            self.scratch.routes[b * count + a] = Some(index);
+        }
+        for s in &self.world.settlements {
+            self.scratch.workers[s.province.0 as usize] += s.population / 2;
+            self.scratch.population
+                [self.world.provinces[s.province.0 as usize].owner.0 as usize] += s.population;
+        }
+        for c in &mut self.world.countries {
+            c.report = CountryReport::default();
+        }
+        for r in &mut self.world.routes {
+            r.last_volume = 0;
+        }
+    }
+
+    fn arrive(&mut self) {
+        let world = &mut self.world;
+        // retain preserves order; existing contracts still arrive after borders close.
+        world.shipments.retain(|s| {
+            if s.arrives <= world.day {
+                world.countries[s.to.0 as usize].stock[s.good.index()] += s.amount;
+                false
+            } else {
+                self.scratch.incoming[s.to.0 as usize][s.good.index()] += s.amount;
+                true
+            }
+        });
+    }
+
+    fn construct(&mut self) {
+        for p in &mut self.world.provinces {
+            let Some(job) = &mut p.construction else {
+                continue;
+            };
+            job.days_left -= 1;
+            if job.days_left != 0 {
+                continue;
+            }
+            match job.build {
+                Build::Industry(i) => p.industries[i.index()] += 1,
+                Build::Grid => {
+                    p.energy += 24;
+                    p.grid_level += 1;
+                }
+            }
+            p.construction = None;
+        }
+    }
+
+    fn produce(&mut self) {
+        // Rotate scarce input/cash priority without privileging an owner or insertion tail.
+        let province_count = self.world.provinces.len();
+        for offset in 0..province_count {
+            let index = (offset + self.world.day as usize % province_count) % province_count;
+            let p = &mut self.world.provinces[index];
+            p.status.fill(Bottleneck::Idle);
+            p.last_batches.fill(0);
+            p.energy_used = 0;
+            p.workers_used = 0;
+            let owner = p.owner.0 as usize;
+            let c = &mut self.world.countries[owner];
+            let mut plans = [0; INDUSTRY_COUNT];
+            let mut causes = [Bottleneck::Idle; INDUSTRY_COUNT];
+            for i in Industry::ALL {
+                let r = i.recipe();
+                let installed = u32::from(p.industries[i.index()]) * BATCHES_PER_LEVEL;
+                if installed == 0 {
+                    continue;
+                }
+                let mut batches = installed;
+                let mut cause = Bottleneck::Operating;
+                let mut limit = |amount: u32, reason| {
+                    if amount < batches {
+                        batches = amount;
+                        cause = reason;
+                    }
+                };
+                for g in Good::ALL {
+                    let input = r.inputs[g.index()];
+                    if let Some(available) = c.stock[g.index()].checked_div(input) {
+                        limit(available, Bottleneck::Input(g));
+                    }
+                }
+                if i == Industry::Mine {
+                    limit(p.iron_deposit / r.output_amount, Bottleneck::Deposit);
+                }
+                let output = r.output.index();
+                let committed = c.stock[output]
+                    + self.scratch.incoming[owner][output]
+                    + self.scratch.output[owner][output];
+                limit(
+                    STOCK_CAPACITY.saturating_sub(committed) / r.output_amount,
+                    Bottleneck::Storage,
+                );
+                // Firms replenish working buffers and observable export orders, rather than
+                // spending their last wages filling a mine's store with unsaleable ore.
+                let operating_target = (self.scratch.targets[owner][output]
+                    + self.world.market.demand[output]
+                    + r.output_amount * 4)
+                    .min(STOCK_CAPACITY);
+                limit(
+                    operating_target.saturating_sub(committed) / r.output_amount,
+                    Bottleneck::Demand,
+                );
+                limit(
+                    (c.industry_cash / (Money::from(r.workers) * WAGE)).min(i64::from(u32::MAX))
+                        as u32,
+                    Bottleneck::Cash,
+                );
+                plans[i.index()] = batches;
+                causes[i.index()] = cause;
+            }
+            // Inactive, input-starved or fully stocked industries do not reserve
+            // fictitious vacancies and power at the expense of viable employers.
+            let labour_demand: u32 = Industry::ALL
+                .iter()
+                .map(|i| plans[i.index()] * i.recipe().workers)
+                .sum();
+            let energy_demand: u32 = Industry::ALL
+                .iter()
+                .map(|i| plans[i.index()] * i.recipe().energy)
+                .sum();
+            for i in Industry::ALL {
+                let r = i.recipe();
+                let planned = plans[i.index()];
+                let mut batches = planned;
+                let mut cause = causes[i.index()];
+                let mut limit = |amount: u32, reason| {
+                    if amount < batches {
+                        batches = amount;
+                        cause = reason;
+                    }
+                };
+                limit(
+                    (u64::from(planned) * u64::from(self.scratch.workers[index])
+                        / u64::from(labour_demand.max(1)))
+                    .min(u64::from(planned)) as u32,
+                    Bottleneck::Labour,
+                );
+                if r.energy > 0 {
+                    limit(planned * p.energy / energy_demand.max(1), Bottleneck::Power);
+                }
+                limit(
+                    (c.industry_cash / (Money::from(r.workers) * WAGE)).min(i64::from(u32::MAX))
+                        as u32,
+                    Bottleneck::Cash,
+                );
+                // Every input is removed now; all outputs become available together after planning.
+                for (g, input) in r.inputs.into_iter().enumerate() {
+                    let used = input * batches;
+                    c.stock[g] -= used;
+                    self.world.ledger.recipe_inputs[g] += u64::from(used);
+                }
+                let made = batches * r.output_amount;
+                let output = r.output.index();
+                self.scratch.output[owner][output] += made;
+                c.report.produced[output] += made;
+                self.world.ledger.produced[output] += u64::from(made);
+                if i == Industry::Mine {
+                    p.iron_deposit -= made;
+                }
+                let workers = batches * r.workers;
+                let wages = Money::from(workers) * WAGE;
+                c.industry_cash -= wages;
+                c.household_cash += wages;
+                c.report.workers += workers;
+                c.report.wages += wages;
+                p.workers_used += workers;
+                p.energy_used += batches * r.energy;
+                p.last_batches[i.index()] = batches;
+                p.status[i.index()] = cause;
+            }
+        }
+        for (c, output) in self.world.countries.iter_mut().zip(&self.scratch.output) {
+            for (stock, made) in c.stock.iter_mut().zip(output) {
+                *stock += made;
+            }
+        }
+    }
+
+    fn consume(&mut self) {
+        for (index, c) in self.world.countries.iter_mut().enumerate() {
+            let population = self.scratch.population[index];
+            for (good, need) in [
+                (Good::Food, population.div_ceil(100)),
+                (Good::Tools, population.div_ceil(500)),
+            ] {
+                let g = good.index();
+                let price = self.world.market.prices[g];
+                let amount = need
+                    .min(c.stock[g])
+                    .min((c.household_cash / price).min(i64::from(u32::MAX)) as u32);
+                let paid = Money::from(amount) * price;
+                let tax = paid / TAX_DIVISOR;
+                c.stock[g] -= amount;
+                c.household_cash -= paid;
+                c.industry_cash += paid - tax;
+                c.treasury += tax;
+                c.report.sales += paid;
+                c.report.tax += tax;
+                c.report.household_consumed[g] = amount;
+                self.world.ledger.consumed[g] += u64::from(amount);
+                if good == Good::Food {
+                    c.report.unmet_food = need - amount;
+                }
+            }
+        }
+    }
+
+    fn plan_targets(&mut self) {
+        // Targets are working buffers, not promises of free imports or generated world demand.
+        for c in &self.world.countries {
+            let ci = c.id.0 as usize;
+            let pop = self.scratch.population[ci];
+            self.scratch.targets[ci] = [0, pop.div_ceil(100) * 4, 0, 8, 6 + pop.div_ceil(500) * 4];
+        }
+        for p in &self.world.provinces {
+            let target = &mut self.scratch.targets[p.owner.0 as usize];
+            for i in Industry::ALL {
+                for (g, input) in i.recipe().inputs.into_iter().enumerate() {
+                    target[g] += input * u32::from(p.industries[i.index()]) * BATCHES_PER_LEVEL * 3;
+                }
+            }
+        }
+    }
+
+    fn trade(&mut self) {
+        let count = self.world.countries.len();
+        let market = &mut self.world.market;
+        market.supply.fill(0);
+        market.demand.fill(0);
+        market.traded.fill(0);
+        for (ci, c) in self.world.countries.iter().enumerate() {
+            if !c.trade_open {
+                continue;
+            }
+            for g in Good::ALL {
+                let gi = g.index();
+                let target = self.scratch.targets[ci][gi].min(STOCK_CAPACITY / 2);
+                let available = c.stock[gi] + self.scratch.incoming[ci][gi];
+                let bid = target
+                    .saturating_sub(available)
+                    .min((c.industry_cash / market.prices[gi]).min(i64::from(u32::MAX)) as u32);
+                let offer = c.stock[gi].saturating_sub(target);
+                self.scratch.bids[ci][gi] = bid;
+                self.scratch.offers[ci][gi] = offer;
+                market.demand[gi] += bid;
+                market.supply[gi] += offer;
+            }
+        }
+        // Rotate goods and countries. Capacity is shared across all contracts on each route.
+        for go in 0..GOOD_COUNT {
+            let gi = (go + self.world.day as usize % GOOD_COUNT) % GOOD_COUNT;
+            let price = self.world.market.prices[gi];
+            for bo in 0..count {
+                let buyer = (bo + self.world.day as usize % count) % count;
+                if self.scratch.bids[buyer][gi] == 0 {
+                    continue;
+                }
+                for so in 0..count {
+                    let seller = (so + self.world.day as usize % count) % count;
+                    if buyer == seller || self.scratch.offers[seller][gi] == 0 {
+                        continue;
+                    }
+                    let Some(route_index) = self.scratch.routes[buyer * count + seller] else {
+                        continue;
+                    };
+                    let route = &self.world.routes[route_index];
+                    if !route.enabled {
+                        continue;
+                    }
+                    let amount = self.scratch.bids[buyer][gi]
+                        .min(self.scratch.offers[seller][gi])
+                        .min(route.capacity - route.last_volume)
+                        .min(
+                            (self.world.countries[buyer].industry_cash / price)
+                                .min(i64::from(u32::MAX)) as u32,
+                        )
+                        .min(STOCK_CAPACITY.saturating_sub(
+                            self.world.countries[buyer].stock[gi]
+                                + self.scratch.incoming[buyer][gi],
+                        ));
+                    if amount == 0 {
+                        continue;
+                    }
+                    let paid = Money::from(amount) * price;
+                    let tax = paid / TAX_DIVISOR;
+                    let seller_country = &mut self.world.countries[seller];
+                    seller_country.stock[gi] -= amount;
+                    seller_country.industry_cash += paid - tax;
+                    seller_country.treasury += tax;
+                    seller_country.report.tax += tax;
+                    seller_country.report.exports += paid;
+                    let buyer_country = &mut self.world.countries[buyer];
+                    buyer_country.industry_cash -= paid;
+                    buyer_country.report.imports += paid;
+                    self.world.shipments.push(Shipment {
+                        from: CountryId(seller as u16),
+                        to: CountryId(buyer as u16),
+                        route: route_index as u16,
+                        good: Good::ALL[gi],
+                        amount,
+                        departed: self.world.day,
+                        arrives: self.world.day + u64::from(route.travel_days),
+                    });
+                    self.world.routes[route_index].last_volume += amount;
+                    self.scratch.incoming[buyer][gi] += amount;
+                    self.scratch.bids[buyer][gi] -= amount;
+                    self.scratch.offers[seller][gi] -= amount;
+                    self.world.market.traded[gi] += amount;
+                    self.world.ledger.traded[gi] += u64::from(amount);
+                }
+            }
+            // Bounded, integer price discovery from submitted orders. No external price cycle.
+            let demand = i64::from(self.world.market.demand[gi]);
+            let supply = i64::from(self.world.market.supply[gi]);
+            let imbalance = demand - supply;
+            if imbalance != 0 {
+                let delta = (price * imbalance / (demand + supply).max(1) / 20)
+                    .abs()
+                    .max(1)
+                    * imbalance.signum();
+                let base = Good::ALL[gi].base_price();
+                self.world.market.prices[gi] = (price + delta).clamp((base / 4).max(1), base * 4);
+            }
+        }
+    }
+
+    fn dividends(&mut self) {
+        for c in &mut self.world.countries {
+            let profit = c.report.sales + c.report.exports
+                - c.report.imports
+                - c.report.wages
+                - c.report.tax;
+            // Owners receive realised operating profits. Retaining profits forever
+            // without an investment model would drain all household purchasing power.
+            let dividend = profit.max(0).min(c.industry_cash);
+            c.industry_cash -= dividend;
+            c.household_cash += dividend;
+            c.report.dividends = dividend;
+        }
+    }
+
+    fn working_capital(&mut self) {
+        for ci in 0..self.world.countries.len() {
+            let wages: Money = self
+                .world
+                .provinces
+                .iter()
+                .filter(|p| p.owner.0 as usize == ci)
+                .map(|p| {
+                    Industry::ALL
+                        .iter()
+                        .map(|i| {
+                            Money::from(p.industries[i.index()])
+                                * 4
+                                * Money::from(i.recipe().workers)
+                                * WAGE
+                        })
+                        .sum::<Money>()
+                })
+                .sum();
+            // Owners can invest up to a quarter of their savings to maintain a
+            // five-day wage and two-day food-import buffer. No outside lender exists.
+            let target = wages * 5
+                + Money::from(self.scratch.population[ci].div_ceil(100))
+                    * self.world.market.prices[Good::Food.index()]
+                    * 2;
+            let c = &mut self.world.countries[ci];
+            let contribution = (target - c.industry_cash).max(0).min(c.household_cash / 4);
+            c.household_cash -= contribution;
+            c.industry_cash += contribution;
+            c.report.equity = contribution;
+        }
+    }
+
+    fn fiscal_budget(&mut self) {
+        for c in &mut self.world.countries {
+            // A transparent sixty-day disbursement budget recirculates tax receipts.
+            // These are household transfers, not manufactured GDP or newly minted money.
+            let transfers = c.treasury / 60;
+            c.treasury -= transfers;
+            c.household_cash += transfers;
+            c.report.public_transfers = transfers;
+        }
+    }
+
+    fn invest_ai(&mut self) {
+        for ci in 0..self.world.countries.len() {
+            let c = &self.world.countries[ci];
+            if !c.ai || c.treasury < 1_500 {
+                continue;
+            }
+            let actor = c.id;
+            let mut best: Option<(Money, ProvinceId, Build)> = None;
+            for p in &self.world.provinces {
+                if p.owner != actor || p.construction.is_some() {
+                    continue;
+                }
+                for build in Build::ALL {
+                    let Ok(cost) = self.world.build_quote(actor, p.id, build) else {
+                        continue;
+                    };
+                    if c.treasury - cost < 500 {
+                        continue;
+                    }
+                    let score = match build {
+                        Build::Grid if p.status.contains(&Bottleneck::Power) => 10_000 / cost,
+                        Build::Grid => 0,
+                        Build::Industry(i) => {
+                            let r = i.recipe();
+                            let g = r.output.index();
+                            // Invest only into genuine national shortages with input/power access.
+                            let shortage = self.scratch.targets[ci][g]
+                                .saturating_sub(c.stock[g] + self.scratch.incoming[ci][g]);
+                            let viable = r
+                                .inputs
+                                .iter()
+                                .enumerate()
+                                .all(|(g, input)| *input == 0 || c.stock[g] >= *input * 4);
+                            if viable && p.energy_used + r.energy * 4 <= p.energy {
+                                Money::from(shortage.min(r.output_amount * 4))
+                                    * self.world.market.prices[g]
+                                    * 10
+                                    / cost
+                            } else {
+                                0
+                            }
+                        }
+                    };
+                    if score > 0 && best.as_ref().is_none_or(|b| score > b.0) {
+                        best = Some((score, p.id, build));
+                    }
+                }
+            }
+            if let Some((_, province, build)) = best {
+                // The planner cannot bypass ownership, cash, materials or build time.
+                let _ = self.command(Command::Build {
+                    actor,
+                    province,
+                    build,
+                });
+            }
+        }
+    }
+}

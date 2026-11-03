@@ -1,0 +1,62 @@
+# Verification record
+
+Apple M1, 16 GB RAM, macOS 15.7.4, Metal; Rust 1.97.1, Bevy 0.20.1.
+
+- `cargo fmt --all --check`: passed.
+- `cargo test --workspace --locked`: 19 economy tests and six geography/rendering tests passed.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
+- Native arm64 debug bundle built with optimized dependencies and local ad hoc signing.
+- The native smoke workflow exercises paid construction, focused Enter activation,
+  local/world cameras, border policy and validated checkpoint continuation. GPU
+  captures are asynchronous, checked for visible pixels, and awaited before exit.
+- Industrialise: all 456 tracked files match their audit-start SHA-256 values;
+  its Git working tree remained clean. Reference tests ran only from a separate
+  copy: 265 passed, two existing fuel-recovery failures, one skipped.
+
+The independent headless release benchmark repeated exact state checksums across
+10 runs. Three countries over 3,650 days recorded p50 0.71 µs and p95 1.00 µs per
+day (`a5047d9dd0bd175f`). The 96-country / 192-province fixture over 365 days recorded
+p50 66.42 µs and p95 108.71 µs (`65e387c56ddbfaa4`). These are simulation measurements,
+not renderer performance or predictions for a complete 104-good world. They precede
+the visual changes, which do not alter economic rules.
+
+The renderer has been launched and inspected on this M1. Detailed screenshots and
+native-check logs are local development artifacts, not golden-image regression
+specifications. Desktop automation's coordinate actions intermittently reported
+`noWindowsAvailable`; focused widget activation is additionally covered inside the
+native smoke workflow. Multi-hour memory, thermal, GPU latency, energy and broad
+human interaction testing remain necessary before claiming production readiness.
+
+Map milestone: native Metal map and separate construction captures were inspected.
+The final smoke check waits for all three nonblank GPU readbacks, including retries
+when occlusion or a scene switch precedes presentation. Shader startup is provisional;
+a synchronous compilation experiment was removed to avoid blocking interactive startup.
+
+Terrain refinement: inspected native regional and political Metal captures, including
+forests, fields, town roofs, border hierarchy and the surrounding coast. The check
+also exercises the P map-mode key and a camera change from regional to far zoom.
+The unchanged economic smoke state remains day 5, checksum `6eed92d40e5fbc55`.
+Noise continuity and sRGB-to-linear vertex conversion now have regression coverage.
+Terrain preparation logs CPU milliseconds and terrain/vegetation vertex counts.
+These bounded-region counters are instrumentation, not a claim about full-world GPU
+cost or long-session battery/thermal behaviour. 4x MSAA is a deliberate readability
+trade-off that still needs sustained energy/GPU profiling on developed regions.
+
+The fixed geographical still workflow was also run from a fresh isolated save
+directory and its native capture inspected (`artifacts/local/geography-reviewed.png`).
+It fixes framing independently of scripted smoke transitions. Initial paused
+startup now receives bounded redraw warmup; normal reactive pacing follows.
+Latest format, 25 workspace tests, strict Clippy and arm64 debug bundle all pass.
+
+FPS pass: replaced reciprocal update-delta smoothing with render-schedule throughput
+sampling, added a readable counter and mean frame interval, and provided F10 uncapped
+mode. Indexed map geometry has colour-seam regression coverage. The native smoke
+check asserts that the render counter advances and uncapped presentation is enabled.
+Earlier screenshot FPS numbers used the old update-loop estimator and must not be
+used as before/after performance measurements. No sustained FPS claim is made.
+
+Native FPS smoke passed on Metal with checksum `6eed92d40e5fbc55`; all three
+readbacks completed, the render counter advanced, and AutoNoVsync was asserted.
+The FPS overlay was visually inspected. Indexed playable terrain has 36,700 unique
+vertices versus 213,084 source entries (same triangle count); this is a geometry
+reduction, not an assertion of an equivalent FPS improvement.

@@ -1,0 +1,662 @@
+use bevy::{app::AppExit, prelude::*, window::PrimaryWindow};
+use statecraft_sim::{Build, Command, Industry, PLAYER, ProvinceId, Simulation, persistence};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+
+#[derive(Resource)]
+pub struct Options {
+    pub save: PathBuf,
+    pub smoke: bool,
+    pub capture: Option<PathBuf>,
+}
+impl Options {
+    pub fn parse() -> Self {
+        let mut save = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("Library/Application Support/StateCraft/checkpoint.json");
+        let mut smoke = false;
+        let mut capture = None;
+        let mut args = std::env::args().skip(1);
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--save-dir" => {
+                    save = PathBuf::from(args.next().expect("--save-dir needs a directory"))
+                        .join("checkpoint.json")
+                }
+                "--smoke" => smoke = true,
+                "--capture" => {
+                    capture = Some(PathBuf::from(
+                        args.next().expect("--capture needs a PNG path"),
+                    ))
+                }
+                "--help" => {
+                    println!(
+                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel zoom\nLeft click select | right drag pan | middle drag orbit | Enter settlement/map\nTab next province | Home reset camera | F5 save | F9 load\nBuild: F farm, M mine, C food, L steel, T tools, G grid | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--capture without --smoke captures the normal launch view and exits."
+                    );
+                    std::process::exit(0);
+                }
+                _ => {
+                    eprintln!("Unknown option: {arg}");
+                    std::process::exit(2);
+                }
+            }
+        }
+        Self {
+            save,
+            smoke,
+            capture,
+        }
+    }
+}
+
+#[derive(Resource)]
+pub struct Game {
+    pub sim: Simulation,
+    pub selected: ProvinceId,
+    pub detail: bool,
+    pub notice: String,
+    pub revision: u64,
+    pub scene_revision: u64,
+}
+impl Game {
+    pub fn open(options: &Options) -> Self {
+        let (sim, notice) = if options.smoke {
+            (Simulation::default(), "Native smoke check".into())
+        } else if options.save.exists() {
+            match persistence::load(&options.save) {
+                Ok(world) => (
+                    Simulation::new(world),
+                    "Checkpoint restored. Press Space to begin.".into(),
+                ),
+                Err(error) => match persistence::load(&persistence::previous_path(&options.save)) {
+                    Ok(world) => (
+                        Simulation::new(world),
+                        format!("Recovered previous checkpoint. Current save: {error}"),
+                    ),
+                    Err(_) => (
+                        Simulation::default(),
+                        format!("Checkpoint could not be loaded; a fresh world is paused. {error}"),
+                    ),
+                },
+            }
+        } else {
+            (
+                Simulation::default(),
+                "Build an economy that can stand on its own. Select a province to begin.".into(),
+            )
+        };
+        Self {
+            sim,
+            selected: ProvinceId(0),
+            detail: false,
+            notice,
+            revision: 0,
+            scene_revision: 0,
+        }
+    }
+    pub fn change(&mut self) {
+        self.revision += 1;
+    }
+}
+
+#[derive(Resource)]
+pub struct GameClock {
+    pub paused: bool,
+    pub speed: u8,
+    pub accumulator: f64,
+    pub slow_frames: u64,
+}
+impl Default for GameClock {
+    fn default() -> Self {
+        Self {
+            paused: true,
+            speed: 1,
+            accumulator: 0.0,
+            slow_frames: 0,
+        }
+    }
+}
+
+#[derive(Resource, Default)]
+pub struct Telemetry {
+    pub fps: f64,
+    pub last_tick: Duration,
+    pub max_tick: Duration,
+    pub updates: u64,
+    pub smoke_stage: u8,
+    pub smoke_started: Option<Instant>,
+    pub smoke_camera: Option<Vec3>,
+    pub smoke_captures: u8,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Action {
+    Pause,
+    Speed(u8),
+    Step,
+    Select(ProvinceId),
+    View,
+    Home,
+    Build(Build),
+    Trade,
+    Save,
+    Load,
+}
+#[derive(Resource, Default)]
+pub struct Intents(pub Vec<Action>);
+
+pub fn keyboard(
+    keys: Res<ButtonInput<KeyCode>>,
+    game: Res<Game>,
+    mut intents: ResMut<Intents>,
+    focus: Res<bevy::input_focus::InputFocus>,
+    buttons: Query<(), With<bevy::ui_widgets::Button>>,
+) {
+    let button_focused = focus.get().is_some_and(|entity| buttons.contains(entity));
+    let shortcuts = [
+        (KeyCode::Space, Action::Pause),
+        (KeyCode::Digit1, Action::Speed(1)),
+        (KeyCode::Digit2, Action::Speed(4)),
+        (KeyCode::Digit3, Action::Speed(12)),
+        (KeyCode::Period, Action::Step),
+        (KeyCode::Enter, Action::View),
+        (KeyCode::Home, Action::Home),
+        (KeyCode::F5, Action::Save),
+        (KeyCode::F9, Action::Load),
+        (KeyCode::KeyO, Action::Trade),
+        (
+            KeyCode::KeyF,
+            Action::Build(Build::Industry(Industry::Farm)),
+        ),
+        (
+            KeyCode::KeyM,
+            Action::Build(Build::Industry(Industry::Mine)),
+        ),
+        (
+            KeyCode::KeyC,
+            Action::Build(Build::Industry(Industry::FoodWorks)),
+        ),
+        (
+            KeyCode::KeyL,
+            Action::Build(Build::Industry(Industry::SteelWorks)),
+        ),
+        (
+            KeyCode::KeyT,
+            Action::Build(Build::Industry(Industry::ToolWorks)),
+        ),
+        (KeyCode::KeyG, Action::Build(Build::Grid)),
+    ];
+    for (key, action) in shortcuts {
+        // Focused widgets handle Enter/Space before global shortcuts.
+        if keys.just_pressed(key)
+            && !(button_focused && matches!(key, KeyCode::Enter | KeyCode::Space))
+        {
+            intents.0.push(action);
+        }
+    }
+    if keys.just_pressed(KeyCode::Tab) && !button_focused {
+        intents.0.push(Action::Select(ProvinceId(
+            (game.selected.0 + 1) % game.sim.world.provinces.len() as u16,
+        )));
+    }
+    if keys.just_pressed(KeyCode::Escape) && game.detail {
+        intents.0.push(Action::View);
+    }
+}
+
+pub fn apply_intents(
+    mut intents: ResMut<Intents>,
+    mut game: ResMut<Game>,
+    mut clock: ResMut<GameClock>,
+    options: Res<Options>,
+    mut rig: ResMut<crate::camera::Rig>,
+    mut redraw: MessageWriter<bevy::window::RequestRedraw>,
+) {
+    for action in intents.0.drain(..) {
+        debug!(?action, "Applying player intent");
+        match action {
+            Action::Pause => {
+                clock.paused = !clock.paused;
+                clock.accumulator = 0.0;
+            }
+            Action::Speed(speed) => {
+                clock.speed = speed;
+                clock.paused = false;
+            }
+            Action::Step => {
+                clock.paused = true;
+                clock.accumulator = 0.0;
+                game.sim.step();
+            }
+            Action::Select(id) => {
+                if (id.0 as usize) < game.sim.world.provinces.len() {
+                    game.selected = id;
+                    if game.detail {
+                        rig.focus(&game);
+                    }
+                }
+            }
+            Action::View => {
+                game.detail = !game.detail;
+                rig.focus(&game);
+            }
+            Action::Home => rig.focus(&game),
+            Action::Build(build) => {
+                let province = game.selected;
+                match game.sim.command(Command::Build {
+                    actor: PLAYER,
+                    province,
+                    build,
+                }) {
+                    Ok(()) => {
+                        game.notice = format!(
+                            "{} commissioned in {}. Ready in 5 days.",
+                            build.name(),
+                            game.sim.world.provinces[province.0 as usize].name
+                        )
+                    }
+                    Err(error) => game.notice = error,
+                }
+            }
+            Action::Trade => {
+                let open = !game.sim.world.countries[0].trade_open;
+                let _ = game.sim.command(Command::SetTrade {
+                    actor: PLAYER,
+                    open,
+                });
+                game.notice = if open {
+                    "Borders open. Enterprises can place trade orders."
+                } else {
+                    "Borders closed to new trade. Existing contracts still arrive."
+                }
+                .into();
+            }
+            Action::Save => match persistence::save_atomic(&options.save, &game.sim.world) {
+                Ok(()) => game.notice = format!("Checkpoint saved · {}", options.save.display()),
+                Err(error) => game.notice = format!("Save failed: {error}"),
+            },
+            Action::Load => {
+                let result = persistence::load(&options.save)
+                    .map(|world| (world, false))
+                    .or_else(|current| {
+                        persistence::load(&persistence::previous_path(&options.save))
+                            .map_err(|_| current)
+                            .map(|world| (world, true))
+                    });
+                match result {
+                    Ok((world, recovered)) => {
+                        game.sim = Simulation::new(world);
+                        if game.selected.0 as usize >= game.sim.world.provinces.len() {
+                            game.selected = ProvinceId(0);
+                        }
+                        game.scene_revision += 1;
+                        clock.paused = true;
+                        clock.accumulator = 0.0;
+                        game.notice = if recovered {
+                            "Recovered previous checkpoint, simulation paused."
+                        } else {
+                            "Checkpoint loaded, simulation paused."
+                        }
+                        .into();
+                    }
+                    Err(error) => game.notice = format!("Load failed: {error}"),
+                }
+            }
+        }
+        game.change();
+        redraw.write(bevy::window::RequestRedraw);
+    }
+}
+
+pub fn drive_simulation(
+    time: Res<Time<Real>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut game: ResMut<Game>,
+    mut clock: ResMut<GameClock>,
+    mut telemetry: ResMut<Telemetry>,
+) {
+    let elapsed = time.delta_secs_f64();
+    telemetry.updates += 1;
+    // Sleeping, minimising and unfocusing never schedule hours of surprise catch-up.
+    if clock.paused
+        || !window.focused
+        || window.physical_width() == 0
+        || window.physical_height() == 0
+    {
+        clock.accumulator = 0.0;
+        return;
+    }
+    clock.accumulator =
+        (clock.accumulator + elapsed.min(0.25) * 2.0 * f64::from(clock.speed)).min(8.0);
+    let budget = Instant::now();
+    let mut steps = 0;
+    while clock.accumulator >= 1.0 && steps < 8 && budget.elapsed() < Duration::from_millis(3) {
+        game.sim.step();
+        clock.accumulator -= 1.0;
+        steps += 1;
+        telemetry.last_tick = game.sim.timings.total;
+        telemetry.max_tick = telemetry.max_tick.max(telemetry.last_tick);
+    }
+    if steps > 0 {
+        game.change();
+    }
+    if clock.accumulator >= 1.0 {
+        clock.slow_frames += 1;
+    }
+}
+
+/// Opt-in native smoke workflow: exercises the same command queue as the UI.
+#[allow(clippy::too_many_arguments)]
+pub fn smoke_test(
+    options: Res<Options>,
+    mut telemetry: ResMut<Telemetry>,
+    game: Res<Game>,
+    mut intents: ResMut<Intents>,
+    mut exit: MessageWriter<AppExit>,
+    mut commands: Commands,
+    camera: Single<&Transform, With<crate::camera::WorldCamera>>,
+    mut redraw: MessageWriter<bevy::window::RequestRedraw>,
+    mut key_events: MessageWriter<bevy::input::keyboard::KeyboardInput>,
+    window: Single<(Entity, &Window), With<PrimaryWindow>>,
+    buttons: Query<(Entity, &crate::ui::ClickAction)>,
+    mut focus: ResMut<bevy::input_focus::InputFocus>,
+    mut rig: ResMut<crate::camera::Rig>,
+) {
+    if !options.smoke {
+        return;
+    }
+    redraw.write(bevy::window::RequestRedraw);
+    // macOS may suppress GPU work for an occluded/background window. A native
+    // render check must warm up and capture a foreground window, not certify a
+    // black readback while only its command systems were running.
+    if !window.1.focused && telemetry.smoke_captures != 7 {
+        return;
+    }
+    let start = *telemetry.smoke_started.get_or_insert_with(Instant::now);
+    if start.elapsed() < Duration::from_secs(4) {
+        return;
+    }
+    assert!(
+        telemetry.smoke_captures == 7 || start.elapsed() < Duration::from_secs(180),
+        "native smoke check timed out"
+    );
+    match telemetry.smoke_stage {
+        0 => {
+            telemetry.smoke_camera = Some(camera.translation);
+            intents.0.extend([
+                Action::Select(ProvinceId(1)),
+                Action::Build(Build::Industry(Industry::Farm)),
+                Action::Step,
+            ]);
+        }
+        1 => {
+            assert!(game.sim.world.provinces[1].construction.is_some());
+            let (view_button, _) = buttons
+                .iter()
+                .find(|(_, action)| matches!(action.0, Action::View))
+                .expect("view button exists");
+            focus.set(view_button, bevy::input_focus::FocusCause::Navigated);
+            key_events.write(bevy::input::keyboard::KeyboardInput {
+                key_code: KeyCode::Enter,
+                logical_key: bevy::input::keyboard::Key::Enter,
+                state: bevy::input::ButtonState::Pressed,
+                text: None,
+                repeat: false,
+                window: window.0,
+            });
+            redraw.write(bevy::window::RequestRedraw);
+        }
+        2 => {
+            assert!(game.detail);
+            assert_ne!(camera.translation, telemetry.smoke_camera.unwrap());
+            key_events.write(bevy::input::keyboard::KeyboardInput {
+                key_code: KeyCode::Enter,
+                logical_key: bevy::input::keyboard::Key::Enter,
+                state: bevy::input::ButtonState::Released,
+                text: None,
+                repeat: false,
+                window: window.0,
+            });
+            focus.clear();
+            intents.0.extend([
+                Action::Step,
+                Action::Step,
+                Action::Step,
+                Action::Step,
+                Action::Save,
+            ]);
+        }
+        3 => {
+            assert_eq!(game.sim.world.provinces[1].industries[0], 2);
+            assert!(options.save.exists());
+            if let Some(path) = &options.capture {
+                commands
+                    .spawn((
+                        bevy::render::view::screenshot::Screenshot::primary_window(),
+                        CaptureKind(1),
+                    ))
+                    .observe(verify_native_capture)
+                    .observe(bevy::render::view::screenshot::save_to_disk(
+                        path.with_extension("settlement.png"),
+                    ));
+            }
+            intents.0.extend([Action::Step, Action::Load]);
+        }
+        4 => {
+            assert_eq!(game.sim.world.day, 5);
+            assert!(game.notice.contains("loaded"));
+            intents.0.extend([Action::Trade, Action::View]);
+        }
+        5 => {
+            assert!(!game.sim.world.countries[0].trade_open);
+            assert!(!game.detail);
+        }
+        6 => {
+            if start.elapsed() < Duration::from_secs(12) {
+                return;
+            }
+            if let Some(path) = &options.capture {
+                commands
+                    .spawn((
+                        bevy::render::view::screenshot::Screenshot::primary_window(),
+                        CaptureKind(2),
+                    ))
+                    .observe(verify_native_capture)
+                    .observe(bevy::render::view::screenshot::save_to_disk(path.clone()));
+            }
+        }
+        7 => {
+            // Do not switch scenes while the regional capture is still pending.
+            if options.capture.is_some() && telemetry.smoke_captures & 2 == 0 {
+                return;
+            }
+            rig.distance = 50.;
+            key_events.write(bevy::input::keyboard::KeyboardInput {
+                key_code: KeyCode::KeyP,
+                logical_key: bevy::input::keyboard::Key::Character("p".into()),
+                state: bevy::input::ButtonState::Pressed,
+                text: None,
+                repeat: false,
+                window: window.0,
+            });
+        }
+        8 => {
+            rig.unlimited = true;
+            key_events.write(bevy::input::keyboard::KeyboardInput {
+                key_code: KeyCode::KeyP,
+                logical_key: bevy::input::keyboard::Key::Character("p".into()),
+                state: bevy::input::ButtonState::Released,
+                text: None,
+                repeat: false,
+                window: window.0,
+            });
+        }
+        9 => {
+            if start.elapsed() < Duration::from_secs(18)
+                || camera.translation.distance(rig.transform().translation) > 0.05
+            {
+                return;
+            }
+            assert!(telemetry.fps > 0., "renderer frame counter must advance");
+            assert_eq!(
+                window.1.present_mode,
+                bevy::window::PresentMode::AutoNoVsync
+            );
+            if let Some(path) = &options.capture {
+                commands
+                    .spawn((
+                        bevy::render::view::screenshot::Screenshot::primary_window(),
+                        CaptureKind(4),
+                    ))
+                    .observe(verify_native_capture)
+                    .observe(bevy::render::view::screenshot::save_to_disk(
+                        path.with_extension("political.png"),
+                    ));
+            }
+        }
+        10.. if start.elapsed() < Duration::from_secs(22) => {}
+        _ => {
+            if options.capture.is_some() && telemetry.smoke_captures < 7 {
+                assert!(
+                    start.elapsed() < Duration::from_secs(180),
+                    "GPU captures timed out"
+                );
+                return;
+            }
+            if options.capture.is_some() {
+                assert_eq!(
+                    telemetry.smoke_captures, 7,
+                    "all three native views must be rendered and captured"
+                );
+            }
+            persistence::validate(&game.sim.world).expect("native smoke world validates");
+            info!(
+                "STATECRAFT_SMOKE_OK day={} checksum={:016x}",
+                game.sim.world.day,
+                game.sim.world.checksum()
+            );
+            exit.write(AppExit::Success);
+        }
+    }
+    telemetry.smoke_stage = telemetry.smoke_stage.saturating_add(1);
+    if !intents.0.is_empty() {
+        redraw.write(bevy::window::RequestRedraw);
+    }
+}
+
+#[derive(Component)]
+struct CaptureKind(u8);
+fn verify_native_capture(
+    captured: On<bevy::render::view::screenshot::ScreenshotCaptured>,
+    mut telemetry: ResMut<Telemetry>,
+    kinds: Query<&CaptureKind>,
+    options: Res<Options>,
+    mut commands: Commands,
+) {
+    let data = captured
+        .image
+        .data
+        .as_ref()
+        .expect("native capture has pixel data");
+    let visible = data
+        .chunks_exact(4)
+        .filter(|p| p[0] > 100 && p[1] > 100 && p[2] > 100)
+        .count();
+    let kind = kinds.get(captured.entity).expect("capture kind").0;
+    if visible > 1_000 {
+        telemetry.smoke_captures |= kind;
+        return;
+    }
+    // GPU readbacks can precede presentation after a scene switch or occlusion.
+    // Retry a later rendered frame; never certify a blank image as a visual pass.
+    if let Some(path) = &options.capture {
+        let path = match kind {
+            1 => path.with_extension("settlement.png"),
+            4 => path.with_extension("political.png"),
+            _ => path.clone(),
+        };
+        commands
+            .spawn((
+                bevy::render::view::screenshot::Screenshot::primary_window(),
+                CaptureKind(kind),
+            ))
+            .observe(verify_native_capture)
+            .observe(bevy::render::view::screenshot::save_to_disk(path));
+    }
+}
+
+/// Keep first-use shader preparation moving even while the initial world is paused.
+/// After warmup the normal reactive camera pacing owns redraws again.
+pub fn warm_up_renderer(
+    time: Res<Time<Real>>,
+    mut frames: Local<u32>,
+    mut redraw: MessageWriter<bevy::window::RequestRedraw>,
+) {
+    *frames = frames.saturating_add(1);
+    if time.elapsed_secs() < 6. || *frames < 60 {
+        redraw.write(bevy::window::RequestRedraw);
+    }
+}
+
+/// A still capture of the normal launch view, without scripted economic actions.
+#[allow(clippy::too_many_arguments)]
+pub fn capture_still(
+    options: Res<Options>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut started: Local<Option<Instant>>,
+    mut rig: ResMut<crate::camera::Rig>,
+    mut style: ResMut<crate::landscape::MapStyle>,
+    mut requested: Local<bool>,
+    mut commands: Commands,
+    mut redraw: MessageWriter<bevy::window::RequestRedraw>,
+) {
+    if options.smoke || options.capture.is_none() || *requested {
+        return;
+    }
+    // The finite still workflow owns its framing; interactive play is unchanged.
+    *rig = crate::camera::Rig::default();
+    style.mode = 2;
+    redraw.write(bevy::window::RequestRedraw);
+    if !window.focused {
+        return;
+    }
+    if started.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(10) {
+        return;
+    }
+    *requested = true;
+    commands
+        .spawn(bevy::render::view::screenshot::Screenshot::primary_window())
+        .observe(save_still);
+}
+fn save_still(
+    captured: On<bevy::render::view::screenshot::ScreenshotCaptured>,
+    options: Res<Options>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let data = captured.image.data.as_ref().expect("still pixel data");
+    if data
+        .chunks_exact(4)
+        .filter(|p| p[0] > 100 && p[1] > 100 && p[2] > 100)
+        .count()
+        < 1000
+    {
+        commands
+            .spawn(bevy::render::view::screenshot::Screenshot::primary_window())
+            .observe(save_still);
+        return;
+    }
+    let path = options.capture.as_ref().expect("still output path");
+    captured
+        .image
+        .clone()
+        .try_into_dynamic()
+        .expect("PNG compatible capture")
+        .save(path)
+        .expect("write native still");
+    info!("STATECRAFT_STILL_OK {}", path.display());
+    exit.write(AppExit::Success);
+}

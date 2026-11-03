@@ -1,0 +1,187 @@
+# Foundation architecture
+
+## Boundaries
+
+The Cargo workspace contains two crates. `statecraft_sim` is a normal Rust library
+with serde/serde_json; it has no Bevy, GPU, filesystem dependency in the update
+rules, external service, wall-clock-driven rule or renderer type. Its headless
+binary runs without a display. `statecraft` is the Bevy application: native window,
+input, camera, procedural geometry, UI, scheduling and checkpoint commands.
+
+`model.rs` defines domain state, IDs, recipes and command types. `scenario.rs`
+authors the small world and generates the larger measurement fixture. `economy.rs`
+owns phase execution and reusable scratch buffers. `persistence.rs` is an I/O
+adapter around a versioned, validated world. In the game, `runtime.rs` translates
+intent into commands, `camera.rs` handles presentation coordinates, `scene.rs`
+maintains visual entities and `ui.rs` publishes inspectors and controls.
+
+**Authoritative simulation data is not a Bevy entity graph.** Countries, provinces,
+settlements, inventories and shipments live in contiguous vectors and small arrays.
+An ECS entity represents a visual town, terrain piece or bounded cargo marker, not
+every worker, batch or tonne. Inspection reads the same world that headless tests
+execute. Presentation cannot set production efficiency, grant an AI resource, or
+advance the calendar by changing an animation.
+
+## Determinism and units
+
+One step is one economic day. Frame time only schedules whole steps. All economic
+quantities are integer tonnes, prices and balances are indivisible credits, energy
+is MWh/day, and employment is workers used in daily batches. Province map coordinates
+are fixed-point hundredths; only rendering converts them to floats. This deliberately
+sacrifices fractional recipe precision for a small, inspectable initial model. A
+future finer quantity unit can retain integer accounting; increasing tick frequency
+is not the same as increasing economic fidelity.
+
+IDs are typed, stable vector indices. IDs equal their slot, are never compacted or
+reused, and are validated on load. This milestone has no destruction of countries
+or provinces. Before entity deletion is introduced, add tombstones or generation
+checks rather than allowing stale save/command references to name another object.
+Ownership is a province field, separate from spatial identity; border changes can
+later update ownership without replacing the geographic object.
+
+The world uses ordered vectors, explicit iteration and rotating priorities, with
+no hash-map iteration, floating-point economic reductions or shared mutable RNG.
+The scenario is authored; no stochastic generator or fake weather is needed yet.
+The saved `World` derives equality, and its canonical JSON has a stable diagnostic
+FNV checksum. Timings and scratch buffers live outside it. Exact continuation is
+tested after serialization and after repeating a command sequence. This is a
+foundation for replay, not a shipped replay file format or a cryptographic checksum.
+
+## Daily phases
+
+1. Advance the integer day; reset daily reports, route usage and reusable buffers.
+2. Deliver due cargo and count all remaining destination reservations.
+3. Finish funded construction jobs when their five-day timer expires.
+4. Plan national working buffers from installed recipes and actual population;
+   owners can fund limited enterprise working capital from household savings.
+5. Produce: allocate proportional local workforce and energy shares, limit batches
+   by available inputs, ore, storage and wage cash; consume inputs/pay wages now,
+   then publish every producer's outputs together.
+6. Households buy food and tools from existing stocks, bounded by their money.
+7. Form national offers and bids, match paid trades on available routes, reserve
+   cargo/storage, then move quotes gradually in response to order imbalance.
+8. Distribute realised enterprise profits, disburse the government's household
+   transfer budget, and run weekly AI investment through the command validator.
+
+All new output is staged, preventing a downstream industry from consuming the
+same day's upstream output because of its position in an iteration. Countries
+share no inventory, labour or electricity. Scarce resources/cash are visited in
+rotating province order. Within a province, proportional labour/energy allocations
+consider viable, input-backed work, not vacancies in idle/fully stocked industries.
+They use integer batches, so some indivisible remainder can idle. Full market matching
+rotates good/country order and never guarantees perfect pro-rata welfare.
+
+## Physical and financial conservation
+
+Each recipe has one output and an explicit input array. Mining removes finite ore
+reserves. Agriculture consumes permitted farmland capacity rather than an ore-like
+deposit. A country has a 2,000-tonne storage limit per good. Working buffers also
+limit unsold production, avoiding endlessly paying miners to fill a warehouse with
+goods nobody orders. These buffers include observed export demand; shortages and
+excess stocks remain possible. Bottleneck enums expose the limiting cause.
+
+For each good, tests reconcile initial stock plus cumulative production against
+current stock **including transit**, recipe inputs, household consumption and
+construction material consumption. Recipes transform goods; a single total mass
+number across differently defined goods is not an appropriate invariant.
+
+The model has three aggregate accounts per country: treasury, enterprises, and
+households/owners. Wages transfer enterprise cash to households. Household purchases
+transfer cash back, with a 20% sales tax paid from the receipts. Foreign buyers pay
+foreign sellers at departure, with the seller's tax going to its own treasury.
+Construction transfers treasury funds to domestic contractors (aggregated into the
+enterprise account) and consumes tools/steel. Capital payments are not operating
+profit. Realised operating profits go to owners as dividends. Owners can invest
+up to a quarter of savings per day when enterprise cash falls below a buffer based
+on five days of installed wages and two days of food imports. Government transfers
+disburse 1/60 of held treasury cash per day to households, rather than minting income
+or letting every tax receipt disappear into an indefinitely growing idle balance.
+
+These are explicit initial budget rules, not a model of wages, banks, social
+services or private company balance sheets. **Total world money is conserved**
+through all operations, including AI investment. No external buyer, automatic
+deficit loan, free imported input or synthetic GDP is present. Insolvent actors
+cannot purchase cargo or pay workers. GDP is deliberately omitted until a
+consistent national-accounts definition is implemented.
+
+## Market and logistics abstractions
+
+Domestic goods currently pool instantly within each country. There are no local
+roads, warehouses, individual vehicles or transport prices yet. This is the largest
+intentional simplification. International routes share a daily tonne capacity
+across all goods and both directions, with two/three-day transit times. A paid
+shipment removes seller stock immediately, reserves buyer storage, and arrives
+only on its scheduled day. Closing trade prevents new orders; it does not erase
+contracts or duplicate cargo. A route lookup table is built into reusable scratch
+storage, avoiding a full route scan for every buyer/seller/good pair.
+
+The price board is one global spot quote per good. Submitted orders are individually
+bounded by available cash; actual matching rechecks the shared account and capacity,
+so multiple goods cannot overdraw it. Quotes respond by at most roughly 5% per day
+(minimum one indivisible credit), with explicit one-quarter/four-times base bounds.
+Orders target working buffers, not supply/demand curves or negotiated limit orders.
+There are no freight fees, local prices, arbitrage, currency conversions, tariffs
+or borrowing. The larger fixture contains connected three-country regions sharing
+this quote board, not a claim to reproduce all complexities of a 96-country world.
+
+Specialisation starts from resource endowments and installed capital: Aster has
+manufacturing, Marov ore/steel, Veyra agriculture/food. They use exactly the same
+production, consumption, account and market rules. AI plans weekly from observable
+shortages and input/power access, and calls the same paid, timed build command as
+the player. It has no resource grants, future knowledge or reserved trade share.
+It is a modest investor, not strategic diplomacy or a complete economic optimizer.
+
+## Scheduling, rendering and measurement
+
+The game schedules at most eight daily steps per update with a three-millisecond
+work budget. Backlog is bounded, focus loss clears it, and pause/sleep do not force
+later catch-up. Speed changes do not alter a recipe or the length of an economic
+day. Single-day stepping works paused. Simulation remains serial because the
+current work is small and global trade settlement is shared state. Bevy can
+parallelize independent rendering tasks. Only split country planning/production
+after measurements justify it, using immutable inputs and per-country output
+buffers followed by a stable serial commit. Never allow thread scheduling to
+choose a market winner or reduction order.
+
+Shared primitive mesh/material handles, bounded cosmetic town growth, no shadow
+maps, 4x MSAA for map edges, a bounded pool of 48 indicative cargo markers, and camera culling keep
+the small scene inexpensive. Province meshes are created on load; town geometry
+rebuilds only when installed capacity or construction visibility changes. Strategic
+arcs are presentation, not a simulated geometry route. Settlement view now enters a separate local stage keyed to the selected province;
+it is not a second economic simulation. The visual map milestone in
+`map-milestone.md` supersedes the original flat-board renderer description. UI economic
+text publishes up to 4 Hz and changes only when values differ. Camera movement
+uses continuous updates paced by display VSync, watching uses 30 Hz, and paused/unfocused
+idle uses 1 Hz. F10 explicitly enables uncapped continuous benchmarking. No invisible city
+details, animated citizens, dynamic ocean shader or per-tonne mesh are simulated.
+
+The headless runner records p50/p95/max wall time per tick plus repeatability
+checksums. The native footer shows update cadence, last/peak simulation time and
+backlog deferrals. Timing includes no render work in headless mode. Neither update
+FPS nor a short run measures GPU present latency, thermal behavior, power draw or
+long-session comfort; use Instruments/Metal System Trace on a developed world for
+those questions. The [verification record](verification.md) reports actual checks.
+
+## Saves, assets and dependency choices
+
+Checkpoints have format, schema version and ruleset ID (`foundation-1`). The decoder
+rejects unknown versions/rules, oversize payloads, invalid IDs, negative/unsafe
+accounts, unsupported capacities, invalid route/date references and overbooked
+incoming inventory. It validates a temporary world before the app replaces live
+state. Same-directory temporary writes are flushed and atomically renamed; a
+previous valid file is saved first. Derived buffers rebuild after loading. Startup
+and manual load recover the previous checkpoint and stay paused. There is no
+automatic save-on-exit. Industrialise saves are intentionally incompatible.
+
+The font is embedded at compile time with its licence/provenance. Other graphics
+are procedural; there are no runtime filesystem assets or network requests. The
+macOS bundle contains one executable and metadata. Rust 1.97.1 meets Bevy 0.20.1's
+MSRV; the engine is pinned exactly and Cargo.lock pins the dependency graph. We
+enable only the needed rendering/UI/window features rather than audio, glTF,
+physics, a plugin stack or an asset processor. References:
+[Bevy release/package](https://docs.rs/crate/bevy/0.20.1),
+[feature definitions](https://github.com/bevyengine/bevy/blob/v0.20.1/Cargo.toml).
+
+Remaining deliberate limits are listed in the [roadmap](roadmap.md). Avoid scaling
+these initial five-good constants to 104 goods before local transport, actor
+budgets, richer recipes and a versioned content registry have been validated.
