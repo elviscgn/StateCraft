@@ -14,3 +14,5 @@ pub use geography::{GeoPolygon, earth_catalog, earth_world};
 
 pub mod natural;
 pub mod terrain;
+
+pub mod provincial_freight;
