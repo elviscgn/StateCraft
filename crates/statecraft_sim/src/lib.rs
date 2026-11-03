@@ -11,3 +11,6 @@ pub use scenario::{small_world, stress_world};
 
 pub mod geography;
 pub use geography::{GeoPolygon, earth_catalog, earth_world};
+
+pub mod natural;
+pub mod terrain;

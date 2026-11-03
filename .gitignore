@@ -4,3 +4,5 @@
 /saves/
 /artifacts/local/
 *.trace.json
+
+/.cache/

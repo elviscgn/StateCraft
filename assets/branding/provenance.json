@@ -1,0 +1,8 @@
+{
+  "source": "Original factory-and-sun light/dark PNGs supplied in this conversation",
+  "edits": "None; preserved byte-for-byte",
+  "sha256": {
+    "statecraft-light.png": "50bdf43f6294e737ddb681e6a4e4a2b2b28373f99744930c7613cb31af4b90c3",
+    "statecraft-dark.png": "0489f46e4e4169a1c9b41eaf1506711a07889e863cf3a44516ba04b6d6e56bf2"
+  }
+}

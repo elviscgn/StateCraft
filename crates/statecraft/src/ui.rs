@@ -12,11 +12,11 @@ use bevy::{
 };
 use statecraft_sim::{Build, Good, Industry};
 
-const INK: Color = Color::srgb(0.88, 0.90, 0.86);
-const MUTED: Color = Color::srgb(0.54, 0.65, 0.66);
-const ACCENT: Color = Color::srgb(0.88, 0.73, 0.46);
-const PANEL: Color = Color::srgba(0.055, 0.095, 0.12, 0.97);
-const LINE: Color = Color::srgb(0.18, 0.29, 0.31);
+pub(crate) const INK: Color = Color::srgb(0.88, 0.90, 0.86);
+pub(crate) const MUTED: Color = Color::srgb(0.54, 0.65, 0.66);
+pub(crate) const ACCENT: Color = Color::srgb(0.88, 0.73, 0.46);
+pub(crate) const PANEL: Color = Color::srgba(0.055, 0.095, 0.12, 0.97);
+pub(crate) const LINE: Color = Color::srgb(0.18, 0.29, 0.31);
 
 #[derive(Component, Clone, Copy)]
 pub enum Field {
@@ -52,7 +52,7 @@ pub struct DetailPanel;
 #[derive(Component)]
 pub struct ProvincePanel;
 
-fn label(
+pub(crate) fn label(
     parent: &mut ChildSpawnerCommands,
     value: impl Into<String>,
     size: f32,
@@ -91,7 +91,7 @@ fn rule(parent: &mut ChildSpawnerCommands) {
         BackgroundColor(LINE),
     ));
 }
-fn button(
+pub(crate) fn button(
     parent: &mut ChildSpawnerCommands,
     title: &str,
     action: Action,
@@ -135,7 +135,7 @@ fn side_node(left: bool) -> Node {
         bottom: px(156),
         left: if left { px(16) } else { Val::Auto },
         right: if left { Val::Auto } else { px(16) },
-        width: px(if left { 272 } else { 256 }),
+        width: px(if left { 246 } else { 246 }),
         padding: UiRect::all(px(16)),
         flex_direction: FlexDirection::Column,
         row_gap: px(7),
@@ -149,7 +149,9 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
     fonts
         .insert(
             bevy::asset::AssetId::default(),
-            Font::from_bytes(include_bytes!("../../../assets/fonts/dm-sans-500.ttf").to_vec()),
+            Font::from_bytes(
+                include_bytes!("../../../assets/fonts/work-sans-variable.ttf").to_vec(),
+            ),
         )
         .expect("default font asset ID is valid");
     commands
@@ -160,7 +162,12 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
                 left: px(0),
                 right: px(0),
                 height: px(72),
-                padding: UiRect::axes(px(24), px(12)),
+                padding: UiRect {
+                    left: px(68),
+                    right: px(18),
+                    top: px(12),
+                    bottom: px(12),
+                },
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
                 column_gap: px(22),
@@ -174,16 +181,16 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
                 ..default()
             })
             .with_children(|brand| {
-                label(brand, "STATECRAFT", 24.0, INK);
-                label(brand, "ECONOMIES  /  NATIONS  /  CONSEQUENCES", 9.0, MUTED);
+                label(brand, "StateCraft", 24.0, INK);
+                label(brand, "ECONOMY & POWER", 9.0, MUTED);
             });
             bar.spawn(Node {
                 flex_direction: FlexDirection::Column,
                 ..default()
             })
             .with_children(|title| {
-                label(title, "EARTH  /  FICTIONAL NATIONS", 14.0, ACCENT);
-                label(title, "A world of mutual dependence", 11.0, MUTED);
+                label(title, "Earth · Fictional nations", 14.0, ACCENT);
+                label(title, "An offline world", 11.0, MUTED);
             });
             dynamic(bar, Field::Calendar, 15.0, INK);
             bar.spawn(Node {
@@ -198,12 +205,14 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
                 button(controls, "+ Day", Action::Step, px(64), None);
                 button(controls, "Save", Action::Save, px(56), None);
                 button(controls, "Load", Action::Load, px(56), None);
+                button(controls, "Theme", Action::Theme, px(58), None);
+                button(controls, "Menu", Action::Menu, px(54), None);
             });
         });
     commands.spawn((side_node(true),BackgroundColor(PANEL),BorderColor::all(LINE),ProvincePanel)).with_children(|panel| {
-        label(panel,"01  /  PROVINCE",11.0,ACCENT);
-        dynamic(panel,Field::ProvinceTitle,26.0,INK);
-        dynamic(panel,Field::ProvinceInfo,13.0,MUTED);
+        label(panel,"SELECTED TERRITORY",11.0,ACCENT);
+        dynamic(panel,Field::ProvinceTitle,22.0,INK);
+        dynamic(panel,Field::ProvinceInfo,12.0,MUTED);
         panel.spawn((Node{flex_direction:FlexDirection::Column,row_gap:px(7),..default()},DetailPanel)).with_children(|panel|{
         rule(panel);
         label(panel,"PRODUCTION  /  TODAY",11.0,ACCENT);
@@ -230,7 +239,7 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
             BorderColor::all(LINE),
         ))
         .with_children(|panel| {
-            label(panel, "02  /  GLOBAL EXCHANGE", 11.0, ACCENT);
+            label(panel, "GLOBAL MARKET", 11.0, ACCENT);
             label(panel, "The price of dependence", 20.0, INK);
             label(panel, "Credits / tonne · Orders / day", 11.0, MUTED);
             for g in Good::ALL {
@@ -369,6 +378,7 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn refresh(
     game: Res<Game>,
+    brand: Res<crate::branding::BrandState>,
     clock: Res<GameClock>,
     telemetry: Res<Telemetry>,
     time: Res<Time<Real>>,
@@ -700,6 +710,7 @@ pub fn refresh(
                     "VSYNC [F10]"
                 }
             ),
+            Field::Performance if !brand.diagnostics => "Click territory · Tab nations · H focus · B lead · Enter construction · P map · F8 theme · F1 menu · F3 diagnostics".into(),
             Field::Performance => format!(
                 "P: AUTO / POLITICAL / GEOGRAPHY   ·   WASD PAN   ·   Q/E ORBIT   ·   WHEEL ZOOM   ·   ENTER CONSTRUCTION   ·   F5 / F9 CHECKPOINT       {:.0} FPS  |  SIM {:.3} ms  (peak {:.3})  |  {} countries / {} provinces  |  delayed ticks {}",
                 telemetry.fps,
@@ -744,6 +755,7 @@ pub fn label_buttons(
 }
 
 pub fn button_colors(
+    brand: Res<crate::branding::BrandState>,
     mut buttons: Query<(
         &Hovered,
         Has<Pressed>,
@@ -752,15 +764,16 @@ pub fn button_colors(
         &mut BorderColor,
     )>,
 ) {
+    let p = brand.palette();
     for (hovered, pressed, available, mut color, mut border) in &mut buttons {
         let (background, outline) = if !available.0 {
-            (Color::srgb(0.07, 0.12, 0.14), Color::srgb(0.12, 0.20, 0.22))
+            (p.disabled, p.line)
         } else if pressed {
-            (Color::srgb(0.25, 0.42, 0.40), ACCENT)
+            (p.pressed, p.accent)
         } else if hovered.get() {
-            (Color::srgb(0.17, 0.29, 0.30), ACCENT)
+            (p.hover, p.accent)
         } else {
-            (Color::srgb(0.10, 0.18, 0.21), LINE)
+            (p.button, p.line)
         };
         if color.0 != background {
             color.0 = background;

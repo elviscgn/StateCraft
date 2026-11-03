@@ -134,6 +134,7 @@ fn contains(point: Vec2, polygon: &[[i32; 2]]) -> bool {
 #[allow(clippy::too_many_arguments)]
 pub fn control(
     time: Res<Time<Real>>,
+    brand: Res<crate::branding::BrandState>,
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
@@ -148,6 +149,9 @@ pub fn control(
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
 ) {
+    if brand.open {
+        return;
+    }
     if !window.focused {
         let transform = rig.transform();
         if *camera.2 != transform {

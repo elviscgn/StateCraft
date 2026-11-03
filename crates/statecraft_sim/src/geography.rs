@@ -128,6 +128,20 @@ pub fn earth_world() -> World {
             position: p.center,
         })
         .collect();
+    w.deposits = crate::natural::east_african_deposits();
+    for p in &mut w.provinces {
+        let iron: Vec<_> = w
+            .deposits
+            .iter()
+            .filter(|d| {
+                d.province == p.id && d.resource_type == crate::natural::ResourceType::IronOre
+            })
+            .collect();
+        if !iron.is_empty() {
+            p.iron_deposit = iron.iter().map(|d| d.quantity).sum::<u64>() as u32;
+            p.industries[Industry::Mine.index()] = 1;
+        }
+    }
     w.routes.clear();
     // A bounded initial corridor graph; this is still the existing paid trade model,
     // not a port network or an entitlement to international trade.

@@ -13,6 +13,8 @@ pub struct Options {
     pub capture: Option<PathBuf>,
     pub focus_country: Option<String>,
     pub capture_mode: u8,
+    pub light_theme: bool,
+    pub capture_menu: bool,
 }
 impl Options {
     pub fn parse() -> Self {
@@ -25,6 +27,8 @@ impl Options {
         let mut capture = None;
         let mut focus_country = None;
         let mut capture_mode = 2;
+        let mut light_theme = false;
+        let mut capture_menu = false;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -42,6 +46,8 @@ impl Options {
                         args.next().expect("--capture needs a PNG path"),
                     ))
                 }
+                "--light" => light_theme = true,
+                "--capture-menu" => capture_menu = true,
                 "--focus-country" => {
                     focus_country = Some(args.next().expect("--focus-country needs a name"))
                 }
@@ -70,6 +76,8 @@ impl Options {
             earth_smoke,
             focus_country,
             capture_mode,
+            light_theme,
+            capture_menu,
             capture,
         }
     }
@@ -188,6 +196,11 @@ pub enum Action {
     Select(ProvinceId),
     View,
     Home,
+    Diagnostics,
+    Menu,
+    ResumeMenu,
+    Theme,
+    Credits,
     Focus,
     Lead,
     Build(Build),
@@ -200,11 +213,15 @@ pub struct Intents(pub Vec<Action>);
 
 pub fn keyboard(
     keys: Res<ButtonInput<KeyCode>>,
+    brand: Res<crate::branding::BrandState>,
     game: Res<Game>,
     mut intents: ResMut<Intents>,
     focus: Res<bevy::input_focus::InputFocus>,
     buttons: Query<(), With<bevy::ui_widgets::Button>>,
 ) {
+    if brand.open {
+        return;
+    }
     let button_focused = focus.get().is_some_and(|entity| buttons.contains(entity));
     let shortcuts = [
         (KeyCode::Space, Action::Pause),
@@ -285,12 +302,31 @@ pub fn apply_intents(
     mut game: ResMut<Game>,
     mut clock: ResMut<GameClock>,
     options: Res<Options>,
+    mut brand: ResMut<crate::branding::BrandState>,
     mut rig: ResMut<crate::camera::Rig>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
 ) {
     for action in intents.0.drain(..) {
         debug!(?action, "Applying player intent");
         match action {
+            Action::Diagnostics => brand.diagnostics = !brand.diagnostics,
+            Action::Menu => {
+                brand.open = !brand.open;
+                clock.paused = true;
+            }
+            Action::ResumeMenu => {
+                brand.open = false;
+                brand.credits = false;
+            }
+            Action::Credits => brand.credits = !brand.credits,
+            Action::Theme => {
+                brand.dark = !brand.dark;
+                let p = options.save.with_file_name("theme.txt");
+                if let Some(parent) = p.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::write(p, if brand.dark { "dark" } else { "light" });
+            }
             Action::Pause => {
                 clock.paused = !clock.paused;
                 clock.accumulator = 0.0;

@@ -20,12 +20,22 @@ impl Plugin for PerformancePlugin {
         app.insert_resource(frames.clone());
         app.sub_app_mut(RenderApp)
             .insert_resource(frames)
-            .add_systems(Render, count_frames.in_set(RenderSystems::Cleanup));
+            .add_systems(
+                Render,
+                count_frames
+                    .in_set(RenderSystems::Render)
+                    .before(bevy::render::renderer::render_system),
+            );
         app.add_systems(Update, sample_frames.before(crate::ui::refresh));
     }
 }
-fn count_frames(frames: Res<RenderedFrames>) {
-    frames.0.fetch_add(1, Ordering::Relaxed);
+fn count_frames(
+    frames: Res<RenderedFrames>,
+    windows: Query<&bevy::render::view::window::ExtractedWindow>,
+) {
+    if windows.iter().any(|w| w.swap_chain_texture.is_some()) {
+        frames.0.fetch_add(1, Ordering::Relaxed);
+    }
 }
 fn sample_frames(
     frames: Res<RenderedFrames>,

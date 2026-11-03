@@ -1,0 +1,24 @@
+StateCraft branding
+Original factory-and-sun light and dark artwork supplied for this project, preserved unchanged.
+Typography: Work Sans by Wei Huang and the Work Sans Project Authors; SIL Open Font License 1.1.
+
+Regional terrain
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90.
+Source resolution 90 m; this bounded East African window is resampled to 256 samples per degree.
+
+Land cover
+© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
+WorldCover 2021 v200, Creative Commons Attribution 4.0. DOI: 10.5281/zenodo.7254221.
+
+Minerals
+Mineral Resources Data System, U.S. Geological Survey. Source positions and commodities retained with record URLs.
+Quantities, quality and difficulty are gameplay estimates, not measured reserves or assay grades.
+
+Global foundation
+NOAA NGDC ETOPO1 (Amante & Eakins, 2009), sampled through Marine Institute ERDDAP.
+Fictional political source: user supplied Natural Earth/GSHHS-derived GeoJSON; Azania name normalized on import.
+Global colour: Natural Earth I 1:50m v3.2.0, public domain. Made with Natural Earth.
+GEBCO terms were reviewed; no GEBCO grid is packaged in this slice. Coastal potential does not imply navigable harbour depth.
+
+No data provider or governmental endorsement of StateCraft is implied.

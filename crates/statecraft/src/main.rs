@@ -1,7 +1,9 @@
+mod branding;
 mod camera;
 mod earth;
 mod landscape;
 mod performance;
+mod region;
 mod runtime;
 mod scene;
 mod ui;
@@ -31,9 +33,11 @@ fn main() {
         .insert_resource(rig)
         .insert_resource(options)
         .init_resource::<Intents>()
+        .init_resource::<branding::BrandState>()
         .init_resource::<GameClock>()
         .init_resource::<Telemetry>()
         .init_resource::<earth::EarthCache>()
+        .init_resource::<region::RegionalPaint>()
         .init_resource::<landscape::MapStyle>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -50,12 +54,13 @@ fn main() {
             ..default()
         }))
         .add_plugins(performance::PerformancePlugin)
-        .add_systems(Startup, (scene::setup, ui::setup).chain())
+        .add_systems(Startup, (scene::setup, ui::setup, branding::setup).chain())
         .add_systems(
             Update,
             (
                 warm_up_renderer,
                 capture_still,
+                branding::keyboard,
                 keyboard,
                 apply_intents,
                 drive_simulation,
@@ -63,10 +68,13 @@ fn main() {
                 scene::sync_scene,
                 landscape::update,
                 earth::update,
+                region::update,
                 scene::animate_cargo,
                 ui::refresh,
                 ui::button_colors,
                 ui::label_buttons,
+                branding::refresh,
+                branding::typography,
                 smoke_test,
             )
                 .chain(),

@@ -292,6 +292,7 @@ impl Simulation {
                 self.world.ledger.produced[output] += u64::from(made);
                 if i == Industry::Mine {
                     p.iron_deposit -= made;
+                    crate::natural::consume_iron(&mut self.world.deposits, p.id, made);
                 }
                 let workers = batches * r.workers;
                 let wages = Money::from(workers) * WAGE;

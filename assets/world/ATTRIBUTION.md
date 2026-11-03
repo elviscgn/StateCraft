@@ -1,0 +1,34 @@
+# Geographic sources and derived assets
+
+Copernicus DEM GLO-90 regional elevation, resampled to 256 samples/degree:
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
+2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+The organisations in charge of the Copernicus programme by law or by delegation do not incur
+any liability for any use of the Copernicus WorldDEM™-90.
+Full licence: [Copernicus licences](licenses/Copernicus-GLO90-license.pdf), GLO-90-F section,
+articles 4 and 6. This is a surface model including vegetation/buildings, not a surveyed bare-earth DEM.
+
+© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
+WorldCover 2021 v200, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+[dataset DOI](https://doi.org/10.5281/zenodo.7254221),
+[official access and licence](https://esa-worldcover.org/en/data-access).
+Categorical samples are resampled with mode aggregation; no claim of per-field accuracy is made.
+
+Mineral Resources Data System, U.S. Geological Survey. Geographic subset of public occurrence records.
+[USGS data policy](https://www.usgs.gov/faqs/are-usgs-reportspublications-copyrighted).
+Every occurrence retains its USGS record ID and source URL. Processing plants were excluded.
+Quantities, quality and extraction difficulty are deterministic GAMEPLAY ESTIMATES, not measured
+reserves, assays or official USGS estimates. No governmental or provider endorsement is implied.
+
+Global relief: NOAA NGDC ETOPO1, sampled at half-degree spacing through Marine Institute ERDDAP.
+See elevation-provenance.json for citation, access URL, units and hash. GEBCO terms were reviewed;
+no GEBCO tiles are included in this slice. Port suitability is a coastal terrain proxy without
+surveyed harbour bathymetry; it is not navigational information.
+
+The user supplied fictional-nation GeoJSON is retained byte-for-byte. The initial political
+catalog normalizes Capeland to Azania at import. Natural Earth/GSHHS ancestry is recorded in the
+source properties. The original HTML embedded raster was used as a development reference only. The
+packaged global raster now comes directly from Natural Earth I 1:50m v3.2.0, whose
+raster/vector data are public domain. See earth-raster-provenance.json and
+https://www.naturalearthdata.com/about/terms-of-use/ for licence, URL, hashes and processing.

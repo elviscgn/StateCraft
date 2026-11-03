@@ -310,6 +310,8 @@ pub enum MapKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct World {
     #[serde(default)]
+    pub deposits: Vec<crate::natural::Deposit>,
+    #[serde(default)]
     pub map: MapKind,
     pub day: u64,
     pub countries: Vec<Country>,

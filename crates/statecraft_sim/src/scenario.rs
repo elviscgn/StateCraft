@@ -182,6 +182,7 @@ pub fn small_world() -> World {
     .collect();
     World {
         map: MapKind::Prototype,
+        deposits: Vec::new(),
         day: 0,
         countries,
         provinces,

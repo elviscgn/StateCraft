@@ -1,0 +1,9 @@
+{
+  "dataset": "Natural Earth I 1:50m shaded relief with water, v3.2.0",
+  "url": "https://naciscdn.org/naturalearth/50m/raster/NE1_50M_SR_W.zip",
+  "licence": "Public domain",
+  "terms": "https://www.naturalearthdata.com/about/terms-of-use/",
+  "archive_sha256": "9e85417223414bbed425aea5dca0f0b4c5661fc94d4f14494140a21a08dfa450",
+  "output_sha256": "3b3de21666470c3f5d07a77edd40b2a644fefc7739751c0f50a3be7d601fb224",
+  "processing": "GDAL bounded-cache resampling to 1800x900; JPEG quality 92"
+}

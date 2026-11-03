@@ -18,6 +18,7 @@ pub struct EarthCache {
     selected: u16,
     detail: bool,
     revision: u64,
+    regional_active: bool,
     paints: Vec<Handle<StandardMaterial>>,
 }
 pub fn enabled(w: &World) -> bool {
@@ -33,21 +34,17 @@ pub fn point(p: Vec2) -> [i32; 2] {
     ]
 }
 pub fn height(p: Vec2) -> f32 {
-    let bytes = include_bytes!("../../../assets/world/etopo1-30min.bin");
-    let x = ((p.x * 4. + 180.) * 2.).clamp(0., 720.);
-    let y = ((-p.y * 4. + 90.) * 2.).clamp(0., 360.);
-    let a = x.floor() as usize;
-    let b = y.floor() as usize;
-    let sample = |x: usize, y: usize| {
-        let i = (y.min(360) * 721 + x.min(720)) * 2;
-        i16::from_le_bytes([bytes[i], bytes[i + 1]]) as f32
-    };
-    let u = x - a as f32;
-    let v = y - b as f32;
-    let metres = (sample(a, b) * (1. - u) + sample(a + 1, b) * u) * (1. - v)
-        + (sample(a, b + 1) * (1. - u) + sample(a + 1, b + 1) * u) * v;
-    metres.max(0.) * 0.00018
+    let lon = p.x as f64 * 4.;
+    let lat = -p.y as f64 * 4.;
+    let mut metres = statecraft_sim::terrain::metres(lon, lat);
+    if statecraft_sim::terrain::regional_xy(lon, lat).is_some() {
+        let t = ((lon - 36.).min(41. - lon).min(lat + 9.).min(-3. - lat) / 0.25).clamp(0., 1.);
+        let t = t * t * (3. - 2. * t);
+        metres = metres * t + statecraft_sim::terrain::global_metres(lon, lat) * (1. - t);
+    }
+    metres.max(0.) as f32 * 0.000035
 }
+
 fn mesh(points: Vec<[f32; 3]>, colors: Option<Vec<[f32; 4]>>) -> Mesh {
     let mut lookup = std::collections::HashMap::new();
     let mut vertices = Vec::new();
@@ -106,7 +103,7 @@ fn subdivide(out: &mut Vec<[f32; 3]>, t: [Vec2; 3], depth: u8) {
         if (t[1] - t[0]).perp_dot(t[2] - t[0]) > 0. {
             t.swap(1, 2);
         }
-        out.extend(t.map(|p| at(p, 0.045)));
+        out.extend(t.map(|p| at(p, 0.0005)));
     }
 }
 fn province_mesh(p: &statecraft_sim::Province) -> Mesh {
@@ -148,7 +145,7 @@ fn ribbon(
 ) {
     let side = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero() * width;
     for p in [a - side, a + side, b + side, a - side, b + side, b - side] {
-        v.push(at(p, 0.065));
+        v.push(at(p, 0.001));
         c.push(color);
     }
 }
@@ -232,7 +229,7 @@ pub fn spawn(
     texture: Handle<Image>,
 ) {
     let natural = materials.add(StandardMaterial {
-        base_color_texture: Some(texture),
+        base_color_texture: Some(texture.clone()),
         unlit: true,
         perceptual_roughness: 1.,
         ..default()
@@ -247,6 +244,9 @@ pub fn spawn(
                         -45. + x as f32 * 3.75 + i as f32 * 0.125,
                         -22.5 + z as f32 * 3.75 + j as f32 * 0.125,
                     );
+                    if crate::region::contains(p + Vec2::splat(0.0625)) {
+                        continue;
+                    }
                     for q in [
                         Vec2::ZERO,
                         Vec2::ONE,
@@ -265,6 +265,7 @@ pub fn spawn(
             ));
         }
     }
+    crate::region::spawn(root, meshes, materials, natural.clone());
     let fills: Vec<_> = w
         .countries
         .iter()
@@ -315,18 +316,26 @@ pub fn spawn(
         "Offline Earth map prepared"
     );
 }
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update(
     game: Res<Game>,
     rig: Res<Rig>,
     style: Res<crate::landscape::MapStyle>,
     mut cache: ResMut<EarthCache>,
-    mut patches: Query<(&EarthPatch, &mut MeshMaterial3d<StandardMaterial>)>,
+    // Both queries write Visibility. Their filters must prove disjointness to Bevy.
+    mut patches: Query<
+        (
+            &EarthPatch,
+            &mut MeshMaterial3d<StandardMaterial>,
+            &mut Visibility,
+        ),
+        Without<EarthMarker>,
+    >,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut edges: Query<&mut Mesh3d, With<EarthBorders>>,
     mut selected_edges: Query<&mut Mesh3d, (With<EarthSelection>, Without<EarthBorders>)>,
-    mut markers: Query<(&EarthMarker, &mut Transform, &mut Visibility)>,
+    mut markers: Query<(&EarthMarker, &mut Transform, &mut Visibility), Without<EarthPatch>>,
 ) {
     if !enabled(&game.sim.world) {
         return;
@@ -338,6 +347,9 @@ pub fn update(
         _ => ((rig.distance - 10.) / 100.).clamp(0.08, 0.55),
     };
     let mode = (blend * 30.).round() as i32 + if rig.distance < 25. { 100 } else { 0 };
+    let regional_active = !game.detail
+        && rig.distance < 12.
+        && crate::region::contains(Vec2::new(rig.target.x, rig.target.z));
     let changed = cache.owners.len() != w.provinces.len()
         || cache
             .owners
@@ -362,6 +374,7 @@ pub fn update(
         || cache.selected != game.selected.0
         || cache.detail != game.detail
         || cache.revision != game.scene_revision
+        || cache.regional_active != regional_active
     {
         let selected = w.provinces[game.selected.0 as usize].owner;
         for c in &w.countries {
@@ -374,7 +387,16 @@ pub fn update(
                 }
             }
         }
-        for (patch, mut material) in &mut patches {
+        for (patch, mut material, mut visibility) in &mut patches {
+            let hidden = regional_active;
+            let value = if hidden {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            };
+            if *visibility != value {
+                *visibility = value;
+            }
             let handle = &cache.paints[w.provinces[patch.0].owner.0 as usize];
             if material.0 != *handle {
                 material.0 = handle.clone();
@@ -398,6 +420,7 @@ pub fn update(
         cache.selected = game.selected.0;
         cache.detail = game.detail;
         cache.revision = game.scene_revision;
+        cache.regional_active = regional_active;
     }
     for (marker, mut t, mut v) in &mut markers {
         let scale = (rig.distance * 0.025).clamp(0.2, 3.);
@@ -436,8 +459,56 @@ pub fn country_label(w: &World, c: u16) -> Option<Vec2> {
 mod tests {
     use super::*;
     #[test]
+    fn territory_and_marker_visibility_queries_run_together() {
+        let world = statecraft_sim::earth_world();
+        let rig = Rig::for_world(&world);
+        let mut app = App::new();
+        app.insert_resource(Game {
+            sim: statecraft_sim::Simulation::new(world),
+            selected: ProvinceId(0),
+            detail: false,
+            notice: String::new(),
+            revision: 0,
+            scene_revision: 0,
+        })
+        .insert_resource(rig)
+        .init_resource::<crate::landscape::MapStyle>()
+        .init_resource::<EarthCache>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .add_systems(Update, update);
+        let patch = app
+            .world_mut()
+            .spawn((
+                EarthPatch(0),
+                MeshMaterial3d::<StandardMaterial>::default(),
+                Visibility::Hidden,
+            ))
+            .id();
+        let marker = app
+            .world_mut()
+            .spawn((EarthMarker(0), Transform::default(), Visibility::Hidden))
+            .id();
+        // Initializing and executing the real system catches Bevy B0001 conflicts.
+        app.update();
+        assert_eq!(
+            app.world().get::<Visibility>(patch),
+            Some(&Visibility::Inherited)
+        );
+        assert_eq!(
+            app.world().get::<Visibility>(marker),
+            Some(&Visibility::Inherited)
+        );
+        app.world_mut().resource_mut::<Game>().detail = true;
+        app.update();
+        assert_eq!(
+            app.world().get::<Visibility>(marker),
+            Some(&Visibility::Hidden)
+        );
+    }
+    #[test]
     fn real_elevation_and_projection_are_consistent() {
-        assert!(height(Vec2::new(86.9 * 0.25, -28. * 0.25)) > 0.5);
+        assert!(height(Vec2::new(86.9 * 0.25, -28. * 0.25)) > 0.1);
         assert_eq!(height(Vec2::new(-30. * 0.25, 0.)), 0.);
         let p = [39_280_000, -6_050_000];
         let q = point(geo(p));

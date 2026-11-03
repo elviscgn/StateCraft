@@ -127,6 +127,41 @@ pub fn validate(world: &World) -> Result<(), String> {
             }
         }
     }
+    if world.deposits.len() > 4096 {
+        return fail("deposit catalog size");
+    }
+    let mut deposit_ids = std::collections::BTreeSet::new();
+    for d in &world.deposits {
+        if d.id.is_empty()
+            || d.id.len() > 100
+            || !deposit_ids.insert(&d.id)
+            || !valid_name(&d.name)
+            || d.province.0 as usize >= world.provinces.len()
+            || d.position[0].unsigned_abs() > 180_000_000
+            || d.position[1].unsigned_abs() > 90_000_000
+            || d.quantity > 1_000_000_000
+            || d.quality > 1000
+            || d.extraction_difficulty > 1000
+            || d.source_id.len() > 80
+            || d.source_url.len() > 300
+        {
+            return fail("deposit reference, position or estimates");
+        }
+    }
+    for p in &world.provinces {
+        let iron: Vec<_> = world
+            .deposits
+            .iter()
+            .filter(|d| {
+                d.province == p.id && d.resource_type == crate::natural::ResourceType::IronOre
+            })
+            .collect();
+        if !iron.is_empty()
+            && iron.iter().map(|d| d.quantity).sum::<u64>() != u64::from(p.iron_deposit)
+        {
+            return fail("geological iron reserve reconciliation");
+        }
+    }
     let mut population = 0_u64;
     for (index, s) in world.settlements.iter().enumerate() {
         if s.id.0 as usize != index

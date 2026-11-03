@@ -35,5 +35,10 @@ az=shape(data['features'][8]['geometry']);assert az.covers(Point(28.23,-29.61)) 
 assert len(features)==34 and sum(f['region']=='Africa' for f in features)==11
 catalog={'schema':1,'source':'source-nations.geojson','countries':features,'provinces':provinces}
 (assets/'earth.json').write_text(json.dumps(catalog,separators=(',',':')))
-(assets/'provenance.json').write_text(json.dumps({'source_nations_sha256':hashlib.sha256((assets/'source-nations.geojson').read_bytes()).hexdigest(),'terrain_jpeg_sha256':hashlib.sha256((assets/'earth-terrain.jpg').read_bytes()).hexdigest(),'geography':'User supplied Natural Earth/GSHHS-derived GeoJSON; original retained unchanged','texture':'Unmodified TERRAIN JPEG extracted from user supplied HTML. Upstream raster attribution/licence must be confirmed before distribution.','normalization':'Capeland renamed Azania per explicit world design; shape retained, including Lesotho and Eswatini.','provinces':'8-degree geographic grid intersections, Zanzibar retained as one multi-island province. Province names and socioeconomic endowments provisional.'},indent=2))
+(assets/'provenance.json').write_text(json.dumps({'source_nations_sha256':hashlib.sha256((assets/'source-nations.geojson').read_bytes()).hexdigest(),'terrain_jpeg_sha256':hashlib.sha256((assets/'earth-terrain.jpg').read_bytes()).hexdigest(),'geography':'User supplied Natural Earth/GSHHS-derived GeoJSON; original retained unchanged','texture':'Verified public-domain Natural Earth I raster; see earth-raster-provenance.json. The original HTML embedded image was used as a development reference only.','normalization':'Capeland renamed Azania per explicit world design; shape retained, including Lesotho and Eswatini.','provinces':'8-degree geographic grid intersections, Zanzibar retained as one multi-island province. Province names and socioeconomic endowments provisional.'},indent=2))
 print(len(features),'countries;',len(provinces),'provinces;',sum(len(r) for p in provinces for g in p['geometry'] for r in g['rings']),'vertices')
+
+# Extend the same offline import workflow with bounded regional datasets.
+if '--regional' in __import__('sys').argv:
+ import subprocess,sys
+ subprocess.run([sys.executable,str(root/'scripts/prepare-region.py'),*[a for a in sys.argv[1:] if a!='--regional']],check=True)
