@@ -174,6 +174,33 @@ impl FreightWorld {
         w.stock[good.index()] -= quantity;
         Ok(true)
     }
+    /// Apply one already-bounded recipe atomically, respecting inbound reservations.
+    pub(crate) fn transform_local(
+        &mut self,
+        at: ProvinceId,
+        inputs: Inventory,
+        output: Good,
+        amount: u32,
+    ) -> Result<bool, String> {
+        let i = self.warehouse(at).ok_or("unknown warehouse")?;
+        let w = &self.warehouses[i];
+        if w.stock
+            .iter()
+            .zip(inputs)
+            .any(|(stock, input)| *stock < input)
+            || u64::from(w.stock[output.index()] - inputs[output.index()])
+                + self.incoming(at, output)
+                + u64::from(amount)
+                > u64::from(w.capacity)
+        {
+            return Ok(false);
+        }
+        for (stock, input) in self.warehouses[i].stock.iter_mut().zip(inputs) {
+            *stock -= input;
+        }
+        self.warehouses[i].stock[output.index()] += amount;
+        Ok(true)
+    }
     pub fn total_goods(&self) -> [u64; GOOD_COUNT] {
         let mut totals = [0; GOOD_COUNT];
         for w in &self.warehouses {

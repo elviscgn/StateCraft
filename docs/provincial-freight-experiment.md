@@ -27,3 +27,22 @@ Tests cover delayed local access, disconnection, route capacity, reservations,
 stock-plus-transit conservation, invalid states and exact checkpoint continuation.
 They do not establish performance at full-world scale, geographic route realism, or
 campaign integration.
+
+## Local production vertical slice
+
+`provincial_production::ProductionWorld` is another isolated checkpoint, wrapping
+one experimental freight world; it does not change or import campaign inventories.
+An opt-in site transforms warehouse inputs using the existing FoodWorks, SteelWorks
+or ToolWorks recipe. Finite scenario-provided worker and energy budgets, batch
+capacity, on-hand inputs, output storage and inbound reservations bound each site.
+A site runs at most once per day, and at most one site exists in each province;
+outputs therefore cannot feed another site locally in the same production phase.
+Cross-province inputs must be dispatched and arrive physically before use. Recipe
+transformations must be reconciled per good, not by summing unlike tonnes.
+
+The worker and energy budgets are fixed external assumptions. They are not paid
+employees, generation or a full economic system: no wages, accounts, revenue,
+prices, construction or GDP are modeled. Dispatch remains an ownership-preserving
+internal transfer. Campaign production still uses national pooling; no live save
+migration or integration is claimed. Its separate versioned checkpoint validates
+both the wrapped freight world and site owners, operating limits and daily markers.

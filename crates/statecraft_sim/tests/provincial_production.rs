@@ -1,0 +1,165 @@
+use statecraft_sim::{
+    CountryId, Good, Industry, ProvinceId,
+    provincial_freight::{FreightWorld, Link, Warehouse},
+    provincial_production::{Facility, ProductionWorld},
+};
+
+fn scenario(capacity: u32) -> ProductionWorld {
+    let warehouses = vec![
+        Warehouse {
+            province: ProvinceId(0),
+            owner: CountryId(0),
+            capacity: 20,
+            stock: [0, 0, 12, 0, 0],
+        },
+        Warehouse {
+            province: ProvinceId(1),
+            owner: CountryId(0),
+            capacity: 20,
+            stock: [0; 5],
+        },
+        Warehouse {
+            province: ProvinceId(2),
+            owner: CountryId(0),
+            capacity: 20,
+            stock: [0; 5],
+        },
+    ];
+    let links = vec![Link {
+        a: ProvinceId(0),
+        b: ProvinceId(1),
+        capacity,
+        travel_days: 2,
+        used: 0,
+    }];
+    let freight = FreightWorld::new(warehouses, links).unwrap();
+    ProductionWorld::new(
+        freight,
+        vec![
+            Facility::new(ProvinceId(0), CountryId(0), Industry::SteelWorks, 15, 6, 1),
+            Facility::new(ProvinceId(1), CountryId(0), Industry::ToolWorks, 12, 4, 1),
+        ],
+    )
+    .unwrap()
+}
+
+#[test]
+fn actual_inputs_travel_before_the_downstream_site_produces() {
+    let mut w = scenario(2);
+    let before = w.freight().total_goods();
+    assert_eq!(w.produce_day().unwrap(), vec![1, 0]);
+    assert!(w.produce_day().is_err());
+    let produced = w.freight().total_goods();
+    assert_eq!(
+        produced[Good::IronOre.index()] + 3,
+        before[Good::IronOre.index()]
+    );
+    assert_eq!(produced[Good::Steel.index()], 2);
+    assert!(
+        w.freight_mut()
+            .dispatch(CountryId(0), ProvinceId(0), ProvinceId(2), Good::Steel, 2)
+            .is_err()
+    );
+    w.freight_mut()
+        .dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Steel, 2)
+        .unwrap();
+    assert!(
+        w.freight_mut()
+            .dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Steel, 1)
+            .is_err()
+    );
+    let mut restored = ProductionWorld::decode(&w.encode().unwrap()).unwrap();
+    for expected in [vec![1, 0], vec![1, 1]] {
+        for world in [&mut w, &mut restored] {
+            world.freight_mut().step().unwrap();
+            assert_eq!(world.produce_day().unwrap(), expected);
+        }
+        assert_eq!(w, restored);
+    }
+    let totals = w.freight().total_goods();
+    assert_eq!(totals[Good::IronOre.index()], 3);
+    assert_eq!(totals[Good::Steel.index()], 4);
+    assert_eq!(totals[Good::Tools.index()], 1);
+}
+
+#[test]
+fn inputs_operating_budgets_and_reserved_storage_bound_production() {
+    let mut w = scenario(2);
+    assert_eq!(w.produce_day().unwrap(), vec![1, 0]);
+    for _ in 0..3 {
+        w.freight_mut().step().unwrap();
+        w.produce_day().unwrap();
+    }
+    w.freight_mut().step().unwrap();
+    assert_eq!(w.produce_day().unwrap(), vec![0, 0]);
+    assert_eq!(w.freight().total_goods()[Good::Steel.index()], 8);
+    let mut value: serde_json::Value = serde_json::from_slice(&w.encode().unwrap()).unwrap();
+    value["facilities"][0]["owner"] = 9.into();
+    assert!(ProductionWorld::decode(&serde_json::to_vec(&value).unwrap()).is_err());
+    value["facilities"][0]["owner"] = 0.into();
+    value["facilities"][0]["last_day"] = 999.into();
+    assert!(ProductionWorld::decode(&serde_json::to_vec(&value).unwrap()).is_err());
+    value["facilities"][0]["last_day"] = serde_json::Value::Null;
+    assert!(ProductionWorld::decode(&serde_json::to_vec(&value).unwrap()).is_err());
+}
+
+#[test]
+fn labor_energy_and_inbound_reservations_restrict_output() {
+    let warehouse = |id, stock| Warehouse {
+        province: ProvinceId(id),
+        owner: CountryId(0),
+        capacity: 3,
+        stock,
+    };
+    let link = Link {
+        a: ProvinceId(0),
+        b: ProvinceId(1),
+        capacity: 2,
+        travel_days: 2,
+        used: 0,
+    };
+    let freight = FreightWorld::new(
+        vec![warehouse(0, [0, 0, 3, 0, 0]), warehouse(1, [0, 0, 3, 2, 0])],
+        vec![link],
+    )
+    .unwrap();
+    let mut w = ProductionWorld::new(
+        freight,
+        vec![Facility::new(
+            ProvinceId(0),
+            CountryId(0),
+            Industry::SteelWorks,
+            15,
+            6,
+            1,
+        )],
+    )
+    .unwrap();
+    w.freight_mut()
+        .dispatch(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Steel, 2)
+        .unwrap();
+    // Two incoming tonnes leave too little room for a two-tonne output.
+    assert_eq!(w.produce_day().unwrap(), vec![0]);
+    w.freight_mut().step().unwrap();
+    assert_eq!(w.produce_day().unwrap(), vec![0]);
+    assert_eq!(w.freight().total_goods()[Good::Steel.index()], 2);
+
+    let freight = FreightWorld::new(vec![warehouse(0, [0, 0, 3, 0, 0])], vec![]).unwrap();
+    let mut underpowered = ProductionWorld::new(
+        freight,
+        vec![Facility::new(
+            ProvinceId(0),
+            CountryId(0),
+            Industry::SteelWorks,
+            15,
+            5,
+            1,
+        )],
+    )
+    .unwrap();
+    assert_eq!(underpowered.produce_day().unwrap(), vec![0]);
+    assert_eq!(
+        underpowered.freight().total_goods()[Good::IronOre.index()],
+        3
+    );
+}
