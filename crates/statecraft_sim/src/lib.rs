@@ -18,3 +18,5 @@ pub mod terrain;
 pub mod provincial_freight;
 
 pub mod provincial_production;
+
+pub mod inventory_migration;

@@ -47,3 +47,20 @@ prices, construction or GDP are modeled. Dispatch remains an ownership-preservin
 internal transfer. Campaign production still uses national pooling; no live save
 migration or integration is claimed. Its separate versioned checkpoint validates
 both the wrapped freight world and site owners, operating limits and daily markers.
+
+## Campaign inventory allocation prerequisite
+
+`inventory_migration::validate_allocation` checks a proposed partition of the
+current campaign's national stock into owned provincial warehouses. It first
+validates the campaign, rejects duplicate or foreign provinces, invalid capacities,
+and allocations that do not exactly reconcile each country's stock per good.
+It rejects all outstanding international cargo because contracts currently name
+countries rather than provincial destinations. A future migration must define
+arrival and reservation policy before lifting this restriction.
+
+This is a read-only feasibility check, not an applied migration or a second stock
+authority. It changes neither save data nor campaign behavior. Any later migration
+must revalidate its plan against the world it actually changes and atomically move,
+not copy, each stock unit while updating all production, household, construction
+and trade consumers to use the same local authority. Ownership changes, route
+construction, labour payments and live save migration remain unresolved.
