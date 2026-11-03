@@ -135,7 +135,7 @@ fn side_node(left: bool) -> Node {
         bottom: px(156),
         left: if left { px(16) } else { Val::Auto },
         right: if left { Val::Auto } else { px(16) },
-        width: px(if left { 246 } else { 246 }),
+        width: px(246),
         padding: UiRect::all(px(16)),
         flex_direction: FlexDirection::Column,
         row_gap: px(7),

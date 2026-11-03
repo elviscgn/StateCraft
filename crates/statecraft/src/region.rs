@@ -107,7 +107,12 @@ fn low(lon: i32, lat: i32) -> Mesh {
             let a = lon as f64 + x as f64 / 8.;
             let b = lat as f64 + 1. - z as f64 / 8.;
             v.push(vertex(a, b));
-            colors.push(natural(a, b));
+            let rgb = global_color(a, b);
+            colors.push(
+                Color::srgb(rgb[0], rgb[1], rgb[2])
+                    .to_linear()
+                    .to_f32_array(),
+            );
         }
     }
     for z in 0..8 {

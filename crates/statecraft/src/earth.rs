@@ -149,7 +149,18 @@ fn ribbon(
         c.push(color);
     }
 }
-fn borders(w: &World, regional: bool) -> Mesh {
+fn border_scale(distance: f32) -> f32 {
+    if distance < 3. {
+        0.025
+    } else if distance < 12. {
+        0.12
+    } else if distance < 25. {
+        0.4
+    } else {
+        1.
+    }
+}
+fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
     let mut edges: BTreeMap<([i32; 2], [i32; 2]), Vec<u16>> = BTreeMap::new();
     for p in &w.provinces {
         for poly in &p.geometry {
@@ -186,14 +197,18 @@ fn borders(w: &World, regional: bool) -> Mesh {
                 &mut c,
                 a.lerp(b, i as f32 / count as f32),
                 a.lerp(b, (i + 1) as f32 / count as f32),
-                if national { 0.012 } else { 0.004 },
+                if national {
+                    0.012 * scale
+                } else {
+                    0.004 * scale
+                },
                 col,
             );
         }
     }
     mesh(v, Some(c))
 }
-fn selection(w: &World, selected: usize) -> Mesh {
+fn selection(w: &World, selected: usize, scale: f32) -> Mesh {
     let mut v = Vec::new();
     let mut c = Vec::new();
     for poly in &w.provinces[selected].geometry {
@@ -212,7 +227,7 @@ fn selection(w: &World, selected: usize) -> Mesh {
                         &mut c,
                         a.lerp(b, i as f32 / count as f32),
                         a.lerp(b, (i + 1) as f32 / count as f32),
-                        0.012,
+                        0.012 * scale,
                         [0.95, 0.77, 0.34, 1.],
                     );
                 }
@@ -289,12 +304,12 @@ pub fn spawn(
         ..default()
     });
     root.spawn((
-        Mesh3d(meshes.add(borders(w, false))),
+        Mesh3d(meshes.add(borders(w, false, 1.))),
         MeshMaterial3d(line.clone()),
         EarthBorders,
     ));
     root.spawn((
-        Mesh3d(meshes.add(selection(w, 0))),
+        Mesh3d(meshes.add(selection(w, 0, 1.))),
         MeshMaterial3d(line.clone()),
         EarthSelection,
     ));
@@ -346,7 +361,16 @@ pub fn update(
         2 => 0.02,
         _ => ((rig.distance - 10.) / 100.).clamp(0.08, 0.55),
     };
-    let mode = (blend * 30.).round() as i32 + if rig.distance < 25. { 100 } else { 0 };
+    let mode = (blend * 30.).round() as i32
+        + if rig.distance < 3. {
+            300
+        } else if rig.distance < 12. {
+            200
+        } else if rig.distance < 25. {
+            100
+        } else {
+            0
+        };
     let regional_active = !game.detail
         && rig.distance < 12.
         && crate::region::contains(Vec2::new(rig.target.x, rig.target.z));
@@ -404,15 +428,21 @@ pub fn update(
         }
         if changed || cache.mode / 100 != mode / 100 || cache.revision != game.scene_revision {
             for mut edge in &mut edges {
-                *edge = Mesh3d(meshes.add(borders(w, rig.distance < 25.)));
+                *edge =
+                    Mesh3d(meshes.add(borders(w, rig.distance < 25., border_scale(rig.distance))));
             }
         }
-        if cache.selected != game.selected.0
+        if cache.mode / 100 != mode / 100
+            || cache.selected != game.selected.0
             || cache.owners.is_empty()
             || cache.revision != game.scene_revision
         {
             for mut edge in &mut selected_edges {
-                *edge = Mesh3d(meshes.add(selection(w, game.selected.0 as usize)));
+                *edge = Mesh3d(meshes.add(selection(
+                    w,
+                    game.selected.0 as usize,
+                    border_scale(rig.distance),
+                )));
             }
         }
         cache.owners = w.provinces.iter().map(|p| p.owner.0).collect();
