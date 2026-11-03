@@ -68,3 +68,19 @@ must revalidate its plan against the world it actually changes and atomically mo
 not copy, each stock unit while updating all production, household, construction
 and trade consumers to use the same local authority. Ownership changes, route
 construction, labour payments and live save migration remain unresolved.
+
+## Interactive command-line demonstration
+
+Run `cargo run --locked -p statecraft_sim --bin provincial-demo`. This is a
+separate terminal demonstration; it never reads or writes campaign saves or
+changes the playable campaign. Its scripted starting stock and accounts are
+scenario inputs, and worker and power budgets remain fixed assumptions.
+
+Enter `produce`, `dispatch 2`, `save`, `day`, `produce`, `day`, `produce`,
+then `status`. The toolworks begins without steel, cargo takes two days,
+and production on arrival pays wages from the enterprise account. `status`
+shows warehouse stocks, cargo, link usage, and both accounts. `dispatch` is
+bounded by actual stock, shared daily link capacity, and destination space.
+`save` and `load` encode and restore a validated checkpoint **in memory only**;
+it disappears on exit. `help` lists commands and `quit` exits. This is not a
+campaign integration, a transport market, or a full construction game.
