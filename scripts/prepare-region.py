@@ -19,6 +19,8 @@ PPD=256; W,H=(EAST-WEST)*PPD,(NORTH-SOUTH)*PPD
 # The verified public-domain global reference replaces the unverified embedded JPEG.
 import zipfile
 from PIL import Image
+def sha(p):
+ with p.open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
 archive=CACHE/'natural-earth.zip'
 if not archive.exists():
  if not A.fetch or A.offline:raise RuntimeError('Missing Natural Earth source cache')
@@ -33,9 +35,8 @@ Image.fromarray(rgb.astype('u1')).save(ROOT/'assets/world/earth-terrain.jpg',qua
 # Tiny colour reference for feathering the regional perimeter into the global map.
 rgb=np.asarray(Image.open(ROOT/'assets/world/earth-terrain.jpg').convert('RGB'))
 rgb[463:497,1078:1107].tofile(OUT/'global-edge.rgb')
-(ROOT/'assets/world/earth-raster-provenance.json').write_text(json.dumps(dict(dataset='Natural Earth I 1:50m shaded relief with water, v3.2.0',url='https://naciscdn.org/naturalearth/50m/raster/NE1_50M_SR_W.zip',licence='Public domain',terms='https://www.naturalearthdata.com/about/terms-of-use/',archive_sha256=hashlib.file_digest(archive.open('rb'),'sha256').hexdigest(),output_sha256=hashlib.sha256((ROOT/'assets/world/earth-terrain.jpg').read_bytes()).hexdigest(),processing='GDAL bounded-cache resampling to 1800x900; JPEG quality 92'),indent=2))
+(ROOT/'assets/world/earth-raster-provenance.json').write_text(json.dumps(dict(dataset='Natural Earth I 1:50m shaded relief with water, v3.2.0',url='https://naciscdn.org/naturalearth/50m/raster/NE1_50M_SR_W.zip',licence='Public domain',terms='https://www.naturalearthdata.com/about/terms-of-use/',archive_sha256=sha(archive),output_sha256=hashlib.sha256((ROOT/'assets/world/earth-terrain.jpg').read_bytes()).hexdigest(),processing='GDAL bounded-cache resampling to 1800x900; JPEG quality 92'),indent=2))
 sources=[]
-def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def window(url,key,side,method):
  path=CACHE/(key+'.npy')
  if not path.exists():
@@ -69,6 +70,10 @@ for lat in [-9,-6]:
   a,src=window(url,key,PPD*3,Resampling.mode);sources.append(src)
   y=(NORTH-lat-3)*PPD;x=(lon-WEST)*PPD;nx=min(PPD*3,W-x)
   landcover[y:y+PPD*3,x:x+nx]=a[:,:nx]
+# WorldCover's open-ocean nodata cells in this coastal window have zero DEM.
+# Fail on missing land coverage rather than silently treating it as farmland.
+assert np.all(height[landcover==0]==0), 'Unclassified cells contain land relief'
+landcover[landcover==0]=80
 # Surface heights in water are always zero; DSM forest/building heights are
 # retained on land. This is a surface model, not surveyed bare-earth ground.
 height[landcover==80]=0
@@ -105,5 +110,5 @@ for f in records:
   deposits.append(dict(id=ident,name=name,position=[round(x*1e6),round(y*1e6)],resource_type=kind,quantity=100000+seed%900001,quality=350+(seed>>12)%551,extraction_difficulty=250+(seed>>24)%601,discovery='Reported',province=pid,source_id=get('dep_id'),source_url=get('url')))
 deposits.sort(key=lambda d:d['id']);(OUT/'deposits.json').write_text(json.dumps(deposits,indent=2))
 (OUT/'mrds-source.gml').write_bytes(xml.read_bytes())
-manifest=dict(schema=1,bounds=[WEST,SOUTH,EAST,NORTH],width=W,height=H,samples_per_degree=PPD,layout='row-major north-to-south; height signed little-endian i16 metres; landcover ESA classes; province little-endian u16, 65535 = unassigned',datasets=sources,geology=dict(url=url,query=params,sha256=sha(xml),record_count=len(records),deposit_count=len(deposits),filter='Processing plants excluded. Multiple commodities may share one occurrence.'),estimates='Deposit quantities, grade/quality and difficulty are deterministic gameplay estimates, NOT USGS measured reserves or assay values. Source point locations/commodities are retained.',credits=['Copernicus DEM GLO-90; see ../licenses/Copernicus-GLO90-license.pdf','© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium; CC BY 4.0; https://doi.org/10.5281/zenodo.7254221','Mineral Resources Data System, U.S. Geological Survey; USGS public-domain data policy; source occurrence URLs retained'],outputs={p.name:sha(p) for p in sorted(OUT.iterdir()) if p.name!='manifest.json' and p.suffix in ['.i16','.u8','.u16','.json','.gml','.rgb']})
+manifest=dict(schema=1,bounds=[WEST,SOUTH,EAST,NORTH],width=W,height=H,samples_per_degree=PPD,layout='row-major north-to-south; height signed little-endian i16 metres; landcover ESA classes, open-ocean nodata normalized to water (80); province little-endian u16, 65535 = unassigned',datasets=sources,geology=dict(url=url,query=params,sha256=sha(xml),record_count=len(records),deposit_count=len(deposits),filter='Processing plants excluded. Multiple commodities may share one occurrence.'),estimates='Deposit quantities, grade/quality and difficulty are deterministic gameplay estimates, NOT USGS measured reserves or assay values. Source point locations/commodities are retained.',credits=['Copernicus DEM GLO-90; see ../licenses/Copernicus-GLO90-license.pdf','© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium; CC BY 4.0; https://doi.org/10.5281/zenodo.7254221','Mineral Resources Data System, U.S. Geological Survey; USGS public-domain data policy; source occurrence URLs retained'],outputs={p.name:sha(p) for p in sorted(OUT.iterdir()) if p.name!='manifest.json' and p.suffix in ['.i16','.u8','.u16','.json','.gml','.rgb']})
 (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2));print('prepared',W,H,'samples;',len(deposits),'deposits',flush=True)

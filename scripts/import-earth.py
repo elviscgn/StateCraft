@@ -1,4 +1,4 @@
-"""Offline catalog preparation. Requires shapely 2.1.2; no Python at game runtime.
+"""Offline catalog preparation. Uses scripts/geography-requirements.txt; no Python at game runtime.
 The supplied GeoJSON remains unchanged. Fixed 8-degree cells are provisional
 province geography, with stable IDs independent of mutable national ownership.
 """

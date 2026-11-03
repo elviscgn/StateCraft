@@ -9,7 +9,7 @@
   "width": 1280,
   "height": 1536,
   "samples_per_degree": 256,
-  "layout": "row-major north-to-south; height signed little-endian i16 metres; landcover ESA classes; province little-endian u16, 65535 = unassigned",
+  "layout": "row-major north-to-south; height signed little-endian i16 metres; landcover ESA classes, open-ocean nodata normalized to water (80); province little-endian u16, 65535 = unassigned",
   "datasets": [
     {
       "url": "https://copernicus-dem-90m.s3.amazonaws.com/Copernicus_DSM_COG_30_S09_00_E036_00_DEM/Copernicus_DSM_COG_30_S09_00_E036_00_DEM.tif",
@@ -311,7 +311,7 @@
     "deposits.json": "f686c2fcd4945622864e08268ac85716f5671f9ee8534a0e1f04d771f66cd173",
     "global-edge.rgb": "5e8c4b7f9c7bea81fee27c54ef13a60cfdb34cbfe516a5b80f1027d24b7280ce",
     "height.i16": "1e8eebd0825ea81f8feda9ac94a95e9e42cf94eb8ba64508c12c3983b4317254",
-    "landcover.u8": "452ca3dcf17d624936934610127ab3ecf7e7cfc420fa9d75f32271ccc54425d2",
+    "landcover.u8": "b70400b4dd217fcf64d0a4cdbbea96b23ed63bdb218b2c10a5e732f821528326",
     "mrds-source.gml": "8f5131676e7035351a3bfd5f6e07982ed1152d127db6655c17b8676db1d86efa",
     "province.u16": "b82bf0f95c17945e12ed2a8e5da40761db23335526ccbad241c3d8bc691337b1"
   }
