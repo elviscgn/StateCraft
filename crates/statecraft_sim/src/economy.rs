@@ -2,7 +2,10 @@ use crate::*;
 use std::time::{Duration, Instant};
 
 const BATCHES_PER_LEVEL: u32 = 4;
-const WAGE: Money = 2;
+pub(crate) const WAGE: Money = 2;
+pub(crate) fn wage_per_batch(workers: u32) -> Money {
+    Money::from(workers) * WAGE
+}
 const TAX_DIVISOR: Money = 5; // 20% sales tax, paid out of the seller's receipts
 
 #[derive(Default)]
@@ -237,8 +240,7 @@ impl Simulation {
                     Bottleneck::Demand,
                 );
                 limit(
-                    (c.industry_cash / (Money::from(r.workers) * WAGE)).min(i64::from(u32::MAX))
-                        as u32,
+                    (c.industry_cash / wage_per_batch(r.workers)).min(i64::from(u32::MAX)) as u32,
                     Bottleneck::Cash,
                 );
                 plans[i.index()] = batches;
@@ -275,8 +277,7 @@ impl Simulation {
                     limit(planned * p.energy / energy_demand.max(1), Bottleneck::Power);
                 }
                 limit(
-                    (c.industry_cash / (Money::from(r.workers) * WAGE)).min(i64::from(u32::MAX))
-                        as u32,
+                    (c.industry_cash / wage_per_batch(r.workers)).min(i64::from(u32::MAX)) as u32,
                     Bottleneck::Cash,
                 );
                 // Every input is removed now; all outputs become available together after planning.
@@ -295,7 +296,7 @@ impl Simulation {
                     crate::natural::consume_iron(&mut self.world.deposits, p.id, made);
                 }
                 let workers = batches * r.workers;
-                let wages = Money::from(workers) * WAGE;
+                let wages = Money::from(batches) * wage_per_batch(r.workers);
                 c.industry_cash -= wages;
                 c.household_cash += wages;
                 c.report.workers += workers;

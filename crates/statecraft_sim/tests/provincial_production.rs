@@ -1,7 +1,7 @@
 use statecraft_sim::{
     CountryId, Good, Industry, ProvinceId,
     provincial_freight::{FreightWorld, Link, Warehouse},
-    provincial_production::{Facility, ProductionWorld},
+    provincial_production::{Facility, LocalAccounts, ProductionWorld},
 };
 
 fn scenario(capacity: u32) -> ProductionWorld {
@@ -41,6 +41,62 @@ fn scenario(capacity: u32) -> ProductionWorld {
         ],
     )
     .unwrap()
+}
+
+#[test]
+fn funded_local_production_waits_for_inputs_and_pays_only_real_work() {
+    let accounts = LocalAccounts {
+        owner: CountryId(0),
+        industry_cash: 100,
+        household_cash: 10,
+    };
+    let mut w = scenario(2).with_accounts(vec![accounts]).unwrap();
+    assert_eq!(w.produce_day().unwrap(), vec![1, 0]);
+    assert_eq!(w.accounts().unwrap()[0].industry_cash, 70);
+    assert_eq!(w.accounts().unwrap()[0].household_cash, 40);
+    w.freight_mut()
+        .dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Steel, 2)
+        .unwrap();
+    let mut restored = ProductionWorld::decode(&w.encode().unwrap()).unwrap();
+    for expected in [vec![1, 0], vec![1, 0]] {
+        for state in [&mut w, &mut restored] {
+            state.freight_mut().step().unwrap();
+            assert_eq!(state.produce_day().unwrap(), expected);
+            let a = &state.accounts().unwrap()[0];
+            assert_eq!(a.industry_cash + a.household_cash, 110);
+        }
+        assert_eq!(w, restored);
+    }
+    // The delivered steel is real but the processor cannot pay its 24-credit payroll.
+    assert_eq!(w.freight().warehouses()[1].stock[Good::Steel.index()], 2);
+    assert_eq!(w.freight().total_goods()[Good::IronOre.index()], 3);
+    assert_eq!(w.freight().total_goods()[Good::Steel.index()], 6);
+    assert_eq!(w.freight().total_goods()[Good::Tools.index()], 0);
+    let mut doc: serde_json::Value = serde_json::from_slice(&w.encode().unwrap()).unwrap();
+    doc["accounts"][0]["industry_cash"] = (-1).into();
+    assert!(ProductionWorld::decode(&serde_json::to_vec(&doc).unwrap()).is_err());
+}
+
+#[test]
+fn funded_processor_produces_only_after_arrival_and_pays_households() {
+    let mut w = scenario(2)
+        .with_accounts(vec![LocalAccounts {
+            owner: CountryId(0),
+            industry_cash: 150,
+            household_cash: 0,
+        }])
+        .unwrap();
+    assert_eq!(w.produce_day().unwrap(), vec![1, 0]);
+    w.freight_mut()
+        .dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Steel, 2)
+        .unwrap();
+    w.freight_mut().step().unwrap();
+    assert_eq!(w.produce_day().unwrap(), vec![1, 0]);
+    w.freight_mut().step().unwrap();
+    assert_eq!(w.produce_day().unwrap(), vec![1, 1]);
+    assert_eq!(w.accounts().unwrap()[0].industry_cash, 36);
+    assert_eq!(w.accounts().unwrap()[0].household_cash, 114);
+    assert_eq!(w.freight().total_goods()[Good::Tools.index()], 1);
 }
 
 #[test]

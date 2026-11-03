@@ -41,9 +41,13 @@ outputs therefore cannot feed another site locally in the same production phase.
 Cross-province inputs must be dispatched and arrive physically before use. Recipe
 transformations must be reconciled per good, not by summing unlike tonnes.
 
-The worker and energy budgets are fixed external assumptions. They are not paid
-employees, generation or a full economic system: no wages, accounts, revenue,
-prices, construction or GDP are modeled. Dispatch remains an ownership-preserving
+The worker and energy budgets are fixed external assumptions, not population or
+generation. An optional funded mode limits batches by the owner's enterprise cash
+and pays wages to its household account using the campaign's wage rate. Input-starved
+or insolvent facilities pay no wages; internal dispatch does not charge freight.
+Opening balances are isolated scenario inputs, not imported campaign accounts.
+The original unfunded mode and checkpoints remain supported. Neither mode models
+sales, taxes, household purchases, construction or GDP. Dispatch remains an ownership-preserving
 internal transfer. Campaign production still uses national pooling; no live save
 migration or integration is claimed. Its separate versioned checkpoint validates
 both the wrapped freight world and site owners, operating limits and daily markers.
