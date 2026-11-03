@@ -18,6 +18,7 @@ Quantities, quality and difficulty are gameplay estimates, not measured reserves
 Global foundation
 NOAA NGDC ETOPO1 (Amante & Eakins, 2009), sampled through Marine Institute ERDDAP.
 Fictional political source: user supplied Natural Earth/GSHHS-derived GeoJSON; Azania name normalized on import.
+Zanzibar coastline ancestry: GSHHS/GSHHG by Paul Wessel and Walter H. F. Smith, LGPL v3. Geographic source files and licence texts accompany the native bundle.
 Global colour: Natural Earth I 1:50m v3.2.0, public domain. Made with Natural Earth.
 GEBCO terms were reviewed; no GEBCO grid is packaged in this slice. Coastal potential does not imply navigable harbour depth.
 

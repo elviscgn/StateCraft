@@ -32,3 +32,14 @@ source properties. The original HTML embedded raster was used as a development r
 packaged global raster now comes directly from Natural Earth I 1:50m v3.2.0, whose
 raster/vector data are public domain. See earth-raster-provenance.json and
 https://www.naturalearthdata.com/about/terms-of-use/ for licence, URL, hashes and processing.
+
+The supplied Zanzibar polygons identify GSHHS as their coastline source. GSHHG
+(the combined GSHHS/WDBII distribution), by Paul Wessel and Walter H. F. Smith,
+is distributed under LGPL v3. Retained notices: [LGPL](licenses/GSHHG-LGPL-3.0.txt)
+and its incorporated [GPL](licenses/GSHHG-GPL-3.0.txt). Upstream source and licence:
+https://github.com/GenericMappingTools/gshhg-gmt . The supplied GeoJSON, derived
+province catalog and importer source remain available for modification; the
+native bundle includes these geographic source files and licence notices. No
+upstream coastline version was specified by the supplied file, so its exact
+version is not asserted. National grouping and province clipping are StateCraft
+modifications, not upstream geographic claims.

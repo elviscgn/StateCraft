@@ -13,6 +13,14 @@ case "${1:-}" in
 esac
 bundle="$PWD/dist/StateCraft.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+# Ship redistribution notices and editable source for GSHHG-derived geography.
+notices="$bundle/Contents/Resources/Licenses"
+geography="$bundle/Contents/Resources/Geography"
+mkdir -p "$notices" "$geography/scripts" "$geography/assets/world"
+cp assets/fonts/worksans-OFL.txt assets/world/licenses/* "$notices/"
+cp assets/world/ATTRIBUTION.md assets/world/credits.txt "$notices/"
+cp assets/world/source-nations.geojson assets/world/earth.json assets/world/reference-labels.json assets/world/earth-terrain.jpg assets/world/earth-raster-provenance.json "$geography/assets/world/"
+cp scripts/import-earth.py scripts/prepare-region.py scripts/geography-requirements.txt "$geography/scripts/"
 cp "target/$profile/statecraft" "$bundle/Contents/MacOS/statecraft"
 cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
