@@ -192,6 +192,9 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
             [0.06, 0.09, 0.08, 1.]
         };
         for i in 0..count {
+            if crate::region::contains(a.lerp(b, (i as f32 + 0.5) / count as f32)) {
+                continue;
+            }
             ribbon(
                 &mut v,
                 &mut c,
@@ -206,6 +209,28 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
             );
         }
     }
+    crate::coast::edges(|a, b, left, right| {
+        let national = match (left, right) {
+            (Some(a), Some(b)) => {
+                w.provinces[a.0 as usize].owner != w.provinces[b.0 as usize].owner
+            }
+            _ => true,
+        };
+        if national || regional {
+            ribbon(
+                &mut v,
+                &mut c,
+                a,
+                b,
+                if national { 0.012 } else { 0.004 } * scale,
+                if national {
+                    [0.48, 0.43, 0.30, 1.]
+                } else {
+                    [0.06, 0.09, 0.08, 1.]
+                },
+            );
+        }
+    });
     mesh(v, Some(c))
 }
 fn selection(w: &World, selected: usize, scale: f32) -> Mesh {
@@ -222,6 +247,9 @@ fn selection(w: &World, selected: usize, scale: f32) -> Mesh {
                 let b = geo(*b);
                 let count = (a.distance(b) / 0.07).ceil().max(1.) as usize;
                 for i in 0..count {
+                    if crate::region::contains(a.lerp(b, (i as f32 + 0.5) / count as f32)) {
+                        continue;
+                    }
                     ribbon(
                         &mut v,
                         &mut c,
@@ -234,6 +262,13 @@ fn selection(w: &World, selected: usize, scale: f32) -> Mesh {
             }
         }
     }
+    crate::coast::edges(|a, b, left, right| {
+        if (left == Some(ProvinceId(selected as u16)))
+            != (right == Some(ProvinceId(selected as u16)))
+        {
+            ribbon(&mut v, &mut c, a, b, 0.012 * scale, [0.95, 0.77, 0.34, 1.]);
+        }
+    });
     mesh(v, Some(c))
 }
 pub fn spawn(
@@ -469,6 +504,9 @@ pub fn update(
     }
 }
 pub fn pick(w: &World, p: Vec2) -> Option<ProvinceId> {
+    if crate::region::contains(p) {
+        return crate::coast::pick(p);
+    }
     let p = point(p);
     w.provinces
         .iter()

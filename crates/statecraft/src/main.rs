@@ -1,5 +1,6 @@
 mod branding;
 mod camera;
+mod coast;
 mod earth;
 mod landscape;
 mod performance;
