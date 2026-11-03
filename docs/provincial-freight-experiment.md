@@ -12,8 +12,9 @@ good. A direct bidirectional link has one shared per-day capacity across all goo
 cargo arrives after an integer number of days in dispatch order. Orders are accepted
 in the deterministic order submitted, with no automatic route finding or fairness
 scheduler. Local consumption can only use stock already delivered and is an explicitly
-external sink; callers must account for it. There is no production, price, money,
-freight fee, carrier or economic sale in this experiment.
+external sink; callers must account for it. The `FreightWorld` model itself has no
+production, price, money, freight fee, carrier or economic sale. The separate
+production wrapper described below adds a limited production experiment.
 
 The isolated JSON checkpoint has its own version, size limit and strict validation;
 it is not a campaign save and does not migrate or import campaign inventories. In

@@ -262,6 +262,7 @@ impl FreightWorld {
             }
         }
         let mut used = vec![0_u64; self.links.len()];
+        let mut departures = std::collections::BTreeMap::new();
         for c in &self.cargo {
             let src = self.warehouse(c.from).ok_or("cargo source")?;
             let dst = self.warehouse(c.to).ok_or("cargo destination")?;
@@ -277,6 +278,11 @@ impl FreightWorld {
                 || c.arrival > MAX_DAY
             {
                 return Err("cargo".into());
+            }
+            let aggregate = departures.entry((li, c.departed)).or_insert(0_u64);
+            *aggregate += u64::from(c.quantity);
+            if *aggregate > u64::from(l.capacity) {
+                return Err("daily link capacity".into());
             }
             if c.departed == self.day {
                 used[li] += u64::from(c.quantity);

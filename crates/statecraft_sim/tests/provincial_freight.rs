@@ -162,3 +162,16 @@ fn simultaneous_goods_and_reverse_direction_share_capacity() {
         .unwrap();
     assert_eq!(total, w.total_goods());
 }
+
+#[test]
+fn rejects_over_capacity_earlier_departures_in_checkpoint() {
+    let mut world = example();
+    world
+        .dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 3)
+        .unwrap();
+    world.step().unwrap();
+    let mut doc: serde_json::Value = serde_json::from_slice(&world.encode().unwrap()).unwrap();
+    let duplicate = doc["cargo"][0].clone();
+    doc["cargo"].as_array_mut().unwrap().push(duplicate);
+    assert!(FreightWorld::decode(&serde_json::to_vec(&doc).unwrap()).is_err());
+}
