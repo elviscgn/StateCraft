@@ -1,3 +1,6 @@
+> Historical island rendering record. The current Earth campaign and regional
+> data foundation are described in [geographical-data.md](geographical-data.md).
+
 # Visual world foundation
 
 The existing deterministic economy, countries, provinces, commands and checkpoints

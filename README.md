@@ -1,14 +1,15 @@
 # StateCraft
 
-A native, offline economic strategy foundation for Apple Silicon macOS. Lead Aster
-in a small fictional world with Marov and Veyra. Industry, shortages and trade use
-physical stock, workers, electricity and actual counterpart payments.
+A native, offline economic strategy foundation for Apple Silicon macOS. The
+current campaign uses real Earth geography with **34 fictional starting nations**,
+609 provisional provinces and five working economic goods. Select and lead any
+nation, including independent Zanzibar and Madagascar; southern Africa is Azania.
+Countries share the same production, account, AI and paid-trade rules.
 
-This is a focused first milestone: **3 countries, 6 provinces, 6 settlements and
-5 goods**. It includes a strategic 3D map, close settlement view, camera controls,
-construction, AI investment, transport delays, a market, national accounts and
-local checkpoints. Diplomacy, warfare, research, domestic freight networks and
-the planned larger goods catalogue are future work.
+The map combines global relief with a higher-resolution East African terrain and
+resource slice. Borders, settlements and the construction stage remain foundations
+for a larger game. Diplomacy, warfare, companies and physical maritime routing are
+future work. See [geographical data and limits](docs/geographical-data.md).
 
 ## Run
 
@@ -21,7 +22,8 @@ and can take several minutes on an M1.
 cargo run --locked
 ```
 
-The game starts **paused**. Press Space or click Begin. Once dependencies are
+The branded menu opens first. Choose **Enter world** (or press Enter), then
+press Space or click Begin to advance the paused simulation. Once dependencies are
 cached, `cargo run --locked --offline` works. The built application needs no
 network access, service, API key, browser, external asset directory or account.
 
@@ -38,21 +40,15 @@ The native build has been exercised on Apple M1 / 16 GB / macOS 15.7.4 / Metal.
 
 ## Play the foundation
 
-Your initial tool works need Marov's steel. Veyra exports agricultural surplus.
-Watch the market and stockpiles, commission capacity, and test closing Aster's
-borders: stock already purchased will arrive, then new imports stop. Food, tools
-and inputs can run short. There is no scripted win condition or economic boost.
-
-1. Inspect Westhaven's industries, then press Space to run.
-2. Click Greenfold (or press Tab) and commission a farm. Projects take five days
-   and consume treasury cash plus real tools/materials.
-3. Inspect other countries and compare their resource access, energy and accounts.
-4. Enter a settlement, pan/orbit/zoom, then return to the world map.
-5. Save before experimenting with borders or additional manufacturing capacity.
+Click a territory to inspect it, use **H** to focus its country, and **B** to lead
+that country without resetting its assets. Enter opens the selected province's
+construction stage. Build controls there spend treasury cash and real materials;
+projects take five economic days. Save before experimenting. Existing paid
+shipments still arrive after a country closes to new trade.
 
 | Control | Action |
 | --- | --- |
-| Left click / Tab | Select / cycle provinces |
+| Left click / Tab | Select territory / cycle nations (Shift reverses) |
 | WASD or arrows / right drag | Pan; Shift accelerates keyboard movement |
 | Q/E / middle drag | Orbit; middle drag also tilts |
 | Mouse wheel | Zoom |
@@ -61,7 +57,11 @@ and inputs can run short. There is no scripted win condition or economic boost.
 | Space / `.` | Pause/resume / advance exactly one day |
 | 1 / 2 / 3 | 1× / 4× / 12× (base speed: two days per second) |
 | F / M / C / L / T / G | Commission farm / mine / food / steel / tools / grid |
-| O | Open/close Aster's borders to new trade |
+| B / H | Lead / focus the selected nation |
+| P | Cycle automatic, political and terrain presentation |
+| F1 / F8 / F3 | Menu / light–dark theme / diagnostics |
+| F10 | Toggle continuous uncapped rendering for measurement |
+| O | Open/close the player's borders to new trade |
 | F5 / F9 | Save / load checkpoint |
 
 When a UI button has keyboard focus, Enter/Space activate that button; clicking
@@ -69,10 +69,10 @@ the map restores the global shortcuts.
 
 The simulation stops advancing when the window loses focus. Sleep and slow frames
 do not accumulate hours of catch-up. Viewing runs at about 30 updates/second,
-camera input requests 60, and paused idle/unfocused work falls to about 1 Hz.
+camera input renders continuously with VSync, and paused idle/unfocused work falls to about 1 Hz.
 These are pacing targets, not a guarantee of minimum FPS.
 
-Checkpoints default to `~/Library/Application Support/StateCraft/checkpoint.json`.
+Checkpoints default to `~/Library/Application Support/StateCraft/earth-checkpoint.json`.
 Loading restores paused. Writes atomically replace the current file and preserve
 the previous valid checkpoint. A damaged current save falls back to that previous
 file. Use `--save-dir /tmp/statecraft-test` for isolated experiments. Saves are
@@ -86,12 +86,14 @@ cargo test -p statecraft_sim --locked       # no Bevy/window/GPU required
 cargo run -p statecraft_sim --release --bin statecraft-headless -- --days 3650 --runs 5
 cargo run -p statecraft_sim --release --bin statecraft-headless -- --copies 32 --days 365 --runs 5
 cargo run --locked --offline -- --smoke --save-dir /tmp/statecraft-smoke
+cargo run --locked --offline -- --earth-smoke --save-dir /tmp/statecraft-earth-smoke
 ```
 
 The headless runner prints tick p50/p95/max and exact repeated-run checksums.
 `--copies 32` creates 96 countries and 192 provinces, with all real economies
 executing and AI enabled. `--closed`, `--no-ai`, `--load FILE` and `--save FILE`
-support reproducible experiments. The footer reports update FPS, last/peak tick
+support reproducible experiments. The FPS overlay counts acquired-surface render
+frames over wall time; it is separate from simulation tick timing. F3 shows tick
 time and deferred work. `--smoke --capture /absolute/path.png` optionally records
 a native frame after checking construction, view/camera changes, borders and saves.
 Bring the smoke-test window to the foreground; its visual check waits for focus.
@@ -100,6 +102,7 @@ See the [visual map milestone](docs/map-milestone.md), the [Industrialise audit]
 [architecture and trade-offs](docs/architecture.md),
 [verification record](docs/verification.md) and [next steps](docs/roadmap.md).
 
-World meshes are procedural. The embedded DM Sans font is carried forward with
-its [OFL licence and hash provenance](assets/fonts/provenance.json). Industrialise
-source code, campaigns and other assets have not been copied or modified.
+The supplied factory-and-sun logos are preserved. Work Sans is embedded under its
+[OFL licence](assets/fonts/worksans-OFL.txt). Geographic assets and processed data
+carry [attribution and licences](assets/world/ATTRIBUTION.md). Industrialise source,
+campaigns, dependencies and caches remain untouched.

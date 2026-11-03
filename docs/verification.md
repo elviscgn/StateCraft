@@ -3,7 +3,7 @@
 Apple M1, 16 GB RAM, macOS 15.7.4, Metal; Rust 1.97.1, Bevy 0.20.1.
 
 - `cargo fmt --all --check`: passed.
-- `cargo test --workspace --locked`: 19 economy tests and six geography/rendering tests passed.
+- `cargo test --workspace --locked`: 34 tests passed (19 economy, 4 Earth geography, 3 natural data, 8 presentation).
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
 - Native arm64 debug bundle built with optimized dependencies and local ad hoc signing.
 - The native smoke workflow exercises paid construction, focused Enter activation,
@@ -60,3 +60,43 @@ readbacks completed, the render counter advanced, and AutoNoVsync was asserted.
 The FPS overlay was visually inspected. Indexed playable terrain has 36,700 unique
 vertices versus 213,084 source entries (same triangle count); this is a geometry
 reduction, not an assertion of an equivalent FPS improvement.
+
+## Earth and regional data verification, 3 November 2026
+
+The `earth::update` startup panic (Bevy B0001) was caused by two mutable
+`Visibility` queries whose filters didn't prove disjointness. Territory patches
+now exclude markers, and markers exclude patches. A regression test initializes
+and executes that actual system with both component groups and checks visibility
+in world/local transitions. Ordinary `cargo run --locked` stayed alive without
+a panic; the rebuilt native app was brought forward and its Earth map inspected.
+
+Format, 34 workspace tests and strict Clippy passed after the terrain/border
+fixes. The debug arm64 bundle was rebuilt. The isolated `--earth-smoke` check
+passed on Metal with day 5 checksum `2654c093e3f70cfa`: all 34 leadership choices,
+paid construction, focused button activation, camera transitions, save/load,
+trade closure, political mode and AutoNoVsync were exercised. The optional
+three-capture Earth smoke run previously timed out awaiting nonblank readbacks;
+that workflow is not counted as a pass. Separate fixed native still captures
+are used to inspect regional rendering without those transitions.
+
+The East African cached pipeline rebuilt identically (including manifest hashes).
+A data test caught WorldCover open-ocean nodata being treated as land; preprocessing
+now checks those cells' zero elevation before normalizing them to water. Native
+Zanzibar inspection exposed overly wide borders, which now use bounded zoom
+categories. Coarse regional colours follow the global raster; detailed colours
+remain local. Geographic reserve depletion, ownership independence, money
+conservation and exact save continuation are covered by tests.
+
+The FPS counter now counts render schedules with an acquired surface, rather than
+all render-schedule invocations. It is throughput, not display-present latency or
+GPU execution time. Short still captures and smoke runs establish neither minimum
+FPS nor long-session thermal/energy behaviour. Native automation continues to
+intermittently report `noWindowsAvailable`; scripted widget activation covers
+commands, while actual Metal pixels are inspected separately.
+
+Final fixed native stills of the dark menu and Zanzibar regional terrain were
+inspected. The final close view confirms narrower borders and visible terrain
+without the earlier wide coastal ribbons. The menu readiness message no longer
+uses instantaneous FPS as a loading flag: a sleeping static menu can legitimately
+report zero render throughput after startup. Bundle signature verification passed;
+font/data notices and editable geographic sources are included in Resources.

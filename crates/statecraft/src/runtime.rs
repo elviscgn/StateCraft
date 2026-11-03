@@ -60,7 +60,7 @@ impl Options {
                 }
                 "--help" => {
                     println!(
-                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel zoom\nLeft click select | right drag pan | middle drag orbit | Enter settlement/map\nTab next province | Home reset camera | F5 save | F9 load\nBuild: F farm, M mine, C food, L steel, T tools, G grid | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--capture without --smoke captures the normal launch view and exits."
+                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel zoom\nLeft click select | right drag pan | middle drag orbit | Enter settlement/map\nTab next nation | Shift+Tab previous | H focus | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nBuild: F farm, M mine, C food, L steel, T tools, G grid | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme."
                     );
                     std::process::exit(0);
                 }

@@ -1,5 +1,11 @@
 # Foundation architecture
 
+The current native campaign is Earth with fictional nations. The three-country
+fixture remains available to headless tests and `--smoke`. The original economic
+rules below still apply; [geographical data](geographical-data.md) describes the
+current terrain, deposits, ownership and rendering additions. Work Sans and the
+selected StateCraft logos supersede the original font-only presentation.
+
 ## Boundaries
 
 The Cargo workspace contains two crates. `statecraft_sim` is a normal Rust library

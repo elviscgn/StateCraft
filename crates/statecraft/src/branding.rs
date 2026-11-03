@@ -1,6 +1,6 @@
 //! StateCraft identity and presentation preferences. Economic state is untouched.
 use crate::{
-    runtime::{Action, Intents, Options, Telemetry},
+    runtime::{Action, Intents, Options},
     ui,
 };
 use bevy::{
@@ -261,7 +261,6 @@ pub fn keyboard(
 pub fn refresh(
     state: Res<BrandState>,
     logos: Res<Logos>,
-    telemetry: Res<Telemetry>,
     mut menu: Query<&mut Node, (With<MenuScreen>, Without<Credits>)>,
     mut credits: Query<&mut Node, (With<Credits>, Without<MenuScreen>)>,
     mut logo_nodes: Query<&mut ImageNode, With<BrandLogo>>,
@@ -292,11 +291,9 @@ pub fn refresh(
         }
     }
     for mut value in &mut loading {
-        let label = if telemetry.fps > 0. {
-            "A world to shape. Built to run offline."
-        } else {
-            "Preparing your offline world…"
-        };
+        // The synchronous startup systems have already prepared the offline world.
+        // Idle render throughput can be zero, so it cannot serve as a readiness flag.
+        let label = "Your offline world is ready.";
         if value.0 != label {
             value.0 = label.into();
         }
