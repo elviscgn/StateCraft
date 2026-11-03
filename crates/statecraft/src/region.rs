@@ -86,9 +86,15 @@ fn natural(lon: f64, lat: f64) -> [f32; 4] {
     )
     .normalize();
     let light = 0.61 + 0.39 * normal.dot(Vec3::new(-0.5, 0.8, 0.3).normalize()).max(0.);
-    let edge = ((lon - 36.).min(41. - lon).min(lat + 9.).min(-3. - lat) / 0.4).clamp(0., 1.) as f32;
+    let edge = ((lon - 36.).min(41. - lon).min(lat + 9.).min(-3. - lat) / 1.0).clamp(0., 1.) as f32;
     let blend = edge * edge * (3. - 2. * edge);
     let base = global_color(lon, lat);
+    // Water shares the global raster palette, including at the regional perimeter.
+    if cover == 80 {
+        return Color::srgb(base[0], base[1], base[2])
+            .to_linear()
+            .to_f32_array();
+    }
     Color::srgb(
         rgb[0] * light * blend + base[0] * (1. - blend),
         rgb[1] * light * blend + base[1] * (1. - blend),
@@ -146,7 +152,8 @@ fn high(lon: i32, lat: i32, step: usize) -> Vec<(Option<ProvinceId>, Mesh)> {
             let owner = if terrain::landcover(px, py) == Some(80) {
                 u16::MAX
             } else {
-                terrain::province(px, py).map_or(u16::MAX, |p| p.0)
+                crate::coast::pick(Vec2::new(px as f32 * 0.25, -py as f32 * 0.25))
+                    .map_or(u16::MAX, |p| p.0)
             };
             groups
                 .entry(owner)
@@ -309,12 +316,8 @@ pub fn update(
         }
     }
     for (entity, mut tile) in &mut tiles {
-        let center = Vec2::new(
-            (tile.lon as f32 + 0.5) * 0.25,
-            -(tile.lat as f32 + 0.5) * 0.25,
-        );
-        let target = Vec2::new(rig.target.x, rig.target.z);
-        let visible = !game.detail && center.distance(target) < rig.distance * 0.8 + 0.24;
+        // Keep one LOD across this bounded window: mixed tiles expose rectangular seams.
+        let visible = !game.detail;
         let level = if visible && rig.distance < 3. {
             2
         } else if visible && rig.distance < 12. {

@@ -114,3 +114,32 @@ remain visibly provisional. Label anchors need more work after large territorial
 changes. The next milestone should reconcile detailed coastal territory masks,
 author real provincial divisions and settlement anchors, then connect validated
 port/resource sites to paid construction and a physical transport graph.
+
+### Coastal presentation revision (3 November 2026)
+
+The native renderer now uses a cached 640×768 presentation mask (1/128 degree)
+for regional picking, ownership tint and outline edges. Water cells are excluded;
+land cells without a source province search a stable square neighbourhood up to
+12 cells (~0.094 degree) for a source identity. This is a bounded reconciliation
+of mismatched coast datasets, not new authoritative geography. Saved polygons,
+province IDs, simulation terrain inputs and offline preparation outputs are unchanged.
+Outlines are raster cell edges, so close views still show steps; small islands and
+inlets below this sampling resolution may disappear. Far global raster imagery
+remains too coarse to resolve these coastlines accurately.
+
+Regional water now uses the same sampled Natural Earth palette as the global map,
+without land relief darkening. The land perimeter blends over one degree. All 30
+regional tiles use the same distance category, avoiding rectangular transitions
+between nearby detailed and coarse tiles. This increases close-view mesh work;
+no long-session performance or memory-budget claim has been established.
+
+Validation: formatting, locked workspace tests (including edge/pick agreement on
+every regional mask edge), warnings-denied Clippy and debug macOS bundling passed.
+Native before/after screenshots were inspected against both supplied references;
+the close Zanzibar view showed detailed outlines on both islands and continuous
+water colour, and a mainland click selected Swahilia. Further interactive selection
+checks encountered Computer Use `noWindowsAvailable` errors after app restarts;
+full multi-zoom click coverage remains incomplete.
+The isolated native `--smoke --save-dir /tmp/statecraft-coast-smoke` check also
+completed: `STATECRAFT_SMOKE_OK day=5 checksum=9fd2ff19406c35b4`. This checks
+native command/save behaviour, not the missing multi-zoom coastal click coverage.
