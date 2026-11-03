@@ -8,6 +8,7 @@ use statecraft_sim::{Industry, Province, World as SimWorld};
 #[derive(Resource)]
 pub struct Geometry {
     cube: Handle<Mesh>,
+    earth_texture: Handle<Image>,
     cone: Handle<Mesh>,
     cylinder: Handle<Mesh>,
     wall: Handle<StandardMaterial>,
@@ -56,6 +57,7 @@ pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     game: Res<Game>,
     rig: Res<Rig>,
 ) {
@@ -79,7 +81,17 @@ pub fn setup(
         bevy::core_pipeline::tonemapping::Tonemapping::None,
         bevy::core_pipeline::tonemapping::DebandDither::Disabled,
     ));
+    let texture = Image::from_buffer(
+        include_bytes!("../../../assets/world/earth-terrain.jpg"),
+        bevy::image::ImageType::Extension("jpg"),
+        bevy::image::CompressedImageFormats::NONE,
+        true,
+        bevy::image::ImageSampler::linear(),
+        bevy::asset::RenderAssetUsages::default(),
+    )
+    .expect("embedded Earth terrain JPEG");
     let geometry = Geometry {
+        earth_texture: images.add(texture),
         cube: meshes.add(Cuboid::default()),
         cone: meshes.add(Cone::new(0.35, 0.9)),
         cylinder: meshes.add(Cylinder::new(0.25, 1.0)),
@@ -104,7 +116,7 @@ pub fn setup(
     commands.spawn((
         Mesh3d(geometry.cube.clone()),
         MeshMaterial3d(sea),
-        Transform::from_xyz(0.0, -0.125, 0.0).with_scale(Vec3::new(200.0, 0.25, 200.0)),
+        Transform::from_xyz(0.0, -0.18, 0.0).with_scale(Vec3::new(200.0, 0.25, 200.0)),
     ));
     commands.spawn((
         Mesh3d(geometry.cube.clone()),
@@ -142,7 +154,11 @@ fn spawn_map(
     commands
         .spawn((Transform::default(), Visibility::default(), MapRoot))
         .with_children(|root| {
-            crate::landscape::spawn(root, meshes, materials, world);
+            if crate::earth::enabled(world) {
+                crate::earth::spawn(root, meshes, materials, world, geo.earth_texture.clone());
+            } else {
+                crate::landscape::spawn(root, meshes, materials, world);
+            }
             for p in &world.provinces {
                 let mut at = map_point(p.center);
                 at.y = crate::landscape::height(world, Vec2::new(at.x, at.z)) + 0.02;
@@ -152,7 +168,11 @@ fn spawn_map(
                     Town(p.id.0),
                 ));
             }
-            for route in &world.routes {
+            for route in world
+                .routes
+                .iter()
+                .filter(|_| !crate::earth::enabled(world))
+            {
                 let (Some(a), Some(b)) = (capital(world, route.a.0), capital(world, route.b.0))
                 else {
                     continue;
@@ -350,7 +370,9 @@ pub fn sync_scene(
         .iter()
         .zip(&game.sim.world.provinces)
         .any(|(a, p)| *a != p.owner.0);
-    if game.scene_revision != cache.revision || borders_changed {
+    if game.scene_revision != cache.revision
+        || (borders_changed && !crate::earth::enabled(&game.sim.world))
+    {
         cache.owners = game.sim.world.provinces.iter().map(|p| p.owner.0).collect();
         for root in &roots {
             commands.entity(root).despawn();
@@ -374,6 +396,9 @@ pub fn sync_scene(
         cache.detail = !game.detail;
         cache.economy_revision = Some(game.revision);
         return;
+    }
+    if borders_changed {
+        cache.owners = game.sim.world.provinces.iter().map(|p| p.owner.0).collect();
     }
     if cache.view != Some((game.detail, game.selected.0)) {
         for (entity, town, mut transform) in &mut towns {
@@ -448,7 +473,7 @@ pub fn animate_cargo(
             .world
             .shipments
             .get(visual.0)
-            .filter(|_| !game.detail)
+            .filter(|_| !game.detail && !crate::earth::enabled(&game.sim.world))
         else {
             *visibility = Visibility::Hidden;
             continue;

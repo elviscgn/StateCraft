@@ -1,0 +1,8 @@
+{
+  "source_nations_sha256": "2bbd0a4c80571585eead0320af6488bdafbe0b7031e4962b7a293072c9ee4d12",
+  "terrain_jpeg_sha256": "7513a81c9ff67ba0125cf0aaa315883a3f1bf89f3f2841036540282289a93a99",
+  "geography": "User supplied Natural Earth/GSHHS-derived GeoJSON; original retained unchanged",
+  "texture": "Unmodified TERRAIN JPEG extracted from user supplied HTML. Upstream raster attribution/licence must be confirmed before distribution.",
+  "normalization": "Capeland renamed Azania per explicit world design; shape retained, including Lesotho and Eswatini.",
+  "provinces": "8-degree geographic grid intersections, Zanzibar retained as one multi-island province. Province names and socioeconomic endowments provisional."
+}

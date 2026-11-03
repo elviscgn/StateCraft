@@ -34,6 +34,44 @@ impl Default for Rig {
     }
 }
 impl Rig {
+    pub fn for_world(w: &statecraft_sim::World) -> Self {
+        if crate::earth::enabled(w) {
+            Self {
+                target: Vec3::ZERO,
+                distance: 82.,
+                pitch: 1.24,
+                ..default()
+            }
+        } else {
+            Self::default()
+        }
+    }
+    pub fn focus_selected(&mut self, game: &Game) {
+        let p = &game.sim.world.provinces[game.selected.0 as usize];
+        let mut lo = Vec2::splat(f32::MAX);
+        let mut hi = Vec2::splat(f32::MIN);
+        for r in game
+            .sim
+            .world
+            .provinces
+            .iter()
+            .filter(|r| r.owner == p.owner)
+        {
+            for poly in &r.geometry {
+                for q in &poly.rings[0] {
+                    let v = crate::earth::geo(*q);
+                    lo = lo.min(v);
+                    hi = hi.max(v);
+                }
+            }
+        }
+        if lo.x.is_finite() && lo.x < hi.x {
+            let center = (lo + hi) * 0.5;
+            self.target = Vec3::new(center.x, 0., center.y);
+            self.distance = ((hi - lo).max_element() * 2.8).clamp(0.8, 105.);
+            self.pitch = 1.16;
+        }
+    }
     pub fn focus(&mut self, game: &Game) {
         if game.detail {
             let p = &game.sim.world.provinces[game.selected.0 as usize];
@@ -43,7 +81,7 @@ impl Rig {
             self.pitch = 0.78;
         } else {
             let unlimited = self.unlimited;
-            *self = Self::default();
+            *self = Self::for_world(&game.sim.world);
             self.unlimited = unlimited;
         }
     }
@@ -66,7 +104,7 @@ pub fn map_point(point: [i32; 2]) -> Vec3 {
 }
 
 pub fn over_ui(position: Vec2, window: &Window) -> bool {
-    (position.x < 304.0 && position.y < 345.0)
+    (position.x < 304.0 && position.y < 475.0)
         || position.y < 84.0
         || position.y > window.height() - 30.0
 }
@@ -170,8 +208,17 @@ pub fn control(
             } else {
                 1.0
             };
-        rig.distance = (rig.distance * (-wheel * 0.12).exp())
-            .clamp(if game.detail { 5.0 } else { 18.0 }, 75.0);
+        let earth = crate::earth::enabled(&game.sim.world);
+        rig.distance = (rig.distance * (-wheel * 0.12).exp()).clamp(
+            if game.detail {
+                5.
+            } else if earth {
+                0.8
+            } else {
+                18.
+            },
+            if earth && !game.detail { 150. } else { 75. },
+        );
         if buttons.just_pressed(MouseButton::Left)
             && let Some(position) = pointer
             && let Ok(ray) = camera.0.viewport_to_world(camera.1, position)
@@ -189,22 +236,74 @@ pub fn control(
                 }
             }
             focus.clear();
-            if let Some(p) = game.sim.world.provinces.iter().find(|p| {
-                contains(Vec2::new(hit.x, hit.z), &p.polygon)
-                    && crate::landscape::height(&game.sim.world, Vec2::new(hit.x, hit.z)) > 0.
-            }) {
-                intents.0.push(Action::Select(p.id));
+            let selected = if crate::earth::enabled(&game.sim.world) {
+                crate::earth::pick(&game.sim.world, Vec2::new(hit.x, hit.z)).or_else(|| {
+                    game.sim
+                        .world
+                        .countries
+                        .iter()
+                        .filter_map(|c| {
+                            let p = game.sim.world.provinces.iter().find(|p| p.owner == c.id)?;
+                            let mut at = map_point(p.center);
+                            at.y = crate::earth::height(Vec2::new(at.x, at.z)) + 0.09;
+                            let screen = camera.0.world_to_viewport(camera.1, at).ok()?;
+                            (screen.distance(position) < 10.)
+                                .then_some((screen.distance(position), p.id))
+                        })
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                        .map(|p| p.1)
+                })
+            } else {
+                game.sim
+                    .world
+                    .provinces
+                    .iter()
+                    .find(|p| {
+                        contains(Vec2::new(hit.x, hit.z), &p.polygon)
+                            && crate::landscape::height(&game.sim.world, Vec2::new(hit.x, hit.z))
+                                > 0.
+                    })
+                    .map(|p| p.id)
+            };
+            if let Some(id) = selected {
+                intents.0.push(Action::Select(id));
                 redraw.write(bevy::window::RequestRedraw);
             }
         }
     }
     rig.target.x = rig.target.x.clamp(
-        if game.detail { 80. } else { -20. },
-        if game.detail { 120. } else { 22. },
+        if game.detail {
+            80.
+        } else if crate::earth::enabled(&game.sim.world) {
+            -47.
+        } else {
+            -20.
+        },
+        if game.detail {
+            120.
+        } else if crate::earth::enabled(&game.sim.world) {
+            47.
+        } else if crate::earth::enabled(&game.sim.world) {
+            24.
+        } else {
+            22.
+        },
     );
     rig.target.z = rig.target.z.clamp(
-        if game.detail { 80. } else { -18. },
-        if game.detail { 120. } else { 22. },
+        if game.detail {
+            80.
+        } else if crate::earth::enabled(&game.sim.world) {
+            -24.
+        } else {
+            -18.
+        },
+        if game.detail {
+            120.
+        } else if crate::earth::enabled(&game.sim.world) {
+            24.
+        } else {
+            22.
+        },
     );
     let transform = rig.transform();
     let moved = transform.translation.distance_squared(previous.translation) > 0.00001

@@ -1,0 +1,96 @@
+use statecraft_sim::*;
+fn at(w: &World, lon: f64, lat: f64) -> Option<&Province> {
+    let p = [(lon * 1e6).round() as i32, (lat * 1e6).round() as i32];
+    w.provinces
+        .iter()
+        .find(|p1| p1.geometry.iter().any(|g| g.contains(p)))
+}
+#[test]
+fn earth_sources_and_african_sovereignty_are_preserved() {
+    let w = earth_world();
+    assert_eq!(w.countries.len(), 34);
+    assert_eq!(
+        earth_catalog()
+            .countries
+            .iter()
+            .filter(|c| c.region == "Africa")
+            .count(),
+        11
+    );
+    assert!(!w.countries.iter().any(|c| c.name == "Capeland"));
+    for (lon, lat, name) in [
+        (18.42, -33.92, "Azania"),
+        (28.23, -29.61, "Azania"),
+        (31.47, -26.52, "Azania"),
+        (47.5, -18.9, "Madagascar"),
+        (39.28, -6.05, "Zanzibar"),
+        (35., -6., "Swahilia"),
+    ] {
+        let p = at(&w, lon, lat).unwrap_or_else(|| panic!("{name} location missing"));
+        assert_eq!(w.countries[p.owner.0 as usize].name, name);
+    }
+    assert_eq!(
+        w.provinces
+            .iter()
+            .filter(|p| p.owner == CountryId(0))
+            .count(),
+        1
+    );
+    persistence::validate(&w).unwrap();
+}
+#[test]
+fn every_nation_can_be_led_without_free_assets_or_changed_rules() {
+    let mut w = earth_world();
+    let money = w.total_money();
+    let goods = w.total_goods();
+    for i in 0..w.countries.len() {
+        let id = CountryId(i as u16);
+        w.lead(id).unwrap();
+        assert_eq!(w.player(), id);
+        assert_eq!(w.countries.iter().filter(|c| !c.ai).count(), 1);
+        assert!(w.provinces.iter().any(|p| p.owner == id));
+    }
+    assert_eq!(w.total_money(), money);
+    assert_eq!(w.total_goods(), goods);
+    let saved = persistence::decode(&persistence::encode(&w).unwrap()).unwrap();
+    assert_eq!(w, saved);
+}
+#[test]
+fn ownership_and_save_continuation_do_not_replace_geography() {
+    let mut w = earth_world();
+    let geometry = w.provinces[0].geometry.clone();
+    let people = w.population(CountryId(0));
+    let money = w.total_money();
+    let goods = w.total_goods();
+    w.assign_owner(ProvinceId(0), CountryId(1)).unwrap();
+    assert_eq!(w.provinces[0].geometry, geometry);
+    assert_eq!(w.population(CountryId(0)), 0);
+    assert!(w.population(CountryId(1)) >= people);
+    assert_eq!(w.total_goods(), goods);
+    assert_eq!(w.total_money(), money);
+    let mut a = Simulation::new(w);
+    for _ in 0..100 {
+        a.step();
+    }
+    let mut b =
+        Simulation::new(persistence::decode(&persistence::encode(&a.world).unwrap()).unwrap());
+    for _ in 0..365 {
+        a.step();
+        b.step();
+    }
+    assert_eq!(a.world, b.world);
+    assert_eq!(a.world.total_money(), money);
+    persistence::validate(&a.world).unwrap();
+}
+#[test]
+fn fixed_point_polygon_holes_and_small_islands_are_selectable() {
+    let poly = GeoPolygon {
+        rings: vec![
+            vec![[0, 0], [100, 0], [100, 100], [0, 100]],
+            vec![[30, 30], [70, 30], [70, 70], [30, 70]],
+        ],
+    };
+    assert!(poly.contains([10, 10]));
+    assert!(!poly.contains([50, 50]));
+    assert!(!poly.contains([101, 10]));
+}

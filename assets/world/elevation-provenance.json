@@ -1,0 +1,13 @@
+{
+  "dataset": "ETOPO1 ice surface, NOAA NGDC",
+  "source": "https://erddap3.marine.ie/erddap/griddap/etopo180.csv?altitude[0:30:10800][0:30:21600]",
+  "metadata": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/etopo180.html",
+  "size": [
+    721,
+    361
+  ],
+  "layout": "signed int16 little endian, latitude -90 to 90 ascending, longitude -180 to 180 ascending; 0.5 degree spacing; metres above mean sea level",
+  "sha256": "d191e7b9b870d93162d2db4217d8e78e5c021566576b775249ef14a4cc30a7f7",
+  "redistribution": "NOAA ERDDAP permits free use and redistribution; data supplied without warranty, not intended for legal use.",
+  "citation": "Amante, C. and B. W. Eakins (2009), ETOPO1 1 Arc-Minute Global Relief Model, NOAA Technical Memorandum NESDIS NGDC-24."
+}

@@ -1,5 +1,5 @@
 use bevy::{app::AppExit, prelude::*, window::PrimaryWindow};
-use statecraft_sim::{Build, Command, Industry, PLAYER, ProvinceId, Simulation, persistence};
+use statecraft_sim::{Build, Command, Industry, ProvinceId, Simulation, persistence};
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -9,16 +9,22 @@ use std::{
 pub struct Options {
     pub save: PathBuf,
     pub smoke: bool,
+    pub earth_smoke: bool,
     pub capture: Option<PathBuf>,
+    pub focus_country: Option<String>,
+    pub capture_mode: u8,
 }
 impl Options {
     pub fn parse() -> Self {
         let mut save = std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("Library/Application Support/StateCraft/checkpoint.json");
+            .join("Library/Application Support/StateCraft/earth-checkpoint.json");
         let mut smoke = false;
+        let mut earth_smoke = false;
         let mut capture = None;
+        let mut focus_country = None;
+        let mut capture_mode = 2;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -27,10 +33,24 @@ impl Options {
                         .join("checkpoint.json")
                 }
                 "--smoke" => smoke = true,
+                "--earth-smoke" => {
+                    smoke = true;
+                    earth_smoke = true;
+                }
                 "--capture" => {
                     capture = Some(PathBuf::from(
                         args.next().expect("--capture needs a PNG path"),
                     ))
+                }
+                "--focus-country" => {
+                    focus_country = Some(args.next().expect("--focus-country needs a name"))
+                }
+                "--capture-mode" => {
+                    capture_mode = match args.next().as_deref() {
+                        Some("political") => 1,
+                        Some("terrain") => 2,
+                        _ => panic!("--capture-mode needs terrain or political"),
+                    };
                 }
                 "--help" => {
                     println!(
@@ -47,6 +67,9 @@ impl Options {
         Self {
             save,
             smoke,
+            earth_smoke,
+            focus_country,
+            capture_mode,
             capture,
         }
     }
@@ -64,7 +87,14 @@ pub struct Game {
 impl Game {
     pub fn open(options: &Options) -> Self {
         let (sim, notice) = if options.smoke {
-            (Simulation::default(), "Native smoke check".into())
+            (
+                if options.earth_smoke {
+                    Simulation::new(statecraft_sim::earth_world())
+                } else {
+                    Simulation::default()
+                },
+                "Native smoke check".into(),
+            )
         } else if options.save.exists() {
             match persistence::load(&options.save) {
                 Ok(world) => (
@@ -77,20 +107,38 @@ impl Game {
                         format!("Recovered previous checkpoint. Current save: {error}"),
                     ),
                     Err(_) => (
-                        Simulation::default(),
+                        Simulation::new(statecraft_sim::earth_world()),
                         format!("Checkpoint could not be loaded; a fresh world is paused. {error}"),
                     ),
                 },
             }
         } else {
             (
-                Simulation::default(),
+                Simulation::new(statecraft_sim::earth_world()),
                 "Build an economy that can stand on its own. Select a province to begin.".into(),
             )
         };
+        let selected = options
+            .focus_country
+            .as_ref()
+            .map(|name| {
+                let c = sim
+                    .world
+                    .countries
+                    .iter()
+                    .find(|c| c.name.eq_ignore_ascii_case(name))
+                    .unwrap_or_else(|| panic!("Unknown country: {name}"));
+                sim.world
+                    .provinces
+                    .iter()
+                    .find(|p| p.owner == c.id)
+                    .expect("selected country has territory")
+                    .id
+            })
+            .unwrap_or(ProvinceId(0));
         Self {
             sim,
-            selected: ProvinceId(0),
+            selected,
             detail: false,
             notice,
             revision: 0,
@@ -140,6 +188,8 @@ pub enum Action {
     Select(ProvinceId),
     View,
     Home,
+    Focus,
+    Lead,
     Build(Build),
     Trade,
     Save,
@@ -164,6 +214,8 @@ pub fn keyboard(
         (KeyCode::Period, Action::Step),
         (KeyCode::Enter, Action::View),
         (KeyCode::Home, Action::Home),
+        (KeyCode::KeyH, Action::Focus),
+        (KeyCode::KeyB, Action::Lead),
         (KeyCode::F5, Action::Save),
         (KeyCode::F9, Action::Load),
         (KeyCode::KeyO, Action::Trade),
@@ -198,9 +250,30 @@ pub fn keyboard(
         }
     }
     if keys.just_pressed(KeyCode::Tab) && !button_focused {
-        intents.0.push(Action::Select(ProvinceId(
-            (game.selected.0 + 1) % game.sim.world.provinces.len() as u16,
-        )));
+        if crate::earth::enabled(&game.sim.world) {
+            let owner = game.sim.world.provinces[game.selected.0 as usize].owner;
+            let n = game.sim.world.countries.len();
+            let next = (owner.0 as usize
+                + if keys.pressed(KeyCode::ShiftLeft) {
+                    n - 1
+                } else {
+                    1
+                })
+                % n;
+            if let Some(p) = game
+                .sim
+                .world
+                .provinces
+                .iter()
+                .find(|p| p.owner.0 as usize == next)
+            {
+                intents.0.push(Action::Select(p.id));
+            }
+        } else {
+            intents.0.push(Action::Select(ProvinceId(
+                (game.selected.0 + 1) % game.sim.world.provinces.len() as u16,
+            )));
+        }
     }
     if keys.just_pressed(KeyCode::Escape) && game.detail {
         intents.0.push(Action::View);
@@ -244,10 +317,25 @@ pub fn apply_intents(
                 rig.focus(&game);
             }
             Action::Home => rig.focus(&game),
+            Action::Focus => {
+                if crate::earth::enabled(&game.sim.world) && !game.detail {
+                    rig.focus_selected(&game);
+                }
+            }
+            Action::Lead => {
+                let owner = game.sim.world.provinces[game.selected.0 as usize].owner;
+                let _ = game.sim.world.lead(owner);
+                clock.paused = true;
+                game.notice = format!(
+                    "Leading {}. Same economic rules; no accounts reset.",
+                    game.sim.world.countries[owner.0 as usize].name
+                );
+            }
             Action::Build(build) => {
                 let province = game.selected;
+                let player = game.sim.world.player();
                 match game.sim.command(Command::Build {
-                    actor: PLAYER,
+                    actor: player,
                     province,
                     build,
                 }) {
@@ -262,9 +350,10 @@ pub fn apply_intents(
                 }
             }
             Action::Trade => {
-                let open = !game.sim.world.countries[0].trade_open;
+                let player = game.sim.world.player();
+                let open = !game.sim.world.countries[player.0 as usize].trade_open;
                 let _ = game.sim.command(Command::SetTrade {
-                    actor: PLAYER,
+                    actor: player,
                     open,
                 });
                 game.notice = if open {
@@ -383,17 +472,37 @@ pub fn smoke_test(
         telemetry.smoke_captures == 7 || start.elapsed() < Duration::from_secs(180),
         "native smoke check timed out"
     );
+    let check_province = if options.earth_smoke { 0 } else { 1 };
     match telemetry.smoke_stage {
         0 => {
+            if options.earth_smoke {
+                for country in &game.sim.world.countries {
+                    let p = game
+                        .sim
+                        .world
+                        .provinces
+                        .iter()
+                        .find(|p| p.owner == country.id)
+                        .expect("every starting nation has territory");
+                    intents.0.extend([Action::Select(p.id), Action::Lead]);
+                }
+                intents
+                    .0
+                    .extend([Action::Select(ProvinceId(0)), Action::Lead]);
+            }
             telemetry.smoke_camera = Some(camera.translation);
             intents.0.extend([
-                Action::Select(ProvinceId(1)),
+                Action::Select(ProvinceId(check_province as u16)),
                 Action::Build(Build::Industry(Industry::Farm)),
                 Action::Step,
             ]);
         }
         1 => {
-            assert!(game.sim.world.provinces[1].construction.is_some());
+            assert!(
+                game.sim.world.provinces[check_province]
+                    .construction
+                    .is_some()
+            );
             let (view_button, _) = buttons
                 .iter()
                 .find(|(_, action)| matches!(action.0, Action::View))
@@ -430,7 +539,7 @@ pub fn smoke_test(
             ]);
         }
         3 => {
-            assert_eq!(game.sim.world.provinces[1].industries[0], 2);
+            assert_eq!(game.sim.world.provinces[check_province].industries[0], 2);
             assert!(options.save.exists());
             if let Some(path) = &options.capture {
                 commands
@@ -608,6 +717,7 @@ pub fn capture_still(
     window: Single<&Window, With<PrimaryWindow>>,
     mut started: Local<Option<Instant>>,
     mut rig: ResMut<crate::camera::Rig>,
+    game: Res<Game>,
     mut style: ResMut<crate::landscape::MapStyle>,
     mut requested: Local<bool>,
     mut commands: Commands,
@@ -617,8 +727,11 @@ pub fn capture_still(
         return;
     }
     // The finite still workflow owns its framing; interactive play is unchanged.
-    *rig = crate::camera::Rig::default();
-    style.mode = 2;
+    *rig = crate::camera::Rig::for_world(&game.sim.world);
+    if options.focus_country.is_some() {
+        rig.focus_selected(&game);
+    }
+    style.mode = options.capture_mode;
     redraw.write(bevy::window::RequestRedraw);
     if !window.focused {
         return;

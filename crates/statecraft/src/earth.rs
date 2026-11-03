@@ -1,0 +1,450 @@
+//! Bounded, offline Earth presentation. Province ownership remains in the simulation.
+use crate::{camera::Rig, runtime::Game};
+use bevy::{asset::RenderAssetUsages, prelude::*, render::render_resource::PrimitiveTopology};
+use statecraft_sim::{MapKind, ProvinceId, World};
+use std::collections::BTreeMap;
+#[derive(Component)]
+pub struct EarthPatch(pub usize);
+#[derive(Component)]
+pub struct EarthBorders;
+#[derive(Component)]
+pub struct EarthSelection;
+#[derive(Component)]
+pub struct EarthMarker(pub usize);
+#[derive(Resource, Default)]
+pub struct EarthCache {
+    owners: Vec<u16>,
+    mode: i32,
+    selected: u16,
+    detail: bool,
+    revision: u64,
+    paints: Vec<Handle<StandardMaterial>>,
+}
+pub fn enabled(w: &World) -> bool {
+    w.map == MapKind::Earth
+}
+pub fn geo(p: [i32; 2]) -> Vec2 {
+    Vec2::new(p[0] as f32 / 4_000_000., -p[1] as f32 / 4_000_000.)
+}
+pub fn point(p: Vec2) -> [i32; 2] {
+    [
+        (p.x * 4_000_000.).round() as i32,
+        (-p.y * 4_000_000.).round() as i32,
+    ]
+}
+pub fn height(p: Vec2) -> f32 {
+    let bytes = include_bytes!("../../../assets/world/etopo1-30min.bin");
+    let x = ((p.x * 4. + 180.) * 2.).clamp(0., 720.);
+    let y = ((-p.y * 4. + 90.) * 2.).clamp(0., 360.);
+    let a = x.floor() as usize;
+    let b = y.floor() as usize;
+    let sample = |x: usize, y: usize| {
+        let i = (y.min(360) * 721 + x.min(720)) * 2;
+        i16::from_le_bytes([bytes[i], bytes[i + 1]]) as f32
+    };
+    let u = x - a as f32;
+    let v = y - b as f32;
+    let metres = (sample(a, b) * (1. - u) + sample(a + 1, b) * u) * (1. - v)
+        + (sample(a, b + 1) * (1. - u) + sample(a + 1, b + 1) * u) * v;
+    metres.max(0.) * 0.00018
+}
+fn mesh(points: Vec<[f32; 3]>, colors: Option<Vec<[f32; 4]>>) -> Mesh {
+    let mut lookup = std::collections::HashMap::new();
+    let mut vertices = Vec::new();
+    let mut palette = Vec::new();
+    let mut indices = Vec::with_capacity(points.len());
+    for (i, p) in points.into_iter().enumerate() {
+        let c = colors.as_ref().map(|v| v[i]);
+        let key = (p.map(f32::to_bits), c.map(|c| c.map(f32::to_bits)));
+        let index = *lookup.entry(key).or_insert_with(|| {
+            let index = vertices.len() as u32;
+            vertices.push(p);
+            if let Some(c) = c {
+                palette.push(c);
+            }
+            index
+        });
+        indices.push(index);
+    }
+    let n = vertices.len();
+    let uv: Vec<_> = vertices
+        .iter()
+        .map(|p| [(p[0] + 45.) / 90., (p[2] + 22.5) / 45.])
+        .collect();
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vertices)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; n])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+    .with_inserted_indices(bevy::mesh::Indices::U32(indices));
+    if colors.is_some() {
+        m.insert_attribute(Mesh::ATTRIBUTE_COLOR, palette);
+    }
+    m
+}
+fn at(p: Vec2, lift: f32) -> [f32; 3] {
+    [p.x, height(p) + lift, p.y]
+}
+fn subdivide(out: &mut Vec<[f32; 3]>, t: [Vec2; 3], depth: u8) {
+    if depth > 0
+        && t[0]
+            .distance(t[1])
+            .max(t[1].distance(t[2]))
+            .max(t[2].distance(t[0]))
+            > 0.24
+    {
+        let a = (t[0] + t[1]) * 0.5;
+        let b = (t[1] + t[2]) * 0.5;
+        let c = (t[2] + t[0]) * 0.5;
+        for q in [[t[0], a, c], [a, t[1], b], [c, b, t[2]], [a, b, c]] {
+            subdivide(out, q, depth - 1);
+        }
+    } else {
+        let mut t = t;
+        if (t[1] - t[0]).perp_dot(t[2] - t[0]) > 0. {
+            t.swap(1, 2);
+        }
+        out.extend(t.map(|p| at(p, 0.045)));
+    }
+}
+fn province_mesh(p: &statecraft_sim::Province) -> Mesh {
+    let mut vertices = Vec::new();
+    for polygon in &p.geometry {
+        let mut coords = Vec::new();
+        let mut points = Vec::new();
+        let mut holes = Vec::new();
+        for (i, ring) in polygon.rings.iter().enumerate() {
+            if i > 0 {
+                holes.push(points.len());
+            }
+            for q in ring {
+                let v = geo(*q);
+                coords.extend([v.x as f64, v.y as f64]);
+                points.push(v);
+            }
+        }
+        for tri in earcutr::earcut(&coords, &holes, 2)
+            .expect("valid imported polygon")
+            .chunks_exact(3)
+        {
+            subdivide(
+                &mut vertices,
+                [points[tri[0]], points[tri[1]], points[tri[2]]],
+                6,
+            );
+        }
+    }
+    mesh(vertices, None)
+}
+fn ribbon(
+    v: &mut Vec<[f32; 3]>,
+    c: &mut Vec<[f32; 4]>,
+    a: Vec2,
+    b: Vec2,
+    width: f32,
+    color: [f32; 4],
+) {
+    let side = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero() * width;
+    for p in [a - side, a + side, b + side, a - side, b + side, b - side] {
+        v.push(at(p, 0.065));
+        c.push(color);
+    }
+}
+fn borders(w: &World, regional: bool) -> Mesh {
+    let mut edges: BTreeMap<([i32; 2], [i32; 2]), Vec<u16>> = BTreeMap::new();
+    for p in &w.provinces {
+        for poly in &p.geometry {
+            for ring in &poly.rings {
+                for (a, b) in ring
+                    .iter()
+                    .zip(ring.iter().cycle().skip(1))
+                    .take(ring.len())
+                {
+                    let key = if a < b { (*a, *b) } else { (*b, *a) };
+                    edges.entry(key).or_default().push(p.owner.0);
+                }
+            }
+        }
+    }
+    let mut v = Vec::new();
+    let mut c = Vec::new();
+    for ((a, b), owners) in edges {
+        let national = owners.len() == 1 || owners.iter().any(|o| *o != owners[0]);
+        if !national && !regional {
+            continue;
+        }
+        let a = geo(a);
+        let b = geo(b);
+        let count = (a.distance(b) / 0.08).ceil().max(1.) as usize;
+        let col = if national {
+            [0.48, 0.43, 0.30, 1.]
+        } else {
+            [0.06, 0.09, 0.08, 1.]
+        };
+        for i in 0..count {
+            ribbon(
+                &mut v,
+                &mut c,
+                a.lerp(b, i as f32 / count as f32),
+                a.lerp(b, (i + 1) as f32 / count as f32),
+                if national { 0.012 } else { 0.004 },
+                col,
+            );
+        }
+    }
+    mesh(v, Some(c))
+}
+fn selection(w: &World, selected: usize) -> Mesh {
+    let mut v = Vec::new();
+    let mut c = Vec::new();
+    for poly in &w.provinces[selected].geometry {
+        for ring in &poly.rings {
+            for (a, b) in ring
+                .iter()
+                .zip(ring.iter().cycle().skip(1))
+                .take(ring.len())
+            {
+                let a = geo(*a);
+                let b = geo(*b);
+                let count = (a.distance(b) / 0.07).ceil().max(1.) as usize;
+                for i in 0..count {
+                    ribbon(
+                        &mut v,
+                        &mut c,
+                        a.lerp(b, i as f32 / count as f32),
+                        a.lerp(b, (i + 1) as f32 / count as f32),
+                        0.012,
+                        [0.95, 0.77, 0.34, 1.],
+                    );
+                }
+            }
+        }
+    }
+    mesh(v, Some(c))
+}
+pub fn spawn(
+    root: &mut ChildSpawnerCommands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    w: &World,
+    texture: Handle<Image>,
+) {
+    let natural = materials.add(StandardMaterial {
+        base_color_texture: Some(texture),
+        unlit: true,
+        perceptual_roughness: 1.,
+        ..default()
+    });
+    // Small tiles supply ordinary frustum culling; no detailed global entities.
+    for z in 0..12 {
+        for x in 0..24 {
+            let mut v = Vec::new();
+            for j in 0..30 {
+                for i in 0..30 {
+                    let p = Vec2::new(
+                        -45. + x as f32 * 3.75 + i as f32 * 0.125,
+                        -22.5 + z as f32 * 3.75 + j as f32 * 0.125,
+                    );
+                    for q in [
+                        Vec2::ZERO,
+                        Vec2::ONE,
+                        Vec2::X,
+                        Vec2::ZERO,
+                        Vec2::Y,
+                        Vec2::ONE,
+                    ] {
+                        v.push(at(p + q * 0.125, 0.));
+                    }
+                }
+            }
+            root.spawn((
+                Mesh3d(meshes.add(mesh(v, None))),
+                MeshMaterial3d(natural.clone()),
+            ));
+        }
+    }
+    let fills: Vec<_> = w
+        .countries
+        .iter()
+        .map(|_| {
+            materials.add(StandardMaterial {
+                unlit: true,
+                alpha_mode: AlphaMode::Blend,
+                ..default()
+            })
+        })
+        .collect();
+    for (i, p) in w.provinces.iter().enumerate() {
+        root.spawn((
+            Mesh3d(meshes.add(province_mesh(p))),
+            MeshMaterial3d(fills[p.owner.0 as usize].clone()),
+            EarthPatch(i),
+        ));
+    }
+    let line = materials.add(StandardMaterial {
+        unlit: true,
+        ..default()
+    });
+    root.spawn((
+        Mesh3d(meshes.add(borders(w, false))),
+        MeshMaterial3d(line.clone()),
+        EarthBorders,
+    ));
+    root.spawn((
+        Mesh3d(meshes.add(selection(w, 0))),
+        MeshMaterial3d(line.clone()),
+        EarthSelection,
+    ));
+    let disc = meshes.add(Cylinder::new(0.04, 0.015));
+    for country in &w.countries {
+        if let Some(p) = w.provinces.iter().find(|p| p.owner == country.id) {
+            let pt = Vec2::new(p.center[0] as f32 / 100., p.center[1] as f32 / 100.);
+            root.spawn((
+                Mesh3d(disc.clone()),
+                MeshMaterial3d(line.clone()),
+                Transform::from_xyz(pt.x, height(pt) + 0.09, pt.y),
+                EarthMarker(country.id.0 as usize),
+            ));
+        }
+    }
+    info!(
+        countries = w.countries.len(),
+        provinces = w.provinces.len(),
+        "Offline Earth map prepared"
+    );
+}
+#[allow(clippy::too_many_arguments)]
+pub fn update(
+    game: Res<Game>,
+    rig: Res<Rig>,
+    style: Res<crate::landscape::MapStyle>,
+    mut cache: ResMut<EarthCache>,
+    mut patches: Query<(&EarthPatch, &mut MeshMaterial3d<StandardMaterial>)>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut edges: Query<&mut Mesh3d, With<EarthBorders>>,
+    mut selected_edges: Query<&mut Mesh3d, (With<EarthSelection>, Without<EarthBorders>)>,
+    mut markers: Query<(&EarthMarker, &mut Transform, &mut Visibility)>,
+) {
+    if !enabled(&game.sim.world) {
+        return;
+    }
+    let w = &game.sim.world;
+    let blend = match style.mode {
+        1 => 0.63,
+        2 => 0.02,
+        _ => ((rig.distance - 10.) / 100.).clamp(0.08, 0.55),
+    };
+    let mode = (blend * 30.).round() as i32 + if rig.distance < 25. { 100 } else { 0 };
+    let changed = cache.owners.len() != w.provinces.len()
+        || cache
+            .owners
+            .iter()
+            .zip(&w.provinces)
+            .any(|(o, p)| *o != p.owner.0);
+    if cache.paints.len() != w.countries.len() {
+        cache.paints = w
+            .countries
+            .iter()
+            .map(|_| {
+                materials.add(StandardMaterial {
+                    unlit: true,
+                    alpha_mode: AlphaMode::Blend,
+                    ..default()
+                })
+            })
+            .collect();
+    }
+    if changed
+        || cache.mode != mode
+        || cache.selected != game.selected.0
+        || cache.detail != game.detail
+        || cache.revision != game.scene_revision
+    {
+        let selected = w.provinces[game.selected.0 as usize].owner;
+        for c in &w.countries {
+            if let Some(mut m) = materials.get_mut(&cache.paints[c.id.0 as usize]) {
+                let a = blend + if c.id == selected { 0.10 } else { 0. };
+                let rgb = c.color;
+                let color = Color::srgba_u8(rgb[0], rgb[1], rgb[2], (a.min(0.82) * 255.) as u8);
+                if m.base_color != color {
+                    m.base_color = color;
+                }
+            }
+        }
+        for (patch, mut material) in &mut patches {
+            let handle = &cache.paints[w.provinces[patch.0].owner.0 as usize];
+            if material.0 != *handle {
+                material.0 = handle.clone();
+            }
+        }
+        if changed || cache.mode / 100 != mode / 100 || cache.revision != game.scene_revision {
+            for mut edge in &mut edges {
+                *edge = Mesh3d(meshes.add(borders(w, rig.distance < 25.)));
+            }
+        }
+        if cache.selected != game.selected.0
+            || cache.owners.is_empty()
+            || cache.revision != game.scene_revision
+        {
+            for mut edge in &mut selected_edges {
+                *edge = Mesh3d(meshes.add(selection(w, game.selected.0 as usize)));
+            }
+        }
+        cache.owners = w.provinces.iter().map(|p| p.owner.0).collect();
+        cache.mode = mode;
+        cache.selected = game.selected.0;
+        cache.detail = game.detail;
+        cache.revision = game.scene_revision;
+    }
+    for (marker, mut t, mut v) in &mut markers {
+        let scale = (rig.distance * 0.025).clamp(0.2, 3.);
+        if t.scale != Vec3::new(scale, 1., scale) {
+            t.scale = Vec3::new(scale, 1., scale);
+        }
+        let visible = if game.detail {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        if *v != visible {
+            *v = visible;
+        }
+        let _ = marker.0;
+    }
+}
+pub fn pick(w: &World, p: Vec2) -> Option<ProvinceId> {
+    let p = point(p);
+    w.provinces
+        .iter()
+        .find(|r| r.geometry.iter().any(|g| g.contains(p)))
+        .map(|p| p.id)
+}
+pub fn country_label(w: &World, c: u16) -> Option<Vec2> {
+    let country = w.countries.get(c as usize)?;
+    let index = statecraft_sim::earth_catalog()
+        .countries
+        .iter()
+        .position(|n| n.name == country.name)?;
+    let p = statecraft_sim::earth_catalog().countries[index].label;
+    Some(Vec2::new(p[0] as f32 * 0.25, -p[1] as f32 * 0.25))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn real_elevation_and_projection_are_consistent() {
+        assert!(height(Vec2::new(86.9 * 0.25, -28. * 0.25)) > 0.5);
+        assert_eq!(height(Vec2::new(-30. * 0.25, 0.)), 0.);
+        let p = [39_280_000, -6_050_000];
+        let q = point(geo(p));
+        assert!((p[0] - q[0]).abs() < 16 && (p[1] - q[1]).abs() < 16);
+        let w = statecraft_sim::earth_world();
+        assert_eq!(pick(&w, geo(p)), Some(ProvinceId(0)));
+        let m = province_mesh(&w.provinces[0]);
+        assert!(m.count_vertices() > 6);
+    }
+}

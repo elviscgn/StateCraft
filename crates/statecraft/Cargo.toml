@@ -11,8 +11,9 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     "std", "async_executor", "multi_threaded", "bevy_asset", "bevy_color",
     "bevy_log", "bevy_window", "bevy_winit", "bevy_render", "bevy_mesh",
     "bevy_camera", "bevy_light", "bevy_shader", "bevy_core_pipeline", "bevy_pbr",
-    "bevy_text", "bevy_ui", "bevy_ui_render", "bevy_ui_widgets", "ui_picking", "default_font", "png",
+    "bevy_text", "bevy_ui", "bevy_ui_render", "bevy_ui_widgets", "ui_picking", "default_font", "png", "jpeg",
 ] }
+earcutr = "0.4.3"
 
 [lints]
 workspace = true

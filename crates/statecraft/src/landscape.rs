@@ -131,6 +131,9 @@ fn elevation(p: Vec2, d: f32) -> f32 {
     shore * (rolling + mountains + western_hills - valley) - 0.035
 }
 pub fn height(w: &World, p: Vec2) -> f32 {
+    if crate::earth::enabled(w) {
+        return crate::earth::height(p);
+    }
     if !w.provinces.iter().any(|r| contains(p, &r.polygon)) {
         return -0.3;
     }

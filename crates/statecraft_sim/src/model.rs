@@ -233,6 +233,8 @@ pub struct Construction {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Province {
+    #[serde(default)]
+    pub geometry: Vec<crate::GeoPolygon>,
     pub id: ProvinceId,
     pub name: String,
     pub owner: CountryId,
@@ -298,8 +300,17 @@ pub struct Ledger {
     pub traded: [u64; GOOD_COUNT],
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MapKind {
+    #[default]
+    Prototype,
+    Earth,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct World {
+    #[serde(default)]
+    pub map: MapKind,
     pub day: u64,
     pub countries: Vec<Country>,
     pub provinces: Vec<Province>,

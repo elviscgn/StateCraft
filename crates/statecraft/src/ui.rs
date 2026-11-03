@@ -10,7 +10,7 @@ use bevy::{
     ui_widgets::{Activate, Button, observe},
     window::PrimaryWindow,
 };
-use statecraft_sim::{Build, Good, Industry, PLAYER};
+use statecraft_sim::{Build, Good, Industry};
 
 const INK: Color = Color::srgb(0.88, 0.90, 0.86);
 const MUTED: Color = Color::srgb(0.54, 0.65, 0.66);
@@ -35,6 +35,7 @@ pub enum Field {
     Notice,
     Performance,
     Fps,
+    Lead,
     View,
     BuildTitle,
 }
@@ -44,6 +45,8 @@ pub struct ClickAction(pub Action);
 pub struct Available(bool);
 #[derive(Component)]
 pub struct MapLabel(u16);
+#[derive(Component)]
+pub struct WorldControls;
 #[derive(Component)]
 pub struct DetailPanel;
 #[derive(Component)]
@@ -179,7 +182,7 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
                 ..default()
             })
             .with_children(|title| {
-                label(title, "THE MERIDIAN SEA", 14.0, ACCENT);
+                label(title, "EARTH  /  FICTIONAL NATIONS", 14.0, ACCENT);
                 label(title, "A world of mutual dependence", 11.0, MUTED);
             });
             dynamic(bar, Field::Calendar, 15.0, INK);
@@ -212,8 +215,12 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
         dynamic(panel,Field::Nation,13.0,INK);
         panel.spawn(Node{flex_grow:1.0,..default()});
         });
+        panel.spawn((Node{flex_direction:FlexDirection::Column,row_gap:px(7),..default()},WorldControls)).with_children(|panel|{
+        button(panel,"Lead selected nation  [B]",Action::Lead,percent(100),Some(Field::Lead));
+        button(panel,"Focus nation  [H]",Action::Focus,percent(100),None);
+        });
         button(panel,"Enter construction  [Enter]",Action::View,percent(100),Some(Field::View));
-        label(panel,"Select a province on the map.\nTab cycles through provinces.\nWASD pan · Q/E orbit · Wheel zoom",11.0,MUTED);
+        label(panel,"Click territory · Tab cycles nations\nH focus · B lead selected nation\nWASD pan · Q/E orbit · Wheel zoom",11.0,MUTED);
     });
     commands
         .spawn((
@@ -230,7 +237,7 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
                 dynamic(panel, Field::Market(g), 13.0, INK);
                 rule(panel);
             }
-            label(panel, "ASTER  /  NATIONAL STOCKPILES", 11.0, ACCENT);
+            label(panel, "YOUR NATIONAL STOCKPILES", 11.0, ACCENT);
             dynamic(panel, Field::Stocks, 13.0, INK);
             dynamic(panel, Field::Finances, 12.0, MUTED);
             button(
@@ -321,7 +328,14 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
         Field::Fps,
     ));
     // Labels project the economic map positions; they do not become simulation entities.
-    for p in &game.sim.world.provinces {
+    let labels: Vec<u16> = if crate::earth::enabled(&game.sim.world) {
+        (0..game.sim.world.countries.len())
+            .map(|i| 0x8000 | i as u16)
+            .collect()
+    } else {
+        game.sim.world.provinces.iter().map(|p| p.id.0).collect()
+    };
+    for id in labels {
         commands.spawn((
             Node {
                 position_type: PositionType::Absolute,
@@ -334,12 +348,20 @@ pub fn setup(mut commands: Commands, game: Res<Game>, mut fonts: ResMut<Assets<F
                 ..default()
             },
             TextLayout::justify(Justify::Center),
-            TextColor(INK),
+            TextColor(if id & 0x8000 != 0 {
+                Color::srgb_u8(32, 50, 56)
+            } else {
+                INK
+            }),
             TextShadow {
                 offset: Vec2::splat(1.0),
-                color: Color::srgba(0.0, 0.0, 0.0, 0.55),
+                color: if id & 0x8000 != 0 {
+                    Color::srgba(0.95, 0.95, 0.90, 0.7)
+                } else {
+                    Color::srgba(0.0, 0.0, 0.0, 0.55)
+                },
             },
-            MapLabel(p.id.0),
+            MapLabel(id),
         ));
     }
 }
@@ -360,8 +382,28 @@ pub fn refresh(
     mut panels: Query<&mut Node, (With<DetailPanel>, Without<MapLabel>, Without<ProvincePanel>)>,
     mut inspector: Query<&mut Node, (With<ProvincePanel>, Without<MapLabel>, Without<DetailPanel>)>,
     mut label_cache: Local<Option<(Mat4, bool, bool, u64, u64, Vec2)>>,
+    mut world_controls: Query<
+        &mut Node,
+        (
+            With<WorldControls>,
+            Without<MapLabel>,
+            Without<DetailPanel>,
+            Without<ProvincePanel>,
+        ),
+    >,
 ) {
     let world = &game.sim.world;
+    let player_id = world.player();
+    for mut node in &mut world_controls {
+        let display = if game.detail {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if node.display != display {
+            node.display = display;
+        }
+    }
     for mut node in &mut panels {
         let display = if game.detail {
             Display::Flex
@@ -380,7 +422,7 @@ pub fn refresh(
     }
     let p = &world.provinces[game.selected.0 as usize];
     let c = &world.countries[p.owner.0 as usize];
-    let player = &world.countries[0];
+    let player = &world.countries[player_id.0 as usize];
     // Project labels each frame while the camera moves; economic text is published at 4 Hz.
     let label_state = (
         camera.1.to_matrix(),
@@ -394,57 +436,113 @@ pub fn refresh(
     );
     if label_cache.as_ref() != Some(&label_state) {
         *label_cache = Some(label_state);
-        for (label, mut node, mut text, mut font) in &mut labels {
-            let Some(province) = world.provinces.get(label.0 as usize) else {
-                node.display = Display::None;
-                continue;
-            };
-            if game.detail {
-                node.display = Display::None;
-                continue;
-            }
-            let far = rig.distance > 44.;
-            let size = FontSize::Px(if far { 18. } else { 12. });
-            if font.font_size != size {
-                font.font_size = size;
-            }
-            if far
-                && world
-                    .provinces
-                    .iter()
-                    .find(|p| p.owner == province.owner)
-                    .is_some_and(|p| p.id != province.id)
-            {
-                node.display = Display::None;
-                continue;
-            }
-            let mut position = map_point(province.center);
-            position.y = crate::landscape::height(world, Vec2::new(position.x, position.z)) + 0.35;
-            position.z += 0.55;
-            if let Ok(screen) = camera.0.world_to_viewport(camera.1, position) {
-                node.display = if over_ui(screen, &window) {
-                    Display::None
+        let mut occupied = Vec::<Rect>::new();
+        for priority in [true, false] {
+            for (label, mut node, mut text, mut font) in &mut labels {
+                let earth = label.0 & 0x8000 != 0;
+                let selected = if earth {
+                    label.0 & 0x7fff == p.owner.0
                 } else {
-                    Display::Flex
+                    label.0 == p.id.0
                 };
-                node.left = px(screen.x - 68.0);
-                node.top = px(screen.y);
-                let title = if far {
-                    world.countries[province.owner.0 as usize]
-                        .name
-                        .to_uppercase()
-                        .chars()
-                        .map(|c| c.to_string())
-                        .collect::<Vec<_>>()
-                        .join("  ")
-                } else {
-                    province.name.to_uppercase()
-                };
-                if text.0 != title {
-                    text.0 = title;
+                if selected != priority {
+                    continue;
                 }
-            } else {
-                node.display = Display::None;
+                let province = if earth {
+                    world
+                        .provinces
+                        .iter()
+                        .find(|p| p.owner.0 == label.0 & 0x7fff)
+                } else {
+                    world.provinces.get(label.0 as usize)
+                };
+                let Some(province) = province else {
+                    node.display = Display::None;
+                    continue;
+                };
+                if game.detail {
+                    node.display = Display::None;
+                    continue;
+                }
+                let far = earth || rig.distance > 44.;
+                let size = FontSize::Px(if earth {
+                    12.
+                } else if far {
+                    18.
+                } else {
+                    12.
+                });
+                if font.font_size != size {
+                    font.font_size = size;
+                }
+                if !earth
+                    && far
+                    && world
+                        .provinces
+                        .iter()
+                        .find(|p| p.owner == province.owner)
+                        .is_some_and(|p| p.id != province.id)
+                {
+                    node.display = Display::None;
+                    continue;
+                }
+                let mut position = map_point(province.center);
+                if earth && let Some(p) = crate::earth::country_label(world, province.owner.0) {
+                    position.x = p.x;
+                    position.z = p.y;
+                }
+                position.y =
+                    crate::landscape::height(world, Vec2::new(position.x, position.z)) + 0.35;
+                position.z += 0.55;
+                if let Ok(screen) = camera.0.world_to_viewport(camera.1, position) {
+                    if earth {
+                        let width = (world.countries[province.owner.0 as usize].name.len() as f32
+                            * 7.2
+                            + 8.)
+                            .min(132.);
+                        let rect =
+                            Rect::from_center_size(screen + Vec2::Y * 8., Vec2::new(width, 18.));
+                        if !selected
+                            && occupied.iter().any(|r| {
+                                r.min.x < rect.max.x
+                                    && r.max.x > rect.min.x
+                                    && r.min.y < rect.max.y
+                                    && r.max.y > rect.min.y
+                            })
+                        {
+                            node.display = Display::None;
+                            continue;
+                        }
+                        occupied.push(rect);
+                    }
+                    node.display = if over_ui(screen, &window) {
+                        Display::None
+                    } else {
+                        Display::Flex
+                    };
+                    node.left = px(screen.x - 68.0);
+                    node.top = px(screen.y);
+                    let title = if earth {
+                        world.countries[province.owner.0 as usize]
+                            .name
+                            .to_uppercase()
+                    } else if far {
+                        world.countries[province.owner.0 as usize]
+                            .name
+                            .to_uppercase()
+                            .chars()
+                            .map(|c| c.to_string())
+                            .collect::<Vec<_>>()
+                            .join("  ")
+                    } else {
+                        province.name.to_uppercase()
+                    };
+                    if text.0 != title {
+                        text.0 = title;
+                    }
+                } else {
+                    node.display = Display::None;
+                }
             }
         }
     }
@@ -487,7 +585,7 @@ pub fn refresh(
             Field::ProvinceInfo => format!(
                 "{}  /  {}\n{} people · {} workers\nElectricity  {} / {} MWh\n{}",
                 c.name,
-                if p.owner == PLAYER {
+                if p.owner == player_id {
                     "Your territory"
                 } else {
                     "Independent nation"
@@ -563,14 +661,14 @@ pub fn refresh(
                 "Borders {}  [O]",
                 if player.trade_open { "open" } else { "closed" }
             ),
-            Field::Build(build) => match world.build_quote(PLAYER, p.id, build) {
+            Field::Build(build) => match world.build_quote(player_id, p.id, build) {
                 Ok(price) => format!("{} · {} cr", build.name(), price),
                 Err(_) => build.name().into(),
             },
             Field::BuildTitle => format!(
                 "COMMISSION IN {}  /  5 DAYS  /  {}",
                 p.name.to_uppercase(),
-                if p.owner != PLAYER {
+                if p.owner != player_id {
                     "Foreign territory"
                 } else if p.construction.is_some() {
                     "One project at a time"
@@ -579,6 +677,13 @@ pub fn refresh(
                 }
             ),
             Field::Notice => game.notice.clone(),
+            Field::Lead => {
+                if p.owner == player_id {
+                    format!("Leading {}", c.name)
+                } else {
+                    format!("Lead {}  [B]", c.name)
+                }
+            }
             Field::Fps => format!(
                 "{:.0} FPS  ·  {:.1} ms  ·  {}",
                 telemetry.fps,
@@ -618,7 +723,7 @@ pub fn refresh(
     }
     for (action, mut available) in &mut buttons {
         available.0 = match action.0 {
-            Action::Build(build) => world.build_quote(PLAYER, p.id, build).is_ok(),
+            Action::Build(build) => world.build_quote(player_id, p.id, build).is_ok(),
             _ => true,
         };
     }

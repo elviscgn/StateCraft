@@ -1,0 +1,192 @@
+//! Earth catalog and fixed-point geographic identity, independent of the renderer.
+use crate::*;
+use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
+
+/// Longitude/latitude in millionths of a degree; rings omit the repeated last point.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GeoPolygon {
+    pub rings: Vec<Vec<[i32; 2]>>,
+}
+impl GeoPolygon {
+    pub fn contains(&self, p: [i32; 2]) -> bool {
+        self.rings.first().is_some_and(|r| ring_contains(r, p))
+            && !self.rings.iter().skip(1).any(|r| ring_contains(r, p))
+    }
+}
+fn ring_contains(r: &[[i32; 2]], p: [i32; 2]) -> bool {
+    let mut inside = false;
+    for (a, b) in r.iter().zip(r.iter().cycle().skip(1)).take(r.len()) {
+        let cross = (i128::from(b[0]) - i128::from(a[0])) * (i128::from(p[1]) - i128::from(a[1]))
+            - (i128::from(b[1]) - i128::from(a[1])) * (i128::from(p[0]) - i128::from(a[0]));
+        if cross == 0
+            && (a[0].min(b[0])..=a[0].max(b[0])).contains(&p[0])
+            && (a[1].min(b[1])..=a[1].max(b[1])).contains(&p[1])
+        {
+            return true;
+        }
+        if (a[1] > p[1]) != (b[1] > p[1]) && ((cross > 0) == (b[1] > a[1])) {
+            inside = !inside;
+        }
+    }
+    inside
+}
+#[derive(Deserialize)]
+pub struct EarthCountry {
+    pub name: String,
+    pub region: String,
+    pub color: [u8; 3],
+    pub label: [f64; 2],
+}
+#[derive(Deserialize)]
+pub struct EarthProvince {
+    pub id: u16,
+    pub name: String,
+    pub owner: u16,
+    pub center: [i32; 2],
+    pub geometry: Vec<GeoPolygon>,
+    pub fertile: bool,
+    pub iron_deposit: u32,
+}
+#[derive(Deserialize)]
+pub struct EarthCatalog {
+    pub countries: Vec<EarthCountry>,
+    pub provinces: Vec<EarthProvince>,
+}
+pub fn earth_catalog() -> &'static EarthCatalog {
+    static CATALOG: OnceLock<EarthCatalog> = OnceLock::new();
+    CATALOG.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../assets/world/earth.json"))
+            .expect("validated bundled Earth catalog")
+    })
+}
+pub fn earth_world() -> World {
+    let catalog = earth_catalog();
+    let mut w = small_world();
+    w.map = MapKind::Earth;
+    w.countries = catalog
+        .countries
+        .iter()
+        .enumerate()
+        .map(|(i, c)| Country {
+            id: CountryId(i as u16),
+            name: c.name.clone(),
+            color: c.color,
+            treasury: 8000,
+            industry_cash: 20000,
+            household_cash: 12000,
+            stock: [60, 40, 48, 24, 16],
+            trade_open: true,
+            ai: i != 0,
+            report: CountryReport::default(),
+        })
+        .collect();
+    w.provinces = catalog
+        .provinces
+        .iter()
+        .map(|p| Province {
+            id: ProvinceId(p.id),
+            name: p.name.clone(),
+            owner: CountryId(p.owner),
+            polygon: p.geometry[0].rings[0]
+                .iter()
+                .map(|v| {
+                    [
+                        (v[0] as f64 / 40000.).round() as i32,
+                        (-v[1] as f64 / 40000.).round() as i32,
+                    ]
+                })
+                .collect(),
+            geometry: p.geometry.clone(),
+            center: p.center,
+            fertile: p.fertile,
+            iron_deposit: p.iron_deposit,
+            energy: 32,
+            grid_level: 0,
+            industries: [
+                u16::from(p.fertile),
+                u16::from(p.iron_deposit > 0),
+                u16::from(p.fertile),
+                u16::from(p.iron_deposit > 0),
+                u16::from(p.id % 3 == 0),
+            ],
+            construction: None,
+            status: [Bottleneck::Idle; 5],
+            last_batches: [0; 5],
+            energy_used: 0,
+            workers_used: 0,
+        })
+        .collect();
+    w.settlements = w
+        .provinces
+        .iter()
+        .map(|p| Settlement {
+            id: SettlementId(p.id.0),
+            province: p.id,
+            name: p.name.clone(),
+            population: 500,
+            position: p.center,
+        })
+        .collect();
+    w.routes.clear();
+    // A bounded initial corridor graph; this is still the existing paid trade model,
+    // not a port network or an entitlement to international trade.
+    for i in 0..w.countries.len() {
+        let a = catalog.countries[i].label;
+        let mut neighbours: Vec<_> = (0..w.countries.len())
+            .filter(|j| *j != i)
+            .map(|j| {
+                let b = catalog.countries[j].label;
+                let lon = (a[0] - b[0]).abs().min(360. - (a[0] - b[0]).abs());
+                (j, (lon * (a[1].to_radians().cos())).hypot(a[1] - b[1]))
+            })
+            .collect();
+        neighbours.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        for (j, d) in neighbours.into_iter().take(3) {
+            if w.routes.iter().any(|r| {
+                (r.a.0 as usize == i && r.b.0 as usize == j)
+                    || (r.b.0 as usize == i && r.a.0 as usize == j)
+            }) {
+                continue;
+            }
+            w.routes.push(TradeRoute {
+                a: CountryId(i as u16),
+                b: CountryId(j as u16),
+                capacity: 22,
+                travel_days: (d / 8.).ceil().clamp(2., 30.) as u8,
+                enabled: true,
+                last_volume: 0,
+            });
+        }
+    }
+    w
+}
+impl World {
+    pub fn player(&self) -> CountryId {
+        self.countries
+            .iter()
+            .find(|c| !c.ai)
+            .map_or(PLAYER, |c| c.id)
+    }
+    pub fn lead(&mut self, country: CountryId) -> Result<(), String> {
+        if country.0 as usize >= self.countries.len() {
+            return Err("Unknown country".into());
+        }
+        for c in &mut self.countries {
+            c.ai = c.id != country;
+        }
+        Ok(())
+    }
+    /// Ownership changes never replace geography, capital, population or inventory.
+    /// Diplomatic/war validation belongs in future commands, not this data operation.
+    pub fn assign_owner(&mut self, province: ProvinceId, owner: CountryId) -> Result<(), String> {
+        if owner.0 as usize >= self.countries.len() {
+            return Err("Unknown country".into());
+        }
+        self.provinces
+            .get_mut(province.0 as usize)
+            .ok_or("Unknown province")?
+            .owner = owner;
+        Ok(())
+    }
+}

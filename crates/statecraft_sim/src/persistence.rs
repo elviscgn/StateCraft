@@ -80,7 +80,7 @@ pub fn validate(world: &World) -> Result<(), String> {
             || p.owner.0 as usize >= world.countries.len()
             || !valid_name(&p.name)
             || !valid_point(&p.center)
-            || !(3..=32).contains(&p.polygon.len())
+            || !(3..=4096).contains(&p.polygon.len())
             || !p.polygon.iter().all(valid_point)
             || p.energy > 10_000
             || p.energy_used > p.energy
@@ -90,6 +90,21 @@ pub fn validate(world: &World) -> Result<(), String> {
             || (!p.fertile && p.industries[Industry::Farm.index()] > 0)
         {
             return fail("province reference, geometry or capacity");
+        }
+        if p.geometry.len() > 256
+            || p.geometry.iter().any(|g| {
+                g.rings.is_empty()
+                    || g.rings.len() > 128
+                    || g.rings.iter().any(|r| {
+                        !(3..=4096).contains(&r.len())
+                            || r.iter().any(|v| {
+                                v[0].unsigned_abs() > 180_000_000
+                                    || v[1].unsigned_abs() > 90_000_000
+                            })
+                    })
+            })
+        {
+            return fail("geographic polygon bounds");
         }
         if p.last_batches
             .iter()

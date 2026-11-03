@@ -136,6 +136,7 @@ pub fn small_world() -> World {
             |(i, (name, owner, center, polygon, fertile, iron_deposit, energy, industries))| {
                 Province {
                     id: ProvinceId(i as u16),
+                    geometry: Vec::new(),
                     name: name.into(),
                     owner: CountryId(owner),
                     polygon,
@@ -180,6 +181,7 @@ pub fn small_world() -> World {
     })
     .collect();
     World {
+        map: MapKind::Prototype,
         day: 0,
         countries,
         provinces,

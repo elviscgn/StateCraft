@@ -1,4 +1,5 @@
 mod camera;
+mod earth;
 mod landscape;
 mod performance;
 mod runtime;
@@ -15,22 +16,28 @@ use std::time::Duration;
 
 fn main() {
     let options = Options::parse();
+    let game = Game::open(&options);
+    let mut rig = camera::Rig::for_world(&game.sim.world);
+    if options.focus_country.is_some() {
+        rig.focus_selected(&game);
+    }
     App::new()
         .insert_resource(ClearColor(Color::srgb_u8(17, 31, 40)))
         .insert_resource(WinitSettings {
             focused_mode: UpdateMode::reactive(Duration::from_secs_f64(1.0 / 30.0)),
             unfocused_mode: UpdateMode::reactive_low_power(Duration::from_secs(1)),
         })
-        .insert_resource(Game::open(&options))
+        .insert_resource(game)
+        .insert_resource(rig)
         .insert_resource(options)
         .init_resource::<Intents>()
         .init_resource::<GameClock>()
         .init_resource::<Telemetry>()
-        .init_resource::<camera::Rig>()
+        .init_resource::<earth::EarthCache>()
         .init_resource::<landscape::MapStyle>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "StateCraft — The Meridian Sea".into(),
+                title: "StateCraft — Earth / Fictional Nations".into(),
                 resolution: WindowResolution::new(1440, 900),
                 resize_constraints: bevy::window::WindowResizeConstraints {
                     min_width: 1280.0,
@@ -55,6 +62,7 @@ fn main() {
                 camera::control,
                 scene::sync_scene,
                 landscape::update,
+                earth::update,
                 scene::animate_cargo,
                 ui::refresh,
                 ui::button_colors,
