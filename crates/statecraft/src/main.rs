@@ -7,6 +7,7 @@ mod performance;
 mod region;
 mod runtime;
 mod scene;
+mod settlements;
 mod ui;
 
 use bevy::{
@@ -55,7 +56,16 @@ fn main() {
             ..default()
         }))
         .add_plugins(performance::PerformancePlugin)
-        .add_systems(Startup, (scene::setup, ui::setup, branding::setup).chain())
+        .add_systems(
+            Startup,
+            (
+                scene::setup,
+                ui::setup,
+                branding::setup,
+                settlements::labels,
+            )
+                .chain(),
+        )
         .add_systems(
             Update,
             (
@@ -70,6 +80,7 @@ fn main() {
                 landscape::update,
                 earth::update,
                 region::update,
+                settlements::update,
                 scene::animate_cargo,
                 ui::refresh,
                 ui::button_colors,

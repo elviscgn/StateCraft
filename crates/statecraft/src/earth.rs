@@ -316,6 +316,7 @@ pub fn spawn(
         }
     }
     crate::region::spawn(root, meshes, materials, natural.clone());
+    crate::settlements::spawn(root, meshes, materials);
     let fills: Vec<_> = w
         .countries
         .iter()
