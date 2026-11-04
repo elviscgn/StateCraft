@@ -2780,7 +2780,11 @@ pub fn refresh_labels(
         let at = if label.world {
             let q = crate::earth::country_label(w, p.owner.0)
                 .unwrap_or(Vec2::from_array(p.center.map(|v| v as f32 / 100.)));
-            Vec3::new(q.x, crate::landscape::height(w, q) + 0.1, q.y)
+            Vec3::new(
+                crate::camera::nearest_copy(q.x, rig.target.x),
+                crate::landscape::height(w, q) + 0.1,
+                q.y,
+            )
         } else {
             let near = land.anchor(p.id);
             Vec3::new(near.x, 0.25, near.y + 0.5)

@@ -23,9 +23,10 @@ pub struct EarthCache {
     selected: u16,
     detail: bool,
     revision: u64,
-    regional_active: bool,
     paints: Vec<Handle<StandardMaterial>>,
 }
+/// Tint applied to the textured base map and to the regional detail alike.
+pub const TEXTURE_TINT: Color = Color::srgb(0.55, 0.52, 0.45);
 pub fn enabled(w: &World) -> bool {
     w.map == MapKind::Earth
 }
@@ -286,6 +287,7 @@ pub fn spawn(
     materials: &mut Assets<StandardMaterial>,
     w: &World,
     texture: Handle<Image>,
+    detail: Option<&crate::region::RegionalDetail>,
 ) {
     let natural = materials.add(StandardMaterial {
         base_color_texture: Some(texture.clone()),
@@ -298,6 +300,9 @@ pub fn spawn(
         texture,
     });
     // Small tiles supply ordinary frustum culling; no detailed global entities.
+    // The map is drawn three times (west, centre, east of the date line) as a purely
+    // presentational repeat. Mesh handles are shared and every simulation id appears once.
+    let mut tiles = Vec::new();
     for z in 0..12 {
         for x in 0..24 {
             let mut v = Vec::new();
@@ -319,14 +324,9 @@ pub fn spawn(
                     }
                 }
             }
-            root.spawn((
-                Mesh3d(meshes.add(mesh(v, None))),
-                MeshMaterial3d(natural.clone()),
-            ));
+            tiles.push(meshes.add(mesh(v, None)));
         }
     }
-    crate::region::spawn(root, meshes, materials, natural.clone());
-    crate::settlements::spawn(root, meshes, materials);
     let fills: Vec<_> = w
         .countries
         .iter()
@@ -338,43 +338,63 @@ pub fn spawn(
             })
         })
         .collect();
-    for (i, p) in w.provinces.iter().enumerate() {
-        root.spawn((
-            Mesh3d(meshes.add(province_mesh(p))),
-            MeshMaterial3d(fills[p.owner.0 as usize].clone()),
-            EarthPatch(i),
-        ));
-    }
+    let province_meshes: Vec<_> = w
+        .provinces
+        .iter()
+        .map(|p| meshes.add(province_mesh(p)))
+        .collect();
+    let border_mesh = meshes.add(borders(w, false, 1.));
+    let selection_mesh = meshes.add(selection(w, 0, 1.));
     let line = materials.add(StandardMaterial {
         unlit: true,
         ..default()
     });
-    root.spawn((
-        Mesh3d(meshes.add(borders(w, false, 1.))),
-        MeshMaterial3d(line.clone()),
-        EarthBorders,
-    ));
-    root.spawn((
-        Mesh3d(meshes.add(selection(w, 0, 1.))),
-        MeshMaterial3d(line.clone()),
-        EarthSelection,
-    ));
     let disc = meshes.add(Cylinder::new(0.06, 0.015));
     let marker_material = materials.add(StandardMaterial {
         base_color: Color::srgb_u8(221, 166, 63),
         unlit: true,
         ..default()
     });
-    for country in &w.countries {
-        if let Some(p) = w.provinces.iter().find(|p| p.owner == country.id) {
-            let pt = Vec2::new(p.center[0] as f32 / 100., p.center[1] as f32 / 100.);
+    for copy in [-1., 0., 1.] {
+        root.spawn((
+            Transform::from_xyz(copy * crate::camera::WORLD_WIDTH, 0., 0.),
+            Visibility::default(),
+        ))
+        .with_children(|root| {
+            for tile in &tiles {
+                root.spawn((Mesh3d(tile.clone()), MeshMaterial3d(natural.clone())));
+            }
+            crate::region::spawn(root, meshes, detail);
+            crate::settlements::spawn(root, meshes, materials);
+            for (i, p) in w.provinces.iter().enumerate() {
+                root.spawn((
+                    Mesh3d(province_meshes[i].clone()),
+                    MeshMaterial3d(fills[p.owner.0 as usize].clone()),
+                    EarthPatch(i),
+                ));
+            }
             root.spawn((
-                Mesh3d(disc.clone()),
-                MeshMaterial3d(marker_material.clone()),
-                Transform::from_xyz(pt.x, height(pt) + 0.09, pt.y),
-                EarthMarker(country.id.0 as usize),
+                Mesh3d(border_mesh.clone()),
+                MeshMaterial3d(line.clone()),
+                EarthBorders,
             ));
-        }
+            root.spawn((
+                Mesh3d(selection_mesh.clone()),
+                MeshMaterial3d(line.clone()),
+                EarthSelection,
+            ));
+            for country in &w.countries {
+                if let Some(p) = w.provinces.iter().find(|p| p.owner == country.id) {
+                    let pt = Vec2::new(p.center[0] as f32 / 100., p.center[1] as f32 / 100.);
+                    root.spawn((
+                        Mesh3d(disc.clone()),
+                        MeshMaterial3d(marker_material.clone()),
+                        Transform::from_xyz(pt.x, height(pt) + 0.09, pt.y),
+                        EarthMarker(country.id.0 as usize),
+                    ));
+                }
+            }
+        });
     }
     info!(
         countries = w.countries.len(),
@@ -419,7 +439,7 @@ pub fn update(
         material.base_color = if matches!(style.mode, 1 | 4) {
             Color::srgb_u8(32, 35, 32)
         } else {
-            Color::srgb(0.55, 0.52, 0.45)
+            TEXTURE_TINT
         };
     }
     let blend = match style.mode {
@@ -437,10 +457,6 @@ pub fn update(
         } else {
             0
         };
-    let regional_active = !game.detail
-        && !matches!(style.mode, 1 | 4)
-        && rig.distance < 12.
-        && crate::region::contains(Vec2::new(rig.target.x, rig.target.z));
     let changed = cache.owners.len() != w.provinces.len()
         || cache
             .owners
@@ -465,7 +481,6 @@ pub fn update(
         || cache.selected != game.selected.0
         || cache.detail != game.detail
         || cache.revision != game.scene_revision
-        || cache.regional_active != regional_active
     {
         let selected = w.provinces[game.selected.0 as usize].owner;
         for c in &w.countries {
@@ -487,24 +502,16 @@ pub fn update(
             }
         }
         for (patch, mut material, mut visibility) in &mut patches {
-            let hidden = regional_active;
-            let value = if hidden {
-                Visibility::Hidden
-            } else {
-                Visibility::Inherited
-            };
-            if *visibility != value {
-                *visibility = value;
-            }
+            visibility.set_if_neq(Visibility::Inherited);
             let handle = &cache.paints[w.provinces[patch.0].owner.0 as usize];
             if material.0 != *handle {
                 material.0 = handle.clone();
             }
         }
         if changed || cache.mode / 100 != mode / 100 || cache.revision != game.scene_revision {
+            let handle = meshes.add(borders(w, rig.distance < 25., border_scale(rig.distance)));
             for mut edge in &mut edges {
-                *edge =
-                    Mesh3d(meshes.add(borders(w, rig.distance < 25., border_scale(rig.distance))));
+                *edge = Mesh3d(handle.clone());
             }
         }
         if cache.mode / 100 != mode / 100
@@ -512,12 +519,13 @@ pub fn update(
             || cache.owners.is_empty()
             || cache.revision != game.scene_revision
         {
+            let handle = meshes.add(selection(
+                w,
+                game.selected.0 as usize,
+                border_scale(rig.distance),
+            ));
             for mut edge in &mut selected_edges {
-                *edge = Mesh3d(meshes.add(selection(
-                    w,
-                    game.selected.0 as usize,
-                    border_scale(rig.distance),
-                )));
+                *edge = Mesh3d(handle.clone());
             }
         }
         cache.owners = w.provinces.iter().map(|p| p.owner.0).collect();
@@ -525,7 +533,6 @@ pub fn update(
         cache.selected = game.selected.0;
         cache.detail = game.detail;
         cache.revision = game.scene_revision;
-        cache.regional_active = regional_active;
     }
     for (marker, mut t, mut v) in &mut markers {
         let scale = (rig.distance * 0.06).clamp(0.2, 6.);

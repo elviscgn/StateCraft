@@ -1,6 +1,9 @@
 use crate::runtime::{Action, Game, GameClock, Intents};
 use bevy::{
-    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
+    input::{
+        gestures::PinchGesture,
+        mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
+    },
     prelude::*,
     window::PrimaryWindow,
     winit::{UpdateMode, WinitSettings},
@@ -10,10 +13,63 @@ use std::time::Duration;
 #[derive(Component)]
 pub struct WorldCamera;
 
+/// The equirectangular world spans 360 degrees over this many map units.
+pub const WORLD_WIDTH: f32 = 90.;
+pub const WORLD_HEIGHT: f32 = 45.;
+/// Wraps an east-west coordinate into [-WORLD_WIDTH/2, WORLD_WIDTH/2).
+pub fn wrap_x(x: f32) -> f32 {
+    x - WORLD_WIDTH * ((x + WORLD_WIDTH * 0.5) / WORLD_WIDTH).floor()
+}
+/// Shifts `x` by whole world widths so it is the copy nearest `reference`.
+pub fn nearest_copy(x: f32, reference: f32) -> f32 {
+    x + WORLD_WIDTH * ((reference - x) / WORLD_WIDTH).round()
+}
+/// Largest vertical view that still fills the usable canvas with the world.
+pub fn fit_distance(aspect: f32) -> f32 {
+    (WORLD_WIDTH / aspect.max(0.5)).max(WORLD_HEIGHT)
+}
+/// Keeps the world-map camera inside its bounds: fitted zoom-out, wrapped east-west,
+/// clamped north-south. `follow` receives the same wrap shift to avoid a visual jump.
+pub fn constrain_map(rig: &mut Rig, aspect: f32, follow: Option<&mut f32>) {
+    rig.distance = rig.distance.min(fit_distance(aspect));
+    rig.shown = rig.shown.min(rig.distance.max(0.));
+    let wrapped = wrap_x(rig.target.x);
+    let shift = wrapped - rig.target.x;
+    if shift != 0. {
+        rig.target.x = wrapped;
+        if let Some(x) = follow {
+            *x += shift;
+        }
+    }
+    let limit = ((WORLD_HEIGHT - rig.distance) * 0.5).max(0.);
+    rig.target.z = rig.target.z.clamp(-limit, limit);
+}
+/// Zooms about a cursor (viewport NDC, y up) so the ground point under it stays put.
+pub fn anchored_zoom(
+    rig: &mut Rig,
+    factor: f32,
+    cursor: Option<Vec2>,
+    aspect: f32,
+    range: (f32, f32),
+) {
+    let before = rig.distance;
+    let after = (before * factor).clamp(range.0, range.1.max(range.0));
+    if let Some(n) = cursor {
+        let right = Vec3::new(rig.yaw.cos(), 0., -rig.yaw.sin());
+        let forward = Vec3::new(rig.yaw.sin(), 0., rig.yaw.cos());
+        let offset =
+            right * (n.x * aspect * 0.5) - forward * (n.y * 0.5 / rig.pitch.sin().max(0.2));
+        rig.target += offset * (before - after);
+    }
+    rig.distance = after;
+}
+
 #[derive(Resource)]
 pub struct Rig {
     pub target: Vec3,
     pub distance: f32,
+    /// Eased distance actually shown; follows `distance` so zoom is damped.
+    pub shown: f32,
     pub yaw: f32,
     pub pitch: f32,
     active_until: f64,
@@ -25,6 +81,7 @@ impl Default for Rig {
         Self {
             target: Vec3::new(-1.6, 0.0, 1.3),
             distance: 35.0,
+            shown: 0.,
             yaw: 0.0,
             pitch: 0.90,
             active_until: 0.0,
@@ -214,6 +271,7 @@ pub fn control(
         Res<crate::branding::BrandState>,
         Res<GameClock>,
         Res<crate::runtime::Options>,
+        MessageReader<PinchGesture>,
     ),
     navigation: Res<crate::navigation::Navigation>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -238,7 +296,7 @@ pub fn control(
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
 ) {
-    let (brand, clock, options) = status;
+    let (brand, clock, options, mut pinch) = status;
     let physical = if options.still() {
         UVec2::from_array(options.capture_size)
     } else {
@@ -265,10 +323,27 @@ pub fn control(
     }) {
         camera.0.viewport = Some(viewport);
     }
+    if options.still() || rig.shown <= 0. {
+        rig.shown = rig.distance;
+    } else {
+        let k = 1.0 - (-time.delta_secs().min(0.1) * 18.).exp();
+        let next = rig.shown + (rig.distance - rig.shown) * k;
+        rig.shown = if (next - rig.distance).abs() < rig.distance * 0.0005 {
+            rig.distance
+        } else {
+            next
+        };
+    }
     if let Projection::Orthographic(projection) = &mut *camera.3 {
-        projection.scale = rig.distance;
+        projection.scale = rig.shown;
     }
     if options.still() {
+        if crate::earth::enabled(&game.sim.world) && !game.detail {
+            let aspect = (physical.x as f32 / scale - 176.).max(1.)
+                / (physical.y as f32 / scale - 56.).max(1.);
+            constrain_map(&mut rig, aspect, None);
+            rig.shown = rig.distance;
+        }
         *camera.2 = rig.transform();
         return;
     }
@@ -324,6 +399,7 @@ pub fn control(
     rig.target += (right * x - forward * y) * speed;
     rig.yaw +=
         (f32::from(keys.pressed(KeyCode::KeyE)) - f32::from(keys.pressed(KeyCode::KeyQ))) * dt;
+    let pinch_total: f32 = pinch.read().map(|p| p.0).sum();
     let pointer = window.cursor_position();
     let in_map = pointer.is_some_and(|position| {
         !navigation.covers(position, Vec2::new(window.width(), window.height()))
@@ -337,14 +413,13 @@ pub fn control(
             rig.yaw -= motion.delta.x * 0.005;
             rig.pitch = (rig.pitch + motion.delta.y * 0.005).clamp(0.35, 1.35);
         }
-        let wheel = scroll.delta.y
-            * if scroll.unit == MouseScrollUnit::Pixel {
-                0.02
-            } else {
-                1.0
-            };
         let earth = crate::earth::enabled(&game.sim.world);
-        rig.distance = (rig.distance * (-wheel * 0.12).exp()).clamp(
+        let view = Vec2::new(
+            (window.width() - 176.).max(1.),
+            (window.height() - 56.).max(1.),
+        );
+        let aspect = view.x / view.y;
+        let range = (
             if game.detail {
                 2.5
             } else if earth {
@@ -352,8 +427,41 @@ pub fn control(
             } else {
                 18.
             },
-            if earth && !game.detail { 150. } else { 75. },
+            if earth && !game.detail {
+                fit_distance(aspect)
+            } else {
+                75.
+            },
         );
+        let cursor = pointer.map(|p| {
+            Vec2::new(
+                ((p.x - 176.) / view.x) * 2. - 1.,
+                1. - ((p.y - 56.) / view.y) * 2.,
+            )
+        });
+        let modifier = keys.any_pressed([
+            KeyCode::ControlLeft,
+            KeyCode::ControlRight,
+            KeyCode::SuperLeft,
+            KeyCode::SuperRight,
+        ]);
+        let trackpad = scroll.unit == MouseScrollUnit::Pixel;
+        if trackpad && !modifier {
+            // Two-finger pan: the ground follows the fingers.
+            let per_pixel = rig.distance / view.y;
+            let depth = 1. / rig.pitch.sin().max(0.2);
+            rig.target += (-right * scroll.delta.x - forward * scroll.delta.y * depth) * per_pixel;
+        } else if scroll.delta.y != 0. {
+            let amount = if trackpad {
+                scroll.delta.y * 0.01
+            } else {
+                scroll.delta.y * 0.12
+            };
+            anchored_zoom(&mut rig, (-amount).exp(), cursor, aspect, range);
+        }
+        if pinch_total != 0. {
+            anchored_zoom(&mut rig, (-pinch_total * 1.6).exp(), cursor, aspect, range);
+        }
         if buttons.just_pressed(MouseButton::Left)
             && let Some(position) = pointer
             && let Ok(ray) = camera.0.viewport_to_world(camera.1, position)
@@ -361,6 +469,9 @@ pub fn control(
                 ray.intersect_plane(Vec3::new(0.0, 0.18, 0.0), InfinitePlane3d::new(Vec3::Y))
         {
             let mut hit = ray.get_point(distance);
+            if !game.detail && crate::earth::enabled(&game.sim.world) {
+                hit.x = wrap_x(hit.x);
+            }
             if !game.detail {
                 for _ in 0..5 {
                     let h = crate::landscape::height(&game.sim.world, Vec2::new(hit.x, hit.z));
@@ -382,6 +493,7 @@ pub fn control(
                         .filter_map(|c| {
                             let p = game.sim.world.provinces.iter().find(|p| p.owner == c.id)?;
                             let mut at = map_point(p.center);
+                            at.x = nearest_copy(at.x, rig.target.x);
                             at.y = crate::earth::height(Vec2::new(at.x, at.z)) + 0.09;
                             let screen = camera.0.world_to_viewport(camera.1, at).ok()?;
                             (screen.distance(position) < 10.)
@@ -408,40 +520,45 @@ pub fn control(
             }
         }
     }
-    rig.target.x = rig.target.x.clamp(
-        if game.detail {
-            80.
-        } else if crate::earth::enabled(&game.sim.world) {
-            -47.
-        } else {
-            -20.
-        },
-        if game.detail {
-            120.
-        } else if crate::earth::enabled(&game.sim.world) {
-            47.
-        } else if crate::earth::enabled(&game.sim.world) {
-            24.
-        } else {
-            22.
-        },
-    );
-    rig.target.z = rig.target.z.clamp(
-        if game.detail {
-            80.
-        } else if crate::earth::enabled(&game.sim.world) {
-            -24.
-        } else {
-            -18.
-        },
-        if game.detail {
-            120.
-        } else if crate::earth::enabled(&game.sim.world) {
-            24.
-        } else {
-            22.
-        },
-    );
+    if crate::earth::enabled(&game.sim.world) && !game.detail {
+        let aspect = (window.width() - 176.).max(1.) / (window.height() - 56.).max(1.);
+        constrain_map(&mut rig, aspect, Some(&mut camera.2.translation.x));
+    } else {
+        rig.target.x = rig.target.x.clamp(
+            if game.detail {
+                80.
+            } else if crate::earth::enabled(&game.sim.world) {
+                -47.
+            } else {
+                -20.
+            },
+            if game.detail {
+                120.
+            } else if crate::earth::enabled(&game.sim.world) {
+                47.
+            } else if crate::earth::enabled(&game.sim.world) {
+                24.
+            } else {
+                22.
+            },
+        );
+        rig.target.z = rig.target.z.clamp(
+            if game.detail {
+                80.
+            } else if crate::earth::enabled(&game.sim.world) {
+                -24.
+            } else {
+                -18.
+            },
+            if game.detail {
+                120.
+            } else if crate::earth::enabled(&game.sim.world) {
+                24.
+            } else {
+                22.
+            },
+        );
+    }
     let transform = rig.transform();
     let moved = transform.translation.distance_squared(previous.translation) > 0.00001
         || transform.rotation != previous.rotation
@@ -475,5 +592,52 @@ pub fn control(
             UpdateMode::reactive(Duration::from_secs_f64(1.0 / f64::from(cadence)))
         };
         rig.cadence = cadence;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn longitude_wraps_without_a_jump_in_either_direction() {
+        assert_eq!(wrap_x(0.), 0.);
+        assert!((wrap_x(46.) - -44.).abs() < 1e-4);
+        assert!((wrap_x(-46.) - 44.).abs() < 1e-4);
+        assert!((wrap_x(45. + 90. * 3.) - -45.).abs() < 1e-3);
+        assert!((nearest_copy(44., -44.) - -46.).abs() < 1e-4);
+        assert!((nearest_copy(-44., 44.) - 46.).abs() < 1e-4);
+    }
+    #[test]
+    fn zoom_out_fits_the_world_and_latitude_stays_bounded() {
+        let mut rig = Rig::default();
+        rig.distance = 500.;
+        rig.target = Vec3::new(200., 0., 50.);
+        constrain_map(&mut rig, 1.5, None);
+        assert_eq!(rig.distance, 60.);
+        assert!(rig.target.x.abs() <= 45.);
+        assert!(rig.target.z.abs() <= 0.01);
+        rig.distance = 10.;
+        rig.target.z = 99.;
+        constrain_map(&mut rig, 1.5, None);
+        assert!(rig.target.z <= 17.5 + 1e-4);
+    }
+    #[test]
+    fn cursor_anchored_zoom_keeps_the_point_under_the_cursor() {
+        let mut rig = Rig::default();
+        rig.pitch = std::f32::consts::FRAC_PI_2 - 0.001;
+        rig.distance = 20.;
+        let cursor = Vec2::new(0.6, -0.3);
+        let aspect = 1.5;
+        let point = |rig: &Rig| {
+            let right = Vec3::new(rig.yaw.cos(), 0., -rig.yaw.sin());
+            let forward = Vec3::new(rig.yaw.sin(), 0., rig.yaw.cos());
+            rig.target
+                + (right * (cursor.x * aspect * 0.5) - forward * (cursor.y * 0.5 / rig.pitch.sin()))
+                    * rig.distance
+        };
+        let before = point(&rig);
+        anchored_zoom(&mut rig, 0.5, Some(cursor), aspect, (1., 100.));
+        assert!((point(&rig) - before).length() < 1e-3);
+        assert_eq!(rig.distance, 10.);
     }
 }

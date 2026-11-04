@@ -216,7 +216,8 @@ pub fn update(
         });
     }
     for (label, mut node) in &mut labels {
-        let p = anchor(&SITES[label.0]);
+        let mut p = anchor(&SITES[label.0]);
+        p.x = crate::camera::nearest_copy(p.x, rig.target.x);
         let screen = camera.0.world_to_viewport(
             camera.1,
             Vec3::new(p.x, crate::earth::height(p) + 0.003, p.y),

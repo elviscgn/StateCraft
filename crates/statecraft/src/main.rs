@@ -37,6 +37,10 @@ fn main() {
     if options.focus_country.is_some() && !game.detail {
         rig.focus_selected(&game);
     }
+    if let Some([x, z, distance]) = options.capture_view {
+        rig.target = Vec3::new(x, 0., z);
+        rig.distance = distance;
+    }
     let capture_scale = options.still();
     let mut navigation = navigation::Navigation::default();
     if options.capture_panel {
@@ -57,7 +61,6 @@ fn main() {
         .init_resource::<GameClock>()
         .init_resource::<Telemetry>()
         .init_resource::<earth::EarthCache>()
-        .init_resource::<region::RegionalPaint>()
         .init_resource::<landscape::MapStyle>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {

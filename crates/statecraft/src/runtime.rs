@@ -18,6 +18,8 @@ pub struct Options {
     pub capture_menu: bool,
     pub capture_panel: bool,
     pub world_view: bool,
+    /// Map-view camera for captures: east-west and north-south map units, distance.
+    pub capture_view: Option<[f32; 3]>,
 }
 impl Options {
     pub fn still(&self) -> bool {
@@ -45,6 +47,7 @@ impl Options {
         let mut capture_menu = false;
         let mut capture_panel = false;
         let mut world_view = false;
+        let mut capture_view = None;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -79,6 +82,15 @@ impl Options {
                 }
                 "--capture-panel" => capture_panel = true,
                 "--world" => world_view = true,
+                "--capture-view" => {
+                    let text = args.next().expect("--capture-view needs X,Z,DISTANCE");
+                    let v: Vec<f32> = text
+                        .split(',')
+                        .map(|n| n.parse().expect("--capture-view needs numbers"))
+                        .collect();
+                    capture_view =
+                        Some(<[f32; 3]>::try_from(v).expect("--capture-view needs X,Z,DISTANCE"));
+                }
                 "--light" => light_theme = true,
                 "--capture-menu" => capture_menu = true,
                 "--focus-country" => {
@@ -113,6 +125,7 @@ impl Options {
             capture_menu,
             capture_panel,
             world_view,
+            capture_view,
             capture,
             capture_size,
         }
@@ -969,6 +982,10 @@ pub fn capture_still(
     if options.focus_country.is_some() && !game.detail {
         rig.focus_selected(&game);
     }
+    if let Some([x, z, distance]) = options.capture_view {
+        rig.target = Vec3::new(x, 0., z);
+        rig.distance = distance;
+    }
     style.mode = options.capture_mode;
     redraw.write(bevy::window::RequestRedraw);
     if started.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(10) {
@@ -1035,6 +1052,7 @@ mod panel_acceptance {
             capture_menu: false,
             capture_panel: false,
             world_view: false,
+            capture_view: None,
         };
         let game = Game::open(&options);
         let land = crate::ground::Land::from_world(&game.sim.world);

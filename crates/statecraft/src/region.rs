@@ -1,366 +1,293 @@
-//! Bounded regional LOD over the shared offline terrain catalog.
+//! Regional detail for the East Africa window, expressed as a baked georeferenced texture.
+//!
+//! The overlay is derived from the *same* global raster the base map shows, modulated by
+//! relief shading and land cover, and feathered to zero alpha at its border. It is drawn
+//! with the base map's tint, so there is no rectangle, no tone step and no geometry
+//! pop-in; detail fades in smoothly as the camera approaches.
 use crate::{camera::Rig, runtime::Game};
-use bevy::{asset::RenderAssetUsages, prelude::*, render::render_resource::PrimitiveTopology};
-use statecraft_sim::{ProvinceId, terrain};
-use std::collections::BTreeMap;
+use bevy::{
+    asset::RenderAssetUsages,
+    image::{ImageSampler, ImageSamplerDescriptor},
+    prelude::*,
+    render::render_resource::{Extent3d, PrimitiveTopology, TextureDimension, TextureFormat},
+};
+use statecraft_sim::terrain;
+
+const W: usize = 1280;
+const H: usize = 1536;
+const PER_DEGREE: f64 = 256.;
+const LON0: f64 = 36.;
+const LAT0: f64 = -3.;
+/// Detail is fully visible below `NEAR` and absent above `FAR` (camera distance).
+const NEAR: f32 = 9.;
+const FAR: f32 = 30.;
+/// Width in degrees of the alpha feather at the window border.
+const FEATHER: f64 = 0.9;
+
 #[derive(Component)]
-pub struct RegionalTile {
-    lon: i32,
-    lat: i32,
-    level: u8,
-    low: Handle<Mesh>,
+pub struct RegionalOverlay;
+#[derive(Resource, Clone)]
+pub struct RegionalDetail {
     material: Handle<StandardMaterial>,
 }
-#[derive(Component)]
-pub struct RegionalPatch(Option<ProvinceId>);
-#[derive(Resource, Default)]
-pub struct RegionalPaint {
-    countries: Vec<Handle<StandardMaterial>>,
-    neutral: Option<Handle<StandardMaterial>>,
-}
+
 pub fn contains(p: Vec2) -> bool {
     (9. ..10.25).contains(&p.x) && (0.75..2.25).contains(&p.y)
 }
-fn vertex(lon: f64, lat: f64) -> [f32; 3] {
-    let p = Vec2::new(lon as f32 * 0.25, -lat as f32 * 0.25);
-    [p.x, crate::earth::height(p), p.y]
+fn smooth(t: f64) -> f64 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
 }
-fn base_mesh(v: Vec<[f32; 3]>, indices: Vec<u32>, colors: Option<Vec<[f32; 4]>>) -> Mesh {
-    let n = v.len();
-    let uv: Vec<_> = v
-        .iter()
-        .map(|p| [(p[0] + 45.) / 90., (p[2] + 22.5) / 45.])
-        .collect();
-    let mut m = Mesh::new(
+fn base_sample(base: &Image, lon: f64, lat: f64) -> [f32; 3] {
+    let (bw, bh) = (base.width() as usize, base.height() as usize);
+    let Some(data) = base.data.as_ref() else {
+        return [0.5; 3];
+    };
+    let channels = data.len() / (bw * bh).max(1);
+    let x = ((lon + 180.) / 360. * bw as f64 - 0.5).clamp(0., bw as f64 - 1.001);
+    let y = ((90. - lat) / 180. * bh as f64 - 0.5).clamp(0., bh as f64 - 1.001);
+    let (ix, iy) = (x.floor() as usize, y.floor() as usize);
+    let (u, v) = ((x - ix as f64) as f32, (y - iy as f64) as f32);
+    let at = |x: usize, y: usize, c: usize| data[(y * bw + x) * channels + c] as f32 / 255.;
+    std::array::from_fn(|c| {
+        (at(ix, iy, c) * (1. - u) + at(ix + 1, iy, c) * u) * (1. - v)
+            + (at(ix, iy + 1, c) * (1. - u) + at(ix + 1, iy + 1, c) * u) * v
+    })
+}
+fn palette(cover: u8) -> Option<[f32; 3]> {
+    Some(match cover {
+        10 => [0.27, 0.40, 0.24],
+        95 => [0.24, 0.40, 0.31],
+        40 => [0.58, 0.57, 0.34],
+        50 => [0.60, 0.55, 0.45],
+        20 => [0.52, 0.52, 0.34],
+        30 => [0.52, 0.56, 0.35],
+        60 => [0.72, 0.66, 0.52],
+        90 => [0.30, 0.44, 0.33],
+        80 => return None,
+        _ => [0.50, 0.54, 0.34],
+    })
+}
+/// RGBA colour of one detail pixel; straight alpha, sRGB-encoded.
+pub fn detail_pixel(base: &Image, lon: f64, lat: f64) -> [u8; 4] {
+    let g = base_sample(base, lon, lat);
+    let cover = terrain::landcover(lon, lat).unwrap_or(80);
+    let mut rgb = g;
+    if let Some(p) = palette(cover) {
+        let h = terrain::metres(lon, lat);
+        let p = if h < 4. { [0.78, 0.72, 0.52] } else { p };
+        let step = 1. / PER_DEGREE;
+        let normal = Vec3::new(
+            (terrain::metres(lon - step, lat) - terrain::metres(lon + step, lat)) as f32 * 0.000035,
+            (step * 0.5) as f32,
+            (terrain::metres(lon, lat + step) - terrain::metres(lon, lat - step)) as f32 * 0.000035,
+        )
+        .normalize();
+        let light = 0.61 + 0.39 * normal.dot(Vec3::new(-0.5, 0.8, 0.3).normalize()).max(0.);
+        let shade = (light / 0.86).clamp(0.72, 1.14);
+        let s = 0.55;
+        rgb = std::array::from_fn(|c| ((g[c] * (1. - s) + p[c] * s) * shade).clamp(0., 1.));
+    }
+    let edge = (lon - LON0).min(41. - lon).min(lat + 9.).min(LAT0 - lat) / FEATHER;
+    let alpha = smooth(edge);
+    [
+        (rgb[0] * 255.).round() as u8,
+        (rgb[1] * 255.).round() as u8,
+        (rgb[2] * 255.).round() as u8,
+        (alpha * 255.).round() as u8,
+    ]
+}
+fn mip_chain(mut level: Vec<u8>, mut w: usize, mut h: usize) -> (Vec<u8>, u32) {
+    let mut all = level.clone();
+    let mut count = 1;
+    while w > 1 && h > 1 {
+        let (nw, nh) = (w / 2, h / 2);
+        let mut next = vec![0u8; nw * nh * 4];
+        for y in 0..nh {
+            for x in 0..nw {
+                for c in 0..4 {
+                    let sum: u32 = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                        .iter()
+                        .map(|(dx, dy)| u32::from(level[((y * 2 + dy) * w + x * 2 + dx) * 4 + c]))
+                        .sum();
+                    next[(y * nw + x) * 4 + c] = ((sum + 2) / 4) as u8;
+                }
+            }
+        }
+        all.extend_from_slice(&next);
+        level = next;
+        (w, h) = (nw, nh);
+        count += 1;
+    }
+    (all, count)
+}
+/// Bakes the detail window, including a full mip chain, from the global base raster.
+pub fn bake(base: &Image) -> Image {
+    let mut data = vec![0u8; W * H * 4];
+    for y in 0..H {
+        for x in 0..W {
+            let lon = LON0 + (x as f64 + 0.5) / PER_DEGREE;
+            let lat = LAT0 - (y as f64 + 0.5) / PER_DEGREE;
+            data[(y * W + x) * 4..][..4].copy_from_slice(&detail_pixel(base, lon, lat));
+        }
+    }
+    let (data, mips) = mip_chain(data, W, H);
+    let mut image = Image::new(
+        Extent3d {
+            width: W as u32,
+            height: H as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        vec![0; W * H * 4],
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    // The constructor checks one level; the chain is stored level after level.
+    image.data = Some(data);
+    image.texture_descriptor.mip_level_count = mips;
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
+    image
+}
+fn quad() -> Mesh {
+    let (x0, x1) = (LON0 as f32 * 0.25, 41. * 0.25);
+    let (z0, z1) = (-LAT0 as f32 * 0.25, 9. * 0.25);
+    Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
     )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, v)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; n])
-    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
-    .with_inserted_indices(bevy::mesh::Indices::U32(indices));
-    if let Some(c) = colors {
-        m.insert_attribute(Mesh::ATTRIBUTE_COLOR, c);
-    }
-    m
-}
-fn global_color(lon: f64, lat: f64) -> [f32; 3] {
-    let bytes = include_bytes!("../../../assets/world/east-africa/global-edge.rgb");
-    let x = ((lon + 180.) * 5. - 0.5 - 1078.).clamp(0., 28.);
-    let y = ((90. - lat) * 5. - 0.5 - 463.).clamp(0., 33.);
-    let ix = x.floor() as usize;
-    let iy = y.floor() as usize;
-    let u = (x - ix as f64) as f32;
-    let v = (y - iy as f64) as f32;
-    let sample =
-        |x: usize, y: usize, c: usize| bytes[(y.min(33) * 29 + x.min(28)) * 3 + c] as f32 / 255.;
-    std::array::from_fn(|c| {
-        (sample(ix, iy, c) * (1. - u) + sample(ix + 1, iy, c) * u) * (1. - v)
-            + (sample(ix, iy + 1, c) * (1. - u) + sample(ix + 1, iy + 1, c) * u) * v
-    })
-}
-fn natural(lon: f64, lat: f64) -> [f32; 4] {
-    let cover = terrain::landcover(lon, lat).unwrap_or(80);
-    let h = terrain::metres(lon, lat);
-    let mut rgb = match cover {
-        10 => [0.23, 0.36, 0.22],
-        95 => [0.18, 0.34, 0.27],
-        40 => [0.52, 0.53, 0.29],
-        50 => [0.48, 0.44, 0.37],
-        20 => [0.42, 0.46, 0.27],
-        30 => [0.47, 0.51, 0.31],
-        60 => [0.64, 0.57, 0.42],
-        90 => [0.28, 0.42, 0.30],
-        80 => [0.12, 0.34, 0.43],
-        _ => [0.42, 0.48, 0.31],
-    };
-    if cover != 80 && h < 4. {
-        rgb = [0.69, 0.65, 0.45];
-    }
-    let step = 1. / 256.;
-    let scale = 0.000035;
-    let normal = Vec3::new(
-        (terrain::metres(lon - step, lat) - terrain::metres(lon + step, lat)) as f32 * scale,
-        (step * 0.5) as f32,
-        (terrain::metres(lon, lat + step) - terrain::metres(lon, lat - step)) as f32 * scale,
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        vec![
+            [x0, 0.012, z0],
+            [x1, 0.012, z0],
+            [x1, 0.012, z1],
+            [x0, 0.012, z1],
+        ],
     )
-    .normalize();
-    let light = 0.61 + 0.39 * normal.dot(Vec3::new(-0.5, 0.8, 0.3).normalize()).max(0.);
-    let edge = ((lon - 36.).min(41. - lon).min(lat + 9.).min(-3. - lat) / 1.0).clamp(0., 1.) as f32;
-    let blend = edge * edge * (3. - 2. * edge);
-    let base = global_color(lon, lat);
-    // Water shares the global raster palette, including at the regional perimeter.
-    if cover == 80 {
-        return Color::srgb(base[0], base[1], base[2])
-            .to_linear()
-            .to_f32_array();
-    }
-    Color::srgb(
-        rgb[0] * light * blend + base[0] * (1. - blend),
-        rgb[1] * light * blend + base[1] * (1. - blend),
-        rgb[2] * light * blend + base[2] * (1. - blend),
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; 4])
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_UV_0,
+        vec![[0., 0.], [1., 0.], [1., 1.], [0., 1.]],
     )
-    .to_linear()
-    .to_f32_array()
+    .with_inserted_indices(bevy::mesh::Indices::U32(vec![0, 2, 1, 0, 3, 2]))
 }
-fn low(lon: i32, lat: i32) -> Mesh {
-    let side = 9;
-    let mut v = Vec::new();
-    let mut ix = Vec::new();
-    let mut colors = Vec::new();
-    for z in 0..side {
-        for x in 0..side {
-            let a = lon as f64 + x as f64 / 8.;
-            let b = lat as f64 + 1. - z as f64 / 8.;
-            v.push(vertex(a, b));
-            let rgb = global_color(a, b);
-            colors.push(
-                Color::srgb(rgb[0], rgb[1], rgb[2])
-                    .to_linear()
-                    .to_f32_array(),
-            );
-        }
-    }
-    for z in 0..8 {
-        for x in 0..8 {
-            let a = (z * side + x) as u32;
-            let b = a + side as u32;
-            ix.extend([a, b + 1, a + 1, a, b, b + 1]);
-        }
-    }
-    base_mesh(v, ix, Some(colors))
-}
-fn high(lon: i32, lat: i32, step: usize) -> Vec<(Option<ProvinceId>, Mesh)> {
-    let side = 256 / step + 1;
-    let mut points = Vec::with_capacity(side * side);
-    let mut colors = Vec::with_capacity(side * side);
-    for z in 0..side {
-        for x in 0..side {
-            let a = lon as f64 + x as f64 * step as f64 / 256.;
-            let b = lat as f64 + 1. - z as f64 * step as f64 / 256.;
-            points.push(vertex(a, b));
-            colors.push(natural(a, b));
-        }
-    }
-    let mut groups: BTreeMap<u16, Vec<u32>> = BTreeMap::new();
-    for z in 0..side - 1 {
-        for x in 0..side - 1 {
-            let a = (z * side + x) as u32;
-            let b = a + side as u32;
-            let px = lon as f64 + (x as f64 + 0.5) * step as f64 / 256.;
-            let py = lat as f64 + 1. - (z as f64 + 0.5) * step as f64 / 256.;
-            let owner = if terrain::landcover(px, py) == Some(80) {
-                u16::MAX
-            } else {
-                crate::coast::pick(Vec2::new(px as f32 * 0.25, -py as f32 * 0.25))
-                    .map_or(u16::MAX, |p| p.0)
-            };
-            groups
-                .entry(owner)
-                .or_default()
-                .extend([a, b + 1, a + 1, a, b, b + 1]);
-        }
-    }
-    groups
-        .into_iter()
-        .map(|(p, i)| {
-            (
-                if p == u16::MAX {
-                    None
-                } else {
-                    Some(ProvinceId(p))
-                },
-                base_mesh(points.clone(), i, Some(colors.clone())),
-            )
-        })
-        .collect()
-}
-fn forest(lon: i32, lat: i32) -> Option<Mesh> {
-    let mut v = Vec::new();
-    let mut colors = Vec::new();
-    let mut count = 0;
-    for z in (4..256).step_by(8) {
-        for x in (4..256).step_by(8) {
-            if count >= 300 {
-                break;
-            }
-            let a = lon as f64 + x as f64 / 256.;
-            let b = lat as f64 + 1. - z as f64 / 256.;
-            if !matches!(terrain::landcover(a, b), Some(10 | 95)) {
-                continue;
-            }
-            let pos = Vec3::from_array(vertex(a, b));
-            let r = 0.00075 + ((x * 37 + z * 13) % 11) as f32 * 0.00003;
-            let tall = r * 1.7;
-            for side in 0..6 {
-                let angle = side as f32 * std::f32::consts::TAU / 6.;
-                let next = angle + std::f32::consts::TAU / 6.;
-                let p = pos + Vec3::new(angle.cos() * r, tall * 0.2, angle.sin() * r);
-                let q = pos + Vec3::new(next.cos() * r, tall * 0.2, next.sin() * r);
-                let top = pos + Vec3::Y * tall;
-                v.extend([p.to_array(), top.to_array(), q.to_array()]);
-                let shade = 0.85 + angle.cos() * 0.12;
-                colors.extend(
-                    [Color::srgb(0.16 * shade, 0.29 * shade, 0.17 * shade)
-                        .to_linear()
-                        .to_f32_array(); 3],
-                );
-            }
-            count += 1;
-        }
-    }
-    if v.is_empty() {
-        None
-    } else {
-        let indices = (0..v.len() as u32).collect();
-        Some(base_mesh(v, indices, Some(colors)))
-    }
+/// Creates the shared detail image and material once.
+pub fn prepare(
+    images: &mut Assets<Image>,
+    materials: &mut Assets<StandardMaterial>,
+    base: &Handle<Image>,
+) -> Option<RegionalDetail> {
+    let started = std::time::Instant::now();
+    let base_image = images.get(base)?;
+    let detail = images.add(bake(base_image));
+    let material = materials.add(StandardMaterial {
+        base_color_texture: Some(detail),
+        base_color: crate::earth::TEXTURE_TINT.with_alpha(0.),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
+        ..default()
+    });
+    info!(
+        bake_ms = started.elapsed().as_secs_f64() * 1000.,
+        "Regional detail baked"
+    );
+    Some(RegionalDetail { material })
 }
 pub fn spawn(
     root: &mut ChildSpawnerCommands,
     meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    _material: Handle<StandardMaterial>,
+    detail: Option<&RegionalDetail>,
 ) {
-    let material = materials.add(StandardMaterial {
-        unlit: true,
-        ..default()
-    });
-    for lat in -9..-3 {
-        for lon in 36..41 {
-            let low = meshes.add(low(lon, lat));
-            root.spawn((
-                Transform::default(),
-                Visibility::default(),
-                RegionalTile {
-                    lon,
-                    lat,
-                    level: 0,
-                    low: low.clone(),
-                    material: material.clone(),
-                },
-            ))
-            .with_children(|r| {
-                r.spawn((Mesh3d(low), MeshMaterial3d(material.clone())));
-            });
-        }
+    if let Some(detail) = detail {
+        root.spawn((
+            Mesh3d(meshes.add(quad())),
+            MeshMaterial3d(detail.material.clone()),
+            RegionalOverlay,
+        ));
     }
 }
-#[allow(clippy::too_many_arguments)]
+/// Detail opacity for a camera distance: 0 far away, 1 up close, eased between.
+pub fn fade(distance: f32) -> f32 {
+    smooth(f64::from((FAR - distance) / (FAR - NEAR))) as f32
+}
 pub fn update(
-    mut commands: Commands,
     game: Res<Game>,
     rig: Res<Rig>,
     style: Res<crate::landscape::MapStyle>,
-    mut tiles: Query<(Entity, &mut RegionalTile, &mut Visibility)>,
-    mut patches: Query<(&RegionalPatch, &mut MeshMaterial3d<StandardMaterial>)>,
-    mut paint: ResMut<RegionalPaint>,
-    mut meshes: ResMut<Assets<Mesh>>,
+    detail: Option<Res<RegionalDetail>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut overlays: Query<&mut Visibility, With<RegionalOverlay>>,
 ) {
-    if !crate::earth::enabled(&game.sim.world) {
+    let Some(detail) = detail else {
         return;
-    }
-    if paint.neutral.is_none() {
-        paint.neutral = Some(materials.add(StandardMaterial {
-            unlit: true,
-            ..default()
-        }));
-    }
-    if paint.countries.len() != game.sim.world.countries.len() {
-        paint.countries = game
-            .sim
-            .world
-            .countries
-            .iter()
-            .map(|_| {
-                materials.add(StandardMaterial {
-                    unlit: true,
-                    ..default()
-                })
-            })
-            .collect();
-    }
-    let blend = match style.mode {
-        1 => 0.4,
-        2 => 0.,
-        _ => ((rig.distance - 2.) / 20.).clamp(0., 0.35),
     };
-    for c in &game.sim.world.countries {
-        if let Some(mut mat) = materials.get_mut(&paint.countries[c.id.0 as usize]) {
-            let color = Color::srgb(
-                c.color[0] as f32 / 255.,
-                c.color[1] as f32 / 255.,
-                c.color[2] as f32 / 255.,
-            )
-            .to_linear();
-            let tint = Color::linear_rgb(
-                1. - blend + color.red * blend,
-                1. - blend + color.green * blend,
-                1. - blend + color.blue * blend,
-            );
-            if mat.base_color != tint {
-                mat.base_color = tint;
-            }
+    let alpha = if game.detail || matches!(style.mode, 1 | 4) {
+        0.
+    } else {
+        fade(rig.shown.max(0.))
+    };
+    if let Some(mut m) = materials.get_mut(&detail.material) {
+        let color = crate::earth::TEXTURE_TINT.with_alpha(alpha);
+        if m.base_color != color {
+            m.base_color = color;
         }
     }
-    for (patch, mut material) in &mut patches {
-        let h = patch
-            .0
-            .and_then(|id| game.sim.world.provinces.get(id.0 as usize))
-            .map_or(paint.neutral.as_ref().unwrap(), |p| {
-                &paint.countries[p.owner.0 as usize]
-            });
-        if material.0 != *h {
-            material.0 = h.clone();
-        }
-    }
-    for (entity, mut tile, mut visibility) in &mut tiles {
-        visibility.set_if_neq(if game.detail || matches!(style.mode, 1 | 4) {
-            Visibility::Hidden
-        } else {
+    for mut v in &mut overlays {
+        v.set_if_neq(if alpha > 0.002 {
             Visibility::Inherited
+        } else {
+            Visibility::Hidden
         });
-        // Keep one LOD across this bounded window: mixed tiles expose rectangular seams.
-        let visible = !game.detail;
-        let level = if visible && rig.distance < 3. {
-            2
-        } else if visible && rig.distance < 12. {
-            4
-        } else {
-            0
-        };
-        if level == tile.level {
-            continue;
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn flat_base() -> Image {
+        Image::new_fill(
+            Extent3d {
+                width: 4,
+                height: 2,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            &[120, 130, 90, 255],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::default(),
+        )
+    }
+    #[test]
+    fn detail_border_is_transparent_and_interior_opaque() {
+        let base = flat_base();
+        assert_eq!(detail_pixel(&base, 36.0005, -6.)[3], 0);
+        assert_eq!(detail_pixel(&base, 38.5, -6.)[3], 255);
+        assert_eq!(detail_pixel(&base, 38.5, -3.0005)[3], 0);
+    }
+    #[test]
+    fn open_water_keeps_the_global_colour() {
+        let base = flat_base();
+        let p = detail_pixel(&base, 40.9, -6.0);
+        if terrain::landcover(40.9, -6.0) == Some(80) {
+            assert_eq!(&p[..3], &[120, 130, 90]);
         }
-        commands.entity(entity).despawn_children();
-        if level == 0 {
-            let m = tile.material.clone();
-            let mesh = tile.low.clone();
-            commands.entity(entity).with_children(|r| {
-                r.spawn((Mesh3d(mesh), MeshMaterial3d(m)));
-            });
-        } else {
-            let generated = high(tile.lon, tile.lat, level as usize);
-            let vegetation = if level == 2 {
-                forest(tile.lon, tile.lat)
-            } else {
-                None
-            };
-            let neutral = paint.neutral.clone().unwrap();
-            commands.entity(entity).with_children(|r| {
-                if let Some(mesh) = vegetation {
-                    r.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(neutral.clone())));
-                }
-                for (province, mesh) in generated {
-                    r.spawn((
-                        Mesh3d(meshes.add(mesh)),
-                        MeshMaterial3d(neutral.clone()),
-                        RegionalPatch(province),
-                    ));
-                }
-            });
+    }
+    #[test]
+    fn fade_is_monotonic_and_bounded() {
+        assert_eq!(fade(60.), 0.);
+        assert_eq!(fade(3.), 1.);
+        let mut last = 0.;
+        for d in (30..=90).rev() {
+            let f = fade(d as f32 * 0.5);
+            assert!(f >= last);
+            last = f;
         }
-        tile.level = level;
+    }
+    #[test]
+    fn mip_chain_has_every_level() {
+        let (data, count) = mip_chain(vec![255; 8 * 4 * 4], 8, 4);
+        assert_eq!(count, 3);
+        assert_eq!(data.len(), (8 * 4 + 4 * 2 + 2) * 4);
     }
 }

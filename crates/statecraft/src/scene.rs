@@ -12,6 +12,7 @@ pub struct CaptureSurface(pub Option<Handle<Image>>);
 pub struct Geometry {
     cube: Handle<Mesh>,
     earth_texture: Handle<Image>,
+    detail: Option<crate::region::RegionalDetail>,
     route: Handle<StandardMaterial>,
     cargo: Vec<Handle<StandardMaterial>>,
 }
@@ -115,8 +116,14 @@ pub fn setup(
         bevy::asset::RenderAssetUsages::default(),
     )
     .expect("embedded Earth terrain JPEG");
+    let earth_texture = images.add(texture);
+    let detail = crate::region::prepare(&mut images, &mut materials, &earth_texture);
+    if let Some(detail) = &detail {
+        commands.insert_resource(detail.clone());
+    }
     let geometry = Geometry {
-        earth_texture: images.add(texture),
+        earth_texture,
+        detail,
         cube: meshes.add(Cuboid::default()),
         route: material(&mut materials, Color::srgb_u8(153, 157, 120), true),
         cargo: [
@@ -165,7 +172,14 @@ fn spawn_map(
         .spawn((Transform::default(), Visibility::default(), MapRoot))
         .with_children(|root| {
             if crate::earth::enabled(world) {
-                crate::earth::spawn(root, meshes, materials, world, geo.earth_texture.clone());
+                crate::earth::spawn(
+                    root,
+                    meshes,
+                    materials,
+                    world,
+                    geo.earth_texture.clone(),
+                    geo.detail.as_ref(),
+                );
             } else {
                 crate::landscape::spawn(root, meshes, materials, world);
             }
