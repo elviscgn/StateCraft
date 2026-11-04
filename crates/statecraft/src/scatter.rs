@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 pub const KEYS: [&str; 3] = ["oak", "palm", "rock"];
 const CHUNK: f32 = 2.5;
-const SPACING: f32 = 0.2;
+const SPACING: f32 = 0.16;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Placement {
@@ -200,7 +200,7 @@ pub fn generate(land: &Land) -> Scatter {
                 let (density, wet, height) = (b.density, b.wet, b.height);
                 // Clusters and clearings: forests are patches, not a lattice.
                 let patch = ((fbm(at * 0.55) - 0.32) * 3.2).clamp(0., 1.);
-                let chance = density * (0.15 + 0.95 * patch);
+                let chance = density * (0.03 + 1.35 * patch);
                 let roll = hash(x, y, 17);
                 if roll > chance {
                     continue;
@@ -235,7 +235,7 @@ pub fn generate(land: &Land) -> Scatter {
 fn level_for(distance: f32) -> u8 {
     if distance < 5. {
         0
-    } else if distance < 9. {
+    } else if distance < 24. {
         1
     } else {
         // Beyond this the baked canopy texture carries the forest; no 3D trees.
@@ -277,7 +277,7 @@ pub fn stream(
     }
     let (stride, enlarge) = match level {
         0 => (1, 1.),
-        1 => (2, 1.25),
+        1 => (4, 1.5),
         _ => (usize::MAX, 1.),
     };
     for (key, list) in &scatter.chunks {

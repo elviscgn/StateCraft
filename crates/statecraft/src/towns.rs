@@ -135,8 +135,6 @@ pub struct Lot {
 pub struct RoadTile {
     pub cell: IVec2,
     pub at: Vec2,
-    pub yaw: f32,
-    pub model: &'static str,
     pub sockets: u8,
 }
 #[derive(Clone)]
@@ -148,33 +146,16 @@ pub struct District {
     pub roads: Vec<RoadTile>,
 }
 const STEPS: [IVec2; 4] = [IVec2::X, IVec2::Y, IVec2::NEG_X, IVec2::NEG_Y];
-fn rotate(mask: u8, turns: u32) -> u8 {
-    ((u16::from(mask) << turns | u16::from(mask) >> (4 - turns)) & 15) as u8
-}
-/// Socket orientation measured from the original GLB carriageway edges, not guessed.
-fn road_model(sockets: u8) -> (&'static str, u32) {
-    for (model, canonical) in [
-        ("road-crossroad", 15),
-        ("road-intersection", 7),
-        ("road-straight", 5),
-        ("road-bend", 6),
-        ("road-end", 1),
-    ] {
-        for turns in 0..4 {
-            if rotate(canonical, turns) == sockets {
-                return (model, turns);
-            }
-        }
-    }
-    ("road-end", 0)
-}
 fn district(land: &Land, town: &crate::ground::Town) -> District {
     use std::collections::{BTreeSet, VecDeque};
-    let r = radius(town.count);
+    let r = radius(if town.capital { 420 } else { town.count });
     let seed = i32::from(town.province.0);
     let angle = (hash(seed, 3, 1) * 4.).floor() * std::f32::consts::FRAC_PI_4;
     let dir = Vec2::new(angle.cos(), angle.sin());
-    let world = |p: IVec2| town.centre + (dir * p.x as f32 + dir.perp() * p.y as f32) * CELL;
+    let world = |p: IVec2| {
+        let q = (dir * p.x as f32 + dir.perp() * p.y as f32) * CELL;
+        town.centre + q + Vec2::new((q.y * 3.).sin(), (q.x * 2.4).sin()) * 0.025
+    };
     let valid = |p: IVec2| {
         let at = world(p);
         [
@@ -229,12 +210,9 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
         if sockets == 0 {
             continue;
         }
-        let (model, turns) = road_model(sockets);
         roads.push(RoadTile {
             cell,
             at: world(cell),
-            yaw: -angle - turns as f32 * std::f32::consts::FRAC_PI_2,
-            model,
             sockets,
         });
     }
@@ -255,7 +233,11 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
     }
     cells.sort_by_key(|(d, p, _)| (*d, p.y, p.x));
     let mut lots = Vec::new();
-    for (i, (_, cell, front)) in cells.into_iter().take(town.count).enumerate() {
+    for (i, (_, cell, front)) in cells
+        .into_iter()
+        .take(if town.capital { 420 } else { town.count })
+        .enumerate()
+    {
         let front = dir * front.x as f32 + dir.perp() * front.y as f32;
         let at = world(cell);
         let core = at.distance(town.centre) < CELL * 2.5;
@@ -265,7 +247,9 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
                 "urban-building-skyscraper-c",
                 "urban-building-n",
             ][i % 3]
-        } else if core && town.population >= 2_000 {
+        } else if (core || at.distance(town.centre) < CELL * 5.) && town.capital
+            || core && town.population >= 2_000
+        {
             [
                 "urban-building-d",
                 "urban-building-f",
@@ -292,9 +276,9 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
             scale: if model.starts_with("urban-") {
                 0.058
             } else {
-                0.05
+                0.062
             },
-            park: i > 4 && i % 19 == 0,
+            park: (town.capital && at.distance(town.centre) < CELL * 1.7) || i > 4 && i % 19 == 0,
         });
     }
     District {
