@@ -1,0 +1,86 @@
+[
+  {
+    "model": "house-a",
+    "source": "../Industrialise/public/assets/suburban/building-type-a.glb",
+    "file": "assets/kenney/suburban/building-type-a.glb",
+    "sha256": "49f32e20b9dcd24b1c8f6d6488807b8c8cb684cbb595bfb0bb36ad903e470faa",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "house-b",
+    "source": "../Industrialise/public/assets/suburban/building-type-b.glb",
+    "file": "assets/kenney/suburban/building-type-b.glb",
+    "sha256": "a964a10c51bb334be677657fd8fa483531974dd15b4243575990192818e2300e",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "house-c",
+    "source": "../Industrialise/public/assets/suburban/building-type-f.glb",
+    "file": "assets/kenney/suburban/building-type-f.glb",
+    "sha256": "6f778f50d7f03c86f9a018e428cf8ffdd9e918df09954c0651d1c9559584a22b",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "factory",
+    "source": "../Industrialise/public/assets/industrial/building-a.glb",
+    "file": "assets/kenney/industrial/building-a.glb",
+    "sha256": "0e6ef8eb1e1bdbb9d06b5496b5daf3066e00eaf74b3fcd61b74072116a1c86cf",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "food-works",
+    "source": "../Industrialise/public/assets/industrial/building-b.glb",
+    "file": "assets/kenney/industrial/building-b.glb",
+    "sha256": "2ae65bd9166449f0bef438fbefb75d57451cb15c16659d7f22a7d895296a46af",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "steel-works",
+    "source": "../Industrialise/public/assets/industrial/building-c.glb",
+    "file": "assets/kenney/industrial/building-c.glb",
+    "sha256": "94eb05acef8d8e4c1d817eb12e1c2a1287ffed625879170663a8c4f48786b465",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "tools-works",
+    "source": "../Industrialise/public/assets/industrial/building-d.glb",
+    "file": "assets/kenney/industrial/building-d.glb",
+    "sha256": "72b9e9e29986df0778ffa7c56e2f92fcfadfaa0f89bf167603877db4f38a789e",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "power",
+    "source": "../Industrialise/public/assets/industrial/windmill.glb",
+    "file": "assets/kenney/industrial/windmill.glb",
+    "sha256": "554360a370ab56e3f5affa943971d8bd845245ed97003f1fe58a49ae999f820e",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "oak",
+    "source": "../Industrialise/public/assets/nature/tree_oak.glb",
+    "file": "assets/kenney/nature/tree_oak.glb",
+    "sha256": "d7fd8773674928c50c11b66d12c636d49bdcc15a8b1c7fbb98e6f63a3439a3f3",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "palm",
+    "source": "../Industrialise/public/assets/nature/tree_palm.glb",
+    "file": "assets/kenney/nature/tree_palm.glb",
+    "sha256": "27bbb23d26ed788d84de6df2f7fab0acc3fe0ff16c7d08cdcfa1fffcb11de324",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "wheat",
+    "source": "../Industrialise/public/assets/nature/crops_wheatStageB.glb",
+    "file": "assets/kenney/nature/crops_wheatStageB.glb",
+    "sha256": "589db4d6fe0bd7616c1f1c2f10a335704b2dad5d24638dc08a5b2e5334c68852",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "rock",
+    "source": "../Industrialise/public/assets/nature/rock_largeA.glb",
+    "file": "assets/kenney/nature/rock_largeA.glb",
+    "sha256": "6dd15390fd96501dcd1454765a17ba61dbbd8d47705dfe5149c8dd92b353ce25",
+    "license": "CC0-1.0"
+  }
+]
