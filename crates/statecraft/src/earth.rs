@@ -7,6 +7,9 @@ use std::collections::BTreeMap;
 pub struct EarthPatch(pub usize);
 #[derive(Component)]
 pub struct EarthBorders;
+/// Dashed sea lanes and port nodes: sized for world scale, hidden when zoomed in close.
+#[derive(Component)]
+pub struct SeaLanes;
 #[derive(Component)]
 pub struct EarthSelection;
 #[derive(Component)]
@@ -528,7 +531,11 @@ pub fn spawn(
                 MeshMaterial3d(line.clone()),
                 EarthSelection,
             ));
-            root.spawn((Mesh3d(lanes.clone()), MeshMaterial3d(lane_material.clone())));
+            root.spawn((
+                Mesh3d(lanes.clone()),
+                MeshMaterial3d(lane_material.clone()),
+                SeaLanes,
+            ));
             for country in &w.countries {
                 if let Some(p) = w.provinces.iter().find(|p| p.owner == country.id) {
                     let pt = Vec2::new(p.center[0] as f32 / 100., p.center[1] as f32 / 100.);
@@ -569,11 +576,19 @@ pub fn update(
     mut edges: Query<&mut Mesh3d, With<EarthBorders>>,
     mut selected_edges: Query<&mut Mesh3d, (With<EarthSelection>, Without<EarthBorders>)>,
     mut markers: Query<(&EarthMarker, &mut Transform, &mut Visibility), Without<EarthPatch>>,
+    mut lanes: Query<&mut Visibility, (With<SeaLanes>, Without<EarthMarker>, Without<EarthPatch>)>,
 ) {
     if !enabled(&game.sim.world) {
         return;
     }
     let w = &game.sim.world;
+    for mut v in &mut lanes {
+        v.set_if_neq(if rig.shown > 11. {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
     if let Some(surface) = surface
         && let Some(mut material) = materials.get_mut(&surface.material)
     {
