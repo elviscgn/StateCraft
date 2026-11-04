@@ -5,7 +5,6 @@ mod chrome;
 mod coast;
 mod construction;
 mod construction_ui;
-mod curved;
 mod earth;
 mod ground;
 mod icons;
@@ -90,7 +89,6 @@ fn main() {
         .init_resource::<earth::EarthCache>()
         .init_resource::<landscape::MapStyle>()
         .init_resource::<worldtiles::Tiles>()
-        .init_resource::<curved::Curves>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: title.into(),
@@ -170,12 +168,10 @@ fn main() {
         )
         .add_systems(
             Update,
-            (ui::setup_labels, curved::setup)
-                .chain()
+            ui::setup_labels
                 .before(ui::refresh_labels)
                 .after(apply_intents),
         )
-        .add_systems(Update, curved::layout.after(ui::refresh_labels))
         .add_systems(Update, chrome::refresh.after(branding::refresh))
         .add_systems(
             Update,

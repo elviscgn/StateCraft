@@ -140,3 +140,8 @@ Selected ground outlines scale down with zoom. World outlines omit internal prov
 edges; selecting a country highlights the boundary of its province union. The lead
 command displays a blocking loading panel and waits for two rendered frames before
 switching nation; terrain regeneration remains synchronous after this feedback.
+
+The far-zoom label follow-up removes the separate curved-letter renderer entirely.
+Country names and flags stay in one UI root at fixed font sizes throughout zoom;
+only their map anchor moves. This supersedes the earlier curved glyph/hysteresis
+implementation and removes the system that independently toggled names and flags.
