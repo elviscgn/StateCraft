@@ -21,12 +21,16 @@ impl Plugin for PerformancePlugin {
     fn build(&self, app: &mut App) {
         let frames = RenderedFrames::default();
         app.insert_resource(frames.clone());
-        app.sub_app_mut(RenderApp)
-            .insert_resource(frames)
-            .add_systems(RenderGraph, count_frames.in_set(RenderGraphSystems::Finish));
+        app.sub_app_mut(RenderApp).insert_resource(frames);
         app.add_systems(Update, sample_frames.before(crate::ui::refresh));
         app.add_systems(Startup, setup_overlay);
         app.add_systems(Update, overlay.after(sample_frames));
+    }
+    fn finish(&self, app: &mut App) {
+        // RenderPlugin installs its base graph in finish, replacing an earlier
+        // schedule. Register after that rather than losing the counter at startup.
+        app.sub_app_mut(RenderApp)
+            .add_systems(RenderGraph, count_frames.in_set(RenderGraphSystems::Finish));
     }
 }
 fn count_frames(

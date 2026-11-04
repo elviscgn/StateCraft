@@ -132,12 +132,13 @@ pub fn setup(
                     },
                     Node {
                         position_type: PositionType::Absolute,
-                        display: Display::None,
+                        display: Display::Flex,
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         ..default()
                     },
                     UiTransform::default(),
+                    Visibility::Hidden,
                     GlobalZIndex(1),
                 ))
                 .id();
@@ -172,13 +173,14 @@ pub fn layout(
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Camera, &GlobalTransform), With<WorldCamera>>,
     curves: Res<Curves>,
-    mut letters: Query<(&Letter, &mut Node, &mut UiTransform, &Children)>,
-    mut fonts: Query<&mut TextFont>,
+    mut letters: Query<(&Letter, &mut Node, &mut UiTransform, &mut Visibility)>,
+    mut curved_before: Local<Vec<bool>>,
     mut straight: Query<(&StraightName, &mut Node), Without<Letter>>,
 ) {
     let size = options.ui_size(&window);
-    let project = |p: Vec2| {
-        let x = nearest_copy(p.x, rig.target.x);
+    curved_before.resize(game.sim.world.countries.len(), false);
+    let project = |p: Vec2, anchor: f32| {
+        let x = p.x + nearest_copy(anchor, rig.target.x) - anchor;
         camera
             .0
             .world_to_viewport(camera.1, Vec3::new(x, 0.12, p.y))
@@ -189,30 +191,33 @@ pub fn layout(
     if !game.detail && rig.distance < 70. {
         for curve in &curves.0 {
             let (Some(a), Some(m), Some(b)) = (
-                project(curve.points[0]),
-                project(curve.points[1]),
-                project(curve.points[2]),
+                project(curve.points[0], curve.points[1].x),
+                project(curve.points[1], curve.points[1].x),
+                project(curve.points[2], curve.points[1].x),
             ) else {
                 continue;
             };
             let length = a.distance(m) + m.distance(b);
             let advance = length / curve.letters.max(1) as f32;
-            if length > 140.
-                && advance > 11.
+            let was_curved = curved_before[curve.country as usize];
+            if curved_usable(length, advance, was_curved)
                 && let Some(slot) = state.get_mut(curve.country as usize)
             {
                 *slot = Some((advance, curve.points));
             }
         }
     }
+    for (previous, current) in curved_before.iter_mut().zip(&state) {
+        *previous = current.is_some();
+    }
     for (name, mut node) in &mut straight {
         // `u16::MAX` marks flags of countries that never get a curved name.
         let curved = state.get(name.0 as usize).is_some_and(Option::is_some);
         node.display = if curved { Display::None } else { Display::Flex };
     }
-    for (letter, mut node, mut transform, children) in &mut letters {
+    for (letter, mut node, mut transform, mut visibility) in &mut letters {
         let Some(Some((advance, points))) = state.get(letter.country as usize) else {
-            node.display = Display::None;
+            visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
         // Cap letter spacing: long countries get a tighter name centred on the curve.
@@ -220,12 +225,12 @@ pub fn layout(
         let span = (glyph_size * 1.55 / advance).min(1.);
         let u = 0.5 + ((letter.index as f32 + 0.5) / letter.count as f32 - 0.5) * span;
         let (here, behind, ahead) = (
-            project(quad(*points, u)),
-            project(quad(*points, (u - 0.04).max(0.))),
-            project(quad(*points, (u + 0.04).min(1.))),
+            project(quad(*points, u), points[1].x),
+            project(quad(*points, (u - 0.04).max(0.)), points[1].x),
+            project(quad(*points, (u + 0.04).min(1.)), points[1].x),
         );
         let (Some(here), Some(behind), Some(ahead)) = (here, behind, ahead) else {
-            node.display = Display::None;
+            visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
         let glyph = (advance * 0.88).clamp(12., 40.);
@@ -237,24 +242,39 @@ pub fn layout(
             || here.y > size.y - 48.
             || nav.covers(here, size)
             || regions.overlaps(Rect::from_center_size(here, Vec2::new(glyph, glyph * 1.2)));
-        node.display = if hidden { Display::None } else { Display::Flex };
-        node.width = px(glyph * 0.9);
-        node.height = px(glyph * 1.2);
-        node.left = px(here.x - glyph * 0.45);
-        node.top = px(here.y - glyph * 0.6);
+        visibility.set_if_neq(if hidden {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+        // Keep glyphs at one atlas size. Scaling the UI quad avoids reshaping and
+        // allocating new glyph rasters for every fractional zoom step.
+        node.width = px(24. * 0.9);
+        node.height = px(24. * 1.2);
+        node.left = px(here.x - 24. * 0.45);
+        node.top = px(here.y - 24. * 0.6);
+        transform.scale = Vec2::splat(glyph / 24.);
         transform.rotation = Rot2::radians(angle);
-        for child in children.iter() {
-            if let Ok(mut font) = fonts.get_mut(child)
-                && font.font_size != FontSize::Px(glyph)
-            {
-                font.font_size = FontSize::Px(glyph);
-            }
-        }
+    }
+}
+fn curved_usable(length: f32, advance: f32, was_curved: bool) -> bool {
+    // Separate enter/exit thresholds stop tiny zoom changes swapping label modes.
+    if was_curved {
+        length > 120. && advance > 10.
+    } else {
+        length > 160. && advance > 12.
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn label_mode_does_not_chatter_near_the_old_threshold() {
+        assert!(!curved_usable(140., 11., false));
+        assert!(curved_usable(140., 11., true));
+        assert!(curved_usable(170., 13., false));
+        assert!(!curved_usable(110., 9., true));
+    }
     #[test]
     fn curve_passes_through_its_middle_and_ends() {
         let p = [Vec2::new(0., 0.), Vec2::new(5., 3.), Vec2::new(10., 0.)];
