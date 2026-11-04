@@ -52,6 +52,7 @@ pub fn setup(
     rig: Res<Rig>,
     options: Res<Options>,
 ) {
+    commands.insert_resource(bevy::light::DirectionalLightShadowMap { size: 4096 });
     commands.insert_resource(GlobalAmbientLight {
         brightness: 380.0,
         ..default()
@@ -59,9 +60,17 @@ pub fn setup(
     commands.spawn((
         DirectionalLight {
             illuminance: 8_500.0,
-            shadow_maps_enabled: false,
+            shadow_maps_enabled: true,
             ..default()
         },
+        bevy::light::CascadeShadowConfigBuilder {
+            num_cascades: 1,
+            minimum_distance: 0.1,
+            maximum_distance: 160.0,
+            first_cascade_far_bound: 160.0,
+            overlap_proportion: 0.0,
+        }
+        .build(),
         Transform::from_xyz(-22.0, 13.0, 12.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     let target = if options.still() {
