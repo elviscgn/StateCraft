@@ -194,6 +194,37 @@ fn style_border(
         ribbon(v, c, a, b, 0.0036 * scale, [0.95, 0.92, 0.82, 0.38]);
     }
 }
+/// Dashed lanes for the simulation's trade routes, bowed gently so they read as sea lanes.
+fn trade_lanes(w: &World) -> Mesh {
+    let mut v = Vec::new();
+    let mut c = Vec::new();
+    for route in w.routes.iter().filter(|r| r.enabled) {
+        let (Some(a), Some(b)) = (country_label(w, route.a.0), country_label(w, route.b.0)) else {
+            continue;
+        };
+        let dir = b - a;
+        let length = dir.length();
+        if !(0.5..=60.).contains(&length) {
+            continue;
+        }
+        let normal = Vec2::new(-dir.y, dir.x).normalize_or_zero();
+        let bow = length * 0.14;
+        let point = |t: f32| a.lerp(b, t) + normal * (4. * t * (1. - t)) * bow;
+        let dashes = (length / 0.55).ceil().max(3.) as usize;
+        for i in 0..dashes {
+            let (t0, t1) = (i as f32 / dashes as f32, (i as f32 + 0.55) / dashes as f32);
+            ribbon(
+                &mut v,
+                &mut c,
+                point(t0),
+                point(t1),
+                0.02,
+                [0.52, 0.72, 0.95, 0.75],
+            );
+        }
+    }
+    mesh(v, Some(c))
+}
 fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
     let mut edges: BTreeMap<([i32; 2], [i32; 2]), Vec<u16>> = BTreeMap::new();
     for p in &w.provinces {
@@ -350,6 +381,13 @@ pub fn spawn(
         cull_mode: None,
         ..default()
     });
+    let lanes = meshes.add(trade_lanes(w));
+    let lane_material = materials.add(StandardMaterial {
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
+        ..default()
+    });
     let disc = meshes.add(Cylinder::new(0.06, 0.015));
     let marker_material = materials.add(StandardMaterial {
         base_color: Color::srgb_u8(221, 166, 63),
@@ -383,6 +421,7 @@ pub fn spawn(
                 MeshMaterial3d(line.clone()),
                 EarthSelection,
             ));
+            root.spawn((Mesh3d(lanes.clone()), MeshMaterial3d(lane_material.clone())));
             for country in &w.countries {
                 if let Some(p) = w.provinces.iter().find(|p| p.owner == country.id) {
                     let pt = Vec2::new(p.center[0] as f32 / 100., p.center[1] as f32 / 100.);
