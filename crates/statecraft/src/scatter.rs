@@ -188,7 +188,7 @@ pub fn generate(land: &Land) -> Scatter {
             for x in 0..cols {
                 let jitter = Vec2::new(hash(x, y, 11), hash(x, y, 13));
                 let at = lo + (Vec2::new(x as f32, y as f32) + jitter) * SPACING;
-                if land.province(at) != Some(island.province) || land.clearance(at) < 0.08 {
+                if land.land_at(at) != Some(island.province) || land.shore(at) < 0.08 {
                     continue;
                 }
                 let geo = land.geo(at) * 4.;
@@ -206,7 +206,7 @@ pub fn generate(land: &Land) -> Scatter {
                     2
                 } else if wet
                     || (b.tropical && kind < 0.22)
-                    || (land.clearance(at) < 0.35 && kind < 0.6)
+                    || (land.shore(at) < 0.35 && kind < 0.6)
                 {
                     1
                 } else {
@@ -246,6 +246,7 @@ pub fn stream(
     rig: Res<Rig>,
     models: Res<Models>,
     scatter: Res<Scatter>,
+    land: Res<Land>,
     mut streamed: ResMut<Streamed>,
     chunks: Query<(Entity, &Chunk)>,
     root: Query<Entity, With<crate::ground::GroundRoot>>,
@@ -293,7 +294,7 @@ pub fn stream(
                         continue;
                     }
                     let model = models.get(KEYS[p.model as usize]);
-                    let transform = Transform::from_xyz(p.at.x, 0.18, p.at.y)
+                    let transform = Transform::from_xyz(p.at.x, land.height(p.at), p.at.y)
                         .with_rotation(Quat::from_rotation_y(p.yaw))
                         .with_scale(Vec3::splat(p.scale * enlarge));
                     for (mesh, material) in &model.parts {

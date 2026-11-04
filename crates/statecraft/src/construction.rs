@@ -503,7 +503,13 @@ pub fn pointer(
     else {
         return;
     };
-    let at = ray.get_point(d);
+    let mut at = ray.get_point(d);
+    for _ in 0..4 {
+        let h = land.height(Vec2::new(at.x, at.z));
+        if let Some(d) = ray.intersect_plane(Vec3::new(0., h, 0.), InfinitePlane3d::new(Vec3::Y)) {
+            at = ray.get_point(d);
+        }
+    }
     let at = (Vec2::new(at.x, at.z) / 0.06).round() * 0.06;
     if state.pending.is_none() {
         state.pointer = Some(at);
@@ -686,7 +692,7 @@ fn bar(parent: &mut ChildSpawnerCommands, geo: &Geometry, a: Vec3, b: Vec3, widt
             .with_scale(Vec3::new(width, d.length(), width)),
     ));
 }
-fn scaffold(parent: &mut ChildSpawnerCommands, geo: &Geometry, at: Vec2) {
+fn scaffold(parent: &mut ChildSpawnerCommands, geo: &Geometry, at: Vec2, y: f32) {
     let corners = [
         Vec2::new(-0.22, -0.15),
         Vec2::new(0.22, -0.15),
@@ -699,33 +705,40 @@ fn scaffold(parent: &mut ChildSpawnerCommands, geo: &Geometry, at: Vec2) {
         bar(
             parent,
             geo,
-            Vec3::new(a.x, 0.19, a.y),
-            Vec3::new(a.x, 0.58, a.y),
+            Vec3::new(a.x, y + 0.01, a.y),
+            Vec3::new(a.x, y + 0.40, a.y),
             0.012,
         );
         bar(
             parent,
             geo,
-            Vec3::new(a.x, 0.58, a.y),
-            Vec3::new(b.x, 0.58, b.y),
+            Vec3::new(a.x, y + 0.40, a.y),
+            Vec3::new(b.x, y + 0.40, b.y),
             0.012,
         );
     }
 }
-fn ring(batch: &mut crate::ground::Batch, at: Vec2, radius: f32, color: Color) {
+fn ring(batch: &mut crate::ground::Batch, land: &Land, at: Vec2, radius: f32, color: Color) {
     for i in 0..48 {
         let a = i as f32 * std::f32::consts::TAU / 48.;
         let b = (i + 1) as f32 * std::f32::consts::TAU / 48.;
-        batch.line(
+        batch.line_on(
+            land,
             at + Vec2::new(a.cos(), a.sin()) * radius,
             at + Vec2::new(b.cos(), b.sin()) * radius,
             0.018,
-            0.197,
+            0.017,
             color,
         );
     }
 }
-fn route_mesh(batch: &mut crate::ground::Batch, kind: RouteKind, points: &[Vec2], selected: bool) {
+fn route_mesh(
+    batch: &mut crate::ground::Batch,
+    land: &Land,
+    kind: RouteKind,
+    points: &[Vec2],
+    selected: bool,
+) {
     let sun = Color::srgb_u8(221, 166, 63);
     for pair in points.windows(2) {
         let (a, b) = (pair[0], pair[1]);
@@ -733,7 +746,8 @@ fn route_mesh(batch: &mut crate::ground::Batch, kind: RouteKind, points: &[Vec2]
         let side = Vec2::new(-direction.y, direction.x);
         match kind {
             RouteKind::Road => {
-                batch.line(
+                batch.line_on(
+                    land,
                     a,
                     b,
                     if selected { 0.13 } else { 0.11 },
@@ -744,22 +758,23 @@ fn route_mesh(batch: &mut crate::ground::Batch, kind: RouteKind, points: &[Vec2]
                         Color::srgb_u8(56, 55, 47)
                     },
                 );
-                batch.line(a, b, 0.065, 0.195, Color::srgb_u8(165, 151, 113));
+                batch.line_on(land, a, b, 0.065, 0.015, Color::srgb_u8(165, 151, 113));
                 let n = (a.distance(b) / 0.12).ceil().max(1.) as usize;
                 for i in 0..n {
                     if i.is_multiple_of(2) {
                         let t = i as f32 / n as f32;
                         let u = ((i + 1) as f32 / n as f32).min(1.);
-                        batch.line(a.lerp(b, t), a.lerp(b, u), 0.009, 0.198, sun);
+                        batch.line_on(land, a.lerp(b, t), a.lerp(b, u), 0.009, 0.018, sun);
                     }
                 }
             }
             RouteKind::Rail => {
-                batch.line(
+                batch.line_on(
+                    land,
                     a,
                     b,
                     0.10,
-                    0.192,
+                    0.012,
                     if selected {
                         sun
                     } else {
@@ -769,29 +784,32 @@ fn route_mesh(batch: &mut crate::ground::Batch, kind: RouteKind, points: &[Vec2]
                 let n = (a.distance(b) / 0.08).ceil().max(1.) as usize;
                 for i in 0..=n {
                     let p = a.lerp(b, i as f32 / n as f32);
-                    batch.line(
+                    batch.line_on(
+                        land,
                         p - side * 0.045,
                         p + side * 0.045,
                         0.014,
-                        0.195,
+                        0.015,
                         Color::srgb_u8(153, 143, 114),
                     );
                 }
                 for sign in [-1., 1.] {
-                    batch.line(
+                    batch.line_on(
+                        land,
                         a + side * 0.027 * sign,
                         b + side * 0.027 * sign,
                         0.01,
-                        0.198,
+                        0.018,
                         Color::srgb_u8(192, 193, 170),
                     );
                 }
             }
-            RouteKind::Power => batch.line(
+            RouteKind::Power => batch.line_on(
+                land,
                 a,
                 b,
                 0.015,
-                0.30,
+                0.12,
                 if selected {
                     sun
                 } else {
@@ -836,14 +854,14 @@ pub fn visuals(
                 {
                     let at = f.point.ground(w);
                     if f.ready_day > w.day {
-                        scaffold(root, &geo, at);
+                        scaffold(root, &geo, at, land.height(at));
                     } else if f.build == Build::Industry(Industry::Farm) {
                         for y in 0..4 {
                             for x in 0..4 {
                                 let p = at + Vec2::new(x as f32 - 1.5, y as f32 - 1.5) * 0.09;
                                 models.get("wheat").spawn(
                                     root,
-                                    Transform::from_xyz(p.x, 0.19, p.y)
+                                    Transform::from_xyz(p.x, land.height(p) + 0.01, p.y)
                                         .with_scale(Vec3::splat(0.15)),
                                 );
                             }
@@ -851,7 +869,7 @@ pub fn visuals(
                     } else {
                         models.get(crate::ground::model_key(f.build)).spawn(
                             root,
-                            Transform::from_xyz(at.x, 0.19, at.y)
+                            Transform::from_xyz(at.x, land.height(at) + 0.01, at.y)
                                 .with_rotation(Quat::from_rotation_y(
                                     f32::from(f.rotation) * std::f32::consts::FRAC_PI_2,
                                 ))
@@ -859,13 +877,14 @@ pub fn visuals(
                         );
                     }
                     if state.selection == Some(Selection::Facility(f.id)) {
-                        ring(&mut lines, at, 0.34, Color::srgb_u8(221, 166, 63));
+                        ring(&mut lines, &land, at, 0.34, Color::srgb_u8(221, 166, 63));
                     }
                 }
                 for route in state.layout.routes.iter().filter(|r| r.actor == w.player()) {
                     let points: Vec<_> = route.points.iter().map(|p| p.ground(w)).collect();
                     route_mesh(
                         &mut lines,
+                        &land,
                         route.kind,
                         &points,
                         state.selection == Some(Selection::Route(route.id)),
@@ -875,25 +894,26 @@ pub fn visuals(
                             let count = (pair[0].distance(pair[1]) / 0.55).ceil().max(1.) as usize;
                             for i in 0..=count {
                                 let p = pair[0].lerp(pair[1], i as f32 / count as f32);
+                                let h = land.height(p);
                                 bar(
                                     root,
                                     &geo,
-                                    Vec3::new(p.x - 0.035, 0.19, p.y),
-                                    Vec3::new(p.x, 0.47, p.y),
+                                    Vec3::new(p.x - 0.035, h + 0.01, p.y),
+                                    Vec3::new(p.x, h + 0.29, p.y),
                                     0.012,
                                 );
                                 bar(
                                     root,
                                     &geo,
-                                    Vec3::new(p.x + 0.035, 0.19, p.y),
-                                    Vec3::new(p.x, 0.47, p.y),
+                                    Vec3::new(p.x + 0.035, h + 0.01, p.y),
+                                    Vec3::new(p.x, h + 0.29, p.y),
                                     0.012,
                                 );
                                 bar(
                                     root,
                                     &geo,
-                                    Vec3::new(p.x - 0.08, 0.43, p.y),
-                                    Vec3::new(p.x + 0.08, 0.43, p.y),
+                                    Vec3::new(p.x - 0.08, h + 0.25, p.y),
+                                    Vec3::new(p.x + 0.08, h + 0.25, p.y),
                                     0.012,
                                 );
                             }
@@ -937,6 +957,7 @@ pub fn visuals(
             commands
                 .spawn((Transform::default(), Visibility::default(), Visual::Ghost))
                 .with_children(|root| {
+                    let hy = land.height(at) + 0.02;
                     let extent = if rotation.is_multiple_of(2) {
                         Vec2::new(0.22, 0.15)
                     } else {
@@ -951,7 +972,7 @@ pub fn visuals(
                     let mut batch = crate::ground::Batch::default();
                     batch.polygon(
                         &corners,
-                        0.20,
+                        hy,
                         Color::srgba(
                             if valid { 0.24 } else { 0.85 },
                             if valid { 0.68 } else { 0.24 },
@@ -964,7 +985,7 @@ pub fn visuals(
                             corners[i],
                             corners[(i + 1) % 4],
                             0.022,
-                            0.205,
+                            hy + 0.005,
                             if valid {
                                 Color::srgb_u8(79, 181, 143)
                             } else {
@@ -980,7 +1001,7 @@ pub fn visuals(
                         root.spawn((
                             Mesh3d(mesh.clone()),
                             MeshMaterial3d(handle.clone()),
-                            Transform::from_xyz(at.x, 0.21, at.y)
+                            Transform::from_xyz(at.x, hy + 0.01, at.y)
                                 .with_rotation(Quat::from_rotation_y(
                                     f32::from(rotation) * std::f32::consts::FRAC_PI_2,
                                 ))
@@ -1012,9 +1033,9 @@ pub fn visuals(
                 .spawn((Transform::default(), Visibility::default(), Visual::Draft))
                 .with_children(|root| {
                     let mut batch = crate::ground::Batch::default();
-                    route_mesh(&mut batch, kind, &points, true);
+                    route_mesh(&mut batch, &land, kind, &points, true);
                     for p in &points {
-                        ring(&mut batch, *p, 0.045, Color::srgb_u8(221, 166, 63));
+                        ring(&mut batch, &land, *p, 0.045, Color::srgb_u8(221, 166, 63));
                     }
                     root.spawn((
                         Mesh3d(meshes.add(batch.mesh())),

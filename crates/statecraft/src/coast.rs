@@ -11,33 +11,47 @@ fn position(x: usize, y: usize) -> (f64, f64) {
 fn mask() -> &'static [Option<ProvinceId>] {
     static MASK: OnceLock<Vec<Option<ProvinceId>>> = OnceLock::new();
     MASK.get_or_init(|| {
-        (0..W * H)
-            .map(|i| {
-                let (lon, lat) = position(i % W, i / W);
-                if terrain::landcover(lon, lat) == Some(80) {
-                    return None;
-                }
-                terrain::province(lon, lat).or_else(|| {
-                    // Reconcile small source-coast discrepancies only, with stable tie order.
-                    for radius in 1_i32..=12 {
-                        for dy in -radius..=radius {
-                            for dx in -radius..=radius {
-                                if dx.abs().max(dy.abs()) != radius {
-                                    continue;
-                                }
-                                if let Some(id) = terrain::province(
-                                    lon + dx as f64 * STEP,
-                                    lat + dy as f64 * STEP,
-                                ) {
-                                    return Some(id);
-                                }
+        let cell = |i: usize| -> Option<ProvinceId> {
+            let (lon, lat) = position(i % W, i / W);
+            if terrain::landcover(lon, lat) == Some(80) {
+                return None;
+            }
+            terrain::province(lon, lat).or_else(|| {
+                // Reconcile small source-coast discrepancies only, with stable tie order.
+                for radius in 1_i32..=12 {
+                    for dy in -radius..=radius {
+                        for dx in -radius..=radius {
+                            if dx.abs().max(dy.abs()) != radius {
+                                continue;
+                            }
+                            if let Some(id) =
+                                terrain::province(lon + dx as f64 * STEP, lat + dy as f64 * STEP)
+                            {
+                                return Some(id);
                             }
                         }
                     }
-                    None
-                })
+                }
+                None
             })
-            .collect()
+        };
+        // Rows are independent and the result is order-stable, so split them across threads.
+        let threads = std::thread::available_parallelism()
+            .map_or(4, |n| n.get())
+            .min(8);
+        let rows_per = H.div_ceil(threads);
+        let mut out = vec![None; W * H];
+        std::thread::scope(|scope| {
+            for (k, chunk) in out.chunks_mut(rows_per * W).enumerate() {
+                let cell = &cell;
+                scope.spawn(move || {
+                    for (j, slot) in chunk.iter_mut().enumerate() {
+                        *slot = cell(k * rows_per * W + j);
+                    }
+                });
+            }
+        });
+        out
     })
 }
 pub fn pick(p: Vec2) -> Option<ProvinceId> {

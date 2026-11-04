@@ -496,6 +496,16 @@ pub fn control(
             if !game.detail && crate::earth::enabled(&game.sim.world) {
                 hit.x = wrap_x(hit.x);
             }
+            if game.detail {
+                for _ in 0..4 {
+                    let h = land.height(Vec2::new(hit.x, hit.z));
+                    if let Some(d) =
+                        ray.intersect_plane(Vec3::new(0., h, 0.), InfinitePlane3d::new(Vec3::Y))
+                    {
+                        hit = ray.get_point(d);
+                    }
+                }
+            }
             if !game.detail {
                 for _ in 0..5 {
                     let h = crate::landscape::height(&game.sim.world, Vec2::new(hit.x, hit.z));
