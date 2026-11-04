@@ -148,7 +148,10 @@ fn paint(raster: &Raster, lon: f64, lat: f64, detail: f32) -> [u8; 4] {
         * (1. - forest)
         * (1. - smooth(0.25, 0.5, slope));
     if field > 0. && !b.wet {
-        let cell = (p / 0.3).floor();
+        // Warp the lookup so field edges are organic, not a square grid.
+        let warped =
+            p + Vec2::new(noise(p * 2.7) - 0.5, noise(p * 2.7 + Vec2::splat(5.)) - 0.5) * 0.35;
+        let cell = (warped / 0.3).floor();
         let (fx, fy) = (cell.x as i32, cell.y as i32);
         let crop = hash(fx, fy, 61);
         let tone = if crop < 0.28 {
