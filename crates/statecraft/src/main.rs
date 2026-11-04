@@ -1,5 +1,7 @@
+mod banners;
 mod branding;
 mod camera;
+mod chrome;
 mod coast;
 mod construction;
 mod construction_ui;
@@ -105,6 +107,7 @@ fn main() {
                 kenney::setup,
                 ground::setup,
                 icons::setup,
+                chrome::setup,
                 ui::setup,
                 ui::setup_labels,
                 curved::setup,
@@ -148,6 +151,13 @@ fn main() {
         )
         .add_systems(Update, measure.before(camera::control))
         .add_systems(Update, curved::layout.after(ui::refresh_labels))
+        .add_systems(Update, chrome::refresh.after(branding::refresh))
+        .add_systems(
+            Update,
+            (banners::sync, banners::layout)
+                .chain()
+                .after(ui::refresh_labels),
+        )
         .add_systems(
             Update,
             (

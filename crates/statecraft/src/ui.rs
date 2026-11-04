@@ -58,6 +58,8 @@ pub struct ButtonIcon;
 #[derive(Component)]
 pub struct PanelFrame;
 #[derive(Component)]
+pub struct PanelBuild;
+#[derive(Component)]
 pub struct PanelTabs;
 #[derive(Component)]
 pub struct Workspace;
@@ -77,6 +79,8 @@ pub struct Activity;
 pub struct RailGroup;
 #[derive(Component)]
 pub struct PlayerFlag;
+#[derive(Component)]
+pub struct TopFigure(Field);
 
 pub(crate) fn label(
     parent: &mut ChildSpawnerCommands,
@@ -356,11 +360,15 @@ fn group(parent: &mut ChildSpawnerCommands, name: &str) -> Entity {
 }
 fn figure(parent: &mut ChildSpawnerCommands, title: &str, field: Field, color: Color) {
     parent
-        .spawn(Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(0),
-            ..default()
-        })
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 0.,
+                row_gap: px(0),
+                ..default()
+            },
+            TopFigure(field),
+        ))
         .with_children(|p| {
             label(p, title, 12., MUTED);
             dynamic(p, field, 15., color, true);
@@ -394,6 +402,7 @@ pub fn setup(
     game: Res<Game>,
     icons: Res<Icons>,
     mut fonts: ResMut<Assets<Font>>,
+    paper: Res<crate::chrome::Paper>,
 ) {
     let map_fonts = MapFonts {
         capitals: fonts.add(Font::from_bytes(
@@ -746,8 +755,15 @@ pub fn setup(
             BorderColor::all(LINE),
             GlobalZIndex(10),
             PanelFrame,
+            BoxShadow(vec![ShadowStyle {
+                color: Color::BLACK.with_alpha(0.35),
+                x_offset: px(5),
+                blur_radius: px(18),
+                ..default()
+            }]),
         ))
         .with_children(|panel| {
+            crate::chrome::backdrop(panel, &paper, crate::chrome::Surface::Body);
             // Gold rule across the top and a fine inner keyline: a restrained frame.
             panel.spawn((
                 Node {
@@ -759,6 +775,8 @@ pub fn setup(
                     ..default()
                 },
                 BackgroundColor(ACCENT.with_alpha(0.85)),
+                ZIndex(1),
+                Pickable::IGNORE,
             ));
             panel.spawn((
                 Node {
@@ -772,6 +790,8 @@ pub fn setup(
                     ..default()
                 },
                 BorderColor::all(ACCENT.with_alpha(0.10)),
+                ZIndex(1),
+                Pickable::IGNORE,
             ));
             // Corner brackets on the keyline, drawn from plain nodes (no art needed).
             for (left, top) in [(true, true), (false, true), (true, false), (false, false)] {
@@ -793,12 +813,17 @@ pub fn setup(
                     } else {
                         node.bottom = px(7);
                     }
-                    panel.spawn((node, BackgroundColor(ACCENT.with_alpha(0.75))));
+                    panel.spawn((
+                        node,
+                        BackgroundColor(ACCENT.with_alpha(0.75)),
+                        ZIndex(1),
+                        Pickable::IGNORE,
+                    ));
                 }
             }
             panel
                 .spawn(Node {
-                    height: px(72),
+                    height: px(84),
                     flex_shrink: 0.,
                     padding: UiRect {
                         left: px(24),
@@ -811,9 +836,12 @@ pub fn setup(
                     ..default()
                 })
                 .with_children(|header| {
+                    crate::chrome::backdrop(header, &paper, crate::chrome::Surface::Heading);
+                    crate::chrome::emblem(header, &icons);
                     header
                         .spawn(Node {
                             flex_grow: 1.,
+                            min_width: px(0),
                             flex_direction: FlexDirection::Column,
                             row_gap: px(2),
                             ..default()
@@ -828,7 +856,7 @@ pub fn setup(
                             });
                             dynamic(title, Field::PanelSubtitle, 13., MUTED, false);
                         });
-                    control(
+                    let build_button = control(
                         header,
                         "Build on the ground",
                         Action::GroundBuild(0),
@@ -837,6 +865,7 @@ pub fn setup(
                         None,
                         None,
                     );
+                    header.commands().entity(build_button).insert(PanelBuild);
                     control(
                         header,
                         "",
@@ -1494,7 +1523,7 @@ fn today(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
     parent
         .spawn((
             Node {
-                height: px(69),
+                min_height: px(69),
                 width: percent(100),
                 flex_shrink: 0.,
                 border: UiRect::all(px(1)),
@@ -2988,22 +3017,42 @@ pub fn scrolling(
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub fn responsive(
     window: Single<&Window, With<PrimaryWindow>>,
     options: Res<Options>,
-    mut nodes: Query<(&mut Node, Option<&Style>, Has<RailGroup>)>,
+    nav: Res<Navigation>,
+    mut nodes: Query<(
+        &mut Node,
+        Option<&Style>,
+        Has<RailGroup>,
+        Has<PanelBuild>,
+        Option<&TopFigure>,
+    )>,
 ) {
-    let compact = options.ui_size(&window).y < 820.;
-    for (mut node, style, group) in &mut nodes {
+    let size = options.ui_size(&window);
+    let compact = size.y < 820.;
+    for (mut node, style, group, panel_build, figure) in &mut nodes {
+        if let Some(figure) = figure {
+            let visible = match figure.0 {
+                Field::Research | Field::Stability => size.x >= 1280.,
+                Field::Net => size.x >= 1160.,
+                _ => true,
+            };
+            set_display(&mut node, visible);
+        }
+        if panel_build {
+            set_display(&mut node, nav.panel_width(size) >= 700.);
+        }
         if style == Some(&Style::Nav) {
             let h = px(if compact { 34. } else { 40. });
             if node.height != h {
                 node.height = h;
             }
         }
-        if group && compact {
-            node.margin.top = px(10);
-            node.height = px(16);
+        if group {
+            node.margin.top = px(if compact { 10. } else { 18. });
+            node.height = px(if compact { 16. } else { 18. });
         }
     }
 }

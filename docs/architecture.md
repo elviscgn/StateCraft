@@ -179,11 +179,12 @@ previous valid file is saved first. Derived buffers rebuild after loading. Start
 and manual load recover the previous checkpoint and stay paused. There is no
 automatic save-on-exit. Industrialise saves are intentionally incompatible.
 
-The font is embedded at compile time with its licence/provenance. Other graphics
-are procedural; there are no runtime filesystem assets or network requests. The
+Fonts, offline geography and selected CC0 Kenney models/textures are embedded at
+compile time with their licences/provenance. Other graphics are procedural; there
+are no runtime asset downloads or network requests. The
 macOS bundle contains one executable and metadata. Rust 1.97.1 meets Bevy 0.20.1's
 MSRV; the engine is pinned exactly and Cargo.lock pins the dependency graph. We
-enable only the needed rendering/UI/window features rather than audio, glTF,
+enable only the needed rendering/UI/window/glTF/scene features rather than audio,
 physics, a plugin stack or an asset processor. References:
 [Bevy release/package](https://docs.rs/crate/bevy/0.20.1),
 [feature definitions](https://github.com/bevyengine/bevy/blob/v0.20.1/Cargo.toml).
@@ -209,15 +210,17 @@ attention counts, income, progression or market numbers are introduced.
 `Country.currency` is display metadata only, with `units` as the legacy-save default;
 new Earth metadata supplies ZSh for Zanzibar. No exchange-rate mechanic is implied.
 
-Ground currently uses the player's province outer contours in a shared uniformly
-scaled national frame. It is a schematic stage, not yet geographic terrain, a
-navigable coast mesh, or a placement validator; polygon holes are not represented.
-Existing capacities use bounded Kenney industrial model samples with embedded glTF
-and texture assets and bundled CC0 notices. These replace the old procedural town
-vocabulary, but do not yet map the complete construction catalogue. Ground paths,
-placement, confirmation, demolition and persistent spatial construction remain the
-next milestone, followed by full management workspaces. The prototype has not been
-ported into the native executable.
+Ground uses province contours in a shared uniformly scaled national frame, with
+continuous neighbouring terrain, relief, scenery, streets and drainage. It is a
+presentation abstraction, not a traversable geographic or transport simulation.
+Existing capacities use bounded Kenney samples with embedded glTF and textures and
+bundled CC0 notices. Freeform placement and persistent spatial layout now run in
+the native app; confirmation calls the existing paid command validator. Local
+road/rail/power drawings are saved route plans, with no invented costs or capacity.
+The checksum-bound layout sidecar is presentation metadata, not economic authority.
+See [world-rendering.md](world-rendering.md) for current layers and limits; earlier
+map and shell milestone notes describe their historical checkpoints. The React
+prototype is a reference and has not been ported into the native executable.
 
 `--capture-panel` captures Economy over the current scene; `--capture` continues to
 write an isolated native PNG and exit. No short native check establishes sustained
