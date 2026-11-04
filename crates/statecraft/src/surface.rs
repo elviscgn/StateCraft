@@ -162,7 +162,13 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     if forest > 0. {
         let litter = noise(p * 95.);
         let understory = mix([0.23, 0.29, 0.16], [0.31, 0.37, 0.20], litter);
-        color = mix(color, understory, forest * 0.65);
+        let (crown, variation) = crowns(p);
+        let canopy = mix(understory, [0.30, 0.39, 0.21], variation);
+        color = mix(
+            color,
+            canopy.map(|v| v * (0.78 + 0.3 * crown)),
+            forest * 0.72,
+        );
     }
     let (rise, slope) = relief.at(p);
     // Farmland patches on gentle lowland clearings: vivid, rotated, with crop rows.
