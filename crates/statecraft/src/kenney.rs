@@ -113,9 +113,74 @@ pub fn register(app: &mut App) {
         std::path::Path::new("statecraft/kenney/suburban/building-type-f.glb"),
         include_bytes!("../../../assets/kenney/suburban/building-type-f.glb"),
     );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/suburban/building-type-c.glb"),
+        include_bytes!("../../../assets/kenney/suburban/building-type-c.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/suburban/building-type-d.glb"),
+        include_bytes!("../../../assets/kenney/suburban/building-type-d.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/suburban/building-type-e.glb"),
+        include_bytes!("../../../assets/kenney/suburban/building-type-e.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/suburban/building-type-g.glb"),
+        include_bytes!("../../../assets/kenney/suburban/building-type-g.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/suburban/building-type-h.glb"),
+        include_bytes!("../../../assets/kenney/suburban/building-type-h.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/suburban/building-type-i.glb"),
+        include_bytes!("../../../assets/kenney/suburban/building-type-i.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/suburban/building-type-k.glb"),
+        include_bytes!("../../../assets/kenney/suburban/building-type-k.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/suburban/building-type-m.glb"),
+        include_bytes!("../../../assets/kenney/suburban/building-type-m.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/commercial/building-a.glb"),
+        include_bytes!("../../../assets/kenney/commercial/building-a.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/commercial/building-b.glb"),
+        include_bytes!("../../../assets/kenney/commercial/building-b.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/commercial/building-c.glb"),
+        include_bytes!("../../../assets/kenney/commercial/building-c.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/industrial/water-tower.glb"),
+        include_bytes!("../../../assets/kenney/industrial/water-tower.glb"),
+    );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/commercial/Textures/colormap.png"),
+        include_bytes!("../../../assets/kenney/commercial/Textures/colormap.png"),
+    );
 }
 pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
-    let entries = vec![
+    let mut entries = vec![
 (
         "house-a",
         Model {
@@ -317,5 +382,29 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
         },
     ),
     ];
+    let single = |dir: &str, file: &str| Model {
+        parts: vec![(
+            server.load(format!(
+                "embedded://statecraft/kenney/{dir}/{file}.glb#Mesh0/Primitive0"
+            )),
+            server.load(format!(
+                "embedded://statecraft/kenney/{dir}/{file}.glb#Material0/std"
+            )),
+        )],
+    };
+    entries.extend([
+        ("house-d", single("suburban", "building-type-c")),
+        ("house-e", single("suburban", "building-type-d")),
+        ("house-f", single("suburban", "building-type-e")),
+        ("house-g", single("suburban", "building-type-g")),
+        ("house-h", single("suburban", "building-type-h")),
+        ("house-i", single("suburban", "building-type-i")),
+        ("house-j", single("suburban", "building-type-k")),
+        ("house-k", single("suburban", "building-type-m")),
+        ("shop-a", single("commercial", "building-a")),
+        ("shop-b", single("commercial", "building-b")),
+        ("shop-c", single("commercial", "building-c")),
+        ("water-tower", single("industrial", "water-tower")),
+    ]);
     commands.insert_resource(Models { entries });
 }

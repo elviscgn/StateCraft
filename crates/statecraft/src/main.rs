@@ -16,6 +16,7 @@ mod scatter;
 mod scene;
 mod settlements;
 mod surface;
+mod towns;
 mod ui;
 mod worldtiles;
 

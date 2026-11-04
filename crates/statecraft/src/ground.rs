@@ -57,6 +57,10 @@ pub struct Land {
     pub towns: Vec<Town>,
     /// River segments (start, end, half-width): houses and trees keep off the water.
     pub water: Vec<(Vec2, Vec2, f32)>,
+    /// Roads between towns, street plans inside them, and bridges where roads cross rivers.
+    pub roads: Vec<Vec<Vec2>>,
+    pub streets: Vec<crate::towns::Street>,
+    pub bridges: Vec<crate::towns::Bridge>,
     /// Ring edges shared with another province, tagged `(a, b, same_owner)`.
     pub borders: Vec<Border>,
 }
@@ -177,6 +181,9 @@ impl Land {
             ids,
             towns: Vec::new(),
             water: Vec::new(),
+            roads: Vec::new(),
+            streets: Vec::new(),
+            bridges: Vec::new(),
             borders,
         };
         for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
@@ -204,7 +211,7 @@ impl Land {
                 Town {
                     centre: land.nearest(Vec2::new(at.x, at.z), s.province, 0.3),
                     province: s.province,
-                    count: (s.population / 8).clamp(14, 110) as usize,
+                    count: (s.population / 5).clamp(20, 130) as usize,
                 }
             })
             .collect();
@@ -213,6 +220,7 @@ impl Land {
             let (lo, extent) = (shore.low(), shore.extent());
             land.water = crate::surface::rivers(&land, lo, extent);
         }
+        crate::towns::plan(&mut land);
         land
     }
     /// Province under a ground point from the rasterised lattice (fast, ~0.05 accurate).
@@ -627,6 +635,41 @@ impl Batch {
             );
         }
     }
+    #[allow(clippy::too_many_arguments)]
+    /// A box from `a` to `b` (centre line) with the given width, between two heights.
+    pub(crate) fn cuboid(
+        &mut self,
+        a: Vec2,
+        b: Vec2,
+        width: f32,
+        bottom: f32,
+        top: f32,
+        top_color: Color,
+        side_color: Color,
+    ) {
+        let d = (b - a).normalize_or_zero();
+        let s = d.perp() * width * 0.5;
+        let corner = |p: Vec2, h: f32| Vec3::new(p.x, h, p.y);
+        let ring = [a - s, a + s, b + s, b - s];
+        let tri = |batch: &mut Self, q: [Vec3; 4], color: Color| {
+            batch.triangle([q[0], q[1], q[2]], color);
+            batch.triangle([q[0], q[2], q[3]], color);
+        };
+        tri(self, ring.map(|p| corner(p, top)), top_color);
+        for i in 0..4 {
+            let (p, q) = (ring[i], ring[(i + 1) % 4]);
+            tri(
+                self,
+                [
+                    corner(p, bottom),
+                    corner(q, bottom),
+                    corner(q, top),
+                    corner(p, top),
+                ],
+                side_color,
+            );
+        }
+    }
     pub(crate) fn line(&mut self, a: Vec2, b: Vec2, width: f32, height: f32, color: Color) {
         let s = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero() * width * 0.5;
         let q = [a - s, a + s, b + s, b - s].map(|p| Vec3::new(p.x, height, p.y));
@@ -954,7 +997,7 @@ fn terrain(
             for y in 0..rows {
                 for x in 0..cols {
                     let p = lo + Vec2::new(x as f32, y as f32) * cell;
-                    if land.shore(p) > 0.06 && land.land_at(p).is_some() {
+                    if land.shore(p) > 0.025 && land.land_at(p).is_some() {
                         let h = land.height(p);
                         let e = cell * 0.5;
                         let n = Vec3::new(
@@ -1170,97 +1213,69 @@ fn scenery(
     material: &Handle<StandardMaterial>,
 ) {
     let mut streets = Batch::default();
-    let mut settlements = Vec::new();
-    for s in &land.towns {
-        let center = s.centre;
-        settlements.push(center);
-        let count = s.count;
-        // Streets radiate from a market centre; houses face the street they stand on.
-        let seed = u32::from(s.province.0) * 7919 + (center.x * 131.) as u32;
-        let rnd = |i: u32, salt: u32| {
-            let mut h =
-                (i.wrapping_add(seed)).wrapping_mul(0x9E37_79B1) ^ salt.wrapping_mul(0x85EB_CA6B);
-            h ^= h >> 15;
-            h = h.wrapping_mul(0x2C1B_3C6D);
-            h ^= h >> 13;
-            (h & 0xFFFF) as f32 / 65535.
-        };
-        let axes = 2 + (count > 30) as u32 + (count > 70) as u32;
-        let base = rnd(0, 1) * std::f32::consts::PI;
-        let reach = s.reach();
-        let mut placed = 0;
-        'streets: for axis in 0..axes {
-            let angle = base
-                + axis as f32 * std::f32::consts::PI / axes as f32
-                + (rnd(axis, 2) - 0.5) * 0.35;
-            let dir = Vec2::new(angle.cos(), angle.sin());
-            let side = Vec2::new(-dir.y, dir.x);
-            let (a, b) = (center - dir * reach, center + dir * reach);
-            if land.clearance(a) > 0.03 && land.clearance(b) > 0.03 {
-                streets.line_on(land, a, b, 0.022, 0.006, Color::srgb_u8(112, 98, 74));
-            }
-            let mut along = -reach;
-            let mut n = 0;
-            while along < reach {
-                for sign in [-1_f32, 1.] {
-                    if placed >= count {
-                        break 'streets;
-                    }
-                    let i = axis * 97 + n * 2 + u32::from(sign > 0.);
-                    let setback = 0.09 + rnd(i, 3) * 0.045;
-                    // Dense in the middle, thinning at the edges.
-                    if rnd(i, 4) > 1.15 - 0.9 * (along.abs() / reach) {
-                        continue;
-                    }
-                    let at =
-                        center + dir * (along + (rnd(i, 5) - 0.5) * 0.05) + side * sign * setback;
-                    if land.shore(at) < 0.08 || land.land_at(at) != Some(s.province) || land.wet(at)
-                    {
-                        continue;
-                    }
-                    let kind = rnd(i, 6);
-                    let key = if kind < 0.55 {
-                        "house-a"
-                    } else if kind < 0.85 {
-                        "house-b"
-                    } else {
-                        "house-c"
-                    };
-                    let facing = if sign > 0. { std::f32::consts::PI } else { 0. };
-                    models.get(key).spawn(
-                        parent,
-                        Transform::from_xyz(at.x, land.height(at) + 0.01, at.y)
-                            .with_scale(Vec3::splat(0.055 + rnd(i, 7) * 0.035))
-                            .with_rotation(Quat::from_rotation_y(
-                                -angle + facing + (rnd(i, 8) - 0.5) * 0.18,
-                            )),
-                    );
-                    placed += 1;
-                }
-                along += 0.15 + rnd(axis * 31 + n, 9) * 0.07;
-                n += 1;
+    for town in 0..land.towns.len() {
+        for lot in crate::towns::lots(land, town) {
+            models.get(crate::towns::model_name(lot.model)).spawn(
+                parent,
+                Transform::from_xyz(lot.at.x, land.height(lot.at) + 0.008, lot.at.y)
+                    .with_scale(Vec3::splat(lot.scale))
+                    .with_rotation(Quat::from_rotation_y(lot.yaw)),
+            );
+        }
+        // Large towns get a water tower on the edge of the built-up area.
+        let t = &land.towns[town];
+        if t.count > 60 {
+            let at = t.centre + Vec2::new(t.reach() * 0.7, -t.reach() * 0.5);
+            if land.land_at(at).is_some() && land.shore(at) > 0.1 && !land.wet(at) {
+                models.get("water-tower").spawn(
+                    parent,
+                    Transform::from_xyz(at.x, land.height(at) + 0.008, at.y)
+                        .with_scale(Vec3::splat(0.075)),
+                );
             }
         }
-        // Infill: back-lot houses between the streets, densest near the market.
-        let mut k: u32 = 0;
-        while placed < count && k < count as u32 * 6 {
-            k += 1;
-            let angle2 = rnd(k + 500, 11) * std::f32::consts::TAU;
-            let radius = reach * 0.95 * rnd(k + 500, 12).sqrt();
-            let at = center + Vec2::new(angle2.cos(), angle2.sin()) * radius;
-            if land.shore(at) < 0.08 || land.land_at(at) != Some(s.province) || land.wet(at) {
-                continue;
-            }
-            let key = ["house-a", "house-b", "house-c"][(rnd(k + 500, 13) * 3.) as usize % 3];
-            let snapped = (base + (rnd(k + 500, 14) * 4.).floor() * std::f32::consts::FRAC_PI_2)
-                + (rnd(k + 500, 15) - 0.5) * 0.2;
-            models.get(key).spawn(
-                parent,
-                Transform::from_xyz(at.x, land.height(at) + 0.01, at.y)
-                    .with_scale(Vec3::splat(0.05 + rnd(k + 500, 16) * 0.03))
-                    .with_rotation(Quat::from_rotation_y(-snapped)),
+    }
+    // Timber bridges where a road crosses a river: deck, side rails and posts.
+    for bridge in &land.bridges {
+        let (a, b) = (
+            bridge.at - bridge.dir * bridge.length * 0.5,
+            bridge.at + bridge.dir * bridge.length * 0.5,
+        );
+        let (ha, hb) = (land.height(a), land.height(b));
+        let deck = (ha + hb) * 0.5 + 0.022;
+        let side = bridge.dir.perp();
+        streets.cuboid(
+            a,
+            b,
+            0.075,
+            deck - 0.012,
+            deck,
+            Color::srgb_u8(168, 132, 88),
+            Color::srgb_u8(110, 84, 56),
+        );
+        for sign in [-1_f32, 1.] {
+            let off = side * sign * 0.038;
+            streets.cuboid(
+                a + off,
+                b + off,
+                0.008,
+                deck,
+                deck + 0.026,
+                Color::srgb_u8(122, 92, 60),
+                Color::srgb_u8(84, 62, 40),
             );
-            placed += 1;
+            for k in 0..=4 {
+                let p = a.lerp(b, k as f32 / 4.) + off;
+                streets.cuboid(
+                    p,
+                    p + bridge.dir * 0.008,
+                    0.012,
+                    deck - 0.03,
+                    deck + 0.034,
+                    Color::srgb_u8(92, 68, 44),
+                    Color::srgb_u8(70, 52, 34),
+                );
+            }
         }
     }
     parent.spawn((
@@ -1435,8 +1450,9 @@ pub fn sync(
                     mat.base_color = Color::srgb(1.0, 0.97, 0.92);
                     // Variants of the shared colormap: rotate hue so towns mix roof colours.
                     let shift = match *key {
-                        "house-b" => Some(-125.),
-                        "house-c" => Some(70.),
+                        "house-b" | "house-e" | "house-i" => Some(-125.),
+                        "house-c" | "house-f" | "house-j" => Some(70.),
+                        "house-h" => Some(-30.),
                         _ => None,
                     };
                     if let Some(degrees) = shift {
