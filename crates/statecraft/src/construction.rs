@@ -869,7 +869,7 @@ pub fn visuals(
                                 .with_rotation(Quat::from_rotation_y(
                                     f32::from(f.rotation) * std::f32::consts::FRAC_PI_2,
                                 ))
-                                .with_scale(Vec3::splat(0.17)),
+                                .with_scale(Vec3::splat(0.075)),
                         );
                     }
                     if state.selection == Some(Selection::Facility(f.id)) {
@@ -1005,7 +1005,7 @@ pub fn visuals(
                                     if build == Build::Industry(Industry::Farm) {
                                         0.6
                                     } else {
-                                        0.17
+                                        0.075
                                     },
                                 )),
                         ));

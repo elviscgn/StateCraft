@@ -25,7 +25,10 @@ const SIDE: usize = 480;
 /// Tile size in degrees, and the camera distance below which the level fades in.
 const LEVELS: [(f64, f32, f32); 3] = [(15., 34., 26.), (7.5, 14., 10.), (3.75, 5.5, 3.5)];
 const LIMITS: [usize; 3] = [150, 100, 80];
-const IN_FLIGHT: usize = 12;
+// Leave CPU capacity for input, simulation and rendering on four-core machines.
+const IN_FLIGHT: usize = 2;
+const UPLOADS_PER_FRAME: usize = 1;
+type Road = ((f64, f64), (f64, f64));
 
 /// Graded basemap pixels plus a land mask, shared with background bakers.
 #[derive(Resource, Clone)]
@@ -112,7 +115,14 @@ fn height_km(lon: f64, lat: f64) -> f32 {
     metres / 1000. + (fbm(p * 2.6) - 0.45) * 0.7 * rough
 }
 /// RGBA of one tile texel: transparent over sea, painted over land.
-fn paint(raster: &Raster, lon: f64, lat: f64, detail: f32) -> [u8; 4] {
+fn paint(
+    raster: &Raster,
+    roads: &[Road],
+    towns: &[(f64, f64)],
+    lon: f64,
+    lat: f64,
+    detail: f32,
+) -> [u8; 4] {
     let (base, land) = raster.at(lon, lat);
     // Inside the detailed window the 430 m land cover decides the coastline.
     let land = match terrain::landcover(lon, lat) {
@@ -180,6 +190,24 @@ fn paint(raster: &Raster, lon: f64, lat: f64, detail: f32) -> [u8; 4] {
         };
         color = mix(color, crown, forest * (1. - smooth(0.3, 0.8, slope)));
     }
+    // Farmsteads: tiny roofs scattered through farmland, denser the closer the zoom.
+    if field > 0.08 && detail > 5. {
+        let grid = 0.11;
+        let (gx, gy) = ((lon / grid).floor() as i32, (lat / grid).floor() as i32);
+        if hash(gx, gy, 91) < 0.5 {
+            let centre = Vec2::new(
+                (f64::from(gx) + 0.25 + 0.5 * f64::from(hash(gx, gy, 93))) as f32 * grid as f32,
+                (f64::from(gy) + 0.25 + 0.5 * f64::from(hash(gx, gy, 95))) as f32 * grid as f32,
+            );
+            let here = Vec2::new(lon as f32, lat as f32);
+            let d = here.distance(centre) / (0.026 * (detail / 6.).min(1.3));
+            if d < 1. {
+                let roof = [[0.72, 0.38, 0.28], [0.55, 0.5, 0.45], [0.35, 0.45, 0.6]]
+                    [(hash(gx, gy, 97) * 3.) as usize % 3];
+                color = mix(color, roof, 0.9 * (1. - d * d));
+            }
+        }
+    }
     let rock = smooth(0.35, 0.9, slope);
     if rock > 0. {
         let strata = 0.82 + 0.3 * noise(Vec2::new(p.x * 4., p.y * 18.));
@@ -194,7 +222,7 @@ fn paint(raster: &Raster, lon: f64, lat: f64, detail: f32) -> [u8; 4] {
     color = mix(color, [0.93, 0.95, 0.98], snow);
     // Roads: pale tracks along the settlement tree, with a darker verge.
     let (px, py) = (lon, lat);
-    for ((ax, ay), (bx, by)) in &raster.roads {
+    for ((ax, ay), (bx, by)) in roads {
         if px < ax.min(*bx) - 0.06
             || px > ax.max(*bx) + 0.06
             || py < ay.min(*by) - 0.06
@@ -219,7 +247,7 @@ fn paint(raster: &Raster, lon: f64, lat: f64, detail: f32) -> [u8; 4] {
         }
     }
     // Towns: a built-up patch with a speckle of roofs.
-    for (tx, ty) in &raster.towns {
+    for (tx, ty) in towns {
         if (px - tx).abs() > 0.17 || (py - ty).abs() > 0.17 {
             continue;
         }
@@ -246,6 +274,30 @@ fn paint(raster: &Raster, lon: f64, lat: f64, detail: f32) -> [u8; 4] {
 fn bake(raster: &Raster, level: usize, ix: i32, iy: i32) -> Image {
     let size = LEVELS[level].0;
     let (lon0, lat1) = (-180. + f64::from(ix) * size, 85. - f64::from(iy) * size);
+    // Cull once per tile, rather than scanning every settlement and road for
+    // every texel (230,400 scans per tile). Include the painting margins.
+    let roads: Vec<_> = raster
+        .roads
+        .iter()
+        .copied()
+        .filter(|(a, b)| {
+            a.0.min(b.0) <= lon0 + size + 0.06
+                && a.0.max(b.0) >= lon0 - 0.06
+                && a.1.min(b.1) <= lat1 + 0.06
+                && a.1.max(b.1) >= lat1 - size - 0.06
+        })
+        .collect();
+    let towns: Vec<_> = raster
+        .towns
+        .iter()
+        .copied()
+        .filter(|(x, y)| {
+            *x >= lon0 - 0.17
+                && *x <= lon0 + size + 0.17
+                && *y >= lat1 - size - 0.17
+                && *y <= lat1 + 0.17
+        })
+        .collect();
     let mut data = vec![0u8; SIDE * SIDE * 4];
     for y in 0..SIDE {
         for x in 0..SIDE {
@@ -253,6 +305,8 @@ fn bake(raster: &Raster, level: usize, ix: i32, iy: i32) -> Image {
             let lat = lat1 - (y as f64 + 0.5) / SIDE as f64 * size;
             data[(y * SIDE + x) * 4..][..4].copy_from_slice(&paint(
                 raster,
+                &roads,
+                &towns,
                 lon,
                 lat,
                 [3.0, 6.0, 12.0][level],
@@ -392,8 +446,11 @@ pub fn stream(
         .filter(|s| matches!(s, State::Baking(_)))
         .count();
     let pool = AsyncComputeTaskPool::get();
+    // Keep existing detail during a zoom gesture; fill missing tiles once the
+    // camera settles instead of starting more CPU work while input is active.
+    let zooming = (rig.shown - rig.distance).abs() > distance * 0.005;
     for (level, ix, iy, _, _) in &wanted {
-        if flying >= IN_FLIGHT {
+        if zooming || flying >= IN_FLIGHT {
             break;
         }
         let key = (*level, *ix, *iy);
@@ -416,12 +473,17 @@ pub fn stream(
     }
     // Finish baked tiles.
     let keys: Vec<_> = tiles.map.keys().copied().collect();
+    let mut uploaded = 0;
     for key in keys {
+        if uploaded >= UPLOADS_PER_FRAME {
+            break;
+        }
         let finished = match tiles.map.get_mut(&key) {
             Some(State::Baking(task)) => block_on(poll_once(task)),
             _ => None,
         };
         if let Some(image) = finished {
+            uploaded += 1;
             let (level, ix, iy) = key;
             let material = materials.add(StandardMaterial {
                 base_color_texture: Some(images.add(image)),
@@ -514,9 +576,9 @@ mod tests {
     fn sea_is_transparent_and_land_is_painted() {
         let mut r = flat();
         r.land = vec![0; 8];
-        assert_eq!(paint(&r, -30., 0., 3.)[3], 0);
+        assert_eq!(paint(&r, &r.roads, &r.towns, -30., 0., 3.)[3], 0);
         let r = flat();
-        assert_eq!(paint(&r, 20., 20., 3.)[3], 255);
+        assert_eq!(paint(&r, &r.roads, &r.towns, 20., 20., 3.)[3], 255);
     }
     #[test]
     fn levels_fade_in_as_the_camera_approaches() {

@@ -29,6 +29,90 @@ impl Models {
             .1
     }
 }
+
+const EXTRA: &[(&str, &str, &[u8])] = &[
+    (
+        "road-straight",
+        "roads/road-straight.glb",
+        include_bytes!("../../../assets/kenney/roads/road-straight.glb"),
+    ),
+    (
+        "road-crossroad",
+        "roads/road-crossroad.glb",
+        include_bytes!("../../../assets/kenney/roads/road-crossroad.glb"),
+    ),
+    (
+        "road-intersection",
+        "roads/road-intersection.glb",
+        include_bytes!("../../../assets/kenney/roads/road-intersection.glb"),
+    ),
+    (
+        "road-bend",
+        "roads/road-bend.glb",
+        include_bytes!("../../../assets/kenney/roads/road-bend.glb"),
+    ),
+    (
+        "road-end",
+        "roads/road-end.glb",
+        include_bytes!("../../../assets/kenney/roads/road-end.glb"),
+    ),
+    (
+        "road-crossing",
+        "roads/road-crossing.glb",
+        include_bytes!("../../../assets/kenney/roads/road-crossing.glb"),
+    ),
+    (
+        "light-curved",
+        "roads/light-curved.glb",
+        include_bytes!("../../../assets/kenney/roads/light-curved.glb"),
+    ),
+    (
+        "road-sign-stop",
+        "roads/road-sign-stop.glb",
+        include_bytes!("../../../assets/kenney/roads/road-sign-stop.glb"),
+    ),
+    (
+        "urban-building-d",
+        "commercial/building-d.glb",
+        include_bytes!("../../../assets/kenney/commercial/building-d.glb"),
+    ),
+    (
+        "urban-building-f",
+        "commercial/building-f.glb",
+        include_bytes!("../../../assets/kenney/commercial/building-f.glb"),
+    ),
+    (
+        "urban-building-h",
+        "commercial/building-h.glb",
+        include_bytes!("../../../assets/kenney/commercial/building-h.glb"),
+    ),
+    (
+        "urban-building-j",
+        "commercial/building-j.glb",
+        include_bytes!("../../../assets/kenney/commercial/building-j.glb"),
+    ),
+    (
+        "urban-building-l",
+        "commercial/building-l.glb",
+        include_bytes!("../../../assets/kenney/commercial/building-l.glb"),
+    ),
+    (
+        "urban-building-n",
+        "commercial/building-n.glb",
+        include_bytes!("../../../assets/kenney/commercial/building-n.glb"),
+    ),
+    (
+        "urban-building-skyscraper-a",
+        "commercial/building-skyscraper-a.glb",
+        include_bytes!("../../../assets/kenney/commercial/building-skyscraper-a.glb"),
+    ),
+    (
+        "urban-building-skyscraper-c",
+        "commercial/building-skyscraper-c.glb",
+        include_bytes!("../../../assets/kenney/commercial/building-skyscraper-c.glb"),
+    ),
+];
+
 pub fn register(app: &mut App) {
     let registry = app
         .world_mut()
@@ -178,6 +262,18 @@ pub fn register(app: &mut App) {
         std::path::Path::new("statecraft/kenney/commercial/Textures/colormap.png"),
         include_bytes!("../../../assets/kenney/commercial/Textures/colormap.png"),
     );
+    registry.insert_asset(
+        std::path::PathBuf::new(),
+        std::path::Path::new("statecraft/kenney/roads/Textures/colormap.png"),
+        include_bytes!("../../../assets/kenney/roads/Textures/colormap.png"),
+    );
+    for (_, file, bytes) in EXTRA {
+        registry.insert_asset(
+            std::path::PathBuf::new(),
+            std::path::Path::new(&format!("statecraft/kenney/{file}")),
+            *bytes,
+        );
+    }
 }
 pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
     let mut entries = vec![
@@ -406,5 +502,18 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
         ("shop-c", single("commercial", "building-c")),
         ("water-tower", single("industrial", "water-tower")),
     ]);
+    for (key, file, _) in EXTRA {
+        entries.push((
+            key,
+            Model {
+                parts: vec![(
+                    server.load(format!(
+                        "embedded://statecraft/kenney/{file}#Mesh0/Primitive0"
+                    )),
+                    server.load(format!("embedded://statecraft/kenney/{file}#Material0/std")),
+                )],
+            },
+        ));
+    }
     commands.insert_resource(Models { entries });
 }

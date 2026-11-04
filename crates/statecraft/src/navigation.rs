@@ -130,7 +130,6 @@ impl Navigation {
     pub fn covers(&self, p: Vec2, size: Vec2) -> bool {
         p.x < 176.
             || p.y < 56.
-            || (p.y < 124. && p.x > size.x * 0.45 && p.x < size.x * 0.8)
             || (self.screen.is_some() && !self.peek && p.x < 176. + self.panel_width(size))
             || (self.activity && p.x > size.x - 320. && p.y < 460.)
             || p.y > size.y - if self.catalogue.is_some() { 200. } else { 64. }

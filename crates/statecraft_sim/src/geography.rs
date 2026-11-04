@@ -1,5 +1,33 @@
 //! Earth catalog and fixed-point geographic identity, independent of the renderer.
 use crate::*;
+
+/// Explicit planning/stress fixture, never a migration of a saved campaign. One
+/// million residents per settlement and authored installed capital exercise dense
+/// visuals and peak demand under the ordinary conservation/command rules.
+pub fn peak_earth_world() -> World {
+    let mut w = earth_world();
+    for s in &mut w.settlements {
+        s.population = 1_000_000;
+    }
+    for p in &mut w.provinces {
+        p.industries = [
+            if p.fertile { MAX_LEVEL } else { 0 },
+            if p.iron_deposit > 0 { MAX_LEVEL } else { 0 },
+            MAX_LEVEL,
+            MAX_LEVEL,
+            MAX_LEVEL,
+        ];
+        p.grid_level = MAX_LEVEL;
+        p.energy = 32 + u32::from(MAX_LEVEL) * 24;
+    }
+    for c in &mut w.countries {
+        c.treasury = 100_000_000;
+        c.industry_cash = 100_000_000;
+        c.household_cash = 100_000_000;
+        c.stock = [STOCK_CAPACITY; GOOD_COUNT];
+    }
+    w
+}
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 

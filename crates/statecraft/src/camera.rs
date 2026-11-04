@@ -63,6 +63,15 @@ pub fn anchored_zoom(
     rig.zoom_cursor = cursor;
 }
 
+/// Vertical two-finger scroll and mouse wheel zoom, independent of Retina scaling.
+pub fn scroll_zoom_factor(y: f32, unit: MouseScrollUnit, scale: f32) -> f32 {
+    let amount = match unit {
+        MouseScrollUnit::Pixel => y / scale.max(1.) * 0.0035,
+        MouseScrollUnit::Line => y * 0.10,
+    };
+    (-amount).exp()
+}
+
 #[derive(Resource)]
 pub struct Rig {
     pub target: Vec3,
@@ -487,7 +496,7 @@ pub fn control(
         let aspect = view.x / view.y;
         let range = (
             if game.detail {
-                2.5
+                0.45
             } else if earth {
                 0.8
             } else {
@@ -505,31 +514,19 @@ pub fn control(
                 1. - ((p.y - 56.) / view.y) * 2.,
             )
         });
-        let modifier = keys.any_pressed([
-            KeyCode::ControlLeft,
-            KeyCode::ControlRight,
-            KeyCode::SuperLeft,
-            KeyCode::SuperRight,
-        ]);
-        let trackpad = scroll.unit == MouseScrollUnit::Pixel;
         if scroll.delta != Vec2::ZERO {
             debug!(unit = ?scroll.unit, delta = ?scroll.delta, "map scroll");
         }
         let per_pixel = rig.shown / view.y;
         let depth = 1. / rig.pitch.sin().max(0.2);
-        if trackpad && !modifier {
-            // Two-finger scroll only ever pans: the ground follows the fingers.
-            rig.zoom_cursor = None;
-            rig.target +=
-                (-right * scroll.delta.x - forward * scroll.delta.y * depth) * per_pixel / scale;
-        } else if scroll.delta.y != 0. {
-            // Zoom: Cmd/Ctrl + two-finger scroll, or a notched mouse wheel.
-            let amount = if trackpad {
-                scroll.delta.y / scale * 0.003
-            } else {
-                scroll.delta.y * 0.10
-            };
-            anchored_zoom(&mut rig, (-amount).exp(), cursor, aspect, range);
+        if scroll.delta.y != 0. {
+            anchored_zoom(
+                &mut rig,
+                scroll_zoom_factor(scroll.delta.y, scroll.unit, scale),
+                cursor,
+                aspect,
+                range,
+            );
         }
         if pinch_total != 0. {
             anchored_zoom(
@@ -719,6 +716,16 @@ mod tests {
         rig.target.z = 99.;
         constrain_map(&mut rig, 1.5, None);
         assert!(rig.target.z <= BAND_SOUTH - 5. + 1e-4);
+    }
+    #[test]
+    fn scroll_zoom_is_dpi_independent_and_composes_across_event_batches() {
+        let logical = scroll_zoom_factor(40., MouseScrollUnit::Pixel, 1.);
+        let retina = scroll_zoom_factor(80., MouseScrollUnit::Pixel, 2.);
+        assert!((logical - retina).abs() < 1e-6);
+        let small = scroll_zoom_factor(4., MouseScrollUnit::Pixel, 1.).powi(10);
+        assert!((logical - small).abs() < 1e-6);
+        assert!(logical < 1.);
+        assert!((logical * scroll_zoom_factor(-40., MouseScrollUnit::Pixel, 1.) - 1.).abs() < 1e-6);
     }
     #[test]
     fn cursor_anchored_zoom_keeps_the_point_under_the_cursor() {

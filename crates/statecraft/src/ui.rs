@@ -958,7 +958,7 @@ pub fn setup(
             position_type: PositionType::Absolute,
             left: px(192),
             top: px(72),
-            width: px(360),
+            width: px(320),
             padding: UiRect::all(px(16)),
             flex_direction: FlexDirection::Column,
             row_gap: px(12),
@@ -2747,77 +2747,70 @@ fn world_summary(
                 );
             });
         });
-    parent
-        .spawn((
-            Node {
-                height: px(36),
-                column_gap: px(20),
-                border: UiRect::bottom(px(1)),
-                ..default()
-            },
-            BorderColor::all(LINE),
-        ))
-        .with_children(|tabs| {
-            bold(tabs, "Overview", 13., INK);
-            label(tabs, "Provinces", 13., MUTED);
-            label(tabs, "Trade", 13., MUTED);
-        });
     let count = w.provinces.iter().filter(|p| p.owner == c.id).count();
     label(
         parent,
         format!(
-            "{count} provinces · {} people.\n{} to new trade.",
+            "{count} provinces · {} people · {} trade",
             number(i64::from(w.population(c.id))),
             if c.trade_open { "Open" } else { "Closed" }
         ),
-        13.,
-        INK2,
+        12.,
+        MUTED,
     );
-    section(parent, "National accounts", None);
-    parent
-        .spawn(Node {
-            width: percent(100),
-            flex_direction: FlexDirection::Column,
-            ..default()
-        })
-        .with_children(|rows| {
-            ledger(
-                rows,
-                "Treasury",
-                format!("{} {unit}", number(c.treasury)),
-                INK,
-            );
-            ledger(
-                rows,
-                "Taxes",
-                format!("{} {unit} / day", number(c.report.tax)),
-                POS,
-            );
-            ledger(
-                rows,
-                "Enterprise",
-                format!("{} {unit}", number(c.industry_cash)),
-                INK,
-            );
-            ledger(
-                rows,
-                "Households",
-                format!("{} {unit}", number(c.household_cash)),
-                INK,
-            );
-        });
-    section(parent, "Stockpile", None);
-    parent
-        .spawn(Node {
-            width: percent(100),
-            flex_direction: FlexDirection::Column,
-            ..default()
-        })
-        .with_children(|rows| {
-            for g in [Good::Grain, Good::Food, Good::Steel, Good::Tools] {
-                ledger(rows, g.name(), format!("{} t", c.stock[g.index()]), INK);
-            }
-        });
+    ledger(
+        parent,
+        "Treasury",
+        format!("{} {unit}", number(c.treasury)),
+        INK,
+    );
+    ledger(
+        parent,
+        "Net per day",
+        format!("{:+} {unit}", c.report.tax - c.report.public_transfers),
+        if c.report.tax >= c.report.public_transfers {
+            POS
+        } else {
+            WARM
+        },
+    );
+    label(parent, format!("Inspecting {}", p.name), 12., INK2);
+    if c.id == w.player() {
+        parent
+            .spawn(Node {
+                column_gap: px(12),
+                ..default()
+            })
+            .with_children(|row| {
+                control(
+                    row,
+                    "Country",
+                    Action::Panel(Screen::Country),
+                    Val::Auto,
+                    Style::Ghost,
+                    None,
+                    None,
+                );
+                control(
+                    row,
+                    "Provinces",
+                    Action::Panel(Screen::Provinces),
+                    Val::Auto,
+                    Style::Ghost,
+                    None,
+                    None,
+                );
+                control(
+                    row,
+                    "Trade",
+                    Action::Panel(Screen::Trade),
+                    Val::Auto,
+                    Style::Ghost,
+                    None,
+                    None,
+                );
+            });
+    }
     control(
         parent,
         if c.id == w.player() {
@@ -2835,12 +2828,6 @@ fn world_summary(
         None,
         None,
     );
-    label(
-        parent,
-        "Select a province on the map to inspect it.",
-        12.,
-        MUTED,
-    );
 }
 #[derive(Component)]
 pub struct SceneLabel {
@@ -2853,7 +2840,16 @@ pub fn setup_labels(
     game: Res<Game>,
     icons: Res<Icons>,
     fonts: Res<MapFonts>,
+    existing: Query<Entity, With<SceneLabel>>,
+    mut revision: Local<Option<u64>>,
 ) {
+    if *revision == Some(game.scene_revision) {
+        return;
+    }
+    *revision = Some(game.scene_revision);
+    for entity in &existing {
+        commands.entity(entity).despawn();
+    }
     let w = &game.sim.world;
     for p in &w.provinces {
         commands
@@ -2936,6 +2932,7 @@ pub fn setup_labels(
 #[allow(clippy::too_many_arguments)]
 pub fn refresh_labels(
     game: Res<Game>,
+    regions: Res<crate::input::Regions>,
     options: Res<Options>,
     nav: Res<Navigation>,
     rig: Res<crate::camera::Rig>,
@@ -2990,17 +2987,13 @@ pub fn refresh_labels(
                     && r.min.y < rect.max.y
                     && r.max.y > rect.min.y
             });
-            let summary_hit = !game.detail
-                && (nav.screen.is_none() || nav.peek)
-                && screen.x < 568.
-                && screen.y < 760.;
             let hidden = screen.x < 190.
                 || screen.y < 64.
                 || screen.x > size.x - 12.
                 || screen.y > size.y - 48.
                 || nav.covers(screen, size)
                 || overlaps
-                || summary_hit
+                || regions.overlaps(rect)
                 || (label.world && rig.distance > 70.);
             set_display(&mut node, !hidden);
             node.left = px(screen.x - width / 2.);
