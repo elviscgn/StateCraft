@@ -112,7 +112,7 @@ fn height_km(lon: f64, lat: f64) -> f32 {
     metres / 1000. + (fbm(p * 2.6) - 0.45) * 0.7 * rough
 }
 /// RGBA of one tile texel: transparent over sea, painted over land.
-fn paint(raster: &Raster, lon: f64, lat: f64) -> [u8; 4] {
+fn paint(raster: &Raster, lon: f64, lat: f64, detail: f32) -> [u8; 4] {
     let (base, land) = raster.at(lon, lat);
     // Inside the detailed window the 430 m land cover decides the coastline.
     let land = match terrain::landcover(lon, lat) {
@@ -163,7 +163,7 @@ fn paint(raster: &Raster, lon: f64, lat: f64) -> [u8; 4] {
         color = mix(color, tone, field * 0.7);
     }
     if forest > 0. {
-        let (dome, id) = crowns(p * 3.0);
+        let (dome, id) = crowns(p * detail);
         let hue = if b.wet {
             [0.12, 0.27, 0.22]
         } else {
@@ -248,7 +248,12 @@ fn bake(raster: &Raster, level: usize, ix: i32, iy: i32) -> Image {
         for x in 0..SIDE {
             let lon = lon0 + (x as f64 + 0.5) / SIDE as f64 * size;
             let lat = lat1 - (y as f64 + 0.5) / SIDE as f64 * size;
-            data[(y * SIDE + x) * 4..][..4].copy_from_slice(&paint(raster, lon, lat));
+            data[(y * SIDE + x) * 4..][..4].copy_from_slice(&paint(
+                raster,
+                lon,
+                lat,
+                [3.0, 6.0, 12.0][level],
+            ));
         }
     }
     let (chain, mips) = crate::region::mip_chain(data, SIDE, SIDE);
@@ -506,9 +511,9 @@ mod tests {
     fn sea_is_transparent_and_land_is_painted() {
         let mut r = flat();
         r.land = vec![0; 8];
-        assert_eq!(paint(&r, -30., 0.)[3], 0);
+        assert_eq!(paint(&r, -30., 0., 3.)[3], 0);
         let r = flat();
-        assert_eq!(paint(&r, 20., 20.)[3], 255);
+        assert_eq!(paint(&r, 20., 20., 3.)[3], 255);
     }
     #[test]
     fn levels_fade_in_as_the_camera_approaches() {
