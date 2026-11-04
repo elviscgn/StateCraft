@@ -186,6 +186,31 @@ pub fn layout(
     }
 }
 
+/// A soft dusk vignette over the map area, under labels and panels.
+pub fn vignette(mut commands: Commands) {
+    let clear = Color::srgba(0.04, 0.05, 0.1, 0.0);
+    commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(176),
+            top: px(56),
+            right: px(0),
+            bottom: px(0),
+            ..default()
+        },
+        BackgroundGradient::from(RadialGradient::new(
+            UiPosition::CENTER,
+            RadialGradientShape::FarthestCorner,
+            vec![
+                ColorStop::new(clear, percent(52)),
+                ColorStop::new(Color::srgba(0.05, 0.05, 0.12, 0.22), percent(82)),
+                ColorStop::new(Color::srgba(0.03, 0.03, 0.09, 0.5), percent(100)),
+            ],
+        )),
+        GlobalZIndex(0),
+        bevy::picking::Pickable::IGNORE,
+    ));
+}
 #[cfg(test)]
 mod tests {
     use super::*;
