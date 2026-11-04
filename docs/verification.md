@@ -150,3 +150,19 @@ Earth command-smoke attempts did not produce a success record: a separate native
 test window appeared blank and focus gating prevented acceptance from completing.
 They are not counted as passes. Physical trackpad pinch smoothness and sustained
 zoom responsiveness remain unverified.
+
+The subsequent country-label pass keeps a fixed glyph atlas, uses hysteresis for
+straight/curved switching and wraps whole words consistently. Its regression test,
+workspace tests, fmt, Clippy and arm64 bundle build pass. Registration of the frame
+counter moved to plugin finalization because Bevy replaces the root render graph
+schedule during its own finalization. The isolated native Earth command smoke then
+completed successfully: `STATECRAFT_SMOKE_OK day=5 checksum=3943df352b24701f`
+(`/tmp/statecraft-acceptance-final.log`). This supersedes the earlier incomplete
+command checks, not the stated limits on physical trackpad/long-session testing.
+
+Correction: later rendered-frame logging showed zero presented frames during the
+background world phases of those timing runs. Their numbers describe app-update
+throughput and must not be treated as rendering FPS improvements. The measurement
+now requires a focused window, samples rendered-frame advancement, resets when
+focus is lost, and rejects phases without actual rendered frames. The reported
+45 FPS zoom complaint therefore has no valid before/after result yet.

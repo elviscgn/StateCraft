@@ -1127,6 +1127,9 @@ pub struct MeasureState {
     phase: usize,
     phase_started: f64,
     samples: Vec<f32>,
+    rendered_start: u64,
+    last_rendered: u64,
+    last_present_sample: f64,
 }
 const PHASES: [(&str, f64); 4] = [
     ("world-wrap-pan", 5.),
@@ -1134,16 +1137,24 @@ const PHASES: [(&str, f64); 4] = [
     ("regional-hold", 4.),
     ("ground", 5.),
 ];
+#[allow(clippy::too_many_arguments)]
 pub fn measure(
     options: Res<Options>,
     time: Res<Time<Real>>,
+    telemetry: Res<Telemetry>,
     mut rig: ResMut<crate::camera::Rig>,
     mut game: ResMut<Game>,
     mut state: Local<MeasureState>,
     mut exit: MessageWriter<AppExit>,
     meshes: Query<&ViewVisibility, With<Mesh3d>>,
+    window: Single<&Window, With<PrimaryWindow>>,
 ) {
     if !options.measure {
+        return;
+    }
+    if !window.focused {
+        // Background app-update throughput is not rendering performance.
+        *state = MeasureState::default();
         return;
     }
     let now = time.elapsed_secs_f64();
@@ -1155,11 +1166,22 @@ pub fn measure(
     let t = now - state.phase_started.max(start);
     if state.phase_started == 0. {
         state.phase_started = start;
+        state.rendered_start = telemetry.rendered_frames;
+        state.last_rendered = telemetry.rendered_frames;
+        state.last_present_sample = now;
     }
     let phase = state.phase;
     let (name, length) = PHASES[phase];
     let dt = time.delta_secs();
-    state.samples.push(dt * 1000.);
+    let presented = telemetry
+        .rendered_frames
+        .saturating_sub(state.last_rendered);
+    if presented > 0 {
+        let interval = ((now - state.last_present_sample) * 1000. / presented as f64) as f32;
+        state.samples.push(interval);
+        state.last_rendered = telemetry.rendered_frames;
+        state.last_present_sample = now;
+    }
     rig.unlimited = true;
     let progress = (t / length).clamp(0., 1.) as f32;
     match phase {
@@ -1189,20 +1211,31 @@ pub fn measure(
         }
     }
     if t >= length {
+        assert!(
+            telemetry.rendered_frames > state.rendered_start + 3 && !state.samples.is_empty(),
+            "each native measurement phase requires rendered window frames"
+        );
         let mut v = std::mem::take(&mut state.samples);
         v.sort_by(f32::total_cmp);
         let mean = v.iter().sum::<f32>() / v.len().max(1) as f32;
         let p95 = v[((v.len() as f32 * 0.95) as usize).min(v.len().saturating_sub(1))];
         info!(
-            "STATECRAFT_MEASURE phase={name} frames={} mean_ms={mean:.2} p95_ms={p95:.2} max_ms={:.2} mesh_entities={} visible={}",
+            "STATECRAFT_MEASURE phase={name} frames={} mean_ms={mean:.2} p95_ms={p95:.2} max_ms={:.2} mesh_entities={} visible={} rendered_frames={}",
             v.len(),
             v.last().copied().unwrap_or(0.),
             meshes.iter().count(),
-            meshes.iter().filter(|v| v.get()).count()
+            meshes.iter().filter(|v| v.get()).count(),
+            telemetry.rendered_frames
         );
         state.phase += 1;
         state.phase_started = now;
+        state.rendered_start = telemetry.rendered_frames;
+        state.last_present_sample = now;
         if state.phase >= PHASES.len() {
+            assert!(
+                telemetry.rendered_frames > 0,
+                "native measurement requires rendered frames"
+            );
             exit.write(AppExit::Success);
         }
     }

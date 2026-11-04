@@ -128,3 +128,9 @@ Interactive coastline/selection mesh rebuilds run as one background task, retain
 previous geometry until completion. Ownership or scene changes cancel stale work.
 Still captures build synchronously. This prevents topology construction from
 blocking each zoom threshold, with briefly lagging outline widths as the tradeoff.
+
+Country lettering uses a fixed 24 px glyph atlas and scales UI quads during zoom,
+rather than reshaping at every fractional size. Straight/curved label selection
+uses separate enter/exit thresholds, and every glyph in a word uses the same
+wrapped map copy. Hidden glyphs retain their layout. The rendered-frame counter
+registers in plugin finalization, after Bevy installs its root render schedule.
