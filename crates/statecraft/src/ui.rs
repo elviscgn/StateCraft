@@ -748,6 +748,31 @@ pub fn setup(
             PanelFrame,
         ))
         .with_children(|panel| {
+            // Gold rule across the top and a fine inner keyline: a restrained frame.
+            panel.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    top: px(0),
+                    height: px(2),
+                    ..default()
+                },
+                BackgroundColor(ACCENT.with_alpha(0.85)),
+            ));
+            panel.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(8),
+                    right: px(8),
+                    top: px(8),
+                    bottom: px(8),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(3)),
+                    ..default()
+                },
+                BorderColor::all(ACCENT.with_alpha(0.10)),
+            ));
             panel
                 .spawn(Node {
                     height: px(72),
@@ -886,7 +911,7 @@ pub fn setup(
             ..default()
         },
         BackgroundColor(CARD),
-        BorderColor::all(LINE),
+        BorderColor::all(ACCENT.with_alpha(0.35)),
         GlobalZIndex(3),
         WorldSummary,
     ));
