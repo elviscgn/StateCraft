@@ -158,6 +158,17 @@ pub fn setup(
             height,
             data.clone(),
             land,
+            game.sim
+                .world
+                .settlements
+                .iter()
+                .map(|s| {
+                    (
+                        f64::from(s.position[0]) / 100. * 4.,
+                        -f64::from(s.position[1]) / 100. * 4.,
+                    )
+                })
+                .collect(),
         ));
     }
     let earth_texture = images.add(texture);

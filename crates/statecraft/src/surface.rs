@@ -15,7 +15,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 
-const MAX_SIDE: usize = 2048;
+const MAX_SIDE: usize = 4096;
 const CROWN: f32 = 0.06;
 
 pub(crate) fn smooth(a: f32, b: f32, x: f32) -> f32 {
@@ -131,7 +131,9 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     let mut open = b.color;
     if b.density < 0.16 {
         // Cropland: rotated field cells with stripes and varied crops.
-        let cell = (p / 0.22).floor();
+        let warped =
+            p + Vec2::new(noise(p * 9.) - 0.5, noise(p * 9. + Vec2::splat(5.)) - 0.5) * 0.08;
+        let cell = (warped / 0.22).floor();
         let (fx, fy) = (cell.x as i32, cell.y as i32);
         let angle = hash(fx, fy, 3) * std::f32::consts::PI;
         let (s, c) = angle.sin_cos();
@@ -172,7 +174,9 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
         * (1. - forest)
         * (1. - smooth(0.18, 0.3, slope));
     if field > 0. && !wet {
-        let cell = (p / 0.17).floor();
+        let warped =
+            p + Vec2::new(noise(p * 9.) - 0.5, noise(p * 9. + Vec2::splat(5.)) - 0.5) * 0.07;
+        let cell = (warped / 0.17).floor();
         let (fx, fy) = (cell.x as i32, cell.y as i32);
         let crop = hash(fx, fy, 61);
         let tone = if crop < 0.28 {
@@ -213,7 +217,8 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     // Beach: a sand band along the shoreline.
     let sand = 1. - smooth(0.03, 0.09, land.shore(p));
     color = mix(color, [0.80, 0.74, 0.55], sand * 0.9);
-    grade(color).map(|c| (c * shade).clamp(0., 1.))
+    let grain = 0.94 + 0.12 * noise(p * 140.) * (0.5 + 0.5 * noise(p * 37.));
+    grade(color).map(|c| (c * shade * grain).clamp(0., 1.))
 }
 /// Flow-accumulation rivers: water runs downhill to the coast; wide where much drains.
 fn rivers(land: &Land, low: Vec2, extent: Vec2) -> Vec<(Vec2, Vec2, f32)> {
@@ -358,20 +363,30 @@ pub fn bake(land: &Land, low: Vec2, extent: Vec2) -> Image {
     let h = ((extent.y * scale).ceil() as usize).clamp(64, MAX_SIDE);
     let relief = Relief::new(land, low, extent);
     let mut data = vec![255u8; w * h * 4];
-    for y in 0..h {
-        for x in 0..w {
-            let p = low
-                + Vec2::new(
-                    (x as f32 + 0.5) / w as f32 * extent.x,
-                    (y as f32 + 0.5) / h as f32 * extent.y,
-                );
-            let c = texel(land, &relief, p);
-            let i = (y * w + x) * 4;
-            for k in 0..3 {
-                data[i + k] = (c[k] * 255.).round() as u8;
-            }
+    // Rows are independent: bake them on all cores.
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(8);
+    let rows = h.div_ceil(threads);
+    std::thread::scope(|scope| {
+        for (k, chunk) in data.chunks_mut(rows * w * 4).enumerate() {
+            let relief = &relief;
+            scope.spawn(move || {
+                for (j, px) in chunk.chunks_exact_mut(4).enumerate() {
+                    let (x, y) = (j % w, k * rows + j / w);
+                    let p = low
+                        + Vec2::new(
+                            (x as f32 + 0.5) / w as f32 * extent.x,
+                            (y as f32 + 0.5) / h as f32 * extent.y,
+                        );
+                    let c = texel(land, relief, p);
+                    for i in 0..3 {
+                        px[i] = (c[i] * 255.).round() as u8;
+                    }
+                }
+            });
         }
-    }
+    });
     let paint = |a: Vec2, b: Vec2, radius: f32, color: [f32; 3], strength: f32, data: &mut [u8]| {
         let to_px = |p: Vec2| {
             Vec2::new(

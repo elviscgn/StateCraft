@@ -35,13 +35,58 @@ struct Raster {
     h: usize,
     rgba: Vec<u8>,
     land: Vec<u8>,
+    /// Settlement positions as (longitude, latitude), and roads joining them.
+    towns: Vec<(f64, f64)>,
+    roads: Vec<((f64, f64), (f64, f64))>,
 }
 impl BaseRaster {
-    pub fn new(w: usize, h: usize, rgba: Vec<u8>, land: Vec<u8>) -> Self {
-        Self(Arc::new(Raster { w, h, rgba, land }))
+    pub fn new(w: usize, h: usize, rgba: Vec<u8>, land: Vec<u8>, towns: Vec<(f64, f64)>) -> Self {
+        let mut raster = Raster {
+            w,
+            h,
+            rgba,
+            land,
+            towns: Vec::new(),
+            roads: Vec::new(),
+        };
+        raster.roads = raster.link(&towns);
+        raster.towns = towns;
+        Self(Arc::new(raster))
     }
 }
 impl Raster {
+    /// A spanning tree over nearby settlements that never crosses open water.
+    fn link(&self, towns: &[(f64, f64)]) -> Vec<((f64, f64), (f64, f64))> {
+        let mut joined = vec![false; towns.len()];
+        let mut roads = Vec::new();
+        for start in 0..towns.len() {
+            if joined[start] {
+                continue;
+            }
+            joined[start] = true;
+            loop {
+                let mut best: Option<(f64, usize, usize)> = None;
+                for (i, a) in towns.iter().enumerate().filter(|(i, _)| joined[*i]) {
+                    for (j, b) in towns.iter().enumerate().filter(|(j, _)| !joined[*j]) {
+                        let d = (a.0 - b.0).hypot(a.1 - b.1);
+                        if d < 14. && best.is_none_or(|x| d < x.0) {
+                            let dry = (0..=8).all(|k| {
+                                let t = f64::from(k) / 8.;
+                                self.at(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t).1 > 0.5
+                            });
+                            if dry {
+                                best = Some((d, i, j));
+                            }
+                        }
+                    }
+                }
+                let Some((_, i, j)) = best else { break };
+                joined[j] = true;
+                roads.push((towns[i], towns[j]));
+            }
+        }
+        roads
+    }
     fn at(&self, lon: f64, lat: f64) -> ([f32; 3], f32) {
         let x = ((lon + 180.) / 360. * self.w as f64 - 0.5).clamp(0., self.w as f64 - 1.001);
         let y = ((90. - lat) / 180. * self.h as f64 - 0.5).clamp(0., self.h as f64 - 1.001);
@@ -144,6 +189,38 @@ fn paint(raster: &Raster, lon: f64, lat: f64) -> [u8; 4] {
     let snow = smooth(2900., 4300., metres + 400. * (noise(p * 3.) - 0.5))
         .max(smooth(64., 76., lat.abs() as f32) * 0.8);
     color = mix(color, [0.93, 0.95, 0.98], snow);
+    // Roads: pale tracks along the settlement tree, with a darker verge.
+    let (px, py) = (lon, lat);
+    for ((ax, ay), (bx, by)) in &raster.roads {
+        let (dx, dy) = (bx - ax, by - ay);
+        let len2 = (dx * dx + dy * dy).max(1e-9);
+        let t = (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0., 1.);
+        // Wander a little so tracks are not ruler-straight.
+        let wob = (noise(Vec2::new(
+            (ax + dx * t) as f32 * 1.5,
+            (ay + dy * t) as f32 * 1.5,
+        )) - 0.5) as f64
+            * 0.35;
+        let d = ((px - (ax + dx * t)) - dy / len2.sqrt() * wob)
+            .hypot((py - (ay + dy * t)) + dx / len2.sqrt() * wob);
+        if d < 0.045 {
+            let k = 1. - smooth(0.018, 0.045, d as f32);
+            color = mix(color, [0.74, 0.66, 0.5], k * 0.85);
+        }
+    }
+    // Towns: a built-up patch with a speckle of roofs.
+    for (tx, ty) in &raster.towns {
+        let d = ((px - tx).hypot(py - ty) / 0.16) as f32;
+        if d < 1. {
+            let roofs = if hash((px * 900.) as i32, (py * 900.) as i32, 71) > 0.55 {
+                0.42
+            } else {
+                0.62
+            };
+            let tone = [roofs + 0.06, roofs, roofs - 0.04];
+            color = mix(color, tone, (1. - d * d) * 0.9);
+        }
+    }
     let color = grade(color).map(|c| (c * shade).clamp(0., 1.));
     [
         (color[0] * 255.) as u8,
@@ -411,6 +488,8 @@ mod tests {
             h: 2,
             rgba: vec![140; 4 * 2 * 4],
             land: vec![255; 8],
+            towns: Vec::new(),
+            roads: Vec::new(),
         }
     }
     #[test]

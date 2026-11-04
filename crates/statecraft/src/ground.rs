@@ -21,7 +21,7 @@ pub struct Town {
 impl Town {
     /// Radius of the built-up area, matching the street layout.
     pub fn reach(&self) -> f32 {
-        0.4 + 0.09 * (self.count as f32).sqrt()
+        0.35 + 0.07 * (self.count as f32).sqrt()
     }
 }
 #[derive(Clone)]
@@ -201,7 +201,7 @@ impl Land {
                 Town {
                     centre: land.nearest(Vec2::new(at.x, at.z), s.province, 0.3),
                     province: s.province,
-                    count: (s.population / 20).clamp(4, 64) as usize,
+                    count: (s.population / 8).clamp(14, 110) as usize,
                 }
             })
             .collect();
@@ -581,6 +581,24 @@ impl Batch {
             self.triangle([c[0], c[2], c[3]], color);
         }
     }
+    /// A filled disc, used to round off the joins between thick coast lines.
+    pub(crate) fn disc(&mut self, at: Vec2, radius: f32, height: f32, color: Color) {
+        let n = 10;
+        for i in 0..n {
+            let (a, b) = (
+                i as f32 / n as f32 * std::f32::consts::TAU,
+                (i + 1) as f32 / n as f32 * std::f32::consts::TAU,
+            );
+            self.triangle(
+                [
+                    Vec3::new(at.x, height, at.y),
+                    Vec3::new(at.x + b.cos() * radius, height, at.y + b.sin() * radius),
+                    Vec3::new(at.x + a.cos() * radius, height, at.y + a.sin() * radius),
+                ],
+                color,
+            );
+        }
+    }
     pub(crate) fn line(&mut self, a: Vec2, b: Vec2, width: f32, height: f32, color: Color) {
         let s = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero() * width * 0.5;
         let q = [a - s, a + s, b + s, b - s].map(|p| Vec3::new(p.x, height, p.y));
@@ -596,18 +614,6 @@ impl Batch {
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
     }
-}
-fn offset(ring: &[Vec2], distance: f32) -> Vec<Vec2> {
-    let sign = area(ring).signum();
-    ring.iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let prev = ring[(i + ring.len() - 1) % ring.len()];
-            let next = ring[(i + 1) % ring.len()];
-            let d = (next - prev).normalize_or_zero();
-            *p + Vec2::new(d.y, -d.x) * distance * sign
-        })
-        .collect()
 }
 #[derive(Component)]
 pub struct GroundRoot;
@@ -645,9 +651,8 @@ pub fn selection_glow(
             .zip(island.ring.iter().cycle().skip(1))
             .take(island.ring.len())
         {
-            batch.line_on(&land, *a, *b, 0.2, 0.008, Color::srgba(1., 1., 1., 0.10));
-            batch.line_on(&land, *a, *b, 0.1, 0.0085, Color::srgba(1., 1., 1., 0.22));
-            batch.line_on(&land, *a, *b, 0.032, 0.009, Color::srgba(1., 1., 1., 0.85));
+            batch.line_on(&land, *a, *b, 0.055, 0.0085, Color::srgba(1., 1., 1., 0.2));
+            batch.line_on(&land, *a, *b, 0.024, 0.009, Color::srgba(1., 1., 1., 0.85));
         }
     }
     commands.spawn((
@@ -704,19 +709,19 @@ fn terrain(
         -0.12,
         Color::srgb_u8(14, 48, 82),
     );
-    for island in &land.islands {
-        for (distance, height, color) in [
-            (1.1, -0.10, [20, 70, 104]),
-            (0.7, -0.09, [24, 92, 126]),
-            (0.42, -0.07, [30, 120, 150]),
-            (0.24, -0.05, [52, 152, 168]),
-            (0.1, -0.03, [104, 196, 188]),
-        ] {
-            batch.polygon(
-                &offset(&island.ring, distance),
-                height,
-                Color::srgb_u8(color[0], color[1], color[2]),
-            );
+    // Shelf bands: thick lines along the coast, widest lowest. Unlike polygon offsets they
+    // cannot self-intersect at corners, so there are no spikes.
+    for (distance, height, color) in [
+        (1.1, -0.10, [20, 70, 104]),
+        (0.7, -0.09, [24, 92, 126]),
+        (0.42, -0.07, [30, 120, 150]),
+        (0.24, -0.05, [52, 152, 168]),
+        (0.1, -0.03, [104, 196, 188]),
+    ] {
+        let c = Color::srgb_u8(color[0], color[1], color[2]);
+        for (a, b) in &land.coast {
+            batch.line(*a, *b, distance * 2., height, c);
+            batch.disc(*a, distance, height, c);
         }
     }
     // Land: the smooth coastline polygons textured from one baked surface image.
@@ -935,11 +940,10 @@ fn terrain(
     }
     // Foam where sea meets land, just outside the lip.
     for (i, (a, b)) in land.coast.iter().enumerate() {
-        glow.line(*a, *b, 0.07, 0.1795, Color::srgba(0.86, 0.97, 0.95, 0.38));
+        glow.line(*a, *b, 0.05, 0.1795, Color::srgba(0.86, 0.97, 0.95, 0.3));
         // Country-coloured halo straddling the coast, like a painted territorial edge.
         let t = land.coast_tint[i].map(|v| f32::from(v) / 255. * 0.6 + 0.4);
-        glow.line(*a, *b, 0.24, 0.1796, Color::srgba(t[0], t[1], t[2], 0.16));
-        glow.line(*a, *b, 0.09, 0.1797, Color::srgba(t[0], t[1], t[2], 0.34));
+        glow.line(*a, *b, 0.035, 0.1797, Color::srgba(t[0], t[1], t[2], 0.3));
     }
     parent.spawn((
         Mesh3d(meshes.add(glow.mesh())),
@@ -978,7 +982,7 @@ fn scenery(
             h ^= h >> 13;
             (h & 0xFFFF) as f32 / 65535.
         };
-        let axes = 2 + (count > 24) as u32;
+        let axes = 2 + (count > 30) as u32 + (count > 70) as u32;
         let base = rnd(0, 1) * std::f32::consts::PI;
         let reach = s.reach();
         let mut placed = 0;
@@ -990,7 +994,7 @@ fn scenery(
             let side = Vec2::new(-dir.y, dir.x);
             let (a, b) = (center - dir * reach, center + dir * reach);
             if land.clearance(a) > 0.03 && land.clearance(b) > 0.03 {
-                streets.line_on(land, a, b, 0.03, 0.006, Color::srgb_u8(122, 106, 80));
+                streets.line_on(land, a, b, 0.022, 0.006, Color::srgb_u8(112, 98, 74));
             }
             let mut along = -reach;
             let mut n = 0;
@@ -1000,14 +1004,14 @@ fn scenery(
                         break 'streets;
                     }
                     let i = axis * 97 + n * 2 + u32::from(sign > 0.);
-                    let setback = 0.13 + rnd(i, 3) * 0.06;
+                    let setback = 0.09 + rnd(i, 3) * 0.045;
                     // Dense in the middle, thinning at the edges.
                     if rnd(i, 4) > 1.15 - 0.9 * (along.abs() / reach) {
                         continue;
                     }
                     let at =
                         center + dir * (along + (rnd(i, 5) - 0.5) * 0.05) + side * sign * setback;
-                    if land.clearance(at) < 0.1 || land.province(at) != Some(s.province) {
+                    if land.shore(at) < 0.08 || land.land_at(at) != Some(s.province) {
                         continue;
                     }
                     let kind = rnd(i, 6);
@@ -1022,16 +1026,37 @@ fn scenery(
                     models.get(key).spawn(
                         parent,
                         Transform::from_xyz(at.x, land.height(at) + 0.01, at.y)
-                            .with_scale(Vec3::splat(0.07 + rnd(i, 7) * 0.03))
+                            .with_scale(Vec3::splat(0.055 + rnd(i, 7) * 0.035))
                             .with_rotation(Quat::from_rotation_y(
                                 -angle + facing + (rnd(i, 8) - 0.5) * 0.18,
                             )),
                     );
                     placed += 1;
                 }
-                along += 0.24 + rnd(axis * 31 + n, 9) * 0.09;
+                along += 0.15 + rnd(axis * 31 + n, 9) * 0.07;
                 n += 1;
             }
+        }
+        // Infill: back-lot houses between the streets, densest near the market.
+        let mut k: u32 = 0;
+        while placed < count && k < count as u32 * 6 {
+            k += 1;
+            let angle2 = rnd(k + 500, 11) * std::f32::consts::TAU;
+            let radius = reach * 0.95 * rnd(k + 500, 12).sqrt();
+            let at = center + Vec2::new(angle2.cos(), angle2.sin()) * radius;
+            if land.shore(at) < 0.08 || land.land_at(at) != Some(s.province) {
+                continue;
+            }
+            let key = ["house-a", "house-b", "house-c"][(rnd(k + 500, 13) * 3.) as usize % 3];
+            let snapped = (base + (rnd(k + 500, 14) * 4.).floor() * std::f32::consts::FRAC_PI_2)
+                + (rnd(k + 500, 15) - 0.5) * 0.2;
+            models.get(key).spawn(
+                parent,
+                Transform::from_xyz(at.x, land.height(at) + 0.01, at.y)
+                    .with_scale(Vec3::splat(0.05 + rnd(k + 500, 16) * 0.03))
+                    .with_rotation(Quat::from_rotation_y(-snapped)),
+            );
+            placed += 1;
         }
     }
     parent.spawn((
