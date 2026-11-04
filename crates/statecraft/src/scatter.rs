@@ -40,7 +40,7 @@ pub struct Streamed {
     center: Vec2,
     radius: f32,
 }
-fn hash(x: i32, z: i32, salt: u32) -> f32 {
+pub(crate) fn hash(x: i32, z: i32, salt: u32) -> f32 {
     let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (z as u32).wrapping_mul(0x85EB_CA6B) ^ salt;
     h ^= h >> 15;
     h = h.wrapping_mul(0x2C1B_3C6D);
@@ -49,7 +49,7 @@ fn hash(x: i32, z: i32, salt: u32) -> f32 {
     h ^= h >> 15;
     (h & 0xFFFF) as f32 / 65535.
 }
-fn noise(p: Vec2) -> f32 {
+pub(crate) fn noise(p: Vec2) -> f32 {
     let (x, z) = (p.x.floor(), p.y.floor());
     let (u, v) = (p.x - x, p.y - z);
     let (u, v) = (u * u * (3. - 2. * u), v * v * (3. - 2. * v));
@@ -60,7 +60,7 @@ fn noise(p: Vec2) -> f32 {
     let d = hash(x + 1, z + 1, 1);
     (a * (1. - u) + b * u) * (1. - v) + (c * (1. - u) + d * u) * v
 }
-fn fbm(p: Vec2) -> f32 {
+pub(crate) fn fbm(p: Vec2) -> f32 {
     noise(p) * 0.55
         + noise(p * 2.1 + Vec2::splat(17.)) * 0.3
         + noise(p * 4.3 + Vec2::splat(41.)) * 0.15
@@ -178,21 +178,6 @@ pub fn hillshade(lon: f64, lat: f64) -> f32 {
     let n = Vec3::new(dx * 9., 1., dz * 9.).normalize();
     0.82 + 0.4 * n.dot(Vec3::new(-0.5, 0.8, 0.3).normalize()).max(0.)
 }
-/// Ground colour at a ground point: biome tint, relief shading and soft patchiness.
-pub fn ground_color(land: &Land, at: Vec2) -> [f32; 3] {
-    let geo = land.geo(at) * 4.;
-    let (lon, lat) = (f64::from(geo.x), f64::from(-geo.y));
-    // Four taps soften the raster steps of categorical land cover.
-    let mut color = [0.; 3];
-    for (dx, dz) in [(-0.04, -0.04), (0.04, -0.04), (0.04, 0.04), (-0.04, 0.04)] {
-        let c = biome(lon + dx, lat + dz).color;
-        for i in 0..3 {
-            color[i] += c[i] * 0.25;
-        }
-    }
-    let shade = hillshade(lon, lat) * (0.92 + 0.16 * fbm(at * 2.3));
-    color.map(|c| (c * shade).clamp(0., 1.))
-}
 pub fn generate(land: &Land) -> Scatter {
     let mut scatter = Scatter::default();
     for island in &land.islands {
@@ -246,9 +231,10 @@ pub fn generate(land: &Land) -> Scatter {
 fn level_for(distance: f32) -> u8 {
     if distance < 5. {
         0
-    } else if distance < 12. {
+    } else if distance < 9. {
         1
     } else {
+        // Beyond this the baked canopy texture carries the forest; no 3D trees.
         2
     }
 }
@@ -287,7 +273,7 @@ pub fn stream(
     let (stride, enlarge) = match level {
         0 => (1, 1.),
         1 => (2, 1.25),
-        _ => (4, 1.55),
+        _ => (usize::MAX, 1.),
     };
     for (key, list) in &scatter.chunks {
         let middle = (Vec2::new(key.0 as f32, key.1 as f32) + Vec2::splat(0.5)) * CHUNK;
@@ -303,7 +289,7 @@ pub fn stream(
             ))
             .with_children(|chunk| {
                 for (i, p) in list.iter().enumerate() {
-                    if i % stride != 0 {
+                    if stride == usize::MAX || i % stride != 0 {
                         continue;
                     }
                     let model = models.get(KEYS[p.model as usize]);

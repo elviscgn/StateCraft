@@ -333,14 +333,6 @@ impl Batch {
             self.colors.push(color.to_linear().to_f32_array());
         }
     }
-    /// Triangle with per-vertex colours (given as `(position, colour)`).
-    fn triangle_colored(&mut self, t: [(Vec3, Color); 3]) {
-        for (p, color) in t {
-            self.positions.push(p.to_array());
-            self.normals.push([0., 1., 0.]);
-            self.colors.push(color.to_linear().to_f32_array());
-        }
-    }
     pub(crate) fn polygon(&mut self, ring: &[Vec2], height: f32, color: Color) {
         let flat: Vec<_> = ring.iter().flat_map(|p| [p.x as f64, p.y as f64]).collect();
         if let Ok(indices) = earcutr::earcut(&flat, &[], 2) {
@@ -396,31 +388,29 @@ fn terrain(
     parent: &mut ChildSpawnerCommands,
     land: &Land,
     meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    images: &mut Assets<Image>,
     material: &Handle<StandardMaterial>,
 ) {
     let mut batch = Batch::default();
-    for i in -60..=60 {
-        let d = i as f32 * 0.6;
-        batch.line(
-            Vec2::new(100. + d, 64.),
-            Vec2::new(100. + d, 136.),
-            0.012,
-            -0.10,
-            Color::srgb_u8(46, 47, 41),
-        );
-        batch.line(
-            Vec2::new(64., 100. + d),
-            Vec2::new(136., 100. + d),
-            0.012,
-            -0.10,
-            Color::srgb_u8(46, 47, 41),
-        );
-    }
+    // Open sea: deep water, then shelves that lighten toward the coast.
+    batch.polygon(
+        &[
+            Vec2::new(40., 40.),
+            Vec2::new(160., 40.),
+            Vec2::new(160., 160.),
+            Vec2::new(40., 160.),
+        ],
+        -0.12,
+        Color::srgb_u8(18, 44, 62),
+    );
     for island in &land.islands {
         for (distance, height, color) in [
-            (0.32, -0.08, [41, 44, 37]),
-            (0.20, -0.06, [47, 49, 41]),
-            (0.10, -0.03, [56, 58, 47]),
+            (0.9, -0.10, [22, 56, 76]),
+            (0.55, -0.08, [28, 72, 92]),
+            (0.32, -0.06, [38, 94, 110]),
+            (0.18, -0.04, [58, 122, 128]),
+            (0.08, -0.02, [96, 152, 144]),
         ] {
             batch.polygon(
                 &offset(&island.ring, distance),
@@ -428,66 +418,72 @@ fn terrain(
                 Color::srgb_u8(color[0], color[1], color[2]),
             );
         }
-        batch.polygon(&island.ring, 0.18, Color::srgb_u8(77, 80, 63));
     }
-    // Biome colour and relief shading as a smooth vertex-coloured grid over the land.
-    {
+    // Land: the smooth coastline polygons textured from one baked surface image.
+    if !land.islands.is_empty() {
         let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
         for island in &land.islands {
             lo = lo.min(island.low);
             hi = hi.max(island.high);
         }
         let extent = hi - lo;
-        let cell = (extent.x * extent.y / 120_000.).sqrt().clamp(0.1, 0.3);
-        let cols = ((hi.x - lo.x) / cell).ceil() as usize + 1;
-        let rows = ((hi.y - lo.y) / cell).ceil() as usize + 1;
-        if cols * rows < 400_000 {
-            let mut colors = vec![None; cols * rows];
-            for y in 0..rows {
-                for x in 0..cols {
-                    let p = lo + Vec2::new(x as f32, y as f32) * cell;
-                    if land.province(p).is_some() && land.clearance(p) > 0.02 {
-                        colors[y * cols + x] = Some(crate::scatter::ground_color(land, p));
+        let texture = images.add(crate::surface::bake(land, lo, extent));
+        let surface = materials.add(StandardMaterial {
+            base_color_texture: Some(texture),
+            unlit: true,
+            ..default()
+        });
+        let mut positions = Vec::new();
+        let mut uvs = Vec::new();
+        for island in &land.islands {
+            let flat: Vec<_> = island
+                .ring
+                .iter()
+                .flat_map(|p| [p.x as f64, p.y as f64])
+                .collect();
+            if let Ok(indices) = earcutr::earcut(&flat, &[], 2) {
+                for t in indices.chunks_exact(3) {
+                    let mut tri = [island.ring[t[0]], island.ring[t[1]], island.ring[t[2]]];
+                    if (tri[1] - tri[0]).perp_dot(tri[2] - tri[0]) > 0. {
+                        tri.swap(1, 2);
                     }
-                }
-            }
-            for y in 0..rows - 1 {
-                for x in 0..cols - 1 {
-                    let c = [
-                        colors[y * cols + x],
-                        colors[y * cols + x + 1],
-                        colors[(y + 1) * cols + x + 1],
-                        colors[(y + 1) * cols + x],
-                    ];
-                    if c.iter().any(Option::is_none) {
-                        continue;
+                    for p in tri {
+                        positions.push([p.x, 0.18, p.y]);
+                        let uv = (p - lo) / extent;
+                        uvs.push([uv.x, uv.y]);
                     }
-                    let corner = |i: usize| {
-                        let (dx, dy) = [(0, 0), (1, 0), (1, 1), (0, 1)][i];
-                        let p = lo + Vec2::new((x + dx) as f32, (y + dy) as f32) * cell;
-                        let c = c[i].unwrap_or([0.; 3]);
-                        (Vec3::new(p.x, 0.1812, p.y), Color::srgb(c[0], c[1], c[2]))
-                    };
-                    let q: Vec<_> = (0..4).map(corner).collect();
-                    batch.triangle_colored([q[0], q[2], q[1]]);
-                    batch.triangle_colored([q[0], q[3], q[2]]);
                 }
             }
         }
+        let normals = vec![[0., 1., 0.]; positions.len()];
+        parent.spawn((
+            Mesh3d(
+                meshes.add(
+                    Mesh::new(
+                        PrimitiveTopology::TriangleList,
+                        RenderAssetUsages::default(),
+                    )
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs),
+                ),
+            ),
+            MeshMaterial3d(surface),
+        ));
     }
     // One continuous surface: cliffs and the coastal lip exist only where there is water.
     for (a, b) in &land.coast {
         let q = [
-            Vec3::new(a.x, -0.02, a.y),
-            Vec3::new(b.x, -0.02, b.y),
+            Vec3::new(a.x, 0.1, a.y),
+            Vec3::new(b.x, 0.1, b.y),
             Vec3::new(b.x, 0.18, b.y),
             Vec3::new(a.x, 0.18, a.y),
         ];
-        batch.triangle([q[0], q[1], q[2]], Color::srgb_u8(54, 51, 39));
-        batch.triangle([q[0], q[2], q[3]], Color::srgb_u8(54, 51, 39));
+        batch.triangle([q[0], q[1], q[2]], Color::srgb_u8(150, 132, 96));
+        batch.triangle([q[0], q[2], q[3]], Color::srgb_u8(150, 132, 96));
     }
     for (a, b) in &land.coast {
-        batch.line(*a, *b, 0.025, 0.181, Color::srgb_u8(113, 111, 80));
+        batch.line(*a, *b, 0.03, 0.181, Color::srgb_u8(206, 192, 146));
     }
     // Administrative boundaries are overlays on the landscape, never changes in height.
     for (a, b, same_owner) in &land.borders {
@@ -544,7 +540,7 @@ fn scenery(
             let side = Vec2::new(-dir.y, dir.x);
             let (a, b) = (center - dir * reach, center + dir * reach);
             if land.clearance(a) > 0.03 && land.clearance(b) > 0.03 {
-                streets.line(a, b, 0.04, 0.185, Color::srgb_u8(150, 138, 104));
+                streets.line(a, b, 0.03, 0.185, Color::srgb_u8(122, 106, 80));
             }
             let mut along = -reach;
             let mut n = 0;
@@ -637,6 +633,7 @@ pub fn setup(
     models: Res<Models>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let land = Land::from_world(&game.sim.world);
     let material = materials.add(StandardMaterial {
@@ -646,7 +643,14 @@ pub fn setup(
     commands
         .spawn((Transform::default(), Visibility::default(), GroundRoot))
         .with_children(|root| {
-            terrain(root, &land, &mut meshes, &material);
+            terrain(
+                root,
+                &land,
+                &mut meshes,
+                &mut materials,
+                &mut images,
+                &material,
+            );
             scenery(
                 root,
                 &land,
@@ -670,6 +674,7 @@ pub fn sync(
     mut roots: Query<(Entity, Has<Facilities>, &mut Visibility), With<GroundRoot>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     mut tinted: Local<BTreeSet<bevy::asset::AssetId<StandardMaterial>>>,
 ) {
     let w = &game.sim.world;
@@ -699,7 +704,14 @@ pub fn sync(
         commands
             .spawn((Transform::default(), Visibility::default(), GroundRoot))
             .with_children(|root| {
-                terrain(root, &next, &mut meshes, &material);
+                terrain(
+                    root,
+                    &next,
+                    &mut meshes,
+                    &mut materials,
+                    &mut images,
+                    &material,
+                );
                 scenery(root, &next, &models, w, &mut meshes, &material);
             });
         crate::scatter::install(
