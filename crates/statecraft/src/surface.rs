@@ -477,8 +477,8 @@ impl Bake {
             }
         }
         for (a, b) in &self.streets {
-            paint(*a, *b, 0.03, [0.40, 0.33, 0.24], 0.8, &mut data);
-            paint(*a, *b, 0.021, [0.74, 0.67, 0.5], 0.95, &mut data);
+            paint(*a, *b, 0.05, [0.61, 0.63, 0.62], 0.9, &mut data);
+            paint(*a, *b, 0.033, [0.25, 0.27, 0.31], 0.95, &mut data);
         }
         let (chain, mips) = crate::region::mip_chain(data, w, h);
         let mut image = Image::new(
@@ -520,6 +520,33 @@ pub fn clouds() -> Image {
             let body = smooth(0.66, 0.82, n);
             let edge = smooth(0.0, 0.18, p.x.min(1. - p.x).min(p.y).min(1. - p.y));
             data[(y * N + x) * 4 + 3] = (body * edge * 85.) as u8;
+        }
+    }
+    let mut image = Image::new(
+        Extent3d {
+            width: N as u32,
+            height: N as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
+    image
+}
+/// Larger, softer puffs for the world map.
+pub fn world_clouds() -> Image {
+    const N: usize = 512;
+    let mut data = vec![255u8; N * N * 4];
+    for y in 0..N {
+        for x in 0..N {
+            let p = Vec2::new(x as f32, y as f32) / N as f32;
+            let n = fbm(p * 3.2 + Vec2::splat(8.1));
+            let body = smooth(0.62, 0.8, n);
+            let edge = smooth(0.0, 0.18, p.x.min(1. - p.x).min(p.y).min(1. - p.y));
+            data[(y * N + x) * 4 + 3] = (body * edge * 120.) as u8;
         }
     }
     let mut image = Image::new(

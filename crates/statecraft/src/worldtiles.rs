@@ -517,3 +517,67 @@ mod tests {
         assert!(fade(2, 4.5) > 0. && fade(2, 4.5) < 1.);
     }
 }
+
+#[derive(Component)]
+pub struct WorldCloud {
+    home: Vec2,
+    phase: f32,
+}
+/// Soft cloud sheets scattered over the world map (and its wrapped copies), drifting slowly.
+pub fn spawn_clouds(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let material = materials.add(StandardMaterial {
+        base_color_texture: Some(images.add(crate::surface::world_clouds())),
+        base_color: Color::srgba(0.95, 0.96, 1., 0.9),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
+        ..default()
+    });
+    let quad = meshes.add(Rectangle::new(1., 1.));
+    for i in 0..14 {
+        let h = |salt: u32| hash(i, salt as i32, 77);
+        let home = Vec2::new((h(1) - 0.5) * WORLD_WIDTH, (h(2) - 0.5) * 34.);
+        let size = 6. + h(3) * 8.;
+        for copy in [-1., 0., 1.] {
+            commands.spawn((
+                Mesh3d(quad.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_xyz(home.x + copy * WORLD_WIDTH, 0.3, home.y)
+                    .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+                    .with_scale(Vec3::new(size, size * (0.55 + h(4) * 0.4), 1.)),
+                bevy::light::NotShadowCaster,
+                Visibility::Hidden,
+                WorldCloud {
+                    home: home + Vec2::new(copy * WORLD_WIDTH, 0.),
+                    phase: h(5) * std::f32::consts::TAU,
+                },
+            ));
+        }
+    }
+}
+pub fn drift_world_clouds(
+    time: Res<Time<Real>>,
+    game: Res<Game>,
+    rig: Res<Rig>,
+    style: Res<crate::landscape::MapStyle>,
+    mut clouds: Query<(&WorldCloud, &mut Transform, &mut Visibility)>,
+) {
+    let show = !game.detail && style.mode != 4 && rig.distance > 8.;
+    let t = time.elapsed_secs() * 0.02;
+    for (cloud, mut transform, mut visibility) in &mut clouds {
+        visibility.set_if_neq(if show {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if show {
+            transform.translation.x = cloud.home.x + (t + cloud.phase).sin() * 1.5;
+            transform.translation.z = cloud.home.y + (t * 0.6 + cloud.phase).cos() * 0.8;
+        }
+    }
+}
