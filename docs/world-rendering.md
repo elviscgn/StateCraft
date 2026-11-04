@@ -134,3 +134,9 @@ rather than reshaping at every fractional size. Straight/curved label selection
 uses separate enter/exit thresholds, and every glyph in a word uses the same
 wrapped map copy. Hidden glyphs retain their layout. The rendered-frame counter
 registers in plugin finalization, after Bevy installs its root render schedule.
+
+Close ground uses muted soil/undergrowth rather than painted oversized tree crowns.
+Selected ground outlines scale down with zoom. World outlines omit internal province
+edges; selecting a country highlights the boundary of its province union. The lead
+command displays a blocking loading panel and waits for two rendered frames before
+switching nation; terrain regeneration remains synchronous after this feedback.
