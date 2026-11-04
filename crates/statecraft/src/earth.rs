@@ -224,9 +224,14 @@ fn style_border(
         feathered_ribbon(v, c, a, b, 0.14 * scale, color);
         ribbon(v, c, a, b, 0.008 * scale, [1., 0.96, 0.84, 0.38]);
     } else if national {
-        ribbon(v, c, a, b, 0.05 * scale, [1., 0.9, 0.62, 0.10]);
-        ribbon(v, c, a, b, 0.026 * scale, [1., 0.93, 0.7, 0.22]);
-        ribbon(v, c, a, b, 0.018 * scale, [1., 0.96, 0.8, 0.95]);
+        // Each border glows in its owner's colour around a bright cream core.
+        let t = tint.map(|v| f32::from(v) / 255. * 0.7 + 0.2);
+        let glow = Color::srgba(t[0], t[1], t[2], 0.5)
+            .to_linear()
+            .to_f32_array();
+        feathered_ribbon(v, c, a, b, 0.24 * scale, glow);
+        ribbon(v, c, a, b, 0.07 * scale, [1., 0.93, 0.7, 0.35]);
+        ribbon(v, c, a, b, 0.04 * scale, [1., 0.97, 0.84, 1.]);
     } else {
         ribbon(v, c, a, b, 0.0036 * scale, [0.95, 0.92, 0.82, 0.38]);
     }
