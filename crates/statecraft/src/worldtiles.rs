@@ -152,6 +152,22 @@ fn paint(
     // Mix in the basemap's own regional character so deserts and tundra stay believable.
     color = mix(color, base, 0.25);
     color = color.map(|c| c * (0.92 + 0.16 * noise(p * 22.)));
+    // Dry ground gets broad ochre / olive / pale-clay drifts and fine grit, as in a painted map.
+    let dry = (1. - treeness * 2.).clamp(0., 1.);
+    if dry > 0. {
+        let drift = fbm(p * 1.3 + Vec2::splat(40.)) - 0.5;
+        let ochre = [0.80, 0.62, 0.36];
+        let olive = [0.52, 0.55, 0.30];
+        let clay = [0.72, 0.55, 0.45];
+        let tint = if drift > 0. {
+            mix(olive, ochre, (drift * 4.).clamp(0., 1.))
+        } else {
+            mix(olive, clay, (-drift * 4.).clamp(0., 1.))
+        };
+        color = mix(color, tint, dry * 0.45);
+        let grit = noise(p * 70.) - 0.5 + 0.5 * (noise(p * 150.) - 0.5);
+        color = color.map(|c| c * (1. + grit * 0.22 * dry * (detail / 6.).min(1.5)));
+    }
     // Farmland patches on gentle lowland clearings.
     let field = smooth(0.58, 0.7, noise(p * 0.8 + Vec2::splat(21.)))
         * (1. - smooth(0.3, 0.7, metres / 1000.))
