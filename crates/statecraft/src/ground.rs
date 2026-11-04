@@ -264,22 +264,7 @@ impl Land {
     /// Ground height: sea level at the coast, rising inland with real elevation plus
     /// hills. Relief is exaggerated for readability; it never affects the simulation.
     pub fn height(&self, p: Vec2) -> f32 {
-        let original = self.natural_height(p);
-        for district in &self.districts {
-            let d = p - district.centre;
-            if d.length_squared() > (district.half + 0.2).powi(2) * 2. {
-                continue;
-            }
-            let local = Vec2::new(d.dot(district.dir), d.dot(district.dir.perp())).abs();
-            let outside = (local - Vec2::splat(district.half))
-                .max(Vec2::ZERO)
-                .length();
-            if outside < 0.14 {
-                return district.level
-                    + (original - district.level) * smooth_step(0., 0.14, outside);
-            }
-        }
-        original
+        self.natural_height(p)
     }
     pub fn natural_height(&self, p: Vec2) -> f32 {
         let fade = smooth_step(0.12, 1.0, self.shore(p));
@@ -951,21 +936,52 @@ fn terrain(
         -0.12,
         Color::srgb_u8(14, 48, 82),
     );
-    // Shelf bands: thick lines along the coast, widest lowest. Unlike polygon offsets they
-    // cannot self-intersect at corners, so there are no spikes.
-    for (distance, height, color) in [
-        (1.1, -0.10, [20, 70, 104]),
-        (0.7, -0.09, [24, 92, 126]),
-        (0.42, -0.07, [30, 120, 150]),
-        (0.24, -0.05, [52, 152, 168]),
-        (0.1, -0.03, [104, 196, 188]),
-    ] {
-        let c = Color::srgb_u8(color[0], color[1], color[2]);
-        for (a, b) in &land.coast {
-            batch.line(*a, *b, distance * 2., height, c);
-            batch.disc(*a, distance, height, c);
+    // A bounded vertex-colour bathymetry grid, interpolated continuously by the GPU.
+    let mut sea = Batch::default();
+    let n = 320;
+    let step = 120. / n as f32;
+    let water = |p: Vec2| {
+        let distance = land
+            .coast
+            .iter()
+            .map(|(a, b)| {
+                let t = ((p - *a).dot(*b - *a) / a.distance_squared(*b).max(1e-6)).clamp(0., 1.);
+                p.distance(a.lerp(*b, t))
+            })
+            .fold(10_f32, f32::min);
+        let t = (-distance * 2.8).exp();
+        Color::srgb(0.055 + 0.16 * t, 0.188 + 0.31 * t, 0.322 + 0.22 * t)
+    };
+    let colors: Vec<_> = (0..=n)
+        .flat_map(|y| (0..=n).map(move |x| (x, y)))
+        .map(|(x, y)| water(Vec2::splat(40.) + Vec2::new(x as f32, y as f32) * step))
+        .collect();
+    for y in 0..n {
+        for x in 0..n {
+            let ids = [
+                y * (n + 1) + x,
+                (y + 1) * (n + 1) + x,
+                (y + 1) * (n + 1) + x + 1,
+                y * (n + 1) + x + 1,
+            ];
+            let points = [
+                Vec2::new(x as f32, y as f32),
+                Vec2::new(x as f32, y as f32 + 1.),
+                Vec2::new(x as f32 + 1., y as f32 + 1.),
+                Vec2::new(x as f32 + 1., y as f32),
+            ]
+            .map(|q| Vec3::new(40. + q.x * step, -0.11, 40. + q.y * step));
+            for i in [0, 1, 2, 0, 2, 3] {
+                sea.positions.push(points[i].to_array());
+                sea.normals.push([0., 1., 0.]);
+                sea.colors.push(colors[ids[i]].to_linear().to_f32_array());
+            }
         }
     }
+    parent.spawn((
+        Mesh3d(meshes.add(sea.mesh())),
+        MeshMaterial3d(material.clone()),
+    ));
     // Land: the smooth coastline polygons textured from one baked surface image.
     if !land.islands.is_empty() {
         let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
@@ -1316,6 +1332,7 @@ pub fn stream_towns(
             .with_children(|root| {
                 district_scenery(
                     root,
+                    &land,
                     &land.districts[index],
                     &models,
                     &mut meshes,
@@ -1335,6 +1352,7 @@ pub fn stream_towns(
 
 fn district_scenery(
     parent: &mut ChildSpawnerCommands,
+    land: &Land,
     district: &crate::towns::District,
     models: &Models,
     meshes: &mut Assets<Mesh>,
@@ -1342,54 +1360,54 @@ fn district_scenery(
 ) {
     let mut streets = Batch::default();
     for tile in &district.roads {
-        models.get(tile.model).spawn(
-            parent,
-            Transform::from_xyz(tile.at.x, district.level + 0.003, tile.at.y)
-                .with_scale(Vec3::splat(crate::towns::CELL))
-                .with_rotation(Quat::from_rotation_y(tile.yaw)),
-        );
+        for step in [Vec2::X, Vec2::Y] {
+            if let Some(next) = district
+                .roads
+                .iter()
+                .find(|r| r.cell == tile.cell + step.as_ivec2())
+            {
+                streets.line_on(
+                    land,
+                    tile.at,
+                    next.at,
+                    0.035,
+                    0.006,
+                    Color::srgb_u8(161, 147, 120),
+                );
+            }
+        }
         if tile.sockets.count_ones() >= 3 && district.roads.len() > 80 {
             let at = tile.at
                 + district.dir * crate::towns::CELL * 0.37
                 + district.dir.perp() * crate::towns::CELL * 0.37;
             models.get("light-curved").spawn(
                 parent,
-                Transform::from_xyz(at.x, district.level + 0.004, at.y)
+                Transform::from_xyz(at.x, land.height(at) + 0.004, at.y)
                     .with_scale(Vec3::splat(0.065)),
             );
         }
     }
     for lot in &district.lots {
         let half = crate::towns::CELL * 0.47;
-        let a = lot.at - district.dir * half;
-        let b = lot.at + district.dir * half;
-        streets.cuboid(
-            a,
-            b,
-            half * 2.,
-            district.level + 0.001,
-            district.level + 0.003,
-            Color::srgb_u8(92, 130, 91),
-            Color::srgb_u8(96, 108, 91),
-        );
         let front = lot.at + lot.front * half;
-        streets.line(
+        streets.line_on(
+            land,
             lot.at,
             front,
             0.014,
-            district.level + 0.004,
+            0.006,
             Color::srgb_u8(182, 186, 178),
         );
         if lot.park {
             models.get("oak").spawn(
                 parent,
-                Transform::from_xyz(lot.at.x, district.level + 0.004, lot.at.y)
+                Transform::from_xyz(lot.at.x, land.height(lot.at) + 0.004, lot.at.y)
                     .with_scale(Vec3::splat(0.027)),
             );
         } else {
             models.get(lot.model).spawn(
                 parent,
-                Transform::from_xyz(lot.at.x, district.level + 0.005, lot.at.y)
+                Transform::from_xyz(lot.at.x, land.height(lot.at) + 0.005, lot.at.y)
                     .with_scale(Vec3::splat(lot.scale))
                     .with_rotation(Quat::from_rotation_y(lot.yaw)),
             );
@@ -1425,17 +1443,6 @@ fn scenery(
             } else {
                 0.026 + 0.012 * roll(4)
             };
-            // Packed-earth footprint so lots read as one settlement, not floating tiles.
-            let pad = district.dir * crate::towns::CELL * 0.52;
-            coarse.cuboid(
-                lot.at - pad,
-                lot.at + pad,
-                crate::towns::CELL * 1.04,
-                district.level + 0.0005,
-                district.level + 0.0015,
-                Color::srgb_u8(150, 128, 92),
-                Color::srgb_u8(120, 102, 74),
-            );
             // Small yaw and offset break the lattice.
             let turn = (roll(5) - 0.5) * 0.5;
             let dir = Vec2::from_angle(turn).rotate(district.dir);
@@ -1453,8 +1460,8 @@ fn scenery(
                 at - dir * half,
                 at + dir * half,
                 half * (1.2 + 0.5 * roll(9)),
-                district.level + 0.002,
-                district.level + height,
+                land.height(at) + 0.002,
+                land.height(at) + height,
                 Color::srgb_u8(roof[0], roof[1], roof[2]),
                 Color::srgb_u8(214, 206, 188),
             );
