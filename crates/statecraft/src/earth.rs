@@ -203,10 +203,50 @@ fn style_border(
 fn trade_lanes(w: &World) -> Mesh {
     let mut v = Vec::new();
     let mut c = Vec::new();
+    // Coastal vertices per country: edges owned by exactly one province face open water.
+    let mut seen: BTreeMap<([i32; 2], [i32; 2]), (u16, u8)> = BTreeMap::new();
+    for p in &w.provinces {
+        for poly in &p.geometry {
+            for ring in &poly.rings {
+                for (a, b) in ring
+                    .iter()
+                    .zip(ring.iter().cycle().skip(1))
+                    .take(ring.len())
+                {
+                    let key = if a < b { (*a, *b) } else { (*b, *a) };
+                    let e = seen.entry(key).or_insert((p.owner.0, 0));
+                    e.1 += 1;
+                }
+            }
+        }
+    }
+    let mut coast: Vec<Vec<Vec2>> = vec![Vec::new(); w.countries.len()];
+    for ((a, _), (owner, count)) in &seen {
+        if *count == 1 {
+            coast[*owner as usize].push(geo(*a));
+        }
+    }
+    // The port of `from` facing `toward`: its coastal vertex closest to that point.
+    let port = |from: u16, toward: Vec2| {
+        coast[from as usize]
+            .iter()
+            .copied()
+            .min_by(|p, q| p.distance(toward).total_cmp(&q.distance(toward)))
+    };
+    let mut ports: Vec<Vec2> = Vec::new();
     for route in w.routes.iter().filter(|r| r.enabled) {
-        let (Some(a), Some(b)) = (country_label(w, route.a.0), country_label(w, route.b.0)) else {
+        let (Some(la), Some(lb)) = (country_label(w, route.a.0), country_label(w, route.b.0))
+        else {
             continue;
         };
+        let (Some(a), Some(b)) = (port(route.a.0, lb), port(route.b.0, la)) else {
+            continue;
+        };
+        for at in [a, b] {
+            if ports.iter().all(|p| p.distance(at) > 0.3) {
+                ports.push(at);
+            }
+        }
         let dir = b - a;
         let length = dir.length();
         if !(0.5..=60.).contains(&length) {
@@ -234,6 +274,31 @@ fn trade_lanes(w: &World) -> Mesh {
                 [0.52, 0.72, 0.95, 0.75],
             );
         }
+    }
+    // Port markers: a gold ring with a dark centre.
+    for at in &ports {
+        for k in 0..16 {
+            let (a0, a1) = (
+                k as f32 / 16. * std::f32::consts::TAU,
+                (k + 1) as f32 / 16. * std::f32::consts::TAU,
+            );
+            ribbon(
+                &mut v,
+                &mut c,
+                *at + Vec2::new(a0.cos(), a0.sin()) * 0.09,
+                *at + Vec2::new(a1.cos(), a1.sin()) * 0.09,
+                0.022,
+                [0.96, 0.82, 0.42, 0.95],
+            );
+        }
+        ribbon(
+            &mut v,
+            &mut c,
+            *at - Vec2::X * 0.04,
+            *at + Vec2::X * 0.04,
+            0.05,
+            [0.12, 0.17, 0.2, 0.9],
+        );
     }
     mesh(v, Some(c))
 }
