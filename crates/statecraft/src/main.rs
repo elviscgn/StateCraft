@@ -119,8 +119,7 @@ fn main() {
                 icons::setup,
                 chrome::setup,
                 ui::setup,
-                ui::setup_labels,
-                curved::setup,
+                worldtiles::spawn_clouds,
                 banners::vignette,
                 construction::setup,
                 construction::setup_visuals,
@@ -161,9 +160,17 @@ fn main() {
             (ui::workspace, ui::scrolling).chain().after(ui::refresh),
         )
         .add_systems(Update, measure.before(camera::control))
+        .add_systems(Update, worldtiles::drift_world_clouds)
         .add_systems(
             PostUpdate,
             input::collect.after(bevy::ui::UiSystems::PostLayout),
+        )
+        .add_systems(
+            Update,
+            (ui::setup_labels, curved::setup)
+                .chain()
+                .before(ui::refresh_labels)
+                .after(apply_intents),
         )
         .add_systems(Update, curved::layout.after(ui::refresh_labels))
         .add_systems(Update, chrome::refresh.after(branding::refresh))
