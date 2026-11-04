@@ -115,12 +115,21 @@ impl Land {
             } else {
                 camera::ground_rings(p)
             };
+            let rings: Vec<Vec<Vec2>> = rings
+                .into_iter()
+                .map(|ring| {
+                    ring.into_iter()
+                        .map(|q| Vec2::splat(100.) + (q - frame.0) / frame.1 * 18.)
+                        .collect()
+                })
+                .collect();
+            let largest = rings.iter().map(|r| area(r).abs()).fold(0., f32::max);
             for ring in rings {
-                let ring: Vec<_> = ring
-                    .into_iter()
-                    .map(|q| Vec2::splat(100.) + (q - frame.0) / frame.1 * 18.)
-                    .collect();
-                if ring.len() >= 3 && area(&ring).abs() > 0.1 {
+                let a = area(&ring).abs();
+                // Tiny islets are dropped, except a province's own largest landmass: its
+                // facilities and settlements need somewhere to stand.
+                let keep = a > 0.1 || (a >= largest && a > 0.004);
+                if ring.len() >= 3 && keep {
                     let (low, high) = bounds(&ring);
                     islands.push(Island {
                         province: p.id,
@@ -315,21 +324,33 @@ impl Land {
         }
         best.min(5.)
     }
+    /// Nearest dry point of `province` with at least `margin` of shore clearance. Small
+    /// islands relax the margin step by step, so the result is always on land when the
+    /// province has any (never the unadjusted target out at sea).
     pub fn nearest(&self, desired: Vec2, province: ProvinceId, margin: f32) -> Vec2 {
-        let mut best = (f32::MAX, desired);
-        for island in self.islands.iter().filter(|i| i.province == province) {
-            let (lo, hi) = bounds(&island.ring);
-            for y in 0..=((hi.y - lo.y) / 0.1).ceil() as usize {
-                for x in 0..=((hi.x - lo.x) / 0.1).ceil() as usize {
-                    let p = lo + Vec2::new(x as f32, y as f32) * 0.1;
-                    let d = p.distance_squared(desired);
-                    if d < best.0 && inside(p, &island.ring) && self.clearance(p) >= margin {
-                        best = (d, p);
+        for m in [margin, margin * 0.5, margin * 0.2, 0.0] {
+            let mut best: Option<(f32, Vec2)> = None;
+            for island in self.islands.iter().filter(|i| i.province == province) {
+                let (lo, hi) = bounds(&island.ring);
+                let step = if m == 0. { 0.04 } else { 0.1 };
+                for y in 0..=((hi.y - lo.y) / step).ceil() as usize {
+                    for x in 0..=((hi.x - lo.x) / step).ceil() as usize {
+                        let p = lo + Vec2::new(x as f32, y as f32) * step;
+                        let d = p.distance_squared(desired);
+                        if best.is_none_or(|b| d < b.0)
+                            && inside(p, &island.ring)
+                            && self.clearance(p) >= m
+                        {
+                            best = Some((d, p));
+                        }
                     }
                 }
             }
+            if let Some((_, p)) = best {
+                return p;
+            }
         }
-        best.1
+        desired
     }
 }
 const COAST_CELL: f32 = 0.6;
