@@ -15,7 +15,9 @@ pub struct WorldCamera;
 
 /// The equirectangular world spans 360 degrees over this many map units.
 pub const WORLD_WIDTH: f32 = 90.;
-pub const WORLD_HEIGHT: f32 = 45.;
+/// Playable band, about 84°N to 58°S: polar caps hold no provinces and are cropped.
+pub const BAND_NORTH: f32 = -21.;
+pub const BAND_SOUTH: f32 = 14.5;
 /// Wraps an east-west coordinate into [-WORLD_WIDTH/2, WORLD_WIDTH/2).
 pub fn wrap_x(x: f32) -> f32 {
     x - WORLD_WIDTH * ((x + WORLD_WIDTH * 0.5) / WORLD_WIDTH).floor()
@@ -26,7 +28,7 @@ pub fn nearest_copy(x: f32, reference: f32) -> f32 {
 }
 /// Largest vertical view that still fills the usable canvas with the world.
 pub fn fit_distance(aspect: f32) -> f32 {
-    (WORLD_WIDTH / aspect.max(0.5)).max(WORLD_HEIGHT)
+    (WORLD_WIDTH / aspect.max(0.5)).min(BAND_SOUTH - BAND_NORTH)
 }
 /// Keeps the world-map camera inside its bounds: fitted zoom-out, wrapped east-west,
 /// clamped north-south. `follow` receives the same wrap shift to avoid a visual jump.
@@ -41,8 +43,9 @@ pub fn constrain_map(rig: &mut Rig, aspect: f32, follow: Option<&mut f32>) {
             *x += shift;
         }
     }
-    let limit = ((WORLD_HEIGHT - rig.distance) * 0.5).max(0.);
-    rig.target.z = rig.target.z.clamp(-limit, limit);
+    let half = rig.distance * 0.5;
+    let (low, high) = (BAND_NORTH + half, BAND_SOUTH - half);
+    rig.target.z = rig.target.z.clamp(low.min(high), high.max(low));
 }
 /// Zooms about a cursor (viewport NDC, y up) so the ground point under it stays put.
 pub fn anchored_zoom(
@@ -636,13 +639,14 @@ mod tests {
             ..default()
         };
         constrain_map(&mut rig, 1.5, None);
-        assert_eq!(rig.distance, 60.);
+        assert_eq!(rig.distance, 35.5);
         assert!(rig.target.x.abs() <= 45.);
-        assert!(rig.target.z.abs() <= 0.01);
+        // Fully zoomed out, the band is exactly the view: no room to pan north or south.
+        assert!((rig.target.z - (BAND_NORTH + BAND_SOUTH) * 0.5).abs() < 1e-3);
         rig.distance = 10.;
         rig.target.z = 99.;
         constrain_map(&mut rig, 1.5, None);
-        assert!(rig.target.z <= 17.5 + 1e-4);
+        assert!(rig.target.z <= BAND_SOUTH - 5. + 1e-4);
     }
     #[test]
     fn cursor_anchored_zoom_keeps_the_point_under_the_cursor() {

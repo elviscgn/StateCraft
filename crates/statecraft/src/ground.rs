@@ -86,7 +86,7 @@ impl Land {
                     .into_iter()
                     .map(|q| Vec2::splat(100.) + (q - frame.0) / frame.1 * 18.)
                     .collect();
-                if ring.len() >= 3 && area(&ring).abs() > 0.025 {
+                if ring.len() >= 3 && area(&ring).abs() > 0.1 {
                     let (low, high) = bounds(&ring);
                     islands.push(Island {
                         province: p.id,
@@ -305,7 +305,7 @@ fn smooth(ring: &[Vec2]) -> Vec<Vec2> {
         })
         .map(|(_, p)| *p)
         .collect();
-    for _ in 0..2 {
+    for _ in 0..3 {
         points = points
             .iter()
             .zip(points.iter().cycle().skip(1))
