@@ -551,20 +551,22 @@ pub fn update(
     if let Some(surface) = surface
         && let Some(mut material) = materials.get_mut(&surface.material)
     {
-        material.base_color_texture = if matches!(style.mode, 1 | 4) {
+        material.base_color_texture = if style.mode == 4 {
             None
         } else {
             Some(surface.texture.clone())
         };
-        material.base_color = if matches!(style.mode, 1 | 4) {
-            // Political and trade maps show the sea as deep water, not a void.
+        material.base_color = if style.mode == 4 {
+            // The trade map shows flat deep water, not a void.
             Color::srgb_u8(24, 62, 98)
         } else {
             TEXTURE_TINT
         };
     }
     let blend = match style.mode {
-        1 | 4 => 1.,
+        4 => 1.,
+        // Political: a translucent country colour over the painted terrain.
+        1 => 0.6,
         2 => 0.02,
         _ => ((rig.distance - 10.) / 100.).clamp(0.08, 0.55),
     };
@@ -608,7 +610,18 @@ pub fn update(
             if let Some(mut m) = materials.get_mut(&cache.paints[c.id.0 as usize]) {
                 let a = blend + if c.id == selected { 0.10 } else { 0. };
                 let rgb = c.color;
-                let color = if matches!(style.mode, 1 | 4) {
+                let color = if style.mode == 1 {
+                    let ch = [
+                        f32::from(rgb[0]) / 255.,
+                        f32::from(rgb[1]) / 255.,
+                        f32::from(rgb[2]) / 255.,
+                    ];
+                    let lum = ch[0] * 0.3 + ch[1] * 0.59 + ch[2] * 0.11;
+                    let v: [f32; 3] =
+                        std::array::from_fn(|i| (lum + (ch[i] - lum) * 1.5).clamp(0., 1.));
+                    let boost = if c.id == selected { 0.08 } else { 0. };
+                    Color::srgba(v[0], v[1], v[2], 0.58 + boost)
+                } else if style.mode == 4 {
                     // Bold, slightly saturated country colour, as on a printed political map.
                     let c = [
                         f32::from(rgb[0]) / 255.,
