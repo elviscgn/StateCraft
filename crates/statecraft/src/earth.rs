@@ -180,9 +180,13 @@ fn style_border(
     a: Vec2,
     b: Vec2,
     national: bool,
+    coast: bool,
     scale: f32,
 ) {
-    if national {
+    if coast {
+        // The sea edge is soft: the painted terrain already shows the coastline.
+        ribbon(v, c, a, b, 0.006 * scale, [1., 0.96, 0.84, 0.3]);
+    } else if national {
         ribbon(v, c, a, b, 0.05 * scale, [1., 0.9, 0.62, 0.10]);
         ribbon(v, c, a, b, 0.026 * scale, [1., 0.93, 0.7, 0.22]);
         ribbon(v, c, a, b, 0.011 * scale, [1., 0.96, 0.8, 0.95]);
@@ -209,8 +213,9 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
     let mut v = Vec::new();
     let mut c = Vec::new();
     for ((a, b), owners) in edges {
-        let national = owners.len() == 1 || owners.iter().any(|o| *o != owners[0]);
-        if !national && !regional {
+        let coast = owners.len() == 1;
+        let national = !coast && owners.iter().any(|o| *o != owners[0]);
+        if !national && !coast && !regional {
             continue;
         }
         let a = geo(a);
@@ -221,18 +226,19 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
                 a.lerp(b, i as f32 / count as f32),
                 a.lerp(b, (i + 1) as f32 / count as f32),
             );
-            style_border(&mut v, &mut c, p, q, national, scale);
+            style_border(&mut v, &mut c, p, q, national, coast, scale);
         }
     }
     crate::coast::edges(|a, b, left, right| {
+        let coast = left.is_none() || right.is_none();
         let national = match (left, right) {
             (Some(a), Some(b)) => {
                 w.provinces[a.0 as usize].owner != w.provinces[b.0 as usize].owner
             }
-            _ => true,
+            _ => false,
         };
-        if national || regional {
-            style_border(&mut v, &mut c, a, b, national, scale);
+        if national || coast || regional {
+            style_border(&mut v, &mut c, a, b, national, coast, scale);
         }
     });
     mesh(v, Some(c))
