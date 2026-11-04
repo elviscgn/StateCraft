@@ -339,7 +339,7 @@ pub(crate) fn rivers(land: &Land, low: Vec2, extent: Vec2) -> Vec<(Vec2, Vec2, f
     out
 }
 /// Roads: a minimum spanning tree over the towns, wandering gently, never over water.
-fn roads(land: &Land) -> Vec<Vec<Vec2>> {
+pub(crate) fn roads(land: &Land) -> Vec<Vec<Vec2>> {
     let towns = &land.towns;
     if towns.len() < 2 {
         return Vec::new();
@@ -382,6 +382,7 @@ pub struct Bake {
     relief: Relief,
     rivers: Vec<(Vec2, Vec2, f32)>,
     roads: Vec<Vec<Vec2>>,
+    streets: Vec<(Vec2, Vec2)>,
 }
 impl Bake {
     pub fn new(land: &Land, low: Vec2, extent: Vec2) -> Self {
@@ -392,7 +393,8 @@ impl Bake {
             } else {
                 land.water.clone()
             },
-            roads: roads(land),
+            roads: land.roads.clone(),
+            streets: land.streets.iter().map(|s| (s.a, s.b)).collect(),
         }
     }
     /// Bakes `[low, low + extent]` to a `w`×`h` texture with mips.
@@ -473,6 +475,10 @@ impl Bake {
                 paint(pair[0], pair[1], 0.034, [0.40, 0.33, 0.24], 0.8, &mut data);
                 paint(pair[0], pair[1], 0.024, [0.72, 0.64, 0.47], 0.95, &mut data);
             }
+        }
+        for (a, b) in &self.streets {
+            paint(*a, *b, 0.03, [0.40, 0.33, 0.24], 0.8, &mut data);
+            paint(*a, *b, 0.021, [0.74, 0.67, 0.5], 0.95, &mut data);
         }
         let (chain, mips) = crate::region::mip_chain(data, w, h);
         let mut image = Image::new(

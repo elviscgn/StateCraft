@@ -191,6 +191,7 @@ pub fn generate(land: &Land) -> Scatter {
                 if land.land_at(at) != Some(island.province)
                     || land.shore(at) < 0.08
                     || land.wet(at)
+                    || crate::towns::built(land, at)
                 {
                     continue;
                 }

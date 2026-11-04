@@ -82,5 +82,89 @@
     "file": "assets/kenney/nature/rock_largeA.glb",
     "sha256": "6dd15390fd96501dcd1454765a17ba61dbbd8d47705dfe5149c8dd92b353ce25",
     "license": "CC0-1.0"
+  },
+  {
+    "model": "house-d",
+    "source": "../Industrialise/public/assets/suburban/building-type-c.glb",
+    "file": "assets/kenney/suburban/building-type-c.glb",
+    "sha256": "86a69f30f1a09461283e158514945ae5cc9d56357b0ddc83a9a3f0eecd113591",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "house-e",
+    "source": "../Industrialise/public/assets/suburban/building-type-d.glb",
+    "file": "assets/kenney/suburban/building-type-d.glb",
+    "sha256": "a41cd28265b2b224e700373c3a8356562619699998b7fa4d70ed41de629a6731",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "house-f",
+    "source": "../Industrialise/public/assets/suburban/building-type-e.glb",
+    "file": "assets/kenney/suburban/building-type-e.glb",
+    "sha256": "9ec43994c8c332b1ae5b058d8b9646255831fd91047c1a35b1fc1ecae4c082fc",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "house-g",
+    "source": "../Industrialise/public/assets/suburban/building-type-g.glb",
+    "file": "assets/kenney/suburban/building-type-g.glb",
+    "sha256": "f497a7bc3a8e6b6273ba99f090042d1cfb3141da57d3c51998c57a479a0ece11",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "house-h",
+    "source": "../Industrialise/public/assets/suburban/building-type-h.glb",
+    "file": "assets/kenney/suburban/building-type-h.glb",
+    "sha256": "b8b8eb7a50f85fa20b4862723e133157f553d69a0daad39b850ddbd2099ebb84",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "house-i",
+    "source": "../Industrialise/public/assets/suburban/building-type-i.glb",
+    "file": "assets/kenney/suburban/building-type-i.glb",
+    "sha256": "798bb0f1eb644b64a19584e6765da23750f04a86c3703704ce56bc63e5512b39",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "house-j",
+    "source": "../Industrialise/public/assets/suburban/building-type-k.glb",
+    "file": "assets/kenney/suburban/building-type-k.glb",
+    "sha256": "c1b819a526bbcf9663bc40c98e22337cded7fff7c50c14679132d5d98d75f583",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "house-k",
+    "source": "../Industrialise/public/assets/suburban/building-type-m.glb",
+    "file": "assets/kenney/suburban/building-type-m.glb",
+    "sha256": "36d31f4e45498f6229805b6a7a1577ef00230daeea4c6a4469481e9d5a0fdb7c",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "shop-a",
+    "source": "../Industrialise/public/assets/commercial/building-a.glb",
+    "file": "assets/kenney/commercial/building-a.glb",
+    "sha256": "5cf220f90ee3f21e7abe38055ca409a48aa8ef1d5ffab6e2deb99e5a5e1ed5e0",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "shop-b",
+    "source": "../Industrialise/public/assets/commercial/building-b.glb",
+    "file": "assets/kenney/commercial/building-b.glb",
+    "sha256": "3b5d3ac0799c024781d92bb15971d42f4f8e380554dc5cf6a40c2f07d948947a",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "shop-c",
+    "source": "../Industrialise/public/assets/commercial/building-c.glb",
+    "file": "assets/kenney/commercial/building-c.glb",
+    "sha256": "f6887608a95a165503561730252c30506938803731c6546efca12bd47b1666bd",
+    "license": "CC0-1.0"
+  },
+  {
+    "model": "water-tower",
+    "source": "../Industrialise/public/assets/industrial/water-tower.glb",
+    "file": "assets/kenney/industrial/water-tower.glb",
+    "sha256": "11ac7ae19f32ce889bfe7a9c8e78c8ce8c77b7a76b52fd4ffa439a022ea2ef40",
+    "license": "CC0-1.0"
   }
 ]
