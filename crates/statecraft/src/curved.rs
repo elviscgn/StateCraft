@@ -1,0 +1,263 @@
+//! Curved country names laid along each country's own shape, as on a printed map.
+//!
+//! Each large country gets a quadratic curve fitted to its outline (principal axis plus the
+//! sideways drift of its cross-sections). The name is placed letter by letter along that
+//! curve in screen space, sized to the country's apparent length. Small or far countries
+//! fall back to the straight label. Presentation only.
+use crate::{
+    camera::{Rig, WorldCamera, nearest_copy},
+    navigation::Navigation,
+    runtime::{Game, Options},
+    ui::{INK, bold},
+};
+use bevy::{prelude::*, window::PrimaryWindow};
+
+/// The straight name text of a world label, hidden while its curved version shows.
+#[derive(Component)]
+pub struct StraightName(pub u16);
+#[derive(Component)]
+pub struct Letter {
+    country: u16,
+    index: usize,
+    count: usize,
+}
+#[derive(Resource, Default)]
+pub struct Curves(Vec<Curve>);
+struct Curve {
+    country: u16,
+    points: [Vec2; 3],
+    letters: usize,
+}
+fn quad(p: [Vec2; 3], u: f32) -> Vec2 {
+    // Passes through p[1] at u = 0.5.
+    let control = p[1] * 2. - (p[0] + p[2]) * 0.5;
+    p[0] * (1. - u) * (1. - u) + control * 2. * u * (1. - u) + p[2] * u * u
+}
+/// Fits a curve to a country's outline. `anchor` is its catalogue label position.
+fn fit(vertices: &[Vec2], anchor: Vec2) -> Option<[Vec2; 3]> {
+    if vertices.len() < 6 {
+        return None;
+    }
+    let mean = vertices.iter().copied().sum::<Vec2>() / vertices.len() as f32;
+    let (mut xx, mut xy, mut yy) = (0., 0., 0.);
+    for v in vertices {
+        let d = *v - mean;
+        xx += d.x * d.x;
+        xy += d.x * d.y;
+        yy += d.y * d.y;
+    }
+    let angle = 0.5 * (2. * xy).atan2(xx - yy);
+    let mut axis = Vec2::new(angle.cos(), angle.sin());
+    if axis.x < 0. {
+        axis = -axis;
+    }
+    let perp = axis.perp();
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    for v in vertices {
+        let t = (*v - mean).dot(axis);
+        lo = lo.min(t);
+        hi = hi.max(t);
+    }
+    let range = hi - lo;
+    if range < 0.4 {
+        return None;
+    }
+    // Cross-section centre at a position along the axis.
+    let section = |t: f32| {
+        let window = range * 0.12;
+        let (mut sum, mut n) = (0., 0);
+        for v in vertices {
+            let d = *v - mean;
+            if (d.dot(axis) - t).abs() < window {
+                sum += d.dot(perp);
+                n += 1;
+            }
+        }
+        (n > 0).then(|| mean + axis * t + perp * (sum / n as f32))
+    };
+    let mid = (lo + hi) * 0.5;
+    let reach = range * 0.31;
+    let a = section(mid - reach)?;
+    let b = section(mid + reach)?;
+    let m = section(mid)?;
+    // Keep the middle near the catalogue anchor so the name sits on the country's centre.
+    let m = m.lerp(anchor, 0.35);
+    Some([a, m, b])
+}
+pub fn setup(
+    mut commands: Commands,
+    game: Res<Game>,
+    mut curves: ResMut<Curves>,
+    existing: Query<Entity, With<Letter>>,
+) {
+    for entity in &existing {
+        commands.entity(entity).despawn();
+    }
+    curves.0.clear();
+    let w = &game.sim.world;
+    for c in &w.countries {
+        let Some(anchor) = crate::earth::country_label(w, c.id.0) else {
+            continue;
+        };
+        let mut vertices = Vec::new();
+        for p in w.provinces.iter().filter(|p| p.owner == c.id) {
+            for poly in &p.geometry {
+                for q in &poly.rings[0] {
+                    let v = crate::earth::geo(*q);
+                    vertices.push(Vec2::new(nearest_copy(v.x, anchor.x), v.y));
+                }
+            }
+        }
+        let Some(points) = fit(&vertices, anchor) else {
+            continue;
+        };
+        let name: Vec<char> = c.name.to_uppercase().chars().collect();
+        // Spaces keep their width but get no node.
+        for (index, ch) in name.iter().enumerate() {
+            if ch.is_whitespace() {
+                continue;
+            }
+            let id = commands
+                .spawn((
+                    Letter {
+                        country: c.id.0,
+                        index,
+                        count: name.len(),
+                    },
+                    Node {
+                        position_type: PositionType::Absolute,
+                        display: Display::None,
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    UiTransform::default(),
+                    GlobalZIndex(1),
+                ))
+                .id();
+            commands.entity(id).with_children(|parent| {
+                let t = bold(parent, ch.to_string(), 24., INK.with_alpha(0.92));
+                parent.commands().entity(t).insert(TextShadow {
+                    offset: Vec2::splat(1.5),
+                    color: Color::srgba(0., 0., 0., 0.85),
+                });
+            });
+        }
+        curves.0.push(Curve {
+            country: c.id.0,
+            points,
+            letters: name.len(),
+        });
+    }
+}
+#[allow(clippy::too_many_arguments)]
+pub fn layout(
+    game: Res<Game>,
+    rig: Res<Rig>,
+    nav: Res<Navigation>,
+    options: Res<Options>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(&Camera, &GlobalTransform), With<WorldCamera>>,
+    curves: Res<Curves>,
+    mut letters: Query<(&Letter, &mut Node, &mut UiTransform, &Children)>,
+    mut fonts: Query<&mut TextFont>,
+    mut straight: Query<(&StraightName, &mut Node), Without<Letter>>,
+) {
+    let size = options.ui_size(&window);
+    let project = |p: Vec2| {
+        let x = nearest_copy(p.x, rig.target.x);
+        camera
+            .0
+            .world_to_viewport(camera.1, Vec3::new(x, 0.12, p.y))
+            .ok()
+    };
+    // Per country: is the curved version usable at this zoom, and how big?
+    let mut state: Vec<Option<(f32, [Vec2; 3])>> = vec![None; game.sim.world.countries.len()];
+    if !game.detail && rig.distance < 70. {
+        for curve in &curves.0 {
+            let (Some(a), Some(m), Some(b)) = (
+                project(curve.points[0]),
+                project(curve.points[1]),
+                project(curve.points[2]),
+            ) else {
+                continue;
+            };
+            let length = a.distance(m) + m.distance(b);
+            let advance = length / curve.letters.max(1) as f32;
+            if length > 140. && advance > 11. {
+                state[curve.country as usize] = Some((advance, curve.points));
+            }
+        }
+    }
+    for (name, mut node) in &mut straight {
+        // `u16::MAX` marks flags of countries that never get a curved name.
+        let curved = state.get(name.0 as usize).is_some_and(Option::is_some);
+        node.display = if curved { Display::None } else { Display::Flex };
+    }
+    for (letter, mut node, mut transform, children) in &mut letters {
+        let Some(Some((advance, points))) = state.get(letter.country as usize) else {
+            node.display = Display::None;
+            continue;
+        };
+        let u = (letter.index as f32 + 0.5) / letter.count as f32;
+        let (here, behind, ahead) = (
+            project(quad(*points, u)),
+            project(quad(*points, (u - 0.04).max(0.))),
+            project(quad(*points, (u + 0.04).min(1.))),
+        );
+        let (Some(here), Some(behind), Some(ahead)) = (here, behind, ahead) else {
+            node.display = Display::None;
+            continue;
+        };
+        let glyph = (advance * 0.88).clamp(12., 40.);
+        let tangent = ahead - behind;
+        let angle = tangent.y.atan2(tangent.x);
+        let hidden = here.x < 190.
+            || here.y < 64.
+            || here.x > size.x - 12.
+            || here.y > size.y - 48.
+            || nav.covers(here, size)
+            || (nav.screen.is_none() || nav.peek) && here.x < 568. && here.y < 760.;
+        node.display = if hidden { Display::None } else { Display::Flex };
+        node.width = px(glyph * 0.9);
+        node.height = px(glyph * 1.2);
+        node.left = px(here.x - glyph * 0.45);
+        node.top = px(here.y - glyph * 0.6);
+        transform.rotation = Rot2::radians(angle);
+        for child in children.iter() {
+            if let Ok(mut font) = fonts.get_mut(child)
+                && font.font_size != FontSize::Px(glyph)
+            {
+                font.font_size = FontSize::Px(glyph);
+            }
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn curve_passes_through_its_middle_and_ends() {
+        let p = [Vec2::new(0., 0.), Vec2::new(5., 3.), Vec2::new(10., 0.)];
+        assert!(quad(p, 0.).distance(p[0]) < 1e-5);
+        assert!(quad(p, 1.).distance(p[2]) < 1e-5);
+        assert!(quad(p, 0.5).distance(p[1]) < 1e-5);
+    }
+    #[test]
+    fn fitting_follows_a_bent_country() {
+        // A banana: x runs 0..10, y bows upward in the middle.
+        let v: Vec<Vec2> = (0..=40)
+            .flat_map(|i| {
+                let x = i as f32 * 0.25;
+                let y = 4. - (x - 5.) * (x - 5.) * 0.16;
+                [Vec2::new(x, y), Vec2::new(x, y + 0.8)]
+            })
+            .collect();
+        let fitted = fit(&v, Vec2::new(5., 4.4)).unwrap();
+        assert!(fitted[0].x < fitted[2].x);
+        assert!(
+            fitted[1].y > fitted[0].y + 0.5,
+            "middle bows above the ends: {fitted:?}"
+        );
+    }
+}
