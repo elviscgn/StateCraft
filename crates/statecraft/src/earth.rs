@@ -281,7 +281,6 @@ pub fn spawn(
     materials: &mut Assets<StandardMaterial>,
     w: &World,
     texture: Handle<Image>,
-    detail: Option<&crate::region::RegionalDetail>,
 ) {
     let natural = materials.add(StandardMaterial {
         base_color_texture: Some(texture.clone()),
@@ -360,7 +359,6 @@ pub fn spawn(
             for tile in &tiles {
                 root.spawn((Mesh3d(tile.clone()), MeshMaterial3d(natural.clone())));
             }
-            crate::region::spawn(root, meshes, detail);
             crate::settlements::spawn(root, meshes, materials);
             for (i, p) in w.provinces.iter().enumerate() {
                 root.spawn((

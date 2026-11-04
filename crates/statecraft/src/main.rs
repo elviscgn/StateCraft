@@ -17,6 +17,7 @@ mod scene;
 mod settlements;
 mod surface;
 mod ui;
+mod worldtiles;
 
 use bevy::{
     prelude::*,
@@ -72,6 +73,7 @@ fn main() {
         .init_resource::<Telemetry>()
         .init_resource::<earth::EarthCache>()
         .init_resource::<landscape::MapStyle>()
+        .init_resource::<worldtiles::Tiles>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "StateCraft".into(),
@@ -123,7 +125,7 @@ fn main() {
                 (scene::sync_scene, ground::sync).chain(),
                 landscape::update,
                 earth::update,
-                region::update,
+                worldtiles::stream,
                 settlements::update,
                 scene::animate_cargo,
                 (ui::responsive, ui::refresh).chain(),
