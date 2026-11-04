@@ -110,13 +110,20 @@ pub(crate) fn bold(
     });
     id
 }
-fn dynamic(parent: &mut ChildSpawnerCommands, field: Field, size: f32, color: Color, strong: bool) {
+fn dynamic(
+    parent: &mut ChildSpawnerCommands,
+    field: Field,
+    size: f32,
+    color: Color,
+    strong: bool,
+) -> Entity {
     let id = if strong {
         bold(parent, "", size, color)
     } else {
         label(parent, "", size, color)
     };
     parent.commands().entity(id).insert(field);
+    id
 }
 fn icon(
     parent: &mut ChildSpawnerCommands,
@@ -388,14 +395,15 @@ pub fn setup(
     icons: Res<Icons>,
     mut fonts: ResMut<Assets<Font>>,
 ) {
-    commands.insert_resource(MapFonts {
+    let map_fonts = MapFonts {
         capitals: fonts.add(Font::from_bytes(
             include_bytes!("../../../assets/fonts/cinzel-variable.ttf").to_vec(),
         )),
         places: fonts.add(Font::from_bytes(
             include_bytes!("../../../assets/fonts/playfair-variable.ttf").to_vec(),
         )),
-    });
+    };
+    commands.insert_resource(map_fonts.clone());
     fonts
         .insert(
             bevy::asset::AssetId::default(),
@@ -763,7 +771,13 @@ pub fn setup(
                             ..default()
                         })
                         .with_children(|title| {
-                            dynamic(title, Field::PanelTitle, 22., INK, true);
+                            let id = dynamic(title, Field::PanelTitle, 24., INK, true);
+                            title.commands().entity(id).insert(TextFont {
+                                font: bevy::text::FontSource::Handle(map_fonts.places.clone()),
+                                font_size: FontSize::Px(24.),
+                                weight: FontWeight::SEMIBOLD,
+                                ..default()
+                            });
                             dynamic(title, Field::PanelSubtitle, 13., MUTED, false);
                         });
                     control(
@@ -2373,6 +2387,7 @@ pub fn workspace(
     game: Res<Game>,
     nav: Res<Navigation>,
     icons: Res<Icons>,
+    fonts: Res<MapFonts>,
     roots: Query<(
         Entity,
         Has<Workspace>,
@@ -2445,7 +2460,7 @@ pub fn workspace(
                 .entity(entity)
                 .despawn_children()
                 .with_children(|parent| {
-                    world_summary(parent, w, &game, &icons);
+                    world_summary(parent, w, &game, &icons, &fonts);
                 });
         }
         if activity {
@@ -2609,7 +2624,13 @@ pub fn workspace(
         }
     }
 }
-fn world_summary(parent: &mut ChildSpawnerCommands, w: &World, game: &Game, icons: &Icons) {
+fn world_summary(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    game: &Game,
+    icons: &Icons,
+    fonts: &MapFonts,
+) {
     let p = &w.provinces[game.selected.0 as usize];
     let c = &w.countries[p.owner.0 as usize];
     let unit = &c.currency;
@@ -2627,7 +2648,7 @@ fn world_summary(parent: &mut ChildSpawnerCommands, w: &World, game: &Game, icon
                 ..default()
             })
             .with_children(|name| {
-                bold(name, &c.name, 24., INK);
+                serif(name, &c.name, 26., INK, &fonts.places);
                 label(
                     name,
                     if c.id == w.player() {
