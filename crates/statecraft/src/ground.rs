@@ -11,13 +11,22 @@ pub struct Island {
     low: Vec2,
     high: Vec2,
 }
+impl Island {
+    pub fn bounds(&self) -> (Vec2, Vec2) {
+        (self.low, self.high)
+    }
+}
 #[derive(Resource, Clone, Default)]
 pub struct Land {
+    /// Map-space centre and span of the national frame (inverse of the ground projection).
+    frame: (Vec2, f32),
     /// Every province in the ground region, any owner: terrain is one continuous surface.
     pub islands: Vec<Island>,
     anchors: BTreeMap<u16, Vec2>,
     /// Ring edges with open water outside them. Borders between provinces are not coast.
     coast: Vec<(Vec2, Vec2)>,
+    /// Spatial index of `coast` edges by 0.6-unit cell, for fast clearance queries.
+    coast_index: BTreeMap<(i32, i32), Vec<u32>>,
     /// Ring edges shared with another province, tagged `(a, b, same_owner)`.
     borders: Vec<(Vec2, Vec2, bool)>,
 }
@@ -38,6 +47,7 @@ impl Land {
                 hi = hi.max(*q);
             }
         }
+        let frame = ((lo + hi) * 0.5, (hi - lo).max_element().max(0.001));
         let margin = (hi - lo).max_element().max(0.5) * 0.35;
         let (lo, hi) = (lo - Vec2::splat(margin), hi + Vec2::splat(margin));
         let in_region: BTreeSet<u16> = w
@@ -74,10 +84,7 @@ impl Land {
             for ring in rings {
                 let ring: Vec<_> = ring
                     .into_iter()
-                    .map(|q| {
-                        let p = camera::ground_projection(w, q);
-                        Vec2::new(p.x, p.z)
-                    })
+                    .map(|q| Vec2::splat(100.) + (q - frame.0) / frame.1 * 18.)
                     .collect();
                 if ring.len() >= 3 && area(&ring).abs() > 0.025 {
                     let (low, high) = bounds(&ring);
@@ -120,10 +127,21 @@ impl Land {
                 }
             }
         }
+        let mut coast_index: BTreeMap<(i32, i32), Vec<u32>> = BTreeMap::new();
+        for (i, (a, b)) in coast.iter().enumerate() {
+            let (lo, hi) = (a.min(*b), a.max(*b));
+            for cy in (lo.y / COAST_CELL).floor() as i32..=(hi.y / COAST_CELL).floor() as i32 {
+                for cx in (lo.x / COAST_CELL).floor() as i32..=(hi.x / COAST_CELL).floor() as i32 {
+                    coast_index.entry((cx, cy)).or_default().push(i as u32);
+                }
+            }
+        }
         let mut land = Self {
+            frame,
             islands,
             anchors: BTreeMap::new(),
             coast,
+            coast_index,
             borders,
         };
         for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
@@ -133,27 +151,57 @@ impl Land {
         }
         land
     }
+    /// Map-space (longitude/4, -latitude/4) position of a ground point.
+    pub fn geo(&self, ground: Vec2) -> Vec2 {
+        (ground - Vec2::splat(100.)) / 18. * self.frame.1 + self.frame.0
+    }
     pub fn anchor(&self, id: ProvinceId) -> Vec2 {
         *self.anchors.get(&id.0).unwrap_or(&Vec2::splat(100.))
     }
     pub fn province(&self, p: Vec2) -> Option<ProvinceId> {
         self.islands
             .iter()
-            .find(|s| inside(p, &s.ring))
+            .find(|s| {
+                p.x >= s.low.x
+                    && p.x <= s.high.x
+                    && p.y >= s.low.y
+                    && p.y <= s.high.y
+                    && inside(p, &s.ring)
+            })
             .map(|s| s.province)
     }
     pub fn clearance(&self, p: Vec2) -> f32 {
         if self.province(p).is_none() {
             return 0.;
         }
-        self.coast
-            .iter()
-            .map(|(a, b)| {
-                let t =
-                    ((p - *a).dot(*b - *a) / b.distance_squared(*a).max(0.000001)).clamp(0., 1.);
-                p.distance(a.lerp(*b, t))
-            })
-            .fold(f32::MAX, f32::min)
+        let (cx, cy) = (
+            (p.x / COAST_CELL).floor() as i32,
+            (p.y / COAST_CELL).floor() as i32,
+        );
+        let mut best = f32::MAX;
+        for ring in 0..=60_i32 {
+            for y in cy - ring..=cy + ring {
+                for x in cx - ring..=cx + ring {
+                    if (x - cx).abs().max((y - cy).abs()) != ring {
+                        continue;
+                    }
+                    let Some(edges) = self.coast_index.get(&(x, y)) else {
+                        continue;
+                    };
+                    for &i in edges {
+                        let (a, b) = self.coast[i as usize];
+                        let t = ((p - a).dot(b - a) / b.distance_squared(a).max(0.000001))
+                            .clamp(0., 1.);
+                        best = best.min(p.distance(a.lerp(b, t)));
+                    }
+                }
+            }
+            // Anything in a farther ring is at least `ring` whole cells away.
+            if best <= ring as f32 * COAST_CELL {
+                break;
+            }
+        }
+        best
     }
     pub fn nearest(&self, desired: Vec2, province: ProvinceId, margin: f32) -> Vec2 {
         let mut best = (f32::MAX, desired);
@@ -172,6 +220,7 @@ impl Land {
         best.1
     }
 }
+const COAST_CELL: f32 = 0.6;
 fn area(ring: &[Vec2]) -> f32 {
     ring.iter()
         .zip(ring.iter().cycle().skip(1))
@@ -284,6 +333,14 @@ impl Batch {
             self.colors.push(color.to_linear().to_f32_array());
         }
     }
+    /// Triangle with per-vertex colours (given as `(position, colour)`).
+    fn triangle_colored(&mut self, t: [(Vec3, Color); 3]) {
+        for (p, color) in t {
+            self.positions.push(p.to_array());
+            self.normals.push([0., 1., 0.]);
+            self.colors.push(color.to_linear().to_f32_array());
+        }
+    }
     pub(crate) fn polygon(&mut self, ring: &[Vec2], height: f32, color: Color) {
         let flat: Vec<_> = ring.iter().flat_map(|p| [p.x as f64, p.y as f64]).collect();
         if let Ok(indices) = earcutr::earcut(&flat, &[], 2) {
@@ -373,6 +430,51 @@ fn terrain(
         }
         batch.polygon(&island.ring, 0.18, Color::srgb_u8(77, 80, 63));
     }
+    // Biome colour and relief shading as a smooth vertex-coloured grid over the land.
+    {
+        let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
+        for island in &land.islands {
+            lo = lo.min(island.low);
+            hi = hi.max(island.high);
+        }
+        let extent = hi - lo;
+        let cell = (extent.x * extent.y / 120_000.).sqrt().clamp(0.1, 0.3);
+        let cols = ((hi.x - lo.x) / cell).ceil() as usize + 1;
+        let rows = ((hi.y - lo.y) / cell).ceil() as usize + 1;
+        if cols * rows < 400_000 {
+            let mut colors = vec![None; cols * rows];
+            for y in 0..rows {
+                for x in 0..cols {
+                    let p = lo + Vec2::new(x as f32, y as f32) * cell;
+                    if land.province(p).is_some() && land.clearance(p) > 0.02 {
+                        colors[y * cols + x] = Some(crate::scatter::ground_color(land, p));
+                    }
+                }
+            }
+            for y in 0..rows - 1 {
+                for x in 0..cols - 1 {
+                    let c = [
+                        colors[y * cols + x],
+                        colors[y * cols + x + 1],
+                        colors[(y + 1) * cols + x + 1],
+                        colors[(y + 1) * cols + x],
+                    ];
+                    if c.iter().any(Option::is_none) {
+                        continue;
+                    }
+                    let corner = |i: usize| {
+                        let (dx, dy) = [(0, 0), (1, 0), (1, 1), (0, 1)][i];
+                        let p = lo + Vec2::new((x + dx) as f32, (y + dy) as f32) * cell;
+                        let c = c[i].unwrap_or([0.; 3]);
+                        (Vec3::new(p.x, 0.1812, p.y), Color::srgb(c[0], c[1], c[2]))
+                    };
+                    let q: Vec<_> = (0..4).map(corner).collect();
+                    batch.triangle_colored([q[0], q[2], q[1]]);
+                    batch.triangle_colored([q[0], q[3], q[2]]);
+                }
+            }
+        }
+    }
     // One continuous surface: cliffs and the coastal lip exist only where there is water.
     for (a, b) in &land.coast {
         let q = [
@@ -390,9 +492,9 @@ fn terrain(
     // Administrative boundaries are overlays on the landscape, never changes in height.
     for (a, b, same_owner) in &land.borders {
         if *same_owner {
-            batch.line(*a, *b, 0.012, 0.1805, Color::srgb_u8(63, 66, 52));
+            batch.line(*a, *b, 0.012, 0.1815, Color::srgb_u8(52, 58, 44));
         } else {
-            batch.line(*a, *b, 0.030, 0.1806, Color::srgb_u8(112, 100, 66));
+            batch.line(*a, *b, 0.030, 0.1816, Color::srgb_u8(122, 106, 62));
         }
     }
     parent.spawn((
@@ -419,66 +521,70 @@ fn scenery(
             camera::ground_projection(w, Vec2::from_array(s.position.map(|v| v as f32 / 100.)));
         let center = land.nearest(Vec2::new(at.x, at.z), s.province, 0.3);
         settlements.push(center);
-        let count = (s.population / 20).clamp(4, 64);
-        for i in 0..count {
-            let at = center
-                + Vec2::new((i % 6) as f32 - 2.5, (i / 6) as f32 - 2.) * Vec2::new(0.19, 0.23);
-            if land.clearance(at) < 0.12 {
-                continue;
-            }
-            let key = ["house-a", "house-b", "house-c"][i as usize % 3];
-            models.get(key).spawn(
-                parent,
-                Transform::from_xyz(at.x, 0.19, at.y)
-                    .with_scale(Vec3::splat(0.085))
-                    .with_rotation(Quat::from_rotation_y(if i % 2 == 0 {
-                        0.
-                    } else {
-                        std::f32::consts::PI
-                    })),
-            );
-        }
-        for i in -2..=2 {
-            let a = center + Vec2::new(-0.6, i as f32 * 0.23);
-            let b = center + Vec2::new(0.6, i as f32 * 0.23);
+        let count = (s.population / 20).clamp(4, 64) as usize;
+        // Streets radiate from a market centre; houses face the street they stand on.
+        let seed = u32::from(s.province.0) * 7919 + (center.x * 131.) as u32;
+        let rnd = |i: u32, salt: u32| {
+            let mut h =
+                (i.wrapping_add(seed)).wrapping_mul(0x9E37_79B1) ^ salt.wrapping_mul(0x85EB_CA6B);
+            h ^= h >> 15;
+            h = h.wrapping_mul(0x2C1B_3C6D);
+            h ^= h >> 13;
+            (h & 0xFFFF) as f32 / 65535.
+        };
+        let axes = 2 + (count > 24) as u32;
+        let base = rnd(0, 1) * std::f32::consts::PI;
+        let reach = 0.4 + 0.09 * (count as f32).sqrt();
+        let mut placed = 0;
+        'streets: for axis in 0..axes {
+            let angle = base
+                + axis as f32 * std::f32::consts::PI / axes as f32
+                + (rnd(axis, 2) - 0.5) * 0.35;
+            let dir = Vec2::new(angle.cos(), angle.sin());
+            let side = Vec2::new(-dir.y, dir.x);
+            let (a, b) = (center - dir * reach, center + dir * reach);
             if land.clearance(a) > 0.03 && land.clearance(b) > 0.03 {
-                streets.line(a, b, 0.042, 0.185, Color::srgb_u8(137, 129, 102));
+                streets.line(a, b, 0.04, 0.185, Color::srgb_u8(150, 138, 104));
             }
-        }
-    }
-    for island in &land.islands {
-        let (lo, hi) = bounds(&island.ring);
-        let rows = ((hi.y - lo.y) / 0.24).ceil() as i32;
-        let cols = ((hi.x - lo.x) / 0.24).ceil() as i32;
-        for y in 0..rows {
-            for x in 0..cols {
-                let seed = (x as u32).wrapping_mul(73856093) ^ (y as u32).wrapping_mul(19349663);
-                if seed.is_multiple_of(5) {
-                    continue;
+            let mut along = -reach;
+            let mut n = 0;
+            while along < reach {
+                for sign in [-1_f32, 1.] {
+                    if placed >= count {
+                        break 'streets;
+                    }
+                    let i = axis * 97 + n * 2 + u32::from(sign > 0.);
+                    let setback = 0.13 + rnd(i, 3) * 0.06;
+                    // Dense in the middle, thinning at the edges.
+                    if rnd(i, 4) > 1.15 - 0.9 * (along.abs() / reach) {
+                        continue;
+                    }
+                    let at =
+                        center + dir * (along + (rnd(i, 5) - 0.5) * 0.05) + side * sign * setback;
+                    if land.clearance(at) < 0.1 || land.province(at) != Some(s.province) {
+                        continue;
+                    }
+                    let kind = rnd(i, 6);
+                    let key = if kind < 0.55 {
+                        "house-a"
+                    } else if kind < 0.85 {
+                        "house-b"
+                    } else {
+                        "house-c"
+                    };
+                    let facing = if sign > 0. { std::f32::consts::PI } else { 0. };
+                    models.get(key).spawn(
+                        parent,
+                        Transform::from_xyz(at.x, 0.19, at.y)
+                            .with_scale(Vec3::splat(0.07 + rnd(i, 7) * 0.03))
+                            .with_rotation(Quat::from_rotation_y(
+                                -angle + facing + (rnd(i, 8) - 0.5) * 0.18,
+                            )),
+                    );
+                    placed += 1;
                 }
-                let jitter = Vec2::new((seed % 97) as f32 / 97., ((seed / 97) % 89) as f32 / 89.);
-                let at = lo + (Vec2::new(x as f32, y as f32) + jitter) * 0.24;
-                if land.clearance(at) < 0.09 || settlements.iter().any(|c| c.distance(at) < 0.85) {
-                    continue;
-                }
-                let key = if seed.is_multiple_of(7) {
-                    "rock"
-                } else if seed.is_multiple_of(3) {
-                    "palm"
-                } else {
-                    "oak"
-                };
-                let scale = if key == "rock" {
-                    0.065
-                } else {
-                    0.10 + (seed % 4) as f32 * 0.012
-                };
-                models.get(key).spawn(
-                    parent,
-                    Transform::from_xyz(at.x, 0.18, at.y)
-                        .with_scale(Vec3::splat(scale))
-                        .with_rotation(Quat::from_rotation_y(seed as f32)),
-                );
+                along += 0.24 + rnd(axis * 31 + n, 9) * 0.09;
+                n += 1;
             }
         }
     }
@@ -550,8 +656,10 @@ pub fn setup(
                 &material,
             );
         });
+    crate::scatter::install(&mut commands, crate::scatter::generate(&land), 0);
     commands.insert_resource(land);
     commands.init_resource::<GroundCache>();
+    commands.init_resource::<crate::scatter::Streamed>();
 }
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync(
@@ -594,6 +702,11 @@ pub fn sync(
                 terrain(root, &next, &mut meshes, &material);
                 scenery(root, &next, &models, w, &mut meshes, &material);
             });
+        crate::scatter::install(
+            &mut commands,
+            crate::scatter::generate(&next),
+            game.scene_revision,
+        );
         commands.insert_resource(next);
     }
     for (_, _, mut v) in &mut roots {
