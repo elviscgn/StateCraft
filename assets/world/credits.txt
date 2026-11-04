@@ -1,6 +1,6 @@
 StateCraft branding
 Original factory-and-sun light and dark artwork supplied for this project, preserved unchanged.
-Typography: Work Sans by Wei Huang and the Work Sans Project Authors; SIL Open Font License 1.1.
+Typography: Work Sans by Wei Huang and the Work Sans Project Authors; Cinzel by the Cinzel Project Authors; Playfair Display by the Playfair Display Project Authors; all SIL Open Font License 1.1.
 
 Regional terrain
 produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.

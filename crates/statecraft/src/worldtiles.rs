@@ -25,7 +25,7 @@ const SIDE: usize = 480;
 /// Tile size in degrees, and the camera distance below which the level fades in.
 const LEVELS: [(f64, f32, f32); 3] = [(15., 34., 26.), (7.5, 14., 10.), (3.75, 5.5, 3.5)];
 const LIMITS: [usize; 3] = [150, 100, 80];
-const IN_FLIGHT: usize = 6;
+const IN_FLIGHT: usize = 12;
 
 /// Graded basemap pixels plus a land mask, shared with background bakers.
 #[derive(Resource, Clone)]
