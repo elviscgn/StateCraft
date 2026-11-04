@@ -160,10 +160,10 @@ pub(crate) fn flag_for(
     icons: &Icons,
     key: &str,
     width: f32,
-    country: u16,
+    _country: u16,
 ) {
     if !key.is_empty() {
-        let mut flag = parent.spawn((
+        parent.spawn((
             ImageNode {
                 image: icons.get(&format!("flags/{key}")),
                 ..default()
@@ -177,9 +177,6 @@ pub(crate) fn flag_for(
                 ..default()
             },
         ));
-        if country != u16::MAX {
-            flag.insert(crate::curved::StraightName(country));
-        }
     }
 }
 fn line(parent: &mut ChildSpawnerCommands) {
@@ -2920,11 +2917,6 @@ pub fn setup_labels(
                         offset: Vec2::splat(1.5),
                         color: Color::BLACK,
                     });
-                    if !small {
-                        root.commands()
-                            .entity(id)
-                            .insert((crate::curved::StraightName(c.id.0), Node::default()));
-                    }
                 });
         }
     }
