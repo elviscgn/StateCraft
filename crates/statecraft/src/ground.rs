@@ -27,6 +27,10 @@ pub struct Land {
     coast: Vec<(Vec2, Vec2)>,
     /// Spatial index of `coast` edges by 0.6-unit cell, for fast clearance queries.
     coast_index: BTreeMap<(i32, i32), Vec<u32>>,
+    /// Coarse coast-distance lattice: fades relief to sea level at the shore.
+    shore: Option<Shore>,
+    /// Province id per lattice cell (rasterised islands): O(1) bulk land queries.
+    ids: Lattice,
     /// Ring edges shared with another province, tagged `(a, b, same_owner)`.
     borders: Vec<(Vec2, Vec2, bool)>,
 }
@@ -97,9 +101,11 @@ impl Land {
                 }
             }
         }
+        let ids = Lattice::build(&islands);
+        let reach = (ids.step * 1.2).max(0.03);
         let mut coast = Vec::new();
         let mut borders = Vec::new();
-        for (index, island) in islands.iter().enumerate() {
+        for island in &islands {
             let sign = area(&island.ring).signum();
             let owner = w.provinces[island.province.0 as usize].owner;
             for (a, b) in island
@@ -109,19 +115,11 @@ impl Land {
                 .take(island.ring.len())
             {
                 let d = (*b - *a).normalize_or_zero();
-                let probe = (*a + *b) * 0.5 + Vec2::new(d.y, -d.x) * sign * 0.03;
-                let neighbour = islands.iter().enumerate().find(|(other, o)| {
-                    *other != index
-                        && probe.x >= o.low.x
-                        && probe.x <= o.high.x
-                        && probe.y >= o.low.y
-                        && probe.y <= o.high.y
-                        && inside(probe, &o.ring)
-                });
-                match neighbour {
+                let probe = (*a + *b) * 0.5 + Vec2::new(d.y, -d.x) * sign * reach;
+                match ids.at(probe) {
                     None => coast.push((*a, *b)),
-                    Some((_, o)) if o.province.0 > island.province.0 => {
-                        borders.push((*a, *b, w.provinces[o.province.0 as usize].owner == owner))
+                    Some(other) if other.0 > island.province.0 => {
+                        borders.push((*a, *b, w.provinces[other.0 as usize].owner == owner))
                     }
                     Some(_) => {}
                 }
@@ -142,6 +140,8 @@ impl Land {
             anchors: BTreeMap::new(),
             coast,
             coast_index,
+            shore: None,
+            ids,
             borders,
         };
         for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
@@ -149,7 +149,39 @@ impl Land {
             let anchor = land.nearest(Vec2::new(at.x, at.z), p.id, 0.3);
             land.anchors.insert(p.id.0, anchor);
         }
+        if !land.islands.is_empty() {
+            let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
+            for island in &land.islands {
+                lo = lo.min(island.low);
+                hi = hi.max(island.high);
+            }
+            land.shore = Some(Shore::new(&land, lo, hi - lo));
+        }
         land
+    }
+    /// Province under a ground point from the rasterised lattice (fast, ~0.05 accurate).
+    pub fn land_at(&self, p: Vec2) -> Option<ProvinceId> {
+        self.ids.at(p)
+    }
+    /// Distance to the nearest coast, interpolated from a coarse lattice.
+    pub fn shore(&self, p: Vec2) -> f32 {
+        self.shore.as_ref().map_or(0., |s| s.at(p))
+    }
+    /// Ground height: sea level at the coast, rising inland with real elevation plus
+    /// hills. Relief is exaggerated for readability; it never affects the simulation.
+    pub fn height(&self, p: Vec2) -> f32 {
+        let fade = smooth_step(0.12, 1.0, self.shore(p));
+        if fade <= 0. {
+            return GROUND;
+        }
+        let geo = self.geo(p) * 4.;
+        let metres =
+            statecraft_sim::terrain::metres(f64::from(geo.x), f64::from(-geo.y)).max(0.) as f32;
+        let hills = (crate::scatter::fbm(p * 0.7) - 0.45) * 0.42
+            + (1. - (2. * crate::scatter::noise(p * 0.45) - 1.).abs())
+                * 0.16
+                * (metres / 1000.).clamp(0.25, 1.);
+        GROUND + ((metres * 0.00022 + hills).max(0.)) * fade
     }
     /// Map-space (longitude/4, -latitude/4) position of a ground point.
     pub fn geo(&self, ground: Vec2) -> Vec2 {
@@ -171,7 +203,7 @@ impl Land {
             .map(|s| s.province)
     }
     pub fn clearance(&self, p: Vec2) -> f32 {
-        if self.province(p).is_none() {
+        if self.land_at(p).is_none() {
             return 0.;
         }
         let (cx, cy) = (
@@ -179,7 +211,8 @@ impl Land {
             (p.y / COAST_CELL).floor() as i32,
         );
         let mut best = f32::MAX;
-        for ring in 0..=60_i32 {
+        // Distances beyond a few units never matter (relief fades by 1, beaches by 0.1).
+        for ring in 0..=8_i32 {
             for y in cy - ring..=cy + ring {
                 for x in cx - ring..=cx + ring {
                     if (x - cx).abs().max((y - cy).abs()) != ring {
@@ -201,7 +234,7 @@ impl Land {
                 break;
             }
         }
-        best
+        best.min(5.)
     }
     pub fn nearest(&self, desired: Vec2, province: ProvinceId, margin: f32) -> Vec2 {
         let mut best = (f32::MAX, desired);
@@ -221,6 +254,129 @@ impl Land {
     }
 }
 const COAST_CELL: f32 = 0.6;
+/// Rasterised province ids, filled by scanline from the island rings.
+#[derive(Clone, Default)]
+pub struct Lattice {
+    low: Vec2,
+    step: f32,
+    cols: usize,
+    rows: usize,
+    cells: Vec<u16>,
+}
+impl Lattice {
+    fn build(islands: &[Island]) -> Self {
+        if islands.is_empty() {
+            return Self::default();
+        }
+        let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
+        for i in islands {
+            lo = lo.min(i.low);
+            hi = hi.max(i.high);
+        }
+        let extent = hi - lo;
+        let step = (extent.x * extent.y / 1_500_000.).sqrt().max(0.05);
+        let cols = (extent.x / step).ceil() as usize + 2;
+        let rows = (extent.y / step).ceil() as usize + 2;
+        let mut cells = vec![u16::MAX; cols * rows];
+        for island in islands {
+            let first = (((island.low.y - lo.y) / step).floor().max(0.)) as usize;
+            let last = (((island.high.y - lo.y) / step).ceil() as usize).min(rows - 1);
+            for row in first..=last {
+                let y = lo.y + (row as f32 + 0.5) * step;
+                let mut xs: Vec<f32> = Vec::new();
+                for (a, b) in island
+                    .ring
+                    .iter()
+                    .zip(island.ring.iter().cycle().skip(1))
+                    .take(island.ring.len())
+                {
+                    if (a.y > y) != (b.y > y) {
+                        xs.push(a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x));
+                    }
+                }
+                xs.sort_by(f32::total_cmp);
+                for pair in xs.chunks_exact(2) {
+                    let from = (((pair[0] - lo.x) / step - 0.5).ceil().max(0.)) as usize;
+                    let to = (((pair[1] - lo.x) / step - 0.5).floor().max(-1.)) as isize;
+                    for col in from..=(to.max(-1) as usize).min(cols - 1) {
+                        if to >= 0 && cells[row * cols + col] == u16::MAX {
+                            cells[row * cols + col] = island.province.0;
+                        }
+                    }
+                }
+            }
+        }
+        Self {
+            low: lo,
+            step,
+            cols,
+            rows,
+            cells,
+        }
+    }
+    fn at(&self, p: Vec2) -> Option<ProvinceId> {
+        if self.cells.is_empty() {
+            return None;
+        }
+        let q = (p - self.low) / self.step;
+        if q.x < 0. || q.y < 0. {
+            return None;
+        }
+        let (x, y) = (q.x as usize, q.y as usize);
+        if x >= self.cols || y >= self.rows {
+            return None;
+        }
+        let id = self.cells[y * self.cols + x];
+        (id != u16::MAX).then_some(ProvinceId(id))
+    }
+}
+/// Sea-level plane of the ground stage.
+pub const GROUND: f32 = 0.18;
+fn smooth_step(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+/// Distance field to the coast on a coarse lattice, so relief fades and beaches are cheap.
+#[derive(Clone)]
+pub struct Shore {
+    low: Vec2,
+    step: f32,
+    cols: usize,
+    rows: usize,
+    values: Vec<f32>,
+}
+impl Shore {
+    pub fn new(land: &Land, low: Vec2, extent: Vec2) -> Self {
+        let step = (extent.max_element() / 220.).max(0.05);
+        let cols = (extent.x / step).ceil() as usize + 2;
+        let rows = (extent.y / step).ceil() as usize + 2;
+        let mut values = Vec::with_capacity(cols * rows);
+        for y in 0..rows {
+            for x in 0..cols {
+                values.push(land.clearance(low + Vec2::new(x as f32, y as f32) * step));
+            }
+        }
+        Self {
+            low,
+            step,
+            cols,
+            rows,
+            values,
+        }
+    }
+    pub fn at(&self, p: Vec2) -> f32 {
+        let q = (p - self.low) / self.step;
+        let (x, y) = (
+            q.x.clamp(0., self.cols as f32 - 1.01),
+            q.y.clamp(0., self.rows as f32 - 1.01),
+        );
+        let (ix, iy) = (x as usize, y as usize);
+        let (u, v) = (x - ix as f32, y - iy as f32);
+        let s = |x: usize, y: usize| self.values[y * self.cols + x];
+        (s(ix, iy) * (1. - u) + s(ix + 1, iy) * u) * (1. - v)
+            + (s(ix, iy + 1) * (1. - u) + s(ix + 1, iy + 1) * u) * v
+    }
+}
 fn area(ring: &[Vec2]) -> f32 {
     ring.iter()
         .zip(ring.iter().cycle().skip(1))
@@ -346,6 +502,36 @@ impl Batch {
             }
         }
     }
+    /// A line draped over the relief, `lift` above the ground, split into short pieces.
+    pub(crate) fn line_on(
+        &mut self,
+        land: &Land,
+        a: Vec2,
+        b: Vec2,
+        width: f32,
+        lift: f32,
+        color: Color,
+    ) {
+        let count = (a.distance(b) / 0.08).ceil().clamp(1., 400.) as usize;
+        let side = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero() * width * 0.5;
+        let point = |t: f32| {
+            let p = a.lerp(b, t);
+            (p, land.height(p) + lift)
+        };
+        for i in 0..count {
+            let (p, hp) = point(i as f32 / count as f32);
+            let (q, hq) = point((i + 1) as f32 / count as f32);
+            let v = |p: Vec2, h: f32, s: Vec2| Vec3::new((p + s).x, h, (p + s).y);
+            let c = [
+                v(p, hp, -side),
+                v(p, hp, side),
+                v(q, hq, side),
+                v(q, hq, -side),
+            ];
+            self.triangle([c[0], c[1], c[2]], color);
+            self.triangle([c[0], c[2], c[3]], color);
+        }
+    }
     pub(crate) fn line(&mut self, a: Vec2, b: Vec2, width: f32, height: f32, color: Color) {
         let s = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero() * width * 0.5;
         let q = [a - s, a + s, b + s, b - s].map(|p| Vec3::new(p.x, height, p.y));
@@ -392,6 +578,7 @@ fn terrain(
     images: &mut Assets<Image>,
     material: &Handle<StandardMaterial>,
 ) {
+    let clock = std::time::Instant::now();
     let mut batch = Batch::default();
     // Open sea: deep water, then shelves that lighten toward the coast.
     batch.polygon(
@@ -427,10 +614,16 @@ fn terrain(
             hi = hi.max(island.high);
         }
         let extent = hi - lo;
+        let baked = std::time::Instant::now();
         let texture = images.add(crate::surface::bake(land, lo, extent));
+        info!(
+            ms = baked.elapsed().as_millis() as u64,
+            "ground: surface baked"
+        );
         let surface = materials.add(StandardMaterial {
             base_color_texture: Some(texture),
-            unlit: true,
+            perceptual_roughness: 1.,
+            reflectance: 0.05,
             ..default()
         });
         let mut positions = Vec::new();
@@ -468,8 +661,77 @@ fn terrain(
                     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs),
                 ),
             ),
-            MeshMaterial3d(surface),
+            MeshMaterial3d(surface.clone()),
         ));
+        info!(
+            ms = clock.elapsed().as_millis() as u64,
+            "ground: terrain before relief"
+        );
+        // Interior relief: a lit heightfield that meets the flat coast polygon at sea level.
+        let cell = (extent.x * extent.y / 90_000.).sqrt().clamp(0.1, 0.3);
+        let cols = (extent.x / cell).ceil() as usize + 1;
+        let rows = (extent.y / cell).ceil() as usize + 1;
+        if cols * rows < 300_000 {
+            let mut index = vec![u32::MAX; cols * rows];
+            let mut pos: Vec<[f32; 3]> = Vec::new();
+            let mut nor: Vec<[f32; 3]> = Vec::new();
+            let mut uv: Vec<[f32; 2]> = Vec::new();
+            for y in 0..rows {
+                for x in 0..cols {
+                    let p = lo + Vec2::new(x as f32, y as f32) * cell;
+                    if land.shore(p) > 0.06 && land.land_at(p).is_some() {
+                        let h = land.height(p);
+                        let e = cell * 0.5;
+                        let n = Vec3::new(
+                            land.height(p - Vec2::X * e) - land.height(p + Vec2::X * e),
+                            e * 2.,
+                            land.height(p - Vec2::Y * e) - land.height(p + Vec2::Y * e),
+                        )
+                        .normalize();
+                        index[y * cols + x] = pos.len() as u32;
+                        pos.push([p.x, h + 0.0015, p.y]);
+                        nor.push(n.to_array());
+                        let t = (p - lo) / extent;
+                        uv.push([t.x, t.y]);
+                    }
+                }
+            }
+            info!(
+                ms = clock.elapsed().as_millis() as u64,
+                verts = pos.len(),
+                "ground: relief vertices"
+            );
+            let mut tris = Vec::new();
+            for y in 0..rows - 1 {
+                for x in 0..cols - 1 {
+                    let c = [
+                        index[y * cols + x],
+                        index[y * cols + x + 1],
+                        index[(y + 1) * cols + x + 1],
+                        index[(y + 1) * cols + x],
+                    ];
+                    if c.contains(&u32::MAX) {
+                        continue;
+                    }
+                    tris.extend([c[0], c[2], c[1], c[0], c[3], c[2]]);
+                }
+            }
+            parent.spawn((
+                Mesh3d(
+                    meshes.add(
+                        Mesh::new(
+                            PrimitiveTopology::TriangleList,
+                            RenderAssetUsages::default(),
+                        )
+                        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+                        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
+                        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+                        .with_inserted_indices(bevy::mesh::Indices::U32(tris)),
+                    ),
+                ),
+                MeshMaterial3d(surface),
+            ));
+        }
     }
     // One continuous surface: cliffs and the coastal lip exist only where there is water.
     for (a, b) in &land.coast {
@@ -488,9 +750,9 @@ fn terrain(
     // Administrative boundaries are overlays on the landscape, never changes in height.
     for (a, b, same_owner) in &land.borders {
         if *same_owner {
-            batch.line(*a, *b, 0.012, 0.1815, Color::srgb_u8(52, 58, 44));
+            batch.line_on(land, *a, *b, 0.012, 0.004, Color::srgb_u8(52, 58, 44));
         } else {
-            batch.line(*a, *b, 0.030, 0.1816, Color::srgb_u8(122, 106, 62));
+            batch.line_on(land, *a, *b, 0.030, 0.005, Color::srgb_u8(122, 106, 62));
         }
     }
     parent.spawn((
@@ -540,7 +802,7 @@ fn scenery(
             let side = Vec2::new(-dir.y, dir.x);
             let (a, b) = (center - dir * reach, center + dir * reach);
             if land.clearance(a) > 0.03 && land.clearance(b) > 0.03 {
-                streets.line(a, b, 0.03, 0.185, Color::srgb_u8(122, 106, 80));
+                streets.line_on(land, a, b, 0.03, 0.006, Color::srgb_u8(122, 106, 80));
             }
             let mut along = -reach;
             let mut n = 0;
@@ -571,7 +833,7 @@ fn scenery(
                     let facing = if sign > 0. { std::f32::consts::PI } else { 0. };
                     models.get(key).spawn(
                         parent,
-                        Transform::from_xyz(at.x, 0.19, at.y)
+                        Transform::from_xyz(at.x, land.height(at) + 0.01, at.y)
                             .with_scale(Vec3::splat(0.07 + rnd(i, 7) * 0.03))
                             .with_rotation(Quat::from_rotation_y(
                                 -angle + facing + (rnd(i, 8) - 0.5) * 0.18,
@@ -635,7 +897,14 @@ pub fn setup(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
+    let started = std::time::Instant::now();
     let land = Land::from_world(&game.sim.world);
+    info!(
+        ms = started.elapsed().as_millis() as u64,
+        islands = land.islands.len(),
+        coast = land.coast.len(),
+        "ground: land built"
+    );
     let material = materials.add(StandardMaterial {
         unlit: true,
         ..default()
@@ -651,6 +920,7 @@ pub fn setup(
                 &mut images,
                 &material,
             );
+            let t = std::time::Instant::now();
             scenery(
                 root,
                 &land,
@@ -659,8 +929,16 @@ pub fn setup(
                 &mut meshes,
                 &material,
             );
+            info!(ms = t.elapsed().as_millis() as u64, "ground: scenery built");
         });
-    crate::scatter::install(&mut commands, crate::scatter::generate(&land), 0);
+    let t = std::time::Instant::now();
+    let scatter = crate::scatter::generate(&land);
+    info!(
+        ms = t.elapsed().as_millis() as u64,
+        placements = scatter.len(),
+        "ground: scatter built"
+    );
+    crate::scatter::install(&mut commands, scatter, 0);
     commands.insert_resource(land);
     commands.init_resource::<GroundCache>();
     commands.init_resource::<crate::scatter::Streamed>();

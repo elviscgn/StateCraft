@@ -51,51 +51,12 @@ fn crowns(p: Vec2) -> (f32, f32) {
     }
     best
 }
-/// Distance field to the coast on a coarse lattice, so beaches cost almost nothing.
-struct Shore {
-    low: Vec2,
-    step: f32,
-    cols: usize,
-    rows: usize,
-    values: Vec<f32>,
-}
-impl Shore {
-    fn new(land: &Land, low: Vec2, extent: Vec2) -> Self {
-        let step = (extent.max_element() / 160.).max(0.05);
-        let cols = (extent.x / step).ceil() as usize + 2;
-        let rows = (extent.y / step).ceil() as usize + 2;
-        let mut values = Vec::with_capacity(cols * rows);
-        for y in 0..rows {
-            for x in 0..cols {
-                values.push(land.clearance(low + Vec2::new(x as f32, y as f32) * step));
-            }
-        }
-        Self {
-            low,
-            step,
-            cols,
-            rows,
-            values,
-        }
-    }
-    fn at(&self, p: Vec2) -> f32 {
-        let q = (p - self.low) / self.step;
-        let (x, y) = (
-            q.x.clamp(0., self.cols as f32 - 1.01),
-            q.y.clamp(0., self.rows as f32 - 1.01),
-        );
-        let (ix, iy) = (x as usize, y as usize);
-        let (u, v) = (x - ix as f32, y - iy as f32);
-        let s = |x: usize, y: usize| self.values[y * self.cols + x];
-        (s(ix, iy) * (1. - u) + s(ix + 1, iy) * u) * (1. - v)
-            + (s(ix, iy + 1) * (1. - u) + s(ix + 1, iy + 1) * u) * v
-    }
-}
-fn texel(land: &Land, shore: &Shore, p: Vec2) -> [f32; 3] {
+fn texel(land: &Land, p: Vec2) -> [f32; 3] {
     let geo = land.geo(p) * 4.;
     let (lon, lat) = (f64::from(geo.x), f64::from(-geo.y));
     let b = biome(lon, lat);
-    let shade = hillshade(lon, lat);
+    // Real lighting shades the relief; only a faint baked tint remains.
+    let shade = 0.9 + 0.1 * hillshade(lon, lat);
     // Same clustered field the 3D trees use, so canopy and trees agree.
     let patch = ((fbm(p * 0.55) - 0.32) * 3.2).clamp(0., 1.);
     let treeness = b.density * (0.5 + 0.6 * patch);
@@ -141,7 +102,7 @@ fn texel(land: &Land, shore: &Shore, p: Vec2) -> [f32; 3] {
         color = mix(color, crown, forest);
     }
     // Beach: a sand band along the shoreline.
-    let sand = 1. - smooth(0.03, 0.09, shore.at(p));
+    let sand = 1. - smooth(0.03, 0.09, land.shore(p));
     color = mix(color, [0.80, 0.74, 0.55], sand * 0.9);
     color.map(|c| (c * shade).clamp(0., 1.))
 }
@@ -150,7 +111,6 @@ pub fn bake(land: &Land, low: Vec2, extent: Vec2) -> Image {
     let scale = MAX_SIDE as f32 / extent.max_element().max(0.001);
     let w = ((extent.x * scale).ceil() as usize).clamp(64, MAX_SIDE);
     let h = ((extent.y * scale).ceil() as usize).clamp(64, MAX_SIDE);
-    let shore = Shore::new(land, low, extent);
     let mut data = vec![255u8; w * h * 4];
     for y in 0..h {
         for x in 0..w {
@@ -159,7 +119,7 @@ pub fn bake(land: &Land, low: Vec2, extent: Vec2) -> Image {
                     (x as f32 + 0.5) / w as f32 * extent.x,
                     (y as f32 + 0.5) / h as f32 * extent.y,
                 );
-            let c = texel(land, &shore, p);
+            let c = texel(land, p);
             let i = (y * w + x) * 4;
             for k in 0..3 {
                 data[i + k] = (c[k] * 255.).round() as u8;

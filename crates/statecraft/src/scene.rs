@@ -53,16 +53,16 @@ pub fn setup(
     options: Res<Options>,
 ) {
     commands.insert_resource(GlobalAmbientLight {
-        brightness: 450.0,
+        brightness: 380.0,
         ..default()
     });
     commands.spawn((
         DirectionalLight {
-            illuminance: 6_000.0,
+            illuminance: 8_500.0,
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_xyz(-15.0, 25.0, 15.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(-22.0, 13.0, 12.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     let target = if options.still() {
         let mut image = Image::new_target_texture(
