@@ -1,59 +1,97 @@
 # World, LOD, camera and ground rendering
 
-Presentation only: nothing here changes `statecraft_sim` state. Where a number is
-a measurement it is a short scripted run on one machine, not a sustained claim.
+Current presentation architecture, 4 November 2026. These layers do not create
+population, production, transport capacity, money or simulation entities.
 
 ## World map and LOD
-* **Base map**: the 1800×900 Natural Earth raster on a 24×12 grid of flat tiles,
-  equirectangular, 90×45 map units (4° per unit). It is the only global layer.
-* **Regional detail (36–41°E, 9–3°S)**: no meshes any more. `region::bake` builds one
-  1280×1536 RGBA texture (256 samples/degree, full mip chain, about 177 ms at start)
-  from the *same base raster*, modulated by Copernicus relief shading and ESA land
-  cover, with alpha feathered to zero over 0.9° at its border. It is drawn with the
-  base map's tint, so there is no rectangle and no tone step, and its opacity eases in
-  between camera distance 30 and 9. Province fills stay visible over it.
-* **Why the old patch showed**: regional meshes used absolute vertex colours with
-  no tint while the base was darkened by a texture tint, province fills were hidden
-  inside the window, and detail geometry popped in by distance.
-* **Limit**: outside the window the world is the 5 px/degree basemap. No higher
-  resolution offline source is packaged; zooming into other regions stays soft.
 
-## Camera
-* Wrap: the world is drawn three times (west, centre, east) as a presentation repeat
-  sharing mesh handles. The camera target wraps into [-45, 45); picks and labels
-  use the nearest copy. Simulation ids appear once.
-* Fit: maximum zoom-out is `max(90 / aspect, 45)`, i.e. the full world width in the
-  usable canvas. North-south is clamped so the view never leaves the poles.
-* Input: two-finger scroll pans (content follows fingers), pinch zooms
-  (`gestures` feature), Cmd/Ctrl+scroll and a line-unit mouse wheel zoom. Zoom is
-  cursor-anchored and eased. Panels keep independent scrolling because input over
-  the panel area is not map input.
-* **Unverified**: trackpad scroll sign and pinch scale are derived from AppKit
-  conventions and unit-tested only through the anchor maths. They have not been
-  driven by a real trackpad in this work.
+The 1800 × 900 Natural Earth raster remains the global source image, on a flat
+90 × 45 unit equirectangular map. `worldtiles.rs` bakes painted relief, canopy,
+farmland, roads and town roofs on background workers. Three levels cover 15°,
+7.5° and 3.75° per 480 × 480 texture, fading in with zoom. Each texture is shared
+by three horizontal map copies. There are at most 12 in-flight bakes; ready-tile
+budgets are 150, 100 and 80 per level, with stale tiles evicted over those budgets.
+These are tile-count budgets, not a measured process-memory ceiling.
 
-## Province graph
-`statecraft_sim::province_adjacency` derives land adjacency from fixed-point
-geometry (shared outlines of at least three 0.04° cells, wrapping the antimeridian).
-It is symmetric, deterministic and ownership independent. Sea links are not in it.
-Tests: Congo's provinces form one component and border foreign provinces; Zanzibar
-has no land neighbours. It is not yet consumed by any movement rule (none exist).
+The East Africa window (36–41°E, 9–3°S) additionally has packaged elevation and
+land-cover data. `region.rs` bakes a feathered 1280 × 1536 overlay from the same
+base raster and uses its tint. Other regions' apparent fine detail is procedural
+over coarse elevation and imagery. More texels do not provide higher-resolution
+geographical evidence. During streaming, unfinished coverage can still expose
+differences between the base image and painted tiles.
+
+Political mode blends country colour over terrain. Terrain and Satellite retain
+their respective presentations; Trade uses flat country fills. Borders overlay
+the physical map. Decorative dashed lanes and gold coastal markers are derived
+from trade partners; they do not simulate ports or navigable shipping paths.
+Clipping dashes over land is not ocean-pathfinding.
+
+## Camera and labels
+
+The scene camera excludes only the permanent 176 px rail and 56 px top bar. A
+separate full-window UI camera draws panels. Panels, peek and back navigation do
+not reframe the scene. Earth is rendered in three shared copies; camera targets,
+picks and labels wrap horizontally without copying economic entities. North/south
+movement is bounded to the cropped playable band, 84°N to 58°S. Maximum distance
+is the smaller of full-world width divided by aspect and playable-band height.
+
+Plain two-finger scroll pans; pinch and Cmd/Ctrl+scroll zoom about the cursor.
+Click-and-drag also pans; a short click selects. Panel scrolling is separate.
+Physical trackpad feel remains a human hardware check.
+
+Country names use embedded OFL Cinzel and shape-fitted curves, with a straight
+fallback at small apparent sizes. Places and panel headings use Playfair Display;
+data uses Work Sans. Country-name paths can still cross water and other labels.
+
+Regional banners show each country's most populous simulation settlement, with
+its name and country's flag. The diamond identifies that settlement, not a capital
+or an unlock. Population ties choose the smallest settlement ID. Banners refresh
+when world data changes, including checkpoint loads and ownership changes. The
+layout uses measured text bounds, stable country priority, the nearest world copy,
+and full-rectangle exclusion against panels, the summary and viewport edges. Hidden
+banners remain measurable. They disappear in Ground and at distant world zoom.
 
 ## Ground
-* One continuous surface: the region is the player's country plus a 35 % margin of
-  neighbouring provinces. Cliffs and the coast lip exist only on edges with open
-  water; provincial and national borders are thin overlays at one height.
-* Colour: per-vertex biome from land cover (regional window) or a continuous
-  latitude/elevation model elsewhere, with hillshade from real elevation.
-* Vegetation: deterministic, clustered by noise, species by biome, stored as data
-  and streamed per 2.5-unit chunk with three distance LODs. This replaced about
-  211k always-live mesh entities with about 16k.
-* Settlements: street-aligned clusters with mixed house types, scale and facing.
-* **Not done**: ground is still a flat plane (relief is shading only), so there is
-  no slope or true water surface, and no ports, piers or bridge geometry.
-  Settlement *locations* come from the existing simulation.
 
-## Measurements (`statecraft --measure`, uncapped, this machine, quiet vs loaded)
-Mean frame time 5.1–5.8 ms (p95 6.5–8.4 ms) when quiet; 15–20 ms (p95 22–33 ms)
-when another process was using the CPU. Hitches up to 30–200 ms occur at scene
-rebuilds and first ground entry. Entities: 16,202 meshes, 13,337 visible in ground.
+The player's country and a margin of neighbours form a continuous terrain surface.
+Province and country boundaries are overlays; cliffs occur at actual coastline.
+`surface.rs` produces relief, biome colour, hillshade, forest canopy, farmland and
+drainage. Elevation outside the detailed window includes procedural variation.
+The sea uses depth bands and a coastal rim. A translucent cloud sheet drifts over
+the ground; the world map has no equivalent cloud/lighting treatment yet.
+
+`towns.rs` draws street plans, connecting roads and procedural timber bridges.
+Town centres are nudged onto dry banks for presentation, without moving simulation
+settlements. Embedded CC0 Kenney houses, shops and industry supply bounded scenery.
+Vegetation keeps clear of settlements and roads and streams in chunks with distance
+LOD. Model appearances and visual roads are not freight infrastructure.
+
+Freeform construction is compiled and scheduled in `construction.rs` and
+`construction_ui.rs`; the old uncompiled-draft handoff is historical. Facility
+confirmation uses the existing paid command validator. Saved point-by-point route
+plans are labelled as plans and do not add capacity. Spatial layouts remain a
+checksum-bound presentation sidecar, distinct from economic authority. Building
+on the newer relief and roads still needs a complete interaction acceptance pass.
+
+## Native panel presentation
+
+`chrome.rs` generates one shared 512 × 512 RGBA grain image (1 MiB before GPU
+overheads), with theme-aware tints. It supplies warm graphite paper and an oxblood
+title strip under the existing gold keyline/corners, plus per-workspace emblems.
+Decorative image nodes stretch explicitly and do not intercept picking. There is
+no downloaded panel art, runtime network access or simulation dependency.
+
+Narrow windows hide the unavailable research/stability top-bar placeholders first,
+then the daily-net figure; the full account data remains in Country and Economy.
+The redundant header build shortcut hides in narrow docks, where the workspace and
+rail build controls remain available. The rail restores its normal spacing when
+the window grows again. Economy metrics expand vertically when labels wrap.
+
+## Measurement limits
+
+Earlier `--measure` runs recorded frame times under different machine loads and
+older rendering revisions. They do not establish performance of this revision.
+Ground generation and initial tile uploads can hitch. Native still captures and
+the command smoke workflow validate bounded scenarios, not minimum FPS, display
+latency, sustained memory, battery use, thermals or long sessions. See
+[verification.md](verification.md) for the checks actually performed.
