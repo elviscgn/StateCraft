@@ -266,15 +266,19 @@ fn contains(point: Vec2, polygon: &[[i32; 2]]) -> bool {
     inside
 }
 
+/// Press position and whether the current left press has become a drag.
+type DragState = (Option<Vec2>, bool);
+type Status<'w, 's> = (
+    Res<'w, crate::branding::BrandState>,
+    Res<'w, GameClock>,
+    Res<'w, crate::runtime::Options>,
+    MessageReader<'w, 's, PinchGesture>,
+    Local<'s, DragState>,
+);
 #[allow(clippy::too_many_arguments)]
 pub fn control(
     time: Res<Time<Real>>,
-    status: (
-        Res<crate::branding::BrandState>,
-        Res<GameClock>,
-        Res<crate::runtime::Options>,
-        MessageReader<PinchGesture>,
-    ),
+    status: Status,
     navigation: Res<crate::navigation::Navigation>,
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
@@ -298,7 +302,7 @@ pub fn control(
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
 ) {
-    let (brand, clock, options, mut pinch) = status;
+    let (brand, clock, options, mut pinch, mut drag) = status;
     let physical = if options.still() {
         UVec2::from_array(options.capture_size)
     } else {
@@ -447,12 +451,16 @@ pub fn control(
             KeyCode::SuperRight,
         ]);
         let trackpad = scroll.unit == MouseScrollUnit::Pixel;
+        if scroll.delta != Vec2::ZERO {
+            debug!(unit = ?scroll.unit, delta = ?scroll.delta, "map scroll");
+        }
+        let per_pixel = rig.distance / view.y;
+        let depth = 1. / rig.pitch.sin().max(0.2);
         if trackpad && !modifier {
-            // Two-finger pan: the ground follows the fingers.
-            let per_pixel = rig.distance / view.y;
-            let depth = 1. / rig.pitch.sin().max(0.2);
+            // Two-finger scroll only ever pans: the ground follows the fingers.
             rig.target += (-right * scroll.delta.x - forward * scroll.delta.y * depth) * per_pixel;
         } else if scroll.delta.y != 0. {
+            // Zoom: Cmd/Ctrl + two-finger scroll, or a notched mouse wheel.
             let amount = if trackpad {
                 scroll.delta.y * 0.01
             } else {
@@ -463,7 +471,19 @@ pub fn control(
         if pinch_total != 0. {
             anchored_zoom(&mut rig, (-pinch_total * 1.6).exp(), cursor, aspect, range);
         }
-        if buttons.just_pressed(MouseButton::Left)
+        // Press and hold, then drag, to pan; a short click without movement selects.
+        if buttons.just_pressed(MouseButton::Left) {
+            *drag = (pointer, false);
+        }
+        if buttons.pressed(MouseButton::Left)
+            && let (Some(start), Some(now)) = (drag.0, pointer)
+            && (drag.1 || start.distance(now) > 5.)
+        {
+            drag.1 = true;
+            rig.target += (-right * motion.delta.x - forward * motion.delta.y * depth) * per_pixel;
+        }
+        let clicked = buttons.just_released(MouseButton::Left) && !drag.1;
+        if clicked
             && let Some(position) = pointer
             && let Ok(ray) = camera.0.viewport_to_world(camera.1, position)
             && let Some(distance) =
