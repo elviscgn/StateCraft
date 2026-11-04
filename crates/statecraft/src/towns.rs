@@ -57,16 +57,16 @@ fn plan_streets(land: &Land) -> Vec<Street> {
         let side = dir.perp();
         let reach = t.reach();
         let c = t.centre;
-        let mut cands = vec![(c - dir * reach * 1.15, c + dir * reach * 1.15)];
+        let mut cands = vec![(c - dir * reach * 0.85, c + dir * reach * 0.85)];
         for k in [-1., 1.] {
             cands.push((
-                c + side * k * 0.27 - dir * reach * 0.8,
-                c + side * k * 0.27 + dir * reach * 0.8,
+                c + side * k * 0.27 - dir * reach * 0.62,
+                c + side * k * 0.27 + dir * reach * 0.62,
             ));
         }
         for x in [-0.45_f32, 0., 0.45] {
             let mid = c + dir * x * reach;
-            cands.push((mid - side * reach * 0.62, mid + side * reach * 0.62));
+            cands.push((mid - side * reach * 0.5, mid + side * reach * 0.5));
         }
         if t.count >= 60 {
             // Larger towns: extra parallel streets and a ring road around the core.
