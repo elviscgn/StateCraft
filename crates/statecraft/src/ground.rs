@@ -752,6 +752,27 @@ pub fn stream_tiles(
         ));
     }
 }
+/// Copy of an RGBA8 texture with every hue rotated by `degrees`.
+fn hue_rotated(image: &Image, degrees: f32) -> Option<Image> {
+    let mut copy = image.clone();
+    let data = copy.data.as_mut()?;
+    if data.len() % 4 != 0 {
+        return None;
+    }
+    let (s, c) = degrees.to_radians().sin_cos();
+    // Rotation about the grey axis in RGB space.
+    let k = 1. / 3.;
+    let a = c + (1. - c) * k;
+    let b = k * (1. - c) - 0.57735 * s;
+    let d = k * (1. - c) + 0.57735 * s;
+    for px in data.chunks_exact_mut(4) {
+        let (r, g, bl) = (f32::from(px[0]), f32::from(px[1]), f32::from(px[2]));
+        px[0] = (r * a + g * b + bl * d).clamp(0., 255.) as u8;
+        px[1] = (r * d + g * a + bl * b).clamp(0., 255.) as u8;
+        px[2] = (r * b + g * d + bl * a).clamp(0., 255.) as u8;
+    }
+    Some(copy)
+}
 #[derive(Component)]
 pub struct GroundRoot;
 #[derive(Component)]
@@ -1412,6 +1433,24 @@ pub fn sync(
                 // only nature models are repainted to match the terrain palette.
                 if !matches!(*key, "oak" | "palm" | "wheat" | "rock") {
                     mat.base_color = Color::srgb(1.0, 0.97, 0.92);
+                    // Variants of the shared colormap: rotate hue so towns mix roof colours.
+                    let shift = match *key {
+                        "house-b" => Some(-125.),
+                        "house-c" => Some(70.),
+                        _ => None,
+                    };
+                    if let Some(degrees) = shift {
+                        let source = mat.base_color_texture.clone();
+                        if let Some(source) = source
+                            && let Some(image) = images.get(&source)
+                            && let Some(rotated) = hue_rotated(image, degrees)
+                        {
+                            mat.base_color_texture = Some(images.add(rotated));
+                        } else {
+                            // Texture not loaded yet: try again next frame.
+                            continue;
+                        }
+                    }
                     tinted.insert(handle.id());
                     continue;
                 }
