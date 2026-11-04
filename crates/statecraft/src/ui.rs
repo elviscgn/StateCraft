@@ -2886,6 +2886,25 @@ pub fn setup_labels(
                 |(lo, hi), q| (lo.min(q), hi.max(q)),
             );
         let small = (hi - lo).max_element() < 0.5;
+        // Letters follow the country's long axis, clamped so names never read upside down.
+        let pts: Vec<Vec2> = w
+            .provinces
+            .iter()
+            .filter(|p| p.owner == c.id)
+            .flat_map(|p| p.geometry.iter())
+            .flat_map(|p| p.rings[0].iter())
+            .map(|q| crate::earth::geo(*q))
+            .collect();
+        let mean = pts.iter().copied().sum::<Vec2>() / pts.len().max(1) as f32;
+        let (mut sxx, mut syy, mut sxy) = (0., 0., 0.);
+        for q in &pts {
+            let d = *q - mean;
+            sxx += d.x * d.x;
+            syy += d.y * d.y;
+            sxy += d.x * d.y;
+        }
+        let elongation = ((sxx - syy).hypot(2. * sxy) / (sxx + syy).max(1e-6)).clamp(0., 1.);
+        let angle = (0.5 * (2. * sxy).atan2(sxx - syy)).clamp(-0.7, 0.7) * elongation.min(0.8);
         if let Some(p) = w.provinces.iter().find(|p| p.owner == c.id) {
             commands
                 .spawn((
@@ -2913,6 +2932,12 @@ pub fn setup_labels(
                     } else {
                         serif(root, c.name.to_uppercase(), 20., INK, &fonts.capitals)
                     };
+                    if !small {
+                        root.commands().entity(id).insert((
+                            UiTransform::from_rotation(Rot2::radians(angle)),
+                            TextLayout::default(),
+                        ));
+                    }
                     root.commands().entity(id).insert(TextShadow {
                         offset: Vec2::splat(1.5),
                         color: Color::BLACK,
