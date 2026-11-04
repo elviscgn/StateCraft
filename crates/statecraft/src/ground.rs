@@ -220,7 +220,7 @@ impl Land {
                 Town {
                     centre: land.nearest(Vec2::new(at.x, at.z), s.province, 0.3),
                     province: s.province,
-                    count: (s.population / 5).clamp(20, 130) as usize,
+                    count: (s.population / 9).clamp(18, 80) as usize,
                 }
             })
             .collect();
