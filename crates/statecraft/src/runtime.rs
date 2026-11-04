@@ -15,6 +15,8 @@ pub struct Options {
     pub capture_mode: u8,
     pub light_theme: bool,
     pub capture_menu: bool,
+    pub capture_panel: bool,
+    pub world_view: bool,
 }
 impl Options {
     pub fn parse() -> Self {
@@ -29,6 +31,8 @@ impl Options {
         let mut capture_mode = 2;
         let mut light_theme = false;
         let mut capture_menu = false;
+        let mut capture_panel = false;
+        let mut world_view = false;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -46,6 +50,8 @@ impl Options {
                         args.next().expect("--capture needs a PNG path"),
                     ))
                 }
+                "--capture-panel" => capture_panel = true,
+                "--world" => world_view = true,
                 "--light" => light_theme = true,
                 "--capture-menu" => capture_menu = true,
                 "--focus-country" => {
@@ -60,7 +66,7 @@ impl Options {
                 }
                 "--help" => {
                     println!(
-                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel zoom\nLeft click select | right drag pan | middle drag orbit | Enter settlement/map\nTab next nation | Shift+Tab previous | H focus | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nBuild: F farm, M mine, C food, L steel, T tools, G grid | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme."
+                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel zoom\nLeft click select | right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene."
                     );
                     std::process::exit(0);
                 }
@@ -78,6 +84,8 @@ impl Options {
             capture_mode,
             light_theme,
             capture_menu,
+            capture_panel,
+            world_view,
             capture,
         }
     }
@@ -190,6 +198,12 @@ pub struct Telemetry {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Action {
+    Panel(crate::navigation::Screen),
+    ClosePanel,
+    BackPanel,
+    Peek,
+    Catalogue(u8),
+    NextProvince(i8),
     Pause,
     Speed(u8),
     Step,
@@ -214,7 +228,6 @@ pub struct Intents(pub Vec<Action>);
 pub fn keyboard(
     keys: Res<ButtonInput<KeyCode>>,
     brand: Res<crate::branding::BrandState>,
-    game: Res<Game>,
     mut intents: ResMut<Intents>,
     focus: Res<bevy::input_focus::InputFocus>,
     buttons: Query<(), With<bevy::ui_widgets::Button>>,
@@ -229,9 +242,11 @@ pub fn keyboard(
         (KeyCode::Digit2, Action::Speed(4)),
         (KeyCode::Digit3, Action::Speed(12)),
         (KeyCode::Period, Action::Step),
-        (KeyCode::Enter, Action::View),
+        (KeyCode::KeyG, Action::View),
         (KeyCode::Home, Action::Home),
-        (KeyCode::KeyH, Action::Focus),
+        (KeyCode::KeyJ, Action::Focus),
+        (KeyCode::KeyH, Action::Peek),
+        (KeyCode::KeyA, Action::Home),
         (KeyCode::KeyB, Action::Lead),
         (KeyCode::F5, Action::Save),
         (KeyCode::F9, Action::Load),
@@ -256,51 +271,51 @@ pub fn keyboard(
             KeyCode::KeyT,
             Action::Build(Build::Industry(Industry::ToolWorks)),
         ),
-        (KeyCode::KeyG, Action::Build(Build::Grid)),
     ];
     for (key, action) in shortcuts {
         // Focused widgets handle Enter/Space before global shortcuts.
         if keys.just_pressed(key)
+            && !keys.pressed(KeyCode::AltLeft)
+            && !keys.pressed(KeyCode::AltRight)
             && !(button_focused && matches!(key, KeyCode::Enter | KeyCode::Space))
         {
             intents.0.push(action);
         }
     }
     if keys.just_pressed(KeyCode::Tab) && !button_focused {
-        if crate::earth::enabled(&game.sim.world) {
-            let owner = game.sim.world.provinces[game.selected.0 as usize].owner;
-            let n = game.sim.world.countries.len();
-            let next = (owner.0 as usize
-                + if keys.pressed(KeyCode::ShiftLeft) {
-                    n - 1
-                } else {
-                    1
-                })
-                % n;
-            if let Some(p) = game
-                .sim
-                .world
-                .provinces
-                .iter()
-                .find(|p| p.owner.0 as usize == next)
-            {
-                intents.0.push(Action::Select(p.id));
-            }
-        } else {
-            intents.0.push(Action::Select(ProvinceId(
-                (game.selected.0 + 1) % game.sim.world.provinces.len() as u16,
-            )));
-        }
+        intents.0.push(Action::NextProvince(1));
     }
-    if keys.just_pressed(KeyCode::Escape) && game.detail {
-        intents.0.push(Action::View);
+    if keys.just_pressed(KeyCode::Escape) {
+        intents.0.push(Action::ClosePanel);
+    }
+    if keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight) {
+        for (key, screen) in [
+            KeyCode::Digit1,
+            KeyCode::Digit2,
+            KeyCode::Digit3,
+            KeyCode::Digit4,
+            KeyCode::Digit5,
+            KeyCode::Digit6,
+            KeyCode::Digit7,
+            KeyCode::Digit8,
+            KeyCode::Digit9,
+        ]
+        .into_iter()
+        .zip(crate::navigation::Screen::ALL)
+        {
+            if keys.just_pressed(key) {
+                intents.0.push(Action::Panel(screen));
+            }
+        }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn apply_intents(
     mut intents: ResMut<Intents>,
     mut game: ResMut<Game>,
     mut clock: ResMut<GameClock>,
+    mut navigation: ResMut<crate::navigation::Navigation>,
     options: Res<Options>,
     mut brand: ResMut<crate::branding::BrandState>,
     mut rig: ResMut<crate::camera::Rig>,
@@ -309,6 +324,34 @@ pub fn apply_intents(
     for action in intents.0.drain(..) {
         debug!(?action, "Applying player intent");
         match action {
+            Action::Panel(screen) => navigation.open(screen),
+            Action::ClosePanel => {
+                if navigation.catalogue.take().is_none() {
+                    navigation.close();
+                }
+            }
+            Action::BackPanel => navigation.back(),
+            Action::Peek => navigation.peek = !navigation.peek,
+            Action::Catalogue(tab) => {
+                navigation.catalogue = Some(tab);
+                navigation.peek = true;
+            }
+            Action::NextProvince(direction) => {
+                let provinces: Vec<_> = game
+                    .sim
+                    .world
+                    .provinces
+                    .iter()
+                    .filter(|p| p.owner == game.sim.world.player())
+                    .map(|p| p.id)
+                    .collect();
+                if let Some(index) = provinces.iter().position(|id| *id == game.selected) {
+                    game.selected = provinces[(index as isize + direction as isize)
+                        .rem_euclid(provinces.len() as isize)
+                        as usize];
+                    rig.focus_province(&game);
+                }
+            }
             Action::Diagnostics => brand.diagnostics = !brand.diagnostics,
             Action::Menu => {
                 brand.open = !brand.open;
@@ -343,9 +386,6 @@ pub fn apply_intents(
             Action::Select(id) => {
                 if (id.0 as usize) < game.sim.world.provinces.len() {
                     game.selected = id;
-                    if game.detail {
-                        rig.focus(&game);
-                    }
                 }
             }
             Action::View => {
@@ -750,7 +790,6 @@ pub fn warm_up_renderer(
 #[allow(clippy::too_many_arguments)]
 pub fn capture_still(
     options: Res<Options>,
-    window: Single<&Window, With<PrimaryWindow>>,
     mut started: Local<Option<Instant>>,
     mut rig: ResMut<crate::camera::Rig>,
     game: Res<Game>,
@@ -764,14 +803,14 @@ pub fn capture_still(
     }
     // The finite still workflow owns its framing; interactive play is unchanged.
     *rig = crate::camera::Rig::for_world(&game.sim.world);
-    if options.focus_country.is_some() {
+    if game.detail {
+        rig.focus(&game);
+    }
+    if options.focus_country.is_some() && !game.detail {
         rig.focus_selected(&game);
     }
     style.mode = options.capture_mode;
     redraw.write(bevy::window::RequestRedraw);
-    if !window.focused {
-        return;
-    }
     if started.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(10) {
         return;
     }
@@ -808,4 +847,66 @@ fn save_still(
         .expect("write native still");
     info!("STATECRAFT_STILL_OK {}", path.display());
     exit.write(AppExit::Success);
+}
+
+#[cfg(test)]
+mod panel_acceptance {
+    use super::*;
+    use crate::{
+        camera::Rig,
+        navigation::{Navigation, Screen},
+    };
+    #[test]
+    fn every_panel_preserves_scene_camera_and_province_in_both_views() {
+        let options = Options {
+            save: PathBuf::from("/tmp/statecraft-panel-test/checkpoint.json"),
+            smoke: true,
+            earth_smoke: false,
+            capture: None,
+            focus_country: None,
+            capture_mode: 2,
+            light_theme: false,
+            capture_menu: false,
+            capture_panel: false,
+            world_view: false,
+        };
+        let game = Game::open(&options);
+        let mut app = App::new();
+        app.insert_resource(game)
+            .insert_resource(options)
+            .init_resource::<Rig>()
+            .init_resource::<Navigation>()
+            .init_resource::<Intents>()
+            .init_resource::<GameClock>()
+            .init_resource::<crate::branding::BrandState>()
+            .add_message::<bevy::window::RequestRedraw>()
+            .add_systems(Update, apply_intents);
+        let entity = app
+            .world_mut()
+            .spawn((crate::camera::WorldCamera, Transform::from_xyz(11., 8., 4.)))
+            .id();
+        for detail in [true, false] {
+            app.world_mut().resource_mut::<Game>().detail = detail;
+            for screen in Screen::ALL {
+                let before = app.world().resource::<Rig>().transform();
+                let selected = app.world().resource::<Game>().selected;
+                let transform = *app.world().get::<Transform>(entity).unwrap();
+                for action in [
+                    Action::Panel(screen),
+                    Action::Peek,
+                    Action::Peek,
+                    Action::Panel(Screen::Country),
+                    Action::BackPanel,
+                    Action::ClosePanel,
+                ] {
+                    app.world_mut().resource_mut::<Intents>().0.push(action);
+                    app.update();
+                    assert_eq!(app.world().resource::<Rig>().transform(), before);
+                    assert_eq!(app.world().resource::<Game>().selected, selected);
+                    assert_eq!(app.world().resource::<Game>().detail, detail);
+                    assert_eq!(*app.world().get::<Transform>(entity).unwrap(), transform);
+                }
+            }
+        }
+    }
 }

@@ -213,6 +213,9 @@ pub struct CountryReport {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Country {
+    /// Display denomination only; exchange and conversion rules are not modelled.
+    #[serde(default = "default_currency")]
+    pub currency: String,
     pub id: CountryId,
     pub name: String,
     pub color: [u8; 3],
@@ -455,4 +458,9 @@ pub enum Command {
         actor: CountryId,
         open: bool,
     },
+}
+
+/// Legacy saves did not carry a denomination. Do not infer one from a country name.
+pub fn default_currency() -> String {
+    "units".into()
 }

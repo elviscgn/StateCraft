@@ -44,15 +44,15 @@ impl BrandState {
     pub fn palette(&self) -> Palette {
         if self.dark {
             Palette {
-                ink: Color::srgb_u8(234, 239, 236),
-                muted: Color::srgb_u8(153, 173, 177),
-                accent: Color::srgb_u8(226, 177, 86),
-                panel: Color::srgba(0.065, 0.10, 0.12, 0.97),
-                line: Color::srgb_u8(53, 72, 79),
-                button: Color::srgb_u8(27, 44, 51),
-                hover: Color::srgb_u8(42, 64, 69),
-                pressed: Color::srgb_u8(68, 86, 80),
-                disabled: Color::srgb_u8(24, 33, 38),
+                ink: Color::srgb_u8(240, 237, 230),
+                muted: Color::srgb_u8(185, 180, 170),
+                accent: Color::srgb_u8(221, 166, 63),
+                panel: Color::srgba(0.094, 0.094, 0.086, 0.99),
+                line: Color::srgb_u8(49, 48, 44),
+                button: Color::srgb_u8(33, 32, 29),
+                hover: Color::srgb_u8(48, 46, 40),
+                pressed: Color::srgb_u8(68, 56, 31),
+                disabled: Color::srgb_u8(28, 28, 26),
             }
         } else {
             Palette {
@@ -94,7 +94,7 @@ pub fn setup(
         std::fs::read_to_string(options.save.with_file_name("theme.txt"))
             .map_or(true, |s| s.trim() != "light")
     };
-    state.open = !options.smoke && (options.capture.is_none() || options.capture_menu);
+    state.open = options.capture_menu;
     let logos = Logos {
         light: load(
             include_bytes!("../../../assets/branding/statecraft-light.png"),
@@ -124,7 +124,7 @@ pub fn setup(
             height: px(30),
             ..default()
         },
-        GlobalZIndex(2),
+        GlobalZIndex(20),
         BrandLogo,
     ));
     let logo = if state.dark {
@@ -177,7 +177,9 @@ pub fn setup(
                     TextColor(palette.muted),
                     LoadingText,
                 ));
-                ui::button(r, "Enter world", Action::ResumeMenu, percent(100), None);
+                ui::button(r, "Return to scene", Action::ResumeMenu, percent(100), None);
+                ui::button(r, "Save checkpoint  [F5]", Action::Save, percent(100), None);
+                ui::button(r, "Load checkpoint  [F9]", Action::Load, percent(100), None);
                 ui::button(
                     r,
                     "Light / dark theme  [F8]",
@@ -308,10 +310,10 @@ pub fn refresh(
             accent: ui::ACCENT,
             panel: ui::PANEL,
             line: ui::LINE,
-            button: Color::srgb(0.10, 0.18, 0.21),
-            hover: Color::srgb(0.17, 0.29, 0.30),
-            pressed: Color::srgb(0.25, 0.42, 0.40),
-            disabled: Color::srgb(0.07, 0.12, 0.14),
+            button: Color::srgb_u8(33, 32, 29),
+            hover: Color::srgb_u8(48, 46, 40),
+            pressed: Color::srgb_u8(68, 56, 31),
+            disabled: Color::srgb_u8(28, 28, 26),
         },
         |s| s.1,
     );
@@ -375,7 +377,7 @@ pub fn typography(mut text: Query<(&Text, &mut TextFont), Added<TextFont>>) {
             FontSize::Px(v) => v,
             _ => 13.,
         };
-        font.weight = if size >= 20. {
+        font.weight = if size >= 20. || label.0 == "StateCraft" {
             FontWeight::EXTRA_BOLD
         } else if label.0.chars().any(char::is_alphabetic) && label.0 == label.0.to_uppercase() {
             FontWeight::SEMIBOLD

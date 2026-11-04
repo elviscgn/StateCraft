@@ -10,6 +10,7 @@ pub fn small_world() -> World {
     .into_iter()
     .enumerate()
     .map(|(i, (name, color, stock))| Country {
+        currency: "credits".into(),
         id: CountryId(i as u16),
         name: name.into(),
         color,

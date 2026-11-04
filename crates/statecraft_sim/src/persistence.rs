@@ -45,12 +45,14 @@ pub fn validate(world: &World) -> Result<(), String> {
     for (index, c) in world.countries.iter().enumerate() {
         if c.id.0 as usize != index
             || !valid_name(&c.name)
+            || !valid_name(&c.currency)
+            || c.currency.len() > 16
             || ![c.treasury, c.industry_cash, c.household_cash]
                 .into_iter()
                 .all(valid_money)
             || c.stock.iter().any(|s| *s > STOCK_CAPACITY)
         {
-            return fail("country ID, name, accounts or stocks");
+            return fail("country ID, name, currency, accounts or stocks");
         }
         let r = &c.report;
         if ![

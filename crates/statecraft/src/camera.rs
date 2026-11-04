@@ -74,15 +74,21 @@ impl Rig {
     }
     pub fn focus(&mut self, game: &Game) {
         if game.detail {
-            let p = &game.sim.world.provinces[game.selected.0 as usize];
-            self.target = Vec3::new(100., 0.18, 100.);
-            let _ = p;
-            self.distance = 9.0;
-            self.pitch = 0.78;
+            self.target = Vec3::new(98., 0.18, 100.);
+            self.distance = 25.0;
+            self.pitch = 0.90;
         } else {
             let unlimited = self.unlimited;
             *self = Self::for_world(&game.sim.world);
             self.unlimited = unlimited;
+        }
+    }
+    pub fn focus_province(&mut self, game: &Game) {
+        if game.detail {
+            self.target = ground_position(&game.sim.world, game.selected);
+            self.distance = 12.;
+        } else {
+            self.focus_selected(game);
         }
     }
     pub fn transform(&self) -> Transform {
@@ -103,10 +109,47 @@ pub fn map_point(point: [i32; 2]) -> Vec3 {
     Vec3::new(point[0] as f32 / 100.0, 0.18, point[1] as f32 / 100.0)
 }
 
-pub fn over_ui(position: Vec2, window: &Window) -> bool {
-    (position.x < 304.0 && position.y < 475.0)
-        || position.y < 84.0
-        || position.y > window.height() - 30.0
+/// National ground coordinates use one uniform scale for all province geometry.
+pub fn ground_projection(w: &statecraft_sim::World, at: Vec2) -> Vec3 {
+    let mut lo = Vec2::splat(f32::MAX);
+    let mut hi = Vec2::splat(f32::MIN);
+    for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+        for ring in ground_rings(p) {
+            for v in ring {
+                lo = lo.min(v);
+                hi = hi.max(v);
+            }
+        }
+    }
+    let point = (at - (lo + hi) * 0.5) / (hi - lo).max_element().max(0.001) * 18.;
+    Vec3::new(100. + point.x, 0.18, 100. + point.y)
+}
+pub fn ground_rings(p: &statecraft_sim::Province) -> Vec<Vec<Vec2>> {
+    if p.geometry.is_empty() {
+        vec![
+            p.polygon
+                .iter()
+                .map(|q| Vec2::new(q[0] as f32 / 100., q[1] as f32 / 100.))
+                .collect(),
+        ]
+    } else {
+        p.geometry
+            .iter()
+            .map(|poly| {
+                poly.rings[0]
+                    .iter()
+                    .map(|q| crate::earth::geo(*q))
+                    .collect()
+            })
+            .collect()
+    }
+}
+pub fn ground_position(w: &statecraft_sim::World, id: statecraft_sim::ProvinceId) -> Vec3 {
+    let p = &w.provinces[id.0 as usize];
+    ground_projection(
+        w,
+        Vec2::new(p.center[0] as f32 / 100., p.center[1] as f32 / 100.),
+    )
 }
 
 fn contains(point: Vec2, polygon: &[[i32; 2]]) -> bool {
@@ -135,6 +178,7 @@ fn contains(point: Vec2, polygon: &[[i32; 2]]) -> bool {
 pub fn control(
     time: Res<Time<Real>>,
     brand: Res<crate::branding::BrandState>,
+    navigation: Res<crate::navigation::Navigation>,
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
@@ -181,7 +225,7 @@ pub fn control(
     let right = Vec3::new(rig.yaw.cos(), 0.0, -rig.yaw.sin());
     let forward = Vec3::new(rig.yaw.sin(), 0.0, rig.yaw.cos());
     let x = f32::from(keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight))
-        - f32::from(keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft));
+        - f32::from(keys.pressed(KeyCode::ArrowLeft));
     let y = f32::from(keys.pressed(KeyCode::KeyW) || keys.pressed(KeyCode::ArrowUp))
         - f32::from(keys.pressed(KeyCode::KeyS) || keys.pressed(KeyCode::ArrowDown));
     let speed = rig.distance
@@ -196,7 +240,9 @@ pub fn control(
     rig.yaw +=
         (f32::from(keys.pressed(KeyCode::KeyE)) - f32::from(keys.pressed(KeyCode::KeyQ))) * dt;
     let pointer = window.cursor_position();
-    let in_map = pointer.is_some_and(|position| !over_ui(position, &window));
+    let in_map = pointer.is_some_and(|position| {
+        !navigation.covers(position, Vec2::new(window.width(), window.height()))
+    });
     if in_map {
         if buttons.pressed(MouseButton::Right) {
             let pan = rig.distance / window.height() * 1.2;
@@ -240,7 +286,22 @@ pub fn control(
                 }
             }
             focus.clear();
-            let selected = if crate::earth::enabled(&game.sim.world) {
+            let selected = if game.detail {
+                game.sim
+                    .world
+                    .provinces
+                    .iter()
+                    .filter(|p| p.owner == game.sim.world.player())
+                    .min_by(|a, b| {
+                        ground_position(&game.sim.world, a.id)
+                            .distance_squared(hit)
+                            .total_cmp(
+                                &ground_position(&game.sim.world, b.id).distance_squared(hit),
+                            )
+                    })
+                    .filter(|p| ground_position(&game.sim.world, p.id).distance(hit) < 3.)
+                    .map(|p| p.id)
+            } else if crate::earth::enabled(&game.sim.world) {
                 crate::earth::pick(&game.sim.world, Vec2::new(hit.x, hit.z)).or_else(|| {
                     game.sim
                         .world

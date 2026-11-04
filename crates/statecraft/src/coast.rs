@@ -76,6 +76,26 @@ pub fn edges(mut emit: impl FnMut(Vec2, Vec2, Option<ProvinceId>, Option<Provinc
     }
 }
 
+/// Presentation cells from the existing offline coastal mask, shared with picking.
+pub fn cells(mut emit: impl FnMut(ProvinceId, [Vec2; 4])) {
+    for (i, id) in mask().iter().enumerate() {
+        if let Some(id) = id {
+            let x = i % W;
+            let y = i / W;
+            let at = |x: usize, y: usize| {
+                Vec2::new(
+                    (36. + x as f64 * STEP) as f32 * 0.25,
+                    (3. + y as f64 * STEP) as f32 * 0.25,
+                )
+            };
+            emit(
+                *id,
+                [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)],
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

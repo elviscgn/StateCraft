@@ -9,12 +9,7 @@ use statecraft_sim::{Industry, Province, World as SimWorld};
 pub struct Geometry {
     cube: Handle<Mesh>,
     earth_texture: Handle<Image>,
-    cone: Handle<Mesh>,
-    cylinder: Handle<Mesh>,
-    wall: Handle<StandardMaterial>,
-    roof: Handle<StandardMaterial>,
-    road: Handle<StandardMaterial>,
-    tree: Handle<StandardMaterial>,
+    factory: Handle<bevy::world_serialization::WorldAsset>,
     field: Handle<StandardMaterial>,
     construction: Handle<StandardMaterial>,
     route: Handle<StandardMaterial>,
@@ -59,6 +54,7 @@ pub fn setup(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
     game: Res<Game>,
+    server: Res<AssetServer>,
     rig: Res<Rig>,
 ) {
     commands.insert_resource(GlobalAmbientLight {
@@ -93,13 +89,8 @@ pub fn setup(
     let geometry = Geometry {
         earth_texture: images.add(texture),
         cube: meshes.add(Cuboid::default()),
-        cone: meshes.add(Cone::new(0.35, 0.9)),
-        cylinder: meshes.add(Cylinder::new(0.25, 1.0)),
-        wall: material(&mut materials, Color::srgb_u8(218, 218, 196), false),
-        roof: material(&mut materials, Color::srgb_u8(72, 92, 99), false),
-        road: material(&mut materials, Color::srgb_u8(49, 64, 65), true),
-        tree: material(&mut materials, Color::srgb_u8(46, 90, 74), false),
-        field: material(&mut materials, Color::srgb_u8(183, 171, 101), false),
+        factory: server.load("embedded://statecraft/kenney/factory.glb#Scene0"),
+        field: material(&mut materials, Color::srgb_u8(86, 87, 65), false),
         construction: material(&mut materials, Color::srgb_u8(236, 185, 104), true),
         route: material(&mut materials, Color::srgb_u8(153, 157, 120), true),
         cargo: [
@@ -112,19 +103,69 @@ pub fn setup(
         .map(|rgb| material(&mut materials, Color::srgb_u8(rgb[0], rgb[1], rgb[2]), true))
         .to_vec(),
     };
-    let sea = material(&mut materials, Color::srgb_u8(19, 56, 77), true);
+    let sea = material(&mut materials, Color::srgb_u8(32, 32, 29), true);
     commands.spawn((
         Mesh3d(geometry.cube.clone()),
         MeshMaterial3d(sea),
         Transform::from_xyz(0.0, -0.18, 0.0).with_scale(Vec3::new(200.0, 0.25, 200.0)),
     ));
-    commands.spawn((
-        Mesh3d(geometry.cube.clone()),
-        MeshMaterial3d(geometry.field.clone()),
-        Transform::from_xyz(100., 0.05, 100.).with_scale(Vec3::new(10., 0.15, 10.)),
-        Visibility::Hidden,
-        crate::landscape::LocalGround,
-    ));
+    for p in game
+        .sim
+        .world
+        .provinces
+        .iter()
+        .filter(|p| p.owner == game.sim.world.player())
+    {
+        let mut rings = Vec::new();
+        if crate::earth::enabled(&game.sim.world) {
+            crate::coast::cells(|id, ring| {
+                if id == p.id {
+                    rings.push(ring.to_vec());
+                }
+            });
+        }
+        if rings.is_empty() {
+            rings = crate::camera::ground_rings(p);
+        }
+        for ring in rings {
+            let points: Vec<Vec3> = ring
+                .iter()
+                .map(|at| crate::camera::ground_projection(&game.sim.world, *at))
+                .collect();
+            let flat: Vec<f64> = points
+                .iter()
+                .flat_map(|v| [f64::from(v.x), f64::from(v.z)])
+                .collect();
+            let Ok(indices) = earcutr::earcut(&flat, &[], 2) else {
+                continue;
+            };
+            let mut vertices = Vec::new();
+            for triangle in indices.chunks_exact(3) {
+                let mut t = [
+                    points[triangle[0]],
+                    points[triangle[1]],
+                    points[triangle[2]],
+                ];
+                if (t[1] - t[0]).cross(t[2] - t[0]).y < 0. {
+                    t.swap(1, 2);
+                }
+                vertices.extend(t.map(|v| v.to_array()));
+            }
+            let count = vertices.len();
+            let mesh = Mesh::new(
+                bevy::render::render_resource::PrimitiveTopology::TriangleList,
+                bevy::asset::RenderAssetUsages::default(),
+            )
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vertices)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; count]);
+            commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(geometry.field.clone()),
+                crate::landscape::LocalGround,
+                Visibility::Hidden,
+            ));
+        }
+    }
     spawn_map(
         &mut commands,
         &mut meshes,
@@ -215,105 +256,37 @@ fn block(
     ));
 }
 
-fn spawn_town(parent: &mut ChildSpawnerCommands, geo: &Geometry, p: &Province) {
-    // Districts are a fixed visual vocabulary, never an entity for every person or factory batch.
-    block(
-        parent,
-        geo,
-        &geo.road,
-        Vec3::new(0.0, 0.035, 0.0),
-        Vec3::new(3.8, 0.05, 0.16),
-    );
-    block(
-        parent,
-        geo,
-        &geo.road,
-        Vec3::new(0.0, 0.035, 0.0),
-        Vec3::new(0.16, 0.05, 3.5),
-    );
-    for index in 0..12 {
-        let x = (index % 4) as f32 * 0.65 - 1.0;
-        let z = if index < 4 {
-            -1.0
-        } else if index < 8 {
-            0.65
-        } else {
-            1.3
-        };
-        let height = 0.25 + (index % 3) as f32 * 0.15;
-        block(
-            parent,
-            geo,
-            &geo.wall,
-            Vec3::new(x, height / 2.0 + 0.05, z),
-            Vec3::new(0.42, height, 0.4),
-        );
-        block(
-            parent,
-            geo,
-            &geo.roof,
-            Vec3::new(x, height + 0.08, z),
-            Vec3::new(0.47, 0.09, 0.45),
-        );
-    }
-    for i in Industry::ALL {
-        let level = p.industries[i.index()].min(3);
-        for n in 0..level {
-            let x = i.index() as f32 * 0.8 - 1.7;
-            let z = -1.8 - f32::from(n) * 0.7;
-            match i {
-                Industry::Farm => {
-                    block(
-                        parent,
-                        geo,
-                        &geo.field,
-                        Vec3::new(x, 0.04, z),
-                        Vec3::new(0.65, 0.06, 0.5),
-                    );
-                    for row in 0..3 {
-                        block(
-                            parent,
-                            geo,
-                            &geo.tree,
-                            Vec3::new(x - 0.2 + row as f32 * 0.18, 0.09, z),
-                            Vec3::new(0.055, 0.04, 0.44),
-                        );
-                    }
-                }
-                _ => {
-                    block(
-                        parent,
-                        geo,
-                        &geo.wall,
-                        Vec3::new(x, 0.3, z),
-                        Vec3::new(0.6, 0.55, 0.55),
-                    );
-                    block(
-                        parent,
-                        geo,
-                        &geo.roof,
-                        Vec3::new(x, 0.6, z),
-                        Vec3::new(0.65, 0.1, 0.6),
-                    );
-                    parent.spawn((
-                        Mesh3d(geo.cylinder.clone()),
-                        MeshMaterial3d(geo.roof.clone()),
-                        Transform::from_xyz(x + 0.15, 0.75, z - 0.1)
-                            .with_scale(Vec3::new(0.3, 0.9, 0.3)),
-                    ));
-                }
+fn spawn_town(parent: &mut ChildSpawnerCommands, geo: &Geometry, p: &Province, world: &SimWorld) {
+    let origin = crate::camera::ground_position(world, p.id);
+    let mut land = Vec::new();
+    if crate::earth::enabled(world) {
+        crate::coast::cells(|id, cell| {
+            if id == p.id {
+                let at = (cell[0] + cell[2]) * 0.5;
+                land.push(crate::camera::ground_projection(world, at) - origin);
             }
+        });
+    }
+    // Bounded visual samples of existing capacity, never construction slots.
+    for i in Industry::ALL {
+        for n in 0..p.industries[i.index()].min(3) {
+            parent.spawn((
+                WorldAssetRoot(geo.factory.clone()),
+                Transform::from_translation({
+                    let desired = Vec3::new(0., 0., i.index() as f32 * 0.7 + f32::from(n));
+                    land.iter()
+                        .min_by(|a, b| {
+                            a.distance_squared(desired)
+                                .total_cmp(&b.distance_squared(desired))
+                        })
+                        .copied()
+                        .unwrap_or(desired)
+                })
+                .with_scale(Vec3::splat(0.45)),
+            ));
         }
     }
-    for index in 0..10 {
-        let angle = index as f32 * 2.399;
-        let radius = 2.8 + (index % 3) as f32 * 0.25;
-        parent.spawn((
-            Mesh3d(geo.cone.clone()),
-            MeshMaterial3d(geo.tree.clone()),
-            Transform::from_xyz(angle.cos() * radius, 0.45, angle.sin() * radius),
-        ));
-    }
+
     if p.construction.is_some() {
         block(
             parent,
@@ -402,14 +375,24 @@ pub fn sync_scene(
     }
     if cache.view != Some((game.detail, game.selected.0)) {
         for (entity, town, mut transform) in &mut towns {
-            if game.detail && town.0 == game.selected.0 {
+            if game.detail
+                && game.sim.world.provinces[town.0 as usize].owner == game.sim.world.player()
+            {
                 commands
                     .entity(entity)
                     .despawn_children()
                     .with_children(|parent| {
-                        spawn_town(parent, &geo, &game.sim.world.provinces[town.0 as usize])
+                        spawn_town(
+                            parent,
+                            &geo,
+                            &game.sim.world.provinces[town.0 as usize],
+                            &game.sim.world,
+                        )
                     });
-                *transform = Transform::from_xyz(100., 0.18, 100.);
+                *transform = Transform::from_translation(crate::camera::ground_position(
+                    &game.sim.world,
+                    statecraft_sim::ProvinceId(town.0),
+                ));
             } else if let Some(p) = game.sim.world.provinces.get(town.0 as usize) {
                 commands.entity(entity).despawn_children();
                 let mut at = map_point(p.center);
@@ -426,14 +409,14 @@ pub fn sync_scene(
             };
             let signature = (p.industries, p.construction.is_some());
             if game.detail
-                && town.0 == game.selected.0
+                && p.owner == game.sim.world.player()
                 && !cache.signatures.is_empty()
                 && cache.signatures.get(town.0 as usize) != Some(&signature)
             {
                 commands
                     .entity(entity)
                     .despawn_children()
-                    .with_children(|parent| spawn_town(parent, &geo, p));
+                    .with_children(|parent| spawn_town(parent, &geo, p, &game.sim.world));
             }
         }
         cache

@@ -3,6 +3,7 @@ mod camera;
 mod coast;
 mod earth;
 mod landscape;
+mod navigation;
 mod performance;
 mod region;
 mod runtime;
@@ -20,13 +21,24 @@ use std::time::Duration;
 
 fn main() {
     let options = Options::parse();
-    let game = Game::open(&options);
+    let mut game = Game::open(&options);
+    if !options.smoke {
+        game.detail = false;
+        let _ = options.world_view;
+    }
     let mut rig = camera::Rig::for_world(&game.sim.world);
-    if options.focus_country.is_some() {
+    if game.detail {
+        rig.focus(&game);
+    }
+    if options.focus_country.is_some() && !game.detail {
         rig.focus_selected(&game);
     }
-    App::new()
-        .insert_resource(ClearColor(Color::srgb_u8(17, 31, 40)))
+    let mut navigation = navigation::Navigation::default();
+    if options.capture_panel {
+        navigation.open(navigation::Screen::Economy);
+    }
+    let mut app = App::new();
+    app.insert_resource(ClearColor(Color::srgb_u8(32, 32, 29)))
         .insert_resource(WinitSettings {
             focused_mode: UpdateMode::reactive(Duration::from_secs_f64(1.0 / 30.0)),
             unfocused_mode: UpdateMode::reactive_low_power(Duration::from_secs(1)),
@@ -35,6 +47,7 @@ fn main() {
         .insert_resource(rig)
         .insert_resource(options)
         .init_resource::<Intents>()
+        .insert_resource(navigation)
         .init_resource::<branding::BrandState>()
         .init_resource::<GameClock>()
         .init_resource::<Telemetry>()
@@ -44,10 +57,10 @@ fn main() {
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "StateCraft — Earth / Fictional Nations".into(),
-                resolution: WindowResolution::new(1440, 900),
+                resolution: WindowResolution::new(1366, 768),
                 resize_constraints: bevy::window::WindowResizeConstraints {
-                    min_width: 1280.0,
-                    min_height: 820.0,
+                    min_width: 1024.0,
+                    min_height: 768.0,
                     ..default()
                 },
                 present_mode: PresentMode::AutoVsync,
@@ -61,6 +74,7 @@ fn main() {
             (
                 scene::setup,
                 ui::setup,
+                ui::setup_labels,
                 branding::setup,
                 settlements::labels,
             )
@@ -83,6 +97,7 @@ fn main() {
                 settlements::update,
                 scene::animate_cargo,
                 ui::refresh,
+                ui::refresh_labels,
                 ui::button_colors,
                 ui::label_buttons,
                 branding::refresh,
@@ -91,5 +106,43 @@ fn main() {
             )
                 .chain(),
         )
-        .run();
+        .add_systems(Update, ui::workspace.after(ui::refresh));
+    {
+        let registry = app
+            .world_mut()
+            .resource_mut::<bevy::asset::io::embedded::EmbeddedAssetRegistry>();
+        registry.insert_asset(
+            std::path::PathBuf::new(),
+            std::path::Path::new("statecraft/kenney/factory.glb"),
+            include_bytes!("../../../assets/kenney/factory.glb"),
+        );
+        registry.insert_asset(
+            std::path::PathBuf::new(),
+            std::path::Path::new("statecraft/kenney/Textures/colormap.png"),
+            include_bytes!("../../../assets/kenney/Textures/colormap.png"),
+        );
+    }
+    // The minimal feature set does not enable global reflection auto-registration.
+    // Register the component vocabulary carried by our static Kenney glTF scenes.
+    app.register_type::<Transform>()
+        .register_type::<GlobalTransform>()
+        .register_type::<bevy::transform::components::TransformTreeChanged>()
+        .register_type::<Visibility>()
+        .register_type::<InheritedVisibility>()
+        .register_type::<ViewVisibility>()
+        .register_type::<bevy::camera::visibility::VisibilityClass>()
+        .register_type::<Name>()
+        .register_type::<ChildOf>()
+        .register_type::<Children>()
+        .register_type::<Mesh3d>()
+        .register_type::<MeshMaterial3d<StandardMaterial>>()
+        .register_type::<bevy::camera::primitives::Aabb>()
+        .register_type::<bevy::gltf::GltfExtras>()
+        .register_type::<bevy::gltf::GltfMeshExtras>()
+        .register_type::<bevy::gltf::GltfMaterialExtras>()
+        .register_type::<bevy::gltf::GltfSceneExtras>()
+        .register_type::<bevy::gltf::GltfSceneName>()
+        .register_type::<bevy::gltf::GltfMeshName>()
+        .register_type::<bevy::gltf::GltfMaterialName>();
+    app.run();
 }

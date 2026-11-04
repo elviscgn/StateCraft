@@ -191,3 +191,34 @@ physics, a plugin stack or an asset processor. References:
 Remaining deliberate limits are listed in the [roadmap](roadmap.md). Avoid scaling
 these initial five-good constants to 104 goods before local transport, actor
 budgets, richer recipes and a versioned content registry have been validated.
+
+## Native UI handoff integration (shell milestone)
+
+`navigation.rs` owns management screen, back stack, peek and catalogue state.
+These actions cannot access the camera. `Game.detail` remains the scene selector
+for compatibility (`true` = Ground), separate from panel state. Ground is the
+normal opening scene; `--world` explicitly starts the strategic scene. `G` changes
+scene, `H` peeks, Alt+1–9 opens management destinations, and Esc closes the catalogue
+before the panel. Pager/Tab and All/A are explicit framing commands. Selection by
+itself no longer resets the ground camera. UI hit regions block ground pointer input.
+
+Work Sans and warm graphite/sun tokens replace the older blue chrome. The top bar
+reads player identity, population, accounts and daily treasury flows from the world.
+Research/stability and unimplemented panels are explicitly unavailable. No mock
+attention counts, income, progression or market numbers are introduced.
+`Country.currency` is display metadata only, with `units` as the legacy-save default;
+new Earth metadata supplies ZSh for Zanzibar. No exchange-rate mechanic is implied.
+
+Ground currently uses the player's province outer contours in a shared uniformly
+scaled national frame. It is a schematic stage, not yet geographic terrain, a
+navigable coast mesh, or a placement validator; polygon holes are not represented.
+Existing capacities use bounded Kenney industrial model samples with embedded glTF
+and texture assets and bundled CC0 notices. These replace the old procedural town
+vocabulary, but do not yet map the complete construction catalogue. Ground paths,
+placement, confirmation, demolition and persistent spatial construction remain the
+next milestone, followed by full management workspaces. The prototype has not been
+ported into the native executable.
+
+`--capture-panel` captures Economy over the current scene; `--capture` continues to
+write an isolated native PNG and exit. No short native check establishes sustained
+frame rate, energy use or thermal behavior.
