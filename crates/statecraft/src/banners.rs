@@ -163,7 +163,21 @@ pub fn layout(
     // Give the player's country priority, then use country IDs. ECS order is incidental.
     let mut order: Vec<_> = banners.iter_mut().collect();
     order.sort_by_key(|(b, ..)| (b.country != game.sim.world.player(), b.country.0));
-    let mut taken = Vec::new();
+    // Country names sit at their catalogue anchors; banners keep clear of them.
+    let mut taken: Vec<Rect> = Vec::new();
+    if show {
+        for c in &game.sim.world.countries {
+            if let Some(at) = crate::earth::country_label(&game.sim.world, c.id.0) {
+                let x = nearest_copy(at.x, rig.target.x);
+                if let Ok(screen) = camera
+                    .0
+                    .world_to_viewport(camera.1, Vec3::new(x, 0.12, at.y))
+                {
+                    taken.push(Rect::from_center_size(screen, Vec2::new(150., 34.)));
+                }
+            }
+        }
+    }
     for (banner, computed, mut node, mut visibility) in order {
         let mut next = Visibility::Hidden;
         let extent = computed.size() * computed.inverse_scale_factor();
