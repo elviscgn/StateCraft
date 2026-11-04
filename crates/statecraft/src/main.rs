@@ -2,6 +2,9 @@ mod branding;
 mod camera;
 mod coast;
 mod earth;
+mod ground;
+mod icons;
+mod kenney;
 mod landscape;
 mod navigation;
 mod performance;
@@ -23,8 +26,7 @@ fn main() {
     let options = Options::parse();
     let mut game = Game::open(&options);
     if !options.smoke {
-        game.detail = false;
-        let _ = options.world_view;
+        game.detail = !options.world_view;
     }
     let mut rig = camera::Rig::for_world(&game.sim.world);
     if game.detail {
@@ -33,6 +35,7 @@ fn main() {
     if options.focus_country.is_some() && !game.detail {
         rig.focus_selected(&game);
     }
+    let capture_scale = options.still();
     let mut navigation = navigation::Navigation::default();
     if options.capture_panel {
         navigation.open(navigation::Screen::Economy);
@@ -56,11 +59,17 @@ fn main() {
         .init_resource::<landscape::MapStyle>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "StateCraft — Earth / Fictional Nations".into(),
-                resolution: WindowResolution::new(1366, 768),
+                title: "StateCraft".into(),
+                visible: !capture_scale,
+                focused: !capture_scale,
+                resolution: if capture_scale {
+                    WindowResolution::new(1440, 900).with_scale_factor_override(1.)
+                } else {
+                    WindowResolution::new(1440, 900)
+                },
                 resize_constraints: bevy::window::WindowResizeConstraints {
-                    min_width: 1024.0,
-                    min_height: 768.0,
+                    min_width: if capture_scale { 320. } else { 1024. },
+                    min_height: if capture_scale { 240. } else { 768. },
                     ..default()
                 },
                 present_mode: PresentMode::AutoVsync,
@@ -73,6 +82,9 @@ fn main() {
             Startup,
             (
                 scene::setup,
+                kenney::setup,
+                ground::setup,
+                icons::setup,
                 ui::setup,
                 ui::setup_labels,
                 branding::setup,
@@ -90,13 +102,13 @@ fn main() {
                 apply_intents,
                 drive_simulation,
                 camera::control,
-                scene::sync_scene,
+                (scene::sync_scene, ground::sync).chain(),
                 landscape::update,
                 earth::update,
                 region::update,
                 settlements::update,
                 scene::animate_cargo,
-                ui::refresh,
+                (ui::responsive, ui::refresh).chain(),
                 ui::refresh_labels,
                 ui::button_colors,
                 ui::label_buttons,
@@ -106,22 +118,11 @@ fn main() {
             )
                 .chain(),
         )
-        .add_systems(Update, ui::workspace.after(ui::refresh));
-    {
-        let registry = app
-            .world_mut()
-            .resource_mut::<bevy::asset::io::embedded::EmbeddedAssetRegistry>();
-        registry.insert_asset(
-            std::path::PathBuf::new(),
-            std::path::Path::new("statecraft/kenney/factory.glb"),
-            include_bytes!("../../../assets/kenney/factory.glb"),
+        .add_systems(
+            Update,
+            (ui::workspace, ui::scrolling).chain().after(ui::refresh),
         );
-        registry.insert_asset(
-            std::path::PathBuf::new(),
-            std::path::Path::new("statecraft/kenney/Textures/colormap.png"),
-            include_bytes!("../../../assets/kenney/Textures/colormap.png"),
-        );
-    }
+    kenney::register(&mut app);
     // The minimal feature set does not enable global reflection auto-registration.
     // Register the component vocabulary carried by our static Kenney glTF scenes.
     app.register_type::<Transform>()

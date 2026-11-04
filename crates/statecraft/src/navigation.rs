@@ -1,6 +1,6 @@
-//! Panel routing is presentation-only: it has no access to the scene camera.
+//! Dock navigation owns no camera, province, or simulation state.
 use bevy::prelude::*;
-
+use statecraft_sim::Good;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Country,
@@ -29,32 +29,86 @@ impl Screen {
         match self {
             Self::Country => "Country",
             Self::Provinces => "Provinces",
-            Self::Economy => "Economy",
-            Self::Trade => "Trade",
-            Self::Companies => "Companies",
+            Self::Economy | Self::Trade | Self::Companies => "Economy",
             Self::Diplomacy => "Diplomacy",
             Self::Military => "Military",
             Self::Technology => "Technology",
             Self::Skills => "Skills",
         }
     }
+    pub fn subtitle(self) -> &'static str {
+        match self {
+            Self::Country => "Treasury, budget and people",
+            Self::Provinces => "Pick a province, then inspect its works and shortages",
+            Self::Economy | Self::Trade | Self::Companies => {
+                "Production, markets, trade and companies"
+            }
+            Self::Diplomacy => "Relations, blocs and claims",
+            Self::Military => "Forces, supply and disputes",
+            Self::Technology => "National research",
+            Self::Skills => "National capabilities and country upgrades",
+        }
+    }
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Country => "country",
+            Self::Provinces => "provinces",
+            Self::Economy => "economy",
+            Self::Trade => "trade",
+            Self::Companies => "companies",
+            Self::Diplomacy => "diplomacy",
+            Self::Military => "military",
+            Self::Technology => "research",
+            Self::Skills => "skills",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Page {
+    pub screen: Screen,
+    pub tab: u8,
 }
 #[derive(Resource, Default)]
 pub struct Navigation {
     pub screen: Option<Screen>,
+    pub tab: u8,
     pub peek: bool,
-    pub history: Vec<Screen>,
+    pub history: Vec<Page>,
     pub catalogue: Option<u8>,
+    pub good: Option<Good>,
+    pub activity: bool,
 }
 impl Navigation {
+    pub fn page(&self) -> Option<Page> {
+        self.screen.map(|screen| Page {
+            screen,
+            tab: self.tab,
+        })
+    }
     pub fn open(&mut self, screen: Screen) {
-        if self.screen != Some(screen) {
-            if let Some(old) = self.screen {
-                self.history.push(old);
+        let (screen, tab) = match screen {
+            Screen::Trade => (Screen::Economy, 3),
+            Screen::Companies => (Screen::Economy, 4),
+            s => (s, 0),
+        };
+        self.open_tab(screen, tab);
+    }
+    pub fn open_tab(&mut self, screen: Screen, tab: u8) {
+        if self.page() != Some(Page { screen, tab }) {
+            if let Some(page) = self.page() {
+                self.history.push(page);
             }
             self.screen = Some(screen);
+            self.tab = tab;
         }
         self.peek = false;
+    }
+    pub fn rail_screen(&self) -> Option<Screen> {
+        match (self.screen, self.tab) {
+            (Some(Screen::Economy), 3) => Some(Screen::Trade),
+            (Some(Screen::Economy), 4) => Some(Screen::Companies),
+            (s, _) => s,
+        }
     }
     pub fn close(&mut self) {
         self.screen = None;
@@ -62,28 +116,38 @@ impl Navigation {
         self.peek = false;
     }
     pub fn back(&mut self) {
-        self.screen = self.history.pop();
+        if let Some(page) = self.history.pop() {
+            self.screen = Some(page.screen);
+            self.tab = page.tab;
+        } else {
+            self.screen = None;
+        }
         self.peek = false;
+    }
+    pub fn panel_width(&self, size: Vec2) -> f32 {
+        (size.x - 176. - 340.).clamp(480., 880.)
     }
     pub fn covers(&self, p: Vec2, size: Vec2) -> bool {
         p.x < 176.
             || p.y < 56.
-            || (p.y < 120. && p.x > size.x * 0.45 && p.x < size.x * 0.8)
-            || (self.screen.is_some() && !self.peek && p.x < (size.x - 340.).min(1056.))
-            || p.y > size.y - if self.catalogue.is_some() { 190. } else { 64. }
+            || (p.y < 124. && p.x > size.x * 0.45 && p.x < size.x * 0.8)
+            || (self.screen.is_some() && !self.peek && p.x < 176. + self.panel_width(size))
+            || (self.activity && p.x > size.x - 320. && p.y < 460.)
+            || p.y > size.y - if self.catalogue.is_some() { 200. } else { 64. }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn deep_links_have_a_back_stack() {
+    fn deep_links_and_economy_shortcuts_restore_the_previous_tab() {
         let mut nav = Navigation::default();
         nav.open(Screen::Country);
         nav.open(Screen::Economy);
         nav.open(Screen::Trade);
+        assert_eq!(nav.rail_screen(), Some(Screen::Trade));
         nav.back();
-        assert_eq!(nav.screen, Some(Screen::Economy));
+        assert_eq!(nav.rail_screen(), Some(Screen::Economy));
         nav.close();
         assert!(nav.history.is_empty());
     }

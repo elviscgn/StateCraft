@@ -213,6 +213,8 @@ pub struct CountryReport {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Country {
+    #[serde(default)]
+    pub flag: String,
     /// Display denomination only; exchange and conversion rules are not modelled.
     #[serde(default = "default_currency")]
     pub currency: String,

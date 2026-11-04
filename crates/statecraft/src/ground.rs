@@ -1,0 +1,633 @@
+//! The national ground stage. Geography and decorative scenery never grant capacity.
+use crate::{camera, kenney::Models, runtime::Game};
+use bevy::{asset::RenderAssetUsages, prelude::*, render::render_resource::PrimitiveTopology};
+use statecraft_sim::{Build, CountryId, Industry, ProvinceId, World};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone)]
+pub struct Island {
+    pub province: ProvinceId,
+    pub ring: Vec<Vec2>,
+}
+#[derive(Resource, Clone, Default)]
+pub struct Land {
+    pub islands: Vec<Island>,
+    anchors: BTreeMap<u16, Vec2>,
+}
+impl Land {
+    pub fn from_world(w: &World) -> Self {
+        let mut cells: BTreeMap<u16, Vec<[Vec2; 4]>> = BTreeMap::new();
+        if crate::earth::enabled(w) {
+            crate::coast::cells(|id, cell| {
+                if w.provinces
+                    .get(id.0 as usize)
+                    .is_some_and(|p| p.owner == w.player())
+                {
+                    cells.entry(id.0).or_default().push(cell);
+                }
+            });
+        }
+        let mut islands = Vec::new();
+        for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+            let rings = if let Some(cells) = cells.get(&p.id.0) {
+                contours(cells)
+            } else {
+                camera::ground_rings(p)
+            };
+            for ring in rings {
+                let ring: Vec<_> = ring
+                    .into_iter()
+                    .map(|q| {
+                        let p = camera::ground_projection(w, q);
+                        Vec2::new(p.x, p.z)
+                    })
+                    .collect();
+                if ring.len() >= 3 && area(&ring).abs() > 0.025 {
+                    islands.push(Island {
+                        province: p.id,
+                        ring,
+                    });
+                }
+            }
+        }
+        let mut land = Self {
+            islands,
+            anchors: BTreeMap::new(),
+        };
+        for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+            let at = camera::ground_position(w, p.id);
+            let anchor = land.nearest(Vec2::new(at.x, at.z), p.id, 0.3);
+            land.anchors.insert(p.id.0, anchor);
+        }
+        land
+    }
+    pub fn anchor(&self, id: ProvinceId) -> Vec2 {
+        *self.anchors.get(&id.0).unwrap_or(&Vec2::splat(100.))
+    }
+    pub fn province(&self, p: Vec2) -> Option<ProvinceId> {
+        self.islands
+            .iter()
+            .find(|s| inside(p, &s.ring))
+            .map(|s| s.province)
+    }
+    pub fn clearance(&self, p: Vec2) -> f32 {
+        if self.province(p).is_none() {
+            return 0.;
+        }
+        self.islands
+            .iter()
+            .flat_map(|s| {
+                s.ring
+                    .iter()
+                    .zip(s.ring.iter().cycle().skip(1))
+                    .take(s.ring.len())
+            })
+            .map(|(a, b)| {
+                let t =
+                    ((p - *a).dot(*b - *a) / b.distance_squared(*a).max(0.000001)).clamp(0., 1.);
+                p.distance(a.lerp(*b, t))
+            })
+            .fold(f32::MAX, f32::min)
+    }
+    pub fn nearest(&self, desired: Vec2, province: ProvinceId, margin: f32) -> Vec2 {
+        let mut best = (f32::MAX, desired);
+        for island in self.islands.iter().filter(|i| i.province == province) {
+            let (lo, hi) = bounds(&island.ring);
+            for y in 0..=((hi.y - lo.y) / 0.1).ceil() as usize {
+                for x in 0..=((hi.x - lo.x) / 0.1).ceil() as usize {
+                    let p = lo + Vec2::new(x as f32, y as f32) * 0.1;
+                    let d = p.distance_squared(desired);
+                    if d < best.0 && self.clearance(p) >= margin {
+                        best = (d, p);
+                    }
+                }
+            }
+        }
+        best.1
+    }
+}
+fn area(ring: &[Vec2]) -> f32 {
+    ring.iter()
+        .zip(ring.iter().cycle().skip(1))
+        .take(ring.len())
+        .map(|(a, b)| a.perp_dot(*b))
+        .sum::<f32>()
+        * 0.5
+}
+fn inside(p: Vec2, ring: &[Vec2]) -> bool {
+    let mut hit = false;
+    for (a, b) in ring
+        .iter()
+        .zip(ring.iter().cycle().skip(1))
+        .take(ring.len())
+    {
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            hit = !hit;
+        }
+    }
+    hit
+}
+fn bounds(ring: &[Vec2]) -> (Vec2, Vec2) {
+    ring.iter().fold(
+        (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+        |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+    )
+}
+fn contours(cells: &[[Vec2; 4]]) -> Vec<Vec<Vec2>> {
+    type Point = (i32, i32);
+    let quantize = |p: Vec2| ((p.x * 512.).round() as i32, (p.y * 512.).round() as i32);
+    let mut edges = BTreeSet::<(Point, Point)>::new();
+    for cell in cells {
+        for i in 0..4 {
+            let a = quantize(cell[i]);
+            let b = quantize(cell[(i + 1) % 4]);
+            if !edges.remove(&(b, a)) {
+                edges.insert((a, b));
+            }
+        }
+    }
+    let mut result = Vec::new();
+    while let Some(&(a, b)) = edges.first() {
+        edges.remove(&(a, b));
+        let mut ring = vec![a, b];
+        let mut current = b;
+        while current != a {
+            let next = edges
+                .range((current, (i32::MIN, i32::MIN))..=(current, (i32::MAX, i32::MAX)))
+                .next()
+                .copied();
+            let Some((_, next)) = next else {
+                break;
+            };
+            edges.remove(&(current, next));
+            current = next;
+            ring.push(current);
+        }
+        if current == a && ring.len() > 4 {
+            ring.pop();
+            let points: Vec<_> = ring
+                .into_iter()
+                .map(|(x, y)| Vec2::new(x as f32, y as f32) / 512.)
+                .collect();
+            // Positive loops are land; small enclosed water loops are kept out of scenery.
+            if area(&points) > 0. {
+                result.push(smooth(&points));
+            }
+        }
+    }
+    result
+}
+fn smooth(ring: &[Vec2]) -> Vec<Vec2> {
+    let mut points = ring.to_vec();
+    // Remove collinear raster corners before applying a bounded two-pass corner cut.
+    points = points
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| {
+            let a = points[(*i + points.len() - 1) % points.len()];
+            let b = points[(*i + 1) % points.len()];
+            (**p - a).perp_dot(b - **p).abs() > 0.00000001
+        })
+        .map(|(_, p)| *p)
+        .collect();
+    for _ in 0..2 {
+        points = points
+            .iter()
+            .zip(points.iter().cycle().skip(1))
+            .take(points.len())
+            .flat_map(|(a, b)| [a.lerp(*b, 0.25), a.lerp(*b, 0.75)])
+            .collect();
+    }
+    points
+}
+#[derive(Default)]
+struct Batch {
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    colors: Vec<[f32; 4]>,
+}
+impl Batch {
+    fn triangle(&mut self, t: [Vec3; 3], color: Color) {
+        let normal = (t[1] - t[0])
+            .cross(t[2] - t[0])
+            .normalize_or_zero()
+            .to_array();
+        for p in t {
+            self.positions.push(p.to_array());
+            self.normals.push(normal);
+            self.colors.push(color.to_linear().to_f32_array());
+        }
+    }
+    fn polygon(&mut self, ring: &[Vec2], height: f32, color: Color) {
+        let flat: Vec<_> = ring.iter().flat_map(|p| [p.x as f64, p.y as f64]).collect();
+        if let Ok(indices) = earcutr::earcut(&flat, &[], 2) {
+            for t in indices.chunks_exact(3) {
+                let mut tri =
+                    [ring[t[0]], ring[t[1]], ring[t[2]]].map(|p| Vec3::new(p.x, height, p.y));
+                if (tri[1] - tri[0]).cross(tri[2] - tri[0]).y < 0. {
+                    tri.swap(1, 2);
+                }
+                self.triangle(tri, color);
+            }
+        }
+    }
+    fn line(&mut self, a: Vec2, b: Vec2, width: f32, height: f32, color: Color) {
+        let s = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero() * width * 0.5;
+        let q = [a - s, a + s, b + s, b - s].map(|p| Vec3::new(p.x, height, p.y));
+        self.triangle([q[0], q[1], q[2]], color);
+        self.triangle([q[0], q[2], q[3]], color);
+    }
+    fn mesh(self) -> Mesh {
+        Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+    }
+}
+fn offset(ring: &[Vec2], distance: f32) -> Vec<Vec2> {
+    let sign = area(ring).signum();
+    ring.iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let prev = ring[(i + ring.len() - 1) % ring.len()];
+            let next = ring[(i + 1) % ring.len()];
+            let d = (next - prev).normalize_or_zero();
+            *p + Vec2::new(d.y, -d.x) * distance * sign
+        })
+        .collect()
+}
+#[derive(Component)]
+pub struct GroundRoot;
+#[derive(Component)]
+pub(crate) struct Facilities;
+#[derive(Resource, Default)]
+pub(crate) struct GroundCache {
+    owner: Option<CountryId>,
+    revision: u64,
+    signature: Vec<([u16; 5], Option<Build>, u8)>,
+}
+fn terrain(
+    parent: &mut ChildSpawnerCommands,
+    land: &Land,
+    meshes: &mut Assets<Mesh>,
+    material: &Handle<StandardMaterial>,
+) {
+    let mut batch = Batch::default();
+    for i in -60..=60 {
+        let d = i as f32 * 0.6;
+        batch.line(
+            Vec2::new(100. + d, 64.),
+            Vec2::new(100. + d, 136.),
+            0.012,
+            -0.10,
+            Color::srgb_u8(46, 47, 41),
+        );
+        batch.line(
+            Vec2::new(64., 100. + d),
+            Vec2::new(136., 100. + d),
+            0.012,
+            -0.10,
+            Color::srgb_u8(46, 47, 41),
+        );
+    }
+    for island in &land.islands {
+        for (distance, height, color) in [
+            (0.32, -0.08, [41, 44, 37]),
+            (0.20, -0.06, [47, 49, 41]),
+            (0.10, -0.03, [56, 58, 47]),
+        ] {
+            batch.polygon(
+                &offset(&island.ring, distance),
+                height,
+                Color::srgb_u8(color[0], color[1], color[2]),
+            );
+        }
+        for (a, b) in island
+            .ring
+            .iter()
+            .zip(island.ring.iter().cycle().skip(1))
+            .take(island.ring.len())
+        {
+            let q = [
+                Vec3::new(a.x, -0.02, a.y),
+                Vec3::new(b.x, -0.02, b.y),
+                Vec3::new(b.x, 0.18, b.y),
+                Vec3::new(a.x, 0.18, a.y),
+            ];
+            batch.triangle([q[0], q[1], q[2]], Color::srgb_u8(54, 51, 39));
+            batch.triangle([q[0], q[2], q[3]], Color::srgb_u8(54, 51, 39));
+        }
+        batch.polygon(&island.ring, 0.18, Color::srgb_u8(77, 80, 63));
+        // A narrow coastal lip makes the land edge readable at the national scale.
+        for (a, b) in island
+            .ring
+            .iter()
+            .zip(island.ring.iter().cycle().skip(1))
+            .take(island.ring.len())
+        {
+            batch.line(*a, *b, 0.025, 0.181, Color::srgb_u8(113, 111, 80));
+        }
+    }
+    parent.spawn((
+        Mesh3d(meshes.add(batch.mesh())),
+        MeshMaterial3d(material.clone()),
+    ));
+}
+fn scenery(
+    parent: &mut ChildSpawnerCommands,
+    land: &Land,
+    models: &Models,
+    w: &World,
+    meshes: &mut Assets<Mesh>,
+    material: &Handle<StandardMaterial>,
+) {
+    let mut streets = Batch::default();
+    let mut settlements = Vec::new();
+    for s in w
+        .settlements
+        .iter()
+        .filter(|s| w.provinces[s.province.0 as usize].owner == w.player())
+    {
+        let at =
+            camera::ground_projection(w, Vec2::from_array(s.position.map(|v| v as f32 / 100.)));
+        let center = land.nearest(Vec2::new(at.x, at.z), s.province, 0.3);
+        settlements.push(center);
+        let count = (s.population / 20).clamp(4, 64);
+        for i in 0..count {
+            let at = center
+                + Vec2::new((i % 6) as f32 - 2.5, (i / 6) as f32 - 2.) * Vec2::new(0.19, 0.23);
+            if land.clearance(at) < 0.12 {
+                continue;
+            }
+            let key = ["house-a", "house-b", "house-c"][i as usize % 3];
+            models.get(key).spawn(
+                parent,
+                Transform::from_xyz(at.x, 0.19, at.y)
+                    .with_scale(Vec3::splat(0.085))
+                    .with_rotation(Quat::from_rotation_y(if i % 2 == 0 {
+                        0.
+                    } else {
+                        std::f32::consts::PI
+                    })),
+            );
+        }
+        for i in -2..=2 {
+            let a = center + Vec2::new(-0.6, i as f32 * 0.23);
+            let b = center + Vec2::new(0.6, i as f32 * 0.23);
+            if land.clearance(a) > 0.03 && land.clearance(b) > 0.03 {
+                streets.line(a, b, 0.042, 0.185, Color::srgb_u8(137, 129, 102));
+            }
+        }
+    }
+    for island in &land.islands {
+        let (lo, hi) = bounds(&island.ring);
+        let rows = ((hi.y - lo.y) / 0.24).ceil() as i32;
+        let cols = ((hi.x - lo.x) / 0.24).ceil() as i32;
+        for y in 0..rows {
+            for x in 0..cols {
+                let seed = (x as u32).wrapping_mul(73856093) ^ (y as u32).wrapping_mul(19349663);
+                if seed.is_multiple_of(5) {
+                    continue;
+                }
+                let jitter = Vec2::new((seed % 97) as f32 / 97., ((seed / 97) % 89) as f32 / 89.);
+                let at = lo + (Vec2::new(x as f32, y as f32) + jitter) * 0.24;
+                if land.clearance(at) < 0.09 || settlements.iter().any(|c| c.distance(at) < 0.85) {
+                    continue;
+                }
+                let key = if seed.is_multiple_of(7) {
+                    "rock"
+                } else if seed.is_multiple_of(3) {
+                    "palm"
+                } else {
+                    "oak"
+                };
+                let scale = if key == "rock" {
+                    0.065
+                } else {
+                    0.10 + (seed % 4) as f32 * 0.012
+                };
+                models.get(key).spawn(
+                    parent,
+                    Transform::from_xyz(at.x, 0.18, at.y)
+                        .with_scale(Vec3::splat(scale))
+                        .with_rotation(Quat::from_rotation_y(seed as f32)),
+                );
+            }
+        }
+    }
+    parent.spawn((
+        Mesh3d(meshes.add(streets.mesh())),
+        MeshMaterial3d(material.clone()),
+    ));
+}
+pub fn facility_sites(w: &World, land: &Land) -> Vec<(ProvinceId, Build, Vec2)> {
+    let mut result = Vec::new();
+    for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+        let at = camera::ground_position(w, p.id);
+        let center = land.nearest(Vec2::new(at.x, at.z), p.id, 0.3);
+        let mut index = 0;
+        for industry in Industry::ALL {
+            for _ in 0..p.industries[industry.index()].min(12) {
+                let desired = center
+                    + Vec2::new(
+                        if index % 2 == 0 { 0.65 } else { -0.65 },
+                        0.7 + (index / 2) as f32 * 0.6,
+                    );
+                let point = land.nearest(desired, p.id, 0.21);
+                result.push((p.id, Build::Industry(industry), point));
+                index += 1;
+            }
+        }
+        if p.grid_level > 0 {
+            result.push((
+                p.id,
+                Build::Grid,
+                land.nearest(center + Vec2::Y * 2.5, p.id, 0.15),
+            ));
+        }
+    }
+    result
+}
+pub fn model_key(build: Build) -> &'static str {
+    match build {
+        Build::Industry(Industry::Farm) => "wheat",
+        Build::Industry(Industry::Mine) => "rock",
+        Build::Industry(Industry::FoodWorks) => "food-works",
+        Build::Industry(Industry::SteelWorks) => "steel-works",
+        Build::Industry(Industry::ToolWorks) => "tools-works",
+        Build::Grid => "power",
+    }
+}
+fn facilities(parent: &mut ChildSpawnerCommands, w: &World, land: &Land, models: &Models) {
+    for (_, build, at) in facility_sites(w, land) {
+        if build == Build::Industry(Industry::Farm) {
+            for y in 0..4 {
+                for x in 0..4 {
+                    let p = at + Vec2::new(x as f32 - 1.5, y as f32 - 1.5) * 0.09;
+                    if land.clearance(p) > 0.04 {
+                        models.get("wheat").spawn(
+                            parent,
+                            Transform::from_xyz(p.x, 0.19, p.y).with_scale(Vec3::splat(0.15)),
+                        );
+                    }
+                }
+            }
+        } else {
+            models.get(model_key(build)).spawn(
+                parent,
+                Transform::from_xyz(at.x, 0.19, at.y).with_scale(Vec3::splat(0.17)),
+            );
+        }
+    }
+}
+pub fn setup(
+    mut commands: Commands,
+    game: Res<Game>,
+    models: Res<Models>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let land = Land::from_world(&game.sim.world);
+    let material = materials.add(StandardMaterial {
+        unlit: true,
+        ..default()
+    });
+    commands
+        .spawn((Transform::default(), Visibility::default(), GroundRoot))
+        .with_children(|root| {
+            terrain(root, &land, &mut meshes, &material);
+            scenery(
+                root,
+                &land,
+                &models,
+                &game.sim.world,
+                &mut meshes,
+                &material,
+            );
+        });
+    commands
+        .spawn((
+            Transform::default(),
+            Visibility::default(),
+            GroundRoot,
+            Facilities,
+        ))
+        .with_children(|root| facilities(root, &game.sim.world, &land, &models));
+    commands.insert_resource(land);
+    commands.init_resource::<GroundCache>();
+}
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn sync(
+    mut commands: Commands,
+    game: Res<Game>,
+    models: Res<Models>,
+    land: Res<Land>,
+    mut cache: ResMut<GroundCache>,
+    mut roots: Query<(Entity, Has<Facilities>, &mut Visibility), With<GroundRoot>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut tinted: Local<BTreeSet<bevy::asset::AssetId<StandardMaterial>>>,
+) {
+    let w = &game.sim.world;
+    let signature: Vec<_> = w
+        .provinces
+        .iter()
+        .filter(|p| p.owner == w.player())
+        .map(|p| {
+            (
+                p.industries,
+                p.construction.as_ref().map(|c| c.build),
+                p.construction.as_ref().map_or(0, |c| c.days_left),
+            )
+        })
+        .collect();
+    let rebuild = cache.owner.is_some()
+        && (cache.owner != Some(w.player()) || cache.revision != game.scene_revision);
+    if rebuild {
+        for (entity, _, _) in &mut roots {
+            commands.entity(entity).despawn();
+        }
+        let next = Land::from_world(w);
+        let material = materials.add(StandardMaterial {
+            unlit: true,
+            ..default()
+        });
+        commands
+            .spawn((Transform::default(), Visibility::default(), GroundRoot))
+            .with_children(|root| {
+                terrain(root, &next, &mut meshes, &material);
+                scenery(root, &next, &models, w, &mut meshes, &material);
+            });
+        commands
+            .spawn((
+                Transform::default(),
+                Visibility::default(),
+                GroundRoot,
+                Facilities,
+            ))
+            .with_children(|root| facilities(root, w, &next, &models));
+        commands.insert_resource(next);
+    } else if cache.signature != signature {
+        for (entity, fac, _) in &mut roots {
+            if fac {
+                commands
+                    .entity(entity)
+                    .despawn_children()
+                    .with_children(|root| facilities(root, w, &land, &models));
+            }
+        }
+    }
+    for (_, _, mut v) in &mut roots {
+        v.set_if_neq(if game.detail {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+    cache.owner = Some(w.player());
+    cache.revision = game.scene_revision;
+    cache.signature = signature;
+    // Recolour only presentation materials; the original CC0 files remain unchanged.
+    for (key, model) in &models.entries {
+        for (part, (_, handle)) in model.parts.iter().enumerate() {
+            if tinted.contains(&handle.id()) {
+                continue;
+            }
+            if let Some(mut mat) = materials.get_mut(handle) {
+                mat.metallic = 0.;
+                mat.perceptual_roughness = 1.;
+                mat.base_color_texture = None;
+                mat.unlit = false;
+                let rgb = match (*key, part) {
+                    ("oak" | "palm", 0) => [87, 131, 84],
+                    ("oak" | "palm", _) => [121, 107, 74],
+                    ("wheat", 0) => [156, 164, 93],
+                    ("wheat", _) => [122, 140, 74],
+                    ("rock", _) => [125, 125, 106],
+                    ("house-a", _) => [185, 182, 160],
+                    ("house-b", _) => [160, 169, 152],
+                    ("house-c", _) => [197, 188, 166],
+                    (_, 0) => [168, 173, 155],
+                    (_, _) => [102, 112, 104],
+                };
+                mat.base_color = Color::srgb_u8(rgb[0], rgb[1], rgb[2]);
+                tinted.insert(handle.id());
+            }
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn coastal_contours_form_real_land_and_keep_islands_separate() {
+        let w = statecraft_sim::earth_world();
+        let land = Land::from_world(&w);
+        assert!(land.islands.len() >= 2);
+        assert!(land.islands.iter().all(|i| area(&i.ring).abs() > 0.025));
+        assert!(land.province(Vec2::new(80., 80.)).is_none());
+    }
+}

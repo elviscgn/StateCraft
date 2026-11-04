@@ -3,13 +3,24 @@ use crate::{camera::Rig, runtime::Game};
 use bevy::{asset::RenderAssetUsages, prelude::*, render::render_resource::PrimitiveTopology};
 use statecraft_sim::World;
 
-#[derive(Resource, Default)]
+#[derive(Resource)]
 pub struct MapStyle {
     pub(crate) mode: u8,
     bucket: i32,
     selected: u16,
     owners: Vec<u16>,
     revision: u64,
+}
+impl Default for MapStyle {
+    fn default() -> Self {
+        Self {
+            mode: 1,
+            bucket: -1,
+            selected: 0,
+            owners: Vec::new(),
+            revision: 0,
+        }
+    }
 }
 #[derive(Component)]
 pub struct Patch {

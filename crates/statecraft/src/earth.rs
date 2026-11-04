@@ -11,6 +11,11 @@ pub struct EarthBorders;
 pub struct EarthSelection;
 #[derive(Component)]
 pub struct EarthMarker(pub usize);
+#[derive(Resource)]
+pub struct WorldSurface {
+    material: Handle<StandardMaterial>,
+    texture: Handle<Image>,
+}
 #[derive(Resource, Default)]
 pub struct EarthCache {
     owners: Vec<u16>,
@@ -82,7 +87,7 @@ fn mesh(points: Vec<[f32; 3]>, colors: Option<Vec<[f32; 4]>>) -> Mesh {
     m
 }
 fn at(p: Vec2, lift: f32) -> [f32; 3] {
-    [p.x, height(p) + lift, p.y]
+    [p.x, lift, p.y]
 }
 fn subdivide(out: &mut Vec<[f32; 3]>, t: [Vec2; 3], depth: u8) {
     if depth > 0
@@ -103,7 +108,7 @@ fn subdivide(out: &mut Vec<[f32; 3]>, t: [Vec2; 3], depth: u8) {
         if (t[1] - t[0]).perp_dot(t[2] - t[0]) > 0. {
             t.swap(1, 2);
         }
-        out.extend(t.map(|p| at(p, 0.0005)));
+        out.extend(t.map(|p| at(p, 0.03)));
     }
 }
 fn province_mesh(p: &statecraft_sim::Province) -> Mesh {
@@ -133,7 +138,16 @@ fn province_mesh(p: &statecraft_sim::Province) -> Mesh {
             );
         }
     }
-    mesh(vertices, None)
+    let colors = vertices
+        .iter()
+        .map(|v| {
+            let grain = ((v[0] * 113.7 + v[2] * 97.3).sin() * 437.3).fract().abs() * 0.035;
+            Color::srgb(0.94 + grain, 0.94 + grain, 0.92 + grain)
+                .to_linear()
+                .to_f32_array()
+        })
+        .collect();
+    mesh(vertices, Some(colors))
 }
 fn ribbon(
     v: &mut Vec<[f32; 3]>,
@@ -145,7 +159,7 @@ fn ribbon(
 ) {
     let side = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero() * width;
     for p in [a - side, a + side, b + side, a - side, b + side, b - side] {
-        v.push(at(p, 0.001));
+        v.push(at(p, 0.05));
         c.push(color);
     }
 }
@@ -154,8 +168,6 @@ fn border_scale(distance: f32) -> f32 {
         0.025
     } else if distance < 12. {
         0.12
-    } else if distance < 25. {
-        0.4
     } else {
         1.
     }
@@ -192,9 +204,6 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
             [0.06, 0.09, 0.08, 1.]
         };
         for i in 0..count {
-            if crate::region::contains(a.lerp(b, (i as f32 + 0.5) / count as f32)) {
-                continue;
-            }
             ribbon(
                 &mut v,
                 &mut c,
@@ -284,6 +293,10 @@ pub fn spawn(
         perceptual_roughness: 1.,
         ..default()
     });
+    root.commands().insert_resource(WorldSurface {
+        material: natural.clone(),
+        texture,
+    });
     // Small tiles supply ordinary frustum culling; no detailed global entities.
     for z in 0..12 {
         for x in 0..24 {
@@ -294,9 +307,6 @@ pub fn spawn(
                         -45. + x as f32 * 3.75 + i as f32 * 0.125,
                         -22.5 + z as f32 * 3.75 + j as f32 * 0.125,
                     );
-                    if crate::region::contains(p + Vec2::splat(0.0625)) {
-                        continue;
-                    }
                     for q in [
                         Vec2::ZERO,
                         Vec2::ONE,
@@ -349,13 +359,18 @@ pub fn spawn(
         MeshMaterial3d(line.clone()),
         EarthSelection,
     ));
-    let disc = meshes.add(Cylinder::new(0.04, 0.015));
+    let disc = meshes.add(Cylinder::new(0.06, 0.015));
+    let marker_material = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(221, 166, 63),
+        unlit: true,
+        ..default()
+    });
     for country in &w.countries {
         if let Some(p) = w.provinces.iter().find(|p| p.owner == country.id) {
             let pt = Vec2::new(p.center[0] as f32 / 100., p.center[1] as f32 / 100.);
             root.spawn((
                 Mesh3d(disc.clone()),
-                MeshMaterial3d(line.clone()),
+                MeshMaterial3d(marker_material.clone()),
                 Transform::from_xyz(pt.x, height(pt) + 0.09, pt.y),
                 EarthMarker(country.id.0 as usize),
             ));
@@ -372,6 +387,7 @@ pub fn update(
     game: Res<Game>,
     rig: Res<Rig>,
     style: Res<crate::landscape::MapStyle>,
+    surface: Option<Res<WorldSurface>>,
     mut cache: ResMut<EarthCache>,
     // Both queries write Visibility. Their filters must prove disjointness to Bevy.
     mut patches: Query<
@@ -392,8 +408,22 @@ pub fn update(
         return;
     }
     let w = &game.sim.world;
+    if let Some(surface) = surface
+        && let Some(mut material) = materials.get_mut(&surface.material)
+    {
+        material.base_color_texture = if matches!(style.mode, 1 | 4) {
+            None
+        } else {
+            Some(surface.texture.clone())
+        };
+        material.base_color = if matches!(style.mode, 1 | 4) {
+            Color::srgb_u8(32, 35, 32)
+        } else {
+            Color::srgb(0.55, 0.52, 0.45)
+        };
+    }
     let blend = match style.mode {
-        1 => 0.63,
+        1 | 4 => 1.,
         2 => 0.02,
         _ => ((rig.distance - 10.) / 100.).clamp(0.08, 0.55),
     };
@@ -408,6 +438,7 @@ pub fn update(
             0
         };
     let regional_active = !game.detail
+        && !matches!(style.mode, 1 | 4)
         && rig.distance < 12.
         && crate::region::contains(Vec2::new(rig.target.x, rig.target.z));
     let changed = cache.owners.len() != w.provinces.len()
@@ -441,7 +472,15 @@ pub fn update(
             if let Some(mut m) = materials.get_mut(&cache.paints[c.id.0 as usize]) {
                 let a = blend + if c.id == selected { 0.10 } else { 0. };
                 let rgb = c.color;
-                let color = Color::srgba_u8(rgb[0], rgb[1], rgb[2], (a.min(0.82) * 255.) as u8);
+                let color = if matches!(style.mode, 1 | 4) {
+                    Color::srgb(
+                        rgb[0] as f32 / 255. * 0.78 + 0.03,
+                        rgb[1] as f32 / 255. * 0.78 + 0.03,
+                        rgb[2] as f32 / 255. * 0.76 + 0.025,
+                    )
+                } else {
+                    Color::srgba_u8(rgb[0], rgb[1], rgb[2], (a.min(0.82) * 255.) as u8)
+                };
                 if m.base_color != color {
                     m.base_color = color;
                 }
@@ -489,11 +528,14 @@ pub fn update(
         cache.regional_active = regional_active;
     }
     for (marker, mut t, mut v) in &mut markers {
-        let scale = (rig.distance * 0.025).clamp(0.2, 3.);
+        let scale = (rig.distance * 0.06).clamp(0.2, 6.);
         if t.scale != Vec3::new(scale, 1., scale) {
             t.scale = Vec3::new(scale, 1., scale);
         }
-        let visible = if game.detail {
+        let visible = if game.detail
+            || (marker.0 != w.player().0 as usize
+                && marker.0 != w.provinces[game.selected.0 as usize].owner.0 as usize)
+        {
             Visibility::Hidden
         } else {
             Visibility::Inherited

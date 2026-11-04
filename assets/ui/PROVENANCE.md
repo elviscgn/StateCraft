@@ -1,0 +1,1 @@
+The SVG icon paths and flag designs are original artwork supplied by the owner in statecraft_handoff.zip, reference/prototype-source.zip, src/ui.jsx, src/Rail.jsx and src/Flag.jsx. PNGs are raster exports of these vectors for Bevy UI; no React code is included in the application. The country flag keys live in the simulation catalog, independently of the UI.

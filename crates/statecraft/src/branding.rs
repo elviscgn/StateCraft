@@ -45,9 +45,9 @@ impl BrandState {
         if self.dark {
             Palette {
                 ink: Color::srgb_u8(240, 237, 230),
-                muted: Color::srgb_u8(185, 180, 170),
+                muted: Color::srgb_u8(143, 139, 128),
                 accent: Color::srgb_u8(221, 166, 63),
-                panel: Color::srgba(0.094, 0.094, 0.086, 0.99),
+                panel: Color::srgb_u8(24, 24, 22),
                 line: Color::srgb_u8(49, 48, 44),
                 button: Color::srgb_u8(33, 32, 29),
                 hover: Color::srgb_u8(48, 46, 40),
@@ -118,13 +118,13 @@ pub fn setup(
         },
         Node {
             position_type: PositionType::Absolute,
-            left: px(20),
-            top: px(18),
-            width: px(38),
-            height: px(30),
+            left: px(16),
+            top: px(13),
+            width: px(34),
+            height: px(27),
             ..default()
         },
-        GlobalZIndex(20),
+        GlobalZIndex(40),
         BrandLogo,
     ));
     let logo = if state.dark {
@@ -382,7 +382,7 @@ pub fn typography(mut text: Query<(&Text, &mut TextFont), Added<TextFont>>) {
         } else if label.0.chars().any(char::is_alphabetic) && label.0 == label.0.to_uppercase() {
             FontWeight::SEMIBOLD
         } else {
-            FontWeight::NORMAL
+            font.weight
         };
     }
 }

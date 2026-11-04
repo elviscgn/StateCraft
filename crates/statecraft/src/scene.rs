@@ -1,9 +1,12 @@
 use crate::{
     camera::{Rig, WorldCamera, map_point},
-    runtime::{Game, GameClock},
+    runtime::{Game, GameClock, Options},
 };
 use bevy::{light::GlobalAmbientLight, prelude::*};
 use statecraft_sim::World as SimWorld;
+
+#[derive(Resource)]
+pub struct CaptureSurface(pub Option<Handle<Image>>);
 
 #[derive(Resource)]
 pub struct Geometry {
@@ -21,7 +24,10 @@ pub(crate) struct StrategicOnly;
 pub(crate) struct MapRoot;
 
 #[derive(Default)]
-pub struct SceneCache { revision:u64, owners:Vec<u16> }
+pub struct SceneCache {
+    revision: u64,
+    owners: Vec<u16>,
+}
 
 fn material(
     materials: &mut Assets<StandardMaterial>,
@@ -43,6 +49,7 @@ pub fn setup(
     mut images: ResMut<Assets<Image>>,
     game: Res<Game>,
     rig: Res<Rig>,
+    options: Res<Options>,
 ) {
     commands.insert_resource(GlobalAmbientLight {
         brightness: 450.0,
@@ -56,17 +63,48 @@ pub fn setup(
         },
         Transform::from_xyz(-15.0, 25.0, 15.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
+    let target = if options.still() {
+        let mut image = Image::new_target_texture(
+            options.capture_size[0],
+            options.capture_size[1],
+            bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+            None,
+        );
+        image.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_SRC;
+        let handle = images.add(image);
+        commands.insert_resource(CaptureSurface(Some(handle.clone())));
+        bevy::camera::RenderTarget::Image(handle.into())
+    } else {
+        commands.insert_resource(CaptureSurface(None));
+        bevy::camera::RenderTarget::default()
+    };
     commands.spawn((
         Camera3d::default(),
+        target.clone(),
         Projection::Orthographic(OrthographicProjection {
-            scaling_mode: bevy::camera::ScalingMode::FixedVertical { viewport_height: 1. },
-            scale: rig.distance, near: 0.1, far: 1000., ..OrthographicProjection::default_3d()
+            scaling_mode: bevy::camera::ScalingMode::FixedVertical {
+                viewport_height: 1.,
+            },
+            scale: rig.distance,
+            near: 0.1,
+            far: 1000.,
+            ..OrthographicProjection::default_3d()
         }),
         rig.transform(),
         WorldCamera,
         Msaa::Sample4,
         bevy::core_pipeline::tonemapping::Tonemapping::None,
         bevy::core_pipeline::tonemapping::DebandDither::Disabled,
+    ));
+    commands.spawn((
+        Camera2d,
+        target,
+        Camera {
+            order: 1,
+            clear_color: ClearColorConfig::None,
+            ..default()
+        },
+        bevy::ui::IsDefaultUiCamera,
     ));
     let texture = Image::from_buffer(
         include_bytes!("../../../assets/world/earth-terrain.jpg"),
@@ -95,7 +133,7 @@ pub fn setup(
     commands.spawn((
         Mesh3d(geometry.cube.clone()),
         MeshMaterial3d(sea),
-        Transform::from_xyz(0.0, -0.18, 0.0).with_scale(Vec3::new(200.0, 0.25, 200.0)),
+        Transform::from_xyz(0.0, -1.0, 0.0).with_scale(Vec3::new(200.0, 0.25, 200.0)),
     ));
     spawn_map(
         &mut commands,
@@ -176,18 +214,37 @@ fn arc(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 }
 
 pub fn sync_scene(
-    mut commands:Commands,game:Res<Game>,geo:Res<Geometry>,
-    mut materials:ResMut<Assets<StandardMaterial>>,mut meshes:ResMut<Assets<Mesh>>,
-    mut roots:Query<(Entity,&mut Visibility),With<MapRoot>>,mut cache:Local<SceneCache>,
+    mut commands: Commands,
+    game: Res<Game>,
+    geo: Res<Geometry>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut roots: Query<(Entity, &mut Visibility), With<MapRoot>>,
+    mut cache: Local<SceneCache>,
 ) {
-    let owners:Vec<_>=game.sim.world.provinces.iter().map(|p|p.owner.0).collect();
-    if game.scene_revision!=cache.revision || (!cache.owners.is_empty() && cache.owners!=owners) {
-        for (entity,_) in &mut roots {commands.entity(entity).despawn();}
-        spawn_map(&mut commands,&mut meshes,&mut materials,&geo,&game.sim.world);
-        cache.revision=game.scene_revision;
+    let owners: Vec<_> = game.sim.world.provinces.iter().map(|p| p.owner.0).collect();
+    if game.scene_revision != cache.revision || (!cache.owners.is_empty() && cache.owners != owners)
+    {
+        for (entity, _) in &mut roots {
+            commands.entity(entity).despawn();
+        }
+        spawn_map(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &geo,
+            &game.sim.world,
+        );
+        cache.revision = game.scene_revision;
     }
-    cache.owners=owners;
-    for (_,mut visible) in &mut roots {visible.set_if_neq(if game.detail {Visibility::Hidden}else{Visibility::Inherited});}
+    cache.owners = owners;
+    for (_, mut visible) in &mut roots {
+        visible.set_if_neq(if game.detail {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+    }
 }
 
 pub fn animate_cargo(

@@ -37,9 +37,15 @@ impl Rig {
     pub fn for_world(w: &statecraft_sim::World) -> Self {
         if crate::earth::enabled(w) {
             Self {
-                target: Vec3::ZERO,
-                distance: 82.,
-                pitch: 1.24,
+                target: w
+                    .provinces
+                    .iter()
+                    .find(|p| p.owner == w.player())
+                    .map_or(Vec3::ZERO, |p| {
+                        map_point(p.center) + Vec3::new(-3.8, 0., 0.7)
+                    }),
+                distance: 17.,
+                pitch: std::f32::consts::FRAC_PI_2 - 0.001,
                 ..default()
             }
         } else {
@@ -68,15 +74,40 @@ impl Rig {
         if lo.x.is_finite() && lo.x < hi.x {
             let center = (lo + hi) * 0.5;
             self.target = Vec3::new(center.x, 0., center.y);
-            self.distance = ((hi - lo).max_element() * 2.8).clamp(0.8, 105.);
-            self.pitch = 1.16;
+            self.distance = ((hi - lo).max_element() * 1.2).clamp(0.25, 90.);
+            self.pitch = std::f32::consts::FRAC_PI_2 - 0.001;
+            self.yaw = 0.;
         }
     }
     pub fn focus(&mut self, game: &Game) {
         if game.detail {
-            self.target = Vec3::new(98., 0.18, 100.);
-            self.distance = 25.0;
-            self.pitch = 0.90;
+            self.target = Vec3::new(100., 0.18, 100.);
+            self.distance = 12.8;
+            self.pitch = 0.70;
+            self.yaw = std::f32::consts::FRAC_PI_4;
+            let land = crate::ground::Land::from_world(&game.sim.world);
+            let right = Vec3::new(self.yaw.cos(), 0., -self.yaw.sin());
+            let up = Vec3::new(
+                -self.yaw.sin() * self.pitch.sin(),
+                0.,
+                -self.yaw.cos() * self.pitch.sin(),
+            );
+            let mut lo = Vec2::splat(f32::MAX);
+            let mut hi = Vec2::splat(f32::MIN);
+            for island in &land.islands {
+                for p in &island.ring {
+                    let delta = Vec3::new(p.x - 100., 0., p.y - 100.);
+                    let screen = Vec2::new(delta.dot(right), delta.dot(up));
+                    lo = lo.min(screen);
+                    hi = hi.max(screen);
+                }
+            }
+            if lo.x.is_finite() && lo.x < hi.x {
+                self.distance = ((hi.y - lo.y) / 0.70).max((hi.x - lo.x) / (1.5 * 0.90));
+                let center = (lo + hi) * 0.5;
+                self.target += right * center.x
+                    + up * ((center.y - self.distance * 0.05) / up.length_squared());
+            }
         } else {
             let unlimited = self.unlimited;
             *self = Self::for_world(&game.sim.world);
@@ -86,18 +117,19 @@ impl Rig {
     pub fn focus_province(&mut self, game: &Game) {
         if game.detail {
             self.target = ground_position(&game.sim.world, game.selected);
-            self.distance = 12.;
+            self.distance = 6.;
         } else {
             self.focus_selected(game);
         }
     }
     pub fn transform(&self) -> Transform {
-        let horizontal = self.distance * self.pitch.cos();
+        let height = 80.;
+        let horizontal = height * self.pitch.cos();
         Transform::from_translation(
             self.target
                 + Vec3::new(
                     self.yaw.sin() * horizontal,
-                    self.distance * self.pitch.sin(),
+                    height * self.pitch.sin(),
                     self.yaw.cos() * horizontal,
                 ),
         )
@@ -177,22 +209,68 @@ fn contains(point: Vec2, polygon: &[[i32; 2]]) -> bool {
 #[allow(clippy::too_many_arguments)]
 pub fn control(
     time: Res<Time<Real>>,
-    brand: Res<crate::branding::BrandState>,
+    status: (
+        Res<crate::branding::BrandState>,
+        Res<GameClock>,
+        Res<crate::runtime::Options>,
+    ),
     navigation: Res<crate::navigation::Navigation>,
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
-    mut camera: Single<(&Camera, &GlobalTransform, &mut Transform), With<WorldCamera>>,
+    mut camera: Single<
+        (
+            &mut Camera,
+            &GlobalTransform,
+            &mut Transform,
+            &mut Projection,
+        ),
+        With<WorldCamera>,
+    >,
+    land: Res<crate::ground::Land>,
     mut rig: ResMut<Rig>,
     game: Res<Game>,
-    clock: Res<GameClock>,
     mut intents: ResMut<Intents>,
     mut pacing: ResMut<WinitSettings>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
 ) {
+    let (brand, clock, options) = status;
+    let physical = if options.still() {
+        UVec2::from_array(options.capture_size)
+    } else {
+        window.physical_size()
+    };
+    let scale = if options.still() {
+        1.
+    } else {
+        window.scale_factor()
+    };
+    let rail = (176. * scale) as u32;
+    let bar = (56. * scale) as u32;
+    let viewport = bevy::camera::Viewport {
+        physical_position: UVec2::new(rail, bar),
+        physical_size: UVec2::new(
+            physical.x.saturating_sub(rail).max(1),
+            physical.y.saturating_sub(bar).max(1),
+        ),
+        ..default()
+    };
+    if camera.0.viewport.as_ref().is_none_or(|v| {
+        v.physical_position != viewport.physical_position
+            || v.physical_size != viewport.physical_size
+    }) {
+        camera.0.viewport = Some(viewport);
+    }
+    if let Projection::Orthographic(projection) = &mut *camera.3 {
+        projection.scale = rig.distance;
+    }
+    if options.still() {
+        *camera.2 = rig.transform();
+        return;
+    }
     if brand.open {
         return;
     }
@@ -206,6 +284,12 @@ pub fn control(
             };
             camera.2.translation = camera.2.translation.lerp(transform.translation, k);
             camera.2.rotation = camera.2.rotation.slerp(transform.rotation, k);
+            if camera.2.translation.distance_squared(transform.translation) < 0.0000001 {
+                *camera.2 = transform;
+            }
+            if camera.2.translation.distance_squared(transform.translation) < 0.0000001 {
+                *camera.2 = transform;
+            }
         }
         return;
     }
@@ -261,7 +345,7 @@ pub fn control(
         let earth = crate::earth::enabled(&game.sim.world);
         rig.distance = (rig.distance * (-wheel * 0.12).exp()).clamp(
             if game.detail {
-                5.
+                2.5
             } else if earth {
                 0.8
             } else {
@@ -287,20 +371,7 @@ pub fn control(
             }
             focus.clear();
             let selected = if game.detail {
-                game.sim
-                    .world
-                    .provinces
-                    .iter()
-                    .filter(|p| p.owner == game.sim.world.player())
-                    .min_by(|a, b| {
-                        ground_position(&game.sim.world, a.id)
-                            .distance_squared(hit)
-                            .total_cmp(
-                                &ground_position(&game.sim.world, b.id).distance_squared(hit),
-                            )
-                    })
-                    .filter(|p| ground_position(&game.sim.world, p.id).distance(hit) < 3.)
-                    .map(|p| p.id)
+                land.province(Vec2::new(hit.x, hit.z))
             } else if crate::earth::enabled(&game.sim.world) {
                 crate::earth::pick(&game.sim.world, Vec2::new(hit.x, hit.z)).or_else(|| {
                     game.sim
@@ -385,6 +456,9 @@ pub fn control(
         };
         camera.2.translation = camera.2.translation.lerp(transform.translation, k);
         camera.2.rotation = camera.2.rotation.slerp(transform.rotation, k);
+        if camera.2.translation.distance_squared(transform.translation) < 0.0000001 {
+            *camera.2 = transform;
+        }
     }
     let cadence = if rig.unlimited || time.elapsed_secs_f64() < rig.active_until {
         255

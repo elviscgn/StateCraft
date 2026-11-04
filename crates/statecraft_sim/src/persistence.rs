@@ -47,6 +47,11 @@ pub fn validate(world: &World) -> Result<(), String> {
             || !valid_name(&c.name)
             || !valid_name(&c.currency)
             || c.currency.len() > 16
+            || c.flag.len() > 40
+            || !c
+                .flag
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
             || ![c.treasury, c.industry_cash, c.household_cash]
                 .into_iter()
                 .all(valid_money)

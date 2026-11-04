@@ -11,6 +11,7 @@ pub struct Options {
     pub smoke: bool,
     pub earth_smoke: bool,
     pub capture: Option<PathBuf>,
+    pub capture_size: [u32; 2],
     pub focus_country: Option<String>,
     pub capture_mode: u8,
     pub light_theme: bool,
@@ -19,6 +20,16 @@ pub struct Options {
     pub world_view: bool,
 }
 impl Options {
+    pub fn still(&self) -> bool {
+        self.capture.is_some() && !self.smoke
+    }
+    pub fn ui_size(&self, window: &Window) -> Vec2 {
+        if self.still() {
+            Vec2::new(self.capture_size[0] as f32, self.capture_size[1] as f32)
+        } else {
+            Vec2::new(window.width(), window.height())
+        }
+    }
     pub fn parse() -> Self {
         let mut save = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -27,8 +38,9 @@ impl Options {
         let mut smoke = false;
         let mut earth_smoke = false;
         let mut capture = None;
+        let mut capture_size = [1440, 900];
         let mut focus_country = None;
-        let mut capture_mode = 2;
+        let mut capture_mode = 1;
         let mut light_theme = false;
         let mut capture_menu = false;
         let mut capture_panel = false;
@@ -49,6 +61,21 @@ impl Options {
                     capture = Some(PathBuf::from(
                         args.next().expect("--capture needs a PNG path"),
                     ))
+                }
+                "--capture-size" => {
+                    let size = args.next().expect("--capture-size needs WIDTHxHEIGHT");
+                    let (width, height) = size
+                        .split_once('x')
+                        .expect("--capture-size needs WIDTHxHEIGHT");
+                    capture_size = [
+                        width.parse().expect("capture width"),
+                        height.parse().expect("capture height"),
+                    ];
+                    assert!(
+                        (1024..=3840).contains(&capture_size[0])
+                            && (768..=2160).contains(&capture_size[1]),
+                        "capture size outside supported bounds"
+                    );
                 }
                 "--capture-panel" => capture_panel = true,
                 "--world" => world_view = true,
@@ -87,6 +114,7 @@ impl Options {
             capture_panel,
             world_view,
             capture,
+            capture_size,
         }
     }
 }
@@ -102,7 +130,7 @@ pub struct Game {
 }
 impl Game {
     pub fn open(options: &Options) -> Self {
-        let (sim, notice) = if options.smoke {
+        let (mut sim, notice) = if options.smoke {
             (
                 if options.earth_smoke {
                     Simulation::new(statecraft_sim::earth_world())
@@ -134,6 +162,22 @@ impl Game {
                 "Build an economy that can stand on its own. Select a province to begin.".into(),
             )
         };
+        if sim.world.map == statecraft_sim::MapKind::Earth {
+            for country in &mut sim.world.countries {
+                if let Some(author) = statecraft_sim::earth_catalog()
+                    .countries
+                    .iter()
+                    .find(|c| c.name == country.name)
+                {
+                    if country.flag.is_empty() {
+                        country.flag = author.flag.clone();
+                    }
+                    if country.currency == "units" && author.currency != "units" {
+                        country.currency = author.currency.clone();
+                    }
+                }
+            }
+        }
         let selected = options
             .focus_country
             .as_ref()
@@ -199,6 +243,14 @@ pub struct Telemetry {
 #[derive(Clone, Copy, Debug)]
 pub enum Action {
     Panel(crate::navigation::Screen),
+    Tab(u8),
+    Market(statecraft_sim::Good),
+    Scene(bool),
+    GroundBuild(u8),
+    MapMode(u8),
+    Zoom(i8),
+    WorldOverview,
+    Activity,
     ClosePanel,
     BackPanel,
     Peek,
@@ -318,13 +370,51 @@ pub fn apply_intents(
     mut navigation: ResMut<crate::navigation::Navigation>,
     options: Res<Options>,
     mut brand: ResMut<crate::branding::BrandState>,
+    mut style: ResMut<crate::landscape::MapStyle>,
     mut rig: ResMut<crate::camera::Rig>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
 ) {
+    if options.still() {
+        intents.0.clear();
+        return;
+    }
     for action in intents.0.drain(..) {
         debug!(?action, "Applying player intent");
         match action {
             Action::Panel(screen) => navigation.open(screen),
+            Action::Tab(tab) => navigation.tab = tab,
+            Action::Market(good) => {
+                navigation.open_tab(crate::navigation::Screen::Economy, 2);
+                navigation.good = Some(good);
+            }
+            Action::Scene(local) => {
+                if game.detail != local {
+                    game.detail = local;
+                    rig.focus(&game);
+                }
+            }
+            Action::GroundBuild(tab) => {
+                if !game.detail {
+                    game.detail = true;
+                    rig.focus(&game);
+                }
+                navigation.catalogue = Some(tab);
+                navigation.peek = true;
+            }
+            Action::MapMode(mode) => {
+                style.mode = mode;
+            }
+            Action::WorldOverview => {
+                game.detail = false;
+                rig.target = Vec3::ZERO;
+                rig.distance = 62.;
+                rig.yaw = 0.;
+                rig.pitch = std::f32::consts::FRAC_PI_2 - 0.001;
+            }
+            Action::Zoom(direction) => {
+                rig.distance = (rig.distance * (1. - f32::from(direction) * 0.15)).clamp(0.3, 100.);
+            }
+            Action::Activity => navigation.activity = !navigation.activity,
             Action::ClosePanel => {
                 if navigation.catalogue.take().is_none() {
                     navigation.close();
@@ -581,7 +671,7 @@ pub fn smoke_test(
             );
             let (view_button, _) = buttons
                 .iter()
-                .find(|(_, action)| matches!(action.0, Action::View))
+                .find(|(_, action)| matches!(action.0, Action::Scene(true)))
                 .expect("view button exists");
             focus.set(view_button, bevy::input_focus::FocusCause::Navigated);
             key_events.write(bevy::input::keyboard::KeyboardInput {
@@ -790,6 +880,7 @@ pub fn warm_up_renderer(
 #[allow(clippy::too_many_arguments)]
 pub fn capture_still(
     options: Res<Options>,
+    surface: Res<crate::scene::CaptureSurface>,
     mut started: Local<Option<Instant>>,
     mut rig: ResMut<crate::camera::Rig>,
     game: Res<Game>,
@@ -816,12 +907,15 @@ pub fn capture_still(
     }
     *requested = true;
     commands
-        .spawn(bevy::render::view::screenshot::Screenshot::primary_window())
+        .spawn(bevy::render::view::screenshot::Screenshot::image(
+            surface.0.clone().expect("native capture target"),
+        ))
         .observe(save_still);
 }
 fn save_still(
     captured: On<bevy::render::view::screenshot::ScreenshotCaptured>,
     options: Res<Options>,
+    surface: Res<crate::scene::CaptureSurface>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -833,7 +927,9 @@ fn save_still(
         < 1000
     {
         commands
-            .spawn(bevy::render::view::screenshot::Screenshot::primary_window())
+            .spawn(bevy::render::view::screenshot::Screenshot::image(
+                surface.0.clone().expect("native capture target"),
+            ))
             .observe(save_still);
         return;
     }
@@ -863,6 +959,7 @@ mod panel_acceptance {
             smoke: true,
             earth_smoke: false,
             capture: None,
+            capture_size: [1440, 900],
             focus_country: None,
             capture_mode: 2,
             light_theme: false,
@@ -874,6 +971,7 @@ mod panel_acceptance {
         let mut app = App::new();
         app.insert_resource(game)
             .insert_resource(options)
+            .init_resource::<crate::landscape::MapStyle>()
             .init_resource::<Rig>()
             .init_resource::<Navigation>()
             .init_resource::<Intents>()

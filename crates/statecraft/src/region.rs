@@ -252,7 +252,7 @@ pub fn update(
     game: Res<Game>,
     rig: Res<Rig>,
     style: Res<crate::landscape::MapStyle>,
-    mut tiles: Query<(Entity, &mut RegionalTile)>,
+    mut tiles: Query<(Entity, &mut RegionalTile, &mut Visibility)>,
     mut patches: Query<(&RegionalPatch, &mut MeshMaterial3d<StandardMaterial>)>,
     mut paint: ResMut<RegionalPaint>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -315,7 +315,12 @@ pub fn update(
             material.0 = h.clone();
         }
     }
-    for (entity, mut tile) in &mut tiles {
+    for (entity, mut tile, mut visibility) in &mut tiles {
+        visibility.set_if_neq(if game.detail || matches!(style.mode, 1 | 4) {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
         // Keep one LOD across this bounded window: mixed tiles expose rectangular seams.
         let visible = !game.detail;
         let level = if visible && rig.distance < 3. {

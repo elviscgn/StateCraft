@@ -33,6 +33,8 @@ fn ring_contains(r: &[[i32; 2]], p: [i32; 2]) -> bool {
 }
 #[derive(Deserialize)]
 pub struct EarthCountry {
+    #[serde(default)]
+    pub flag: String,
     #[serde(default = "crate::model::default_currency")]
     pub currency: String,
     pub name: String,
@@ -71,6 +73,7 @@ pub fn earth_world() -> World {
         .iter()
         .enumerate()
         .map(|(i, c)| Country {
+            flag: c.flag.clone(),
             currency: c.currency.clone(),
             id: CountryId(i as u16),
             name: c.name.clone(),
