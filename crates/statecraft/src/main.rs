@@ -12,6 +12,7 @@ mod navigation;
 mod performance;
 mod region;
 mod runtime;
+mod scatter;
 mod scene;
 mod settlements;
 mod ui;
@@ -41,6 +42,7 @@ fn main() {
         rig.target = Vec3::new(x, 0., z);
         rig.distance = distance;
     }
+    let measure_run = options.measure;
     let capture_scale = options.still();
     let mut navigation = navigation::Navigation::default();
     if options.capture_panel {
@@ -48,9 +50,16 @@ fn main() {
     }
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb_u8(32, 32, 29)))
-        .insert_resource(WinitSettings {
-            focused_mode: UpdateMode::reactive(Duration::from_secs_f64(1.0 / 30.0)),
-            unfocused_mode: UpdateMode::reactive_low_power(Duration::from_secs(1)),
+        .insert_resource(if measure_run {
+            WinitSettings {
+                focused_mode: UpdateMode::Continuous,
+                unfocused_mode: UpdateMode::Continuous,
+            }
+        } else {
+            WinitSettings {
+                focused_mode: UpdateMode::reactive(Duration::from_secs_f64(1.0 / 30.0)),
+                unfocused_mode: UpdateMode::reactive_low_power(Duration::from_secs(1)),
+            }
         })
         .insert_resource(game)
         .insert_resource(rig)
@@ -130,9 +139,11 @@ fn main() {
             Update,
             (ui::workspace, ui::scrolling).chain().after(ui::refresh),
         )
+        .add_systems(Update, measure.before(camera::control))
         .add_systems(
             Update,
             (
+                scatter::stream,
                 construction::pointer,
                 construction::reconcile,
                 construction::visuals,

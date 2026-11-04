@@ -22,6 +22,8 @@ pub struct Options {
     pub capture_view: Option<[f32; 3]>,
     /// Lead this country at launch (same rules as the in-game lead action).
     pub lead: Option<String>,
+    /// Scripted, uncapped frame-time run on the real window; logs and exits.
+    pub measure: bool,
 }
 impl Options {
     pub fn still(&self) -> bool {
@@ -51,6 +53,7 @@ impl Options {
         let mut world_view = false;
         let mut capture_view = None;
         let mut lead = None;
+        let mut measure = false;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -85,6 +88,7 @@ impl Options {
                 }
                 "--capture-panel" => capture_panel = true,
                 "--world" => world_view = true,
+                "--measure" => measure = true,
                 "--lead" => lead = Some(args.next().expect("--lead needs a country name")),
                 "--capture-view" => {
                     let text = args.next().expect("--capture-view needs X,Z,DISTANCE");
@@ -131,6 +135,7 @@ impl Options {
             world_view,
             capture_view,
             lead,
+            measure,
             capture,
             capture_size,
         }
@@ -1047,6 +1052,93 @@ fn save_still(
     exit.write(AppExit::Success);
 }
 
+/// Scripted frame-time measurement on the real window. Not a sustained-performance claim.
+#[derive(Default)]
+pub struct MeasureState {
+    started: Option<f64>,
+    phase: usize,
+    phase_started: f64,
+    samples: Vec<f32>,
+}
+const PHASES: [(&str, f64); 4] = [
+    ("world-wrap-pan", 5.),
+    ("zoom-to-zanzibar", 6.),
+    ("regional-hold", 4.),
+    ("ground", 5.),
+];
+pub fn measure(
+    options: Res<Options>,
+    time: Res<Time<Real>>,
+    mut rig: ResMut<crate::camera::Rig>,
+    mut game: ResMut<Game>,
+    mut state: Local<MeasureState>,
+    mut exit: MessageWriter<AppExit>,
+    meshes: Query<&ViewVisibility, With<Mesh3d>>,
+) {
+    if !options.measure {
+        return;
+    }
+    let now = time.elapsed_secs_f64();
+    // Let startup, glTF loading and the detail bake finish before timing.
+    let start = *state.started.get_or_insert(now + 8.);
+    if now < start {
+        return;
+    }
+    let t = now - state.phase_started.max(start);
+    if state.phase_started == 0. {
+        state.phase_started = start;
+    }
+    let phase = state.phase;
+    let (name, length) = PHASES[phase];
+    let dt = time.delta_secs();
+    state.samples.push(dt * 1000.);
+    rig.unlimited = true;
+    let progress = (t / length).clamp(0., 1.) as f32;
+    match phase {
+        0 => {
+            game.detail = false;
+            rig.distance = 60.;
+            rig.pitch = std::f32::consts::FRAC_PI_2 - 0.001;
+            rig.target.x += 20. * dt;
+        }
+        1 => {
+            let from = 60_f32.ln();
+            let to = 1.2_f32.ln();
+            rig.distance = (from + (to - from) * progress).exp();
+            rig.target.x += (9.8 - rig.target.x) * (dt * 2.).min(1.);
+            rig.target.z += (1.5 - rig.target.z) * (dt * 2.).min(1.);
+        }
+        2 => {
+            rig.distance = 6.;
+            rig.target.x = 9.8 + (progress * 6.).sin() * 0.4;
+        }
+        _ => {
+            if !game.detail {
+                game.detail = true;
+                rig.focus(&game);
+            }
+            rig.yaw += dt * 0.3;
+        }
+    }
+    if t >= length {
+        let mut v = std::mem::take(&mut state.samples);
+        v.sort_by(f32::total_cmp);
+        let mean = v.iter().sum::<f32>() / v.len().max(1) as f32;
+        let p95 = v[((v.len() as f32 * 0.95) as usize).min(v.len().saturating_sub(1))];
+        info!(
+            "STATECRAFT_MEASURE phase={name} frames={} mean_ms={mean:.2} p95_ms={p95:.2} max_ms={:.2} mesh_entities={} visible={}",
+            v.len(),
+            v.last().copied().unwrap_or(0.),
+            meshes.iter().count(),
+            meshes.iter().filter(|v| v.get()).count()
+        );
+        state.phase += 1;
+        state.phase_started = now;
+        if state.phase >= PHASES.len() {
+            exit.write(AppExit::Success);
+        }
+    }
+}
 #[cfg(test)]
 mod panel_acceptance {
     use super::*;
@@ -1070,6 +1162,7 @@ mod panel_acceptance {
             world_view: false,
             capture_view: None,
             lead: None,
+            measure: false,
         };
         let game = Game::open(&options);
         let land = crate::ground::Land::from_world(&game.sim.world);

@@ -314,7 +314,8 @@ pub(crate) fn button(
 ) {
     control(parent, title, action, width, Style::Button, None, field);
 }
-fn group(parent: &mut ChildSpawnerCommands, name: &str) {
+fn group(parent: &mut ChildSpawnerCommands, name: &str) -> Entity {
+    let mut text = Entity::PLACEHOLDER;
     parent
         .spawn((
             Node {
@@ -330,8 +331,9 @@ fn group(parent: &mut ChildSpawnerCommands, name: &str) {
             RailGroup,
         ))
         .with_children(|p| {
-            bold(p, name, 12., MUTED);
+            text = bold(p, name, 12., MUTED);
         });
+    text
 }
 fn figure(parent: &mut ChildSpawnerCommands, title: &str, field: Field, color: Color) {
     parent
@@ -592,7 +594,9 @@ pub fn setup(
                     None,
                 );
             }
-            group(rail, &player.name);
+            let heading = group(rail, &player.name);
+            // The heading follows the nation being led, not the one at launch.
+            rail.commands().entity(heading).insert(Field::Nation);
             for (i, s) in Screen::ALL.into_iter().enumerate() {
                 if i == 5 {
                     group(rail, "Abroad");
@@ -1103,7 +1107,10 @@ pub fn button_colors(
     {
         let selected = match action.0 {
             Action::Panel(s) => nav.rail_screen() == Some(s),
-            Action::GroundBuild(tab) | Action::Catalogue(tab) => nav.catalogue == Some(tab),
+            // One selected section at a time: an open management panel owns the highlight.
+            Action::GroundBuild(tab) | Action::Catalogue(tab) => {
+                nav.catalogue == Some(tab) && (nav.screen.is_none() || nav.peek)
+            }
             Action::Tab(tab) => nav.tab == tab,
             Action::Scene(local) => game.detail == local,
             Action::Speed(speed) => !clock.paused && clock.speed == speed,
