@@ -106,14 +106,30 @@ warehouses and cargo, and the existing campaign checkpoint validates them.
 
 This is an opt-in simulation integration, **not yet a playable campaign feature**:
 there is no native UI to activate it or issue local dispatch. To prevent national
-stock consumers from bypassing transport, household purchases, international
-trade and AI construction are disabled in this mode; build and trade commands
+stock consumers from bypassing transport, international trade and AI construction
+are disabled in this mode; build and trade commands
 and ownership changes are rejected. Existing income transfers and working
 capital rules remain active. Warehouses and ownership are fixed after activation,
 and links are direct, scenario-provided and restricted to the freight model's
-limits. No freight charge, household access, import destination policy, automatic
+limits. No freight charge, import destination policy, automatic
 routing or migration from an in-progress campaign is implemented. Legacy worlds
 omit the optional field, retain their old format and continue using national pools.
-Restricted local saves use the distinct `foundation-local-freight-1` ruleset so
+Restricted local saves use the distinct `foundation-local-freight-2` ruleset so
 older versions reject them rather than silently dropping local stocks. The local
 scenario stops advancing at day 10,000,000, the freight model's limit.
+
+Households in this mode buy only food and tools physically in their own province.
+National daily demand for each good is apportioned in proportion to provincial
+population using cumulative integer rounding. Province traversal starts at a
+different index each day, rotating priority for rounding and the country's one
+shared household cash balance. Unmet local demand is not moved to another province
+just because stock is available there; no household shipping occurs implicitly.
+Food is bought before tools as in the national model. Receipts, sales tax, income,
+and consumption ledger entries use the same aggregate country accounts; these
+are not separate household budgets or local prices. Freight in transit cannot be
+purchased. Empty provinces receive no demand.
+
+The decoder accepts older `foundation-local-freight-1` saves and upgrades them on
+the next save to `foundation-local-freight-2`. On loading, the new local household
+purchase rules apply; continuation therefore differs from running the old binary.
+National `foundation-1` saves and national household behavior are unchanged.

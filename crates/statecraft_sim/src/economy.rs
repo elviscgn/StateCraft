@@ -19,6 +19,7 @@ struct Scratch {
     bids: Vec<Inventory>,
     workers: Vec<u32>,
     population: Vec<u32>,
+    local_population: Vec<u32>,
     routes: Vec<Option<usize>>,
 }
 
@@ -134,7 +135,9 @@ impl Simulation {
         self.produce();
         self.timings.production = production.elapsed();
         // Households buy existing domestic stocks before any goods depart for export.
-        if self.world.local_freight.is_none() {
+        if self.world.local_freight.is_some() {
+            self.consume_local();
+        } else {
             self.consume();
         }
         let market = Instant::now();
@@ -166,6 +169,10 @@ impl Simulation {
         self.scratch.workers.resize(self.world.provinces.len(), 0);
         self.scratch.workers.fill(0);
         self.scratch
+            .local_population
+            .resize(self.world.provinces.len(), 0);
+        self.scratch.local_population.fill(0);
+        self.scratch
             .local_output
             .resize(self.world.provinces.len(), [0; GOOD_COUNT]);
         self.scratch.local_output.fill([0; GOOD_COUNT]);
@@ -181,6 +188,7 @@ impl Simulation {
         }
         for s in &self.world.settlements {
             self.scratch.workers[s.province.0 as usize] += s.population / 2;
+            self.scratch.local_population[s.province.0 as usize] += s.population;
             self.scratch.population
                 [self.world.provinces[s.province.0 as usize].owner.0 as usize] += s.population;
         }
@@ -451,6 +459,60 @@ impl Simulation {
                 self.world.ledger.consumed[g] += u64::from(amount);
                 if good == Good::Food {
                     c.report.unmet_food = need - amount;
+                }
+            }
+        }
+    }
+
+    fn consume_local(&mut self) {
+        let provinces = &self.world.provinces;
+        let freight = self.world.local_freight.as_mut().expect("local mode");
+        let n = provinces.len();
+        for (index, country) in self.world.countries.iter_mut().enumerate() {
+            let population = self.scratch.population[index];
+            for (good, need) in [
+                (Good::Food, population.div_ceil(100)),
+                (Good::Tools, population.div_ceil(500)),
+            ] {
+                let g = good.index();
+                let price = self.world.market.prices[g];
+                let mut cumulative = 0_u64;
+                let mut allocated = 0_u64;
+                let mut bought = 0_u32;
+                // Rotating the start gives provinces a turn at indivisible demand
+                // and the shared, limited household balance. Demand is never moved
+                // to a province merely because it has stock.
+                let start = (self.world.day % n as u64) as usize;
+                for offset in 0..n {
+                    let i = (start + offset) % n;
+                    let province = &provinces[i];
+                    if usize::from(province.owner.0) != index || population == 0 {
+                        continue;
+                    }
+                    cumulative += u64::from(self.scratch.local_population[i]);
+                    let next = cumulative * u64::from(need) / u64::from(population);
+                    let local_need = (next - allocated) as u32;
+                    allocated = next;
+                    let warehouse = freight
+                        .warehouse_mut(province.id)
+                        .expect("validated warehouse");
+                    let amount = local_need
+                        .min(warehouse.stock[g])
+                        .min((country.household_cash / price).min(i64::from(u32::MAX)) as u32);
+                    warehouse.stock[g] -= amount;
+                    country.household_cash -= Money::from(amount) * price;
+                    bought += amount;
+                }
+                let paid = Money::from(bought) * price;
+                let tax = paid / TAX_DIVISOR;
+                country.industry_cash += paid - tax;
+                country.treasury += tax;
+                country.report.sales += paid;
+                country.report.tax += tax;
+                country.report.household_consumed[g] = bought;
+                self.world.ledger.consumed[g] += u64::from(bought);
+                if good == Good::Food {
+                    country.report.unmet_food = need - bought;
                 }
             }
         }

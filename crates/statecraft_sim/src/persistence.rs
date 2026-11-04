@@ -12,7 +12,8 @@ const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const VERSION: u16 = 1;
 const FORMAT: &str = "statecraft-world";
 const RULESET: &str = "foundation-1";
-const LOCAL_RULESET: &str = "foundation-local-freight-1";
+const LOCAL_RULESET: &str = "foundation-local-freight-2";
+const PREVIOUS_LOCAL_RULESET: &str = "foundation-local-freight-1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -309,7 +310,11 @@ pub fn decode(raw: &str) -> Result<World, String> {
     } else {
         RULESET
     };
-    if save.format != FORMAT || save.version != VERSION || save.ruleset != expected_ruleset {
+    let prior_local = save.world.local_freight.is_some() && save.ruleset == PREVIOUS_LOCAL_RULESET;
+    if save.format != FORMAT
+        || save.version != VERSION
+        || (save.ruleset != expected_ruleset && !prior_local)
+    {
         return Err("Unsupported checkpoint format or version".into());
     }
     validate(&save.world)?;

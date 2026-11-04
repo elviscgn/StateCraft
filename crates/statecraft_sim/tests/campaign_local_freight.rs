@@ -44,6 +44,155 @@ fn local_world() -> statecraft_sim::World {
     world
 }
 
+fn household_world(pop1: u32, cash: i64, first_food: u32) -> statecraft_sim::World {
+    let mut world = small_world();
+    for province in &mut world.provinces {
+        province.industries = [0; 5];
+    }
+    world.settlements[0].population = 500;
+    world.settlements[1].population = pop1;
+    world.countries[0].stock[Good::Food.index()] = 10;
+    world.countries[0].stock[Good::Tools.index()] = 0;
+    world.countries[0].household_cash = cash;
+    world.countries[0].industry_cash = 20_000;
+    let mut allocations: Vec<_> = world
+        .provinces
+        .iter()
+        .map(|p| StockAllocation {
+            province: p.id,
+            owner: p.owner,
+            capacity: STOCK_CAPACITY,
+            stock: [0; 5],
+        })
+        .collect();
+    for country in &world.countries {
+        allocations
+            .iter_mut()
+            .find(|a| a.owner == country.id)
+            .unwrap()
+            .stock = country.stock;
+    }
+    allocations[0].stock[Good::Food.index()] = first_food;
+    allocations[1].stock[Good::Food.index()] = 10 - first_food;
+    activate_local_freight(
+        &mut world,
+        &allocations,
+        vec![Link {
+            a: ProvinceId(0),
+            b: ProvinceId(1),
+            capacity: 5,
+            travel_days: 2,
+            used: 0,
+        }],
+    )
+    .unwrap();
+    world
+}
+
+#[test]
+fn local_households_need_actual_delivery_and_resume_exactly() {
+    let mut sim = Simulation::new(household_world(0, 1000, 0));
+    let initial = sim.world.total_goods();
+    let money = sim.world.total_money();
+    sim.dispatch_local(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Food, 5)
+        .unwrap();
+    let mut restored =
+        Simulation::new(persistence::decode(&persistence::encode(&sim.world).unwrap()).unwrap());
+    sim.step();
+    restored.step();
+    assert_eq!(sim.world, restored.world);
+    assert_eq!(
+        sim.world.countries[0].report.household_consumed[Good::Food.index()],
+        0
+    );
+    assert_eq!(sim.world.countries[0].report.unmet_food, 5);
+    sim.step();
+    restored.step();
+    assert_eq!(sim.world, restored.world);
+    assert_eq!(
+        sim.world.countries[0].report.household_consumed[Good::Food.index()],
+        5
+    );
+    assert_eq!(sim.world.countries[0].report.unmet_food, 0);
+    let paid = 5 * sim.world.market.prices[Good::Food.index()];
+    assert_eq!(sim.world.countries[0].report.sales, paid);
+    assert_eq!(sim.world.countries[0].report.tax, paid / 5);
+    assert_eq!(sim.world.total_money(), money);
+    for good in Good::ALL {
+        let i = good.index();
+        assert_eq!(
+            initial[i] + sim.world.ledger.produced[i],
+            sim.world.total_goods()[i]
+                + sim.world.ledger.recipe_inputs[i]
+                + sim.world.ledger.consumed[i]
+                + sim.world.ledger.construction[i]
+        );
+    }
+}
+
+#[test]
+fn local_purchases_share_cash_and_rotate_province_priority() {
+    let price = small_world().market.prices[Good::Food.index()];
+    let mut sim = Simulation::new(household_world(500, 3 * price, 5));
+    let money = sim.world.total_money();
+    sim.step();
+    let c = &sim.world.countries[0];
+    assert_eq!(c.report.household_consumed[Good::Food.index()], 3);
+    assert_eq!(c.report.unmet_food, 7);
+    assert_eq!(c.report.sales, 3 * price);
+    assert_eq!(c.report.tax, 3 * price / 5);
+    let warehouses = sim.world.local_freight.as_ref().unwrap().warehouses();
+    assert_eq!(
+        warehouses
+            .iter()
+            .find(|w| w.province == ProvinceId(0))
+            .unwrap()
+            .stock[Good::Food.index()],
+        5
+    );
+    assert_eq!(
+        warehouses
+            .iter()
+            .find(|w| w.province == ProvinceId(1))
+            .unwrap()
+            .stock[Good::Food.index()],
+        2
+    );
+    assert_eq!(sim.world.total_money(), money);
+    persistence::validate(&sim.world).unwrap();
+}
+
+#[test]
+fn apportioned_demand_does_not_follow_goods_to_other_provinces() {
+    let mut sim = Simulation::new(household_world(1, 1000, 5));
+    sim.step();
+    let country = &sim.world.countries[0];
+    // 501 people require six food. The one-person province receives no whole
+    // tonne in this day's apportionment, even though it has food in stock.
+    assert_eq!(country.report.household_consumed[Good::Food.index()], 5);
+    assert_eq!(country.report.unmet_food, 1);
+    let freight = sim.world.local_freight.as_ref().unwrap();
+    assert_eq!(
+        freight
+            .warehouses()
+            .iter()
+            .find(|w| w.province == ProvinceId(1))
+            .unwrap()
+            .stock[Good::Food.index()],
+        5
+    );
+
+    let mut no_people = household_world(0, 1000, 5);
+    no_people.settlements[0].population = 0;
+    let mut sim = Simulation::new(no_people);
+    sim.step();
+    assert_eq!(
+        sim.world.countries[0].report.household_consumed[Good::Food.index()],
+        0
+    );
+    assert_eq!(sim.world.countries[0].report.unmet_food, 0);
+}
+
 #[test]
 fn campaign_factory_requires_physical_delivery_and_replays_in_transit() {
     let mut sim = Simulation::new(local_world());
@@ -135,7 +284,9 @@ fn checkpoints_use_distinct_rulesets_and_stop_at_day_limit() {
     let world = local_world();
     let mut local: serde_json::Value =
         serde_json::from_str(&persistence::encode(&world).unwrap()).unwrap();
-    assert_eq!(local["ruleset"], "foundation-local-freight-1");
+    assert_eq!(local["ruleset"], "foundation-local-freight-2");
+    local["ruleset"] = "foundation-local-freight-1".into();
+    assert_eq!(persistence::decode(&local.to_string()).unwrap(), world);
     local["ruleset"] = "foundation-1".into();
     assert!(persistence::decode(&local.to_string()).is_err());
     let mut legacy: serde_json::Value =
@@ -143,7 +294,7 @@ fn checkpoints_use_distinct_rulesets_and_stop_at_day_limit() {
     assert_eq!(legacy["ruleset"], "foundation-1");
     legacy["ruleset"] = "foundation-local-freight-1".into();
     assert!(persistence::decode(&legacy.to_string()).is_err());
-    local["ruleset"] = "foundation-local-freight-1".into();
+    local["ruleset"] = "foundation-local-freight-2".into();
     local["world"]["day"] = 10_000_000_u64.into();
     local["world"]["local_freight"]["day"] = 10_000_000_u64.into();
     let world = persistence::decode(&local.to_string()).unwrap();
