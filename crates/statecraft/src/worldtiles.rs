@@ -192,6 +192,13 @@ fn paint(raster: &Raster, lon: f64, lat: f64) -> [u8; 4] {
     // Roads: pale tracks along the settlement tree, with a darker verge.
     let (px, py) = (lon, lat);
     for ((ax, ay), (bx, by)) in &raster.roads {
+        if px < ax.min(*bx) - 0.06
+            || px > ax.max(*bx) + 0.06
+            || py < ay.min(*by) - 0.06
+            || py > ay.max(*by) + 0.06
+        {
+            continue;
+        }
         let (dx, dy) = (bx - ax, by - ay);
         let len2 = (dx * dx + dy * dy).max(1e-9);
         let t = (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0., 1.);
@@ -210,6 +217,9 @@ fn paint(raster: &Raster, lon: f64, lat: f64) -> [u8; 4] {
     }
     // Towns: a built-up patch with a speckle of roofs.
     for (tx, ty) in &raster.towns {
+        if (px - tx).abs() > 0.17 || (py - ty).abs() > 0.17 {
+            continue;
+        }
         let d = ((px - tx).hypot(py - ty) / 0.16) as f32;
         if d < 1. {
             let roofs = if hash((px * 900.) as i32, (py * 900.) as i32, 71) > 0.55 {
