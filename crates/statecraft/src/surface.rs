@@ -174,7 +174,6 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
         let crop = noise(p * 3. + Vec2::splat(noise(p * 1.2)));
         let tone = mix([0.49, 0.47, 0.30], [0.64, 0.59, 0.37], crop);
         color = mix(color, tone, field * 0.42);
-
     }
     // Bare rock on steep ground and snow high up.
     let rock = smooth(0.3, 0.62, slope);

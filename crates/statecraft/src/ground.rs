@@ -19,11 +19,14 @@ pub struct Town {
     pub count: usize,
     pub population: u32,
     pub development: u16,
+    pub capital: bool,
 }
 impl Town {
     /// Radius of the built-up area, matching the street layout.
     pub fn reach(&self) -> f32 {
-        crate::towns::radius(self.count) as f32 * crate::towns::CELL + 0.12
+        crate::towns::radius(if self.capital { 420 } else { self.count }) as f32
+            * crate::towns::CELL
+            + 0.12
     }
 }
 #[derive(Clone)]
@@ -224,6 +227,15 @@ impl Land {
                 Town {
                     centre: land.nearest(Vec2::new(at.x, at.z), s.province, 0.3),
                     province: s.province,
+                    capital: w
+                        .settlements
+                        .iter()
+                        .filter(|other| {
+                            w.provinces[other.province.0 as usize].owner
+                                == w.provinces[s.province.0 as usize].owner
+                        })
+                        .max_by_key(|other| (other.population, std::cmp::Reverse(other.id.0)))
+                        .is_some_and(|other| other.id == s.id),
                     count: (s.population / 14).clamp(12, 256) as usize,
                     population: s.population,
                     development: w.provinces[s.province.0 as usize].industries.iter().sum(),
@@ -647,24 +659,6 @@ impl Batch {
             self.triangle([c[0], c[2], c[3]], color);
         }
     }
-    /// A filled disc, used to round off the joins between thick coast lines.
-    pub(crate) fn disc(&mut self, at: Vec2, radius: f32, height: f32, color: Color) {
-        let n = 10;
-        for i in 0..n {
-            let (a, b) = (
-                i as f32 / n as f32 * std::f32::consts::TAU,
-                (i + 1) as f32 / n as f32 * std::f32::consts::TAU,
-            );
-            self.triangle(
-                [
-                    Vec3::new(at.x, height, at.y),
-                    Vec3::new(at.x + b.cos() * radius, height, at.y + b.sin() * radius),
-                    Vec3::new(at.x + a.cos() * radius, height, at.y + a.sin() * radius),
-                ],
-                color,
-            );
-        }
-    }
     #[allow(clippy::too_many_arguments)]
     /// A box from `a` to `b` (centre line) with the given width, between two heights.
     pub(crate) fn cuboid(
@@ -1059,7 +1053,7 @@ fn terrain(
                         let e = cell * 0.5;
                         let n = Vec3::new(
                             land.height(p - Vec2::X * e) - land.height(p + Vec2::X * e),
-                            e * 2.,
+                            e * 6.,
                             land.height(p - Vec2::Y * e) - land.height(p + Vec2::Y * e),
                         )
                         .normalize();
@@ -1370,7 +1364,7 @@ fn district_scenery(
                     land,
                     tile.at,
                     next.at,
-                    0.035,
+                    0.025,
                     0.006,
                     Color::srgb_u8(161, 147, 120),
                 );
@@ -1684,7 +1678,7 @@ pub fn sync(
                 // Buildings keep their original Kenney colormap (roofs, walls, windows);
                 // only nature models are repainted to match the terrain palette.
                 if !matches!(*key, "oak" | "palm" | "wheat" | "rock") {
-                    mat.base_color = Color::srgb(1.0, 0.97, 0.92);
+                    mat.base_color = Color::srgb(0.82, 0.70, 0.54);
                     tinted.insert(handle.id());
                     continue;
                 }

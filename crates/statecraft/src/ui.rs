@@ -2866,7 +2866,18 @@ pub fn setup_labels(
                 GlobalZIndex(1),
             ))
             .with_children(|root| {
-                let id = serif(root, &p.name, 17., INK, &fonts.places);
+                let capital = w
+                    .settlements
+                    .iter()
+                    .filter(|s| w.provinces[s.province.0 as usize].owner == p.owner)
+                    .max_by_key(|s| (s.population, std::cmp::Reverse(s.id.0)))
+                    .is_some_and(|s| s.province == p.id);
+                let name = if capital {
+                    format!("{} · Capital", p.name)
+                } else {
+                    p.name.clone()
+                };
+                let id = serif(root, name, 17., INK, &fonts.places);
                 root.commands().entity(id).insert(TextShadow {
                     offset: Vec2::splat(1.5),
                     color: Color::BLACK,
