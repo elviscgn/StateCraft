@@ -191,7 +191,15 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
     let mut candidates = BTreeSet::new();
     for z in -r..=r {
         for x in -r..=r {
-            if (x % 3 == 0 || z % 3 == 0) && valid(IVec2::new(x, z)) {
+            // An irregular disc, not a square lattice: the edge wanders with the angle.
+            let wander = 0.78 + 0.3 * hash(seed, ((z as f32).atan2(x as f32) * 2.2) as i32, 5);
+            let inside = ((x * x + z * z) as f32) <= (r * r) as f32 * wander;
+            let grid = if hash(seed, x.div_euclid(3) * 7 + z.div_euclid(3), 9) < 0.3 {
+                4
+            } else {
+                3
+            };
+            if inside && (x % grid == 0 || z % grid == 0) && valid(IVec2::new(x, z)) {
                 candidates.insert((x, z));
             }
         }
@@ -283,9 +291,9 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
             yaw: front.x.atan2(front.y),
             model,
             scale: if model.starts_with("urban-") {
-                0.055
+                0.058
             } else {
-                0.034
+                0.05
             },
             park: i > 4 && i % 19 == 0,
         });
