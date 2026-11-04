@@ -34,7 +34,7 @@ pub fn fit_distance(aspect: f32) -> f32 {
 /// clamped north-south. `follow` receives the same wrap shift to avoid a visual jump.
 pub fn constrain_map(rig: &mut Rig, aspect: f32, follow: Option<&mut f32>) {
     rig.distance = rig.distance.min(fit_distance(aspect));
-    rig.shown = rig.shown.min(rig.distance.max(0.));
+    rig.shown = rig.shown.min(fit_distance(aspect));
     let wrapped = wrap_x(rig.target.x);
     let shift = wrapped - rig.target.x;
     if shift != 0. {
@@ -43,7 +43,11 @@ pub fn constrain_map(rig: &mut Rig, aspect: f32, follow: Option<&mut f32>) {
             *x += shift;
         }
     }
-    let half = rig.distance * 0.5;
+    let half = if rig.shown > 0. {
+        rig.shown
+    } else {
+        rig.distance
+    } * 0.5;
     let (low, high) = (BAND_NORTH + half, BAND_SOUTH - half);
     rig.target.z = rig.target.z.clamp(low.min(high), high.max(low));
 }
@@ -52,19 +56,11 @@ pub fn anchored_zoom(
     rig: &mut Rig,
     factor: f32,
     cursor: Option<Vec2>,
-    aspect: f32,
+    _aspect: f32,
     range: (f32, f32),
 ) {
-    let before = rig.distance;
-    let after = (before * factor).clamp(range.0, range.1.max(range.0));
-    if let Some(n) = cursor {
-        let right = Vec3::new(rig.yaw.cos(), 0., -rig.yaw.sin());
-        let forward = Vec3::new(rig.yaw.sin(), 0., rig.yaw.cos());
-        let offset =
-            right * (n.x * aspect * 0.5) - forward * (n.y * 0.5 / rig.pitch.sin().max(0.2));
-        rig.target += offset * (before - after);
-    }
-    rig.distance = after;
+    rig.distance = (rig.distance * factor).clamp(range.0, range.1.max(range.0));
+    rig.zoom_cursor = cursor;
 }
 
 #[derive(Resource)]
@@ -78,6 +74,7 @@ pub struct Rig {
     active_until: f64,
     cadence: u8,
     pub unlimited: bool,
+    zoom_cursor: Option<Vec2>,
 }
 impl Default for Rig {
     fn default() -> Self {
@@ -90,10 +87,34 @@ impl Default for Rig {
             active_until: 0.0,
             cadence: 0,
             unlimited: false,
+            zoom_cursor: None,
         }
     }
 }
 impl Rig {
+    fn advance_zoom(&mut self, dt: f32, aspect: f32) {
+        let before = if self.shown > 0. {
+            self.shown
+        } else {
+            self.distance
+        };
+        let next = before + (self.distance - before) * (1. - (-dt.min(0.1) * 22.).exp());
+        self.shown = if (next - self.distance).abs() < self.distance * 0.0001 {
+            self.distance
+        } else {
+            next
+        };
+        if let Some(n) = self.zoom_cursor {
+            let right = Vec3::new(self.yaw.cos(), 0., -self.yaw.sin());
+            let forward = Vec3::new(self.yaw.sin(), 0., self.yaw.cos());
+            let offset =
+                right * (n.x * aspect * 0.5) - forward * (n.y * 0.5 / self.pitch.sin().max(0.2));
+            self.target += offset * (before - self.shown);
+        }
+        if self.shown == self.distance {
+            self.zoom_cursor = None;
+        }
+    }
     pub fn for_world(w: &statecraft_sim::World) -> Self {
         if crate::earth::enabled(w) {
             Self {
@@ -113,6 +134,7 @@ impl Rig {
         }
     }
     pub fn focus_selected(&mut self, game: &Game) {
+        self.zoom_cursor = None;
         let p = &game.sim.world.provinces[game.selected.0 as usize];
         let mut lo = Vec2::splat(f32::MAX);
         let mut hi = Vec2::splat(f32::MIN);
@@ -140,6 +162,7 @@ impl Rig {
         }
     }
     pub fn focus(&mut self, game: &Game) {
+        self.zoom_cursor = None;
         if game.detail {
             self.target = Vec3::new(100., 0.18, 100.);
             self.distance = 12.8;
@@ -293,13 +316,15 @@ fn contains(point: Vec2, polygon: &[[i32; 2]]) -> bool {
 }
 
 /// Press position and whether the current left press has become a drag.
-type DragState = (Option<Vec2>, bool);
 type Status<'w, 's> = (
     Res<'w, crate::branding::BrandState>,
     Res<'w, GameClock>,
     Res<'w, crate::runtime::Options>,
     MessageReader<'w, 's, PinchGesture>,
-    Local<'s, DragState>,
+    Local<'s, crate::input::Gesture>,
+    ResMut<'w, crate::input::MapPointer>,
+    Res<'w, crate::input::Regions>,
+    Res<'w, crate::construction::Construction>,
 );
 #[allow(clippy::too_many_arguments)]
 pub fn control(
@@ -328,7 +353,10 @@ pub fn control(
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
 ) {
-    let (brand, clock, options, mut pinch, mut drag) = status;
+    let (brand, clock, options, mut pinch, mut drag, mut pointer_state, regions, construction) =
+        status;
+    pointer_state.click = None;
+    pointer_state.double = false;
     let physical = if options.still() {
         UVec2::from_array(options.capture_size)
     } else {
@@ -363,13 +391,8 @@ pub fn control(
     if options.still() || rig.shown <= 0. {
         rig.shown = rig.distance;
     } else {
-        let k = 1.0 - (-time.delta_secs().min(0.1) * 18.).exp();
-        let next = rig.shown + (rig.distance - rig.shown) * k;
-        rig.shown = if (next - rig.distance).abs() < rig.distance * 0.0005 {
-            rig.distance
-        } else {
-            next
-        };
+        let aspect = (window.width() - 176.).max(1.) / (window.height() - 56.).max(1.);
+        rig.advance_zoom(time.delta_secs(), aspect);
     }
     if let Projection::Orthographic(projection) = &mut *camera.3 {
         projection.scale = rig.shown;
@@ -434,11 +457,23 @@ pub fn control(
     let pointer = window.cursor_position();
     let in_map = pointer.is_some_and(|position| {
         !navigation.covers(position, Vec2::new(window.width(), window.height()))
+            && !regions.covers(position)
     });
+    let drag_delta = drag.update(
+        pointer,
+        buttons.pressed(MouseButton::Left),
+        buttons.just_pressed(MouseButton::Left),
+        buttons.just_released(MouseButton::Left),
+        in_map,
+        time.elapsed_secs_f64(),
+        &mut pointer_state,
+    );
     if in_map {
         if buttons.pressed(MouseButton::Right) {
-            let pan = rig.distance / window.height() * 1.2;
-            rig.target += (-right * motion.delta.x + forward * motion.delta.y) * pan;
+            let pan = rig.shown / (window.height() - 56.).max(1.);
+            let depth = 1. / rig.pitch.sin().max(0.2);
+            rig.target +=
+                (-right * motion.delta.x - forward * motion.delta.y * depth) * pan / scale;
         }
         if buttons.pressed(MouseButton::Middle) {
             rig.yaw -= motion.delta.x * 0.005;
@@ -480,35 +515,45 @@ pub fn control(
         if scroll.delta != Vec2::ZERO {
             debug!(unit = ?scroll.unit, delta = ?scroll.delta, "map scroll");
         }
-        let per_pixel = rig.distance / view.y;
+        let per_pixel = rig.shown / view.y;
         let depth = 1. / rig.pitch.sin().max(0.2);
         if trackpad && !modifier {
             // Two-finger scroll only ever pans: the ground follows the fingers.
-            rig.target += (-right * scroll.delta.x - forward * scroll.delta.y * depth) * per_pixel;
+            rig.zoom_cursor = None;
+            rig.target +=
+                (-right * scroll.delta.x - forward * scroll.delta.y * depth) * per_pixel / scale;
         } else if scroll.delta.y != 0. {
             // Zoom: Cmd/Ctrl + two-finger scroll, or a notched mouse wheel.
             let amount = if trackpad {
-                scroll.delta.y * 0.01
+                scroll.delta.y / scale * 0.003
             } else {
-                scroll.delta.y * 0.12
+                scroll.delta.y * 0.10
             };
             anchored_zoom(&mut rig, (-amount).exp(), cursor, aspect, range);
         }
         if pinch_total != 0. {
-            anchored_zoom(&mut rig, (-pinch_total * 1.6).exp(), cursor, aspect, range);
+            anchored_zoom(
+                &mut rig,
+                (1. + pinch_total.clamp(-0.8, 3.)).recip(),
+                cursor,
+                aspect,
+                range,
+            );
         }
         // Press and hold, then drag, to pan; a short click without movement selects.
-        if buttons.just_pressed(MouseButton::Left) {
-            *drag = (pointer, false);
+        if drag_delta != Vec2::ZERO {
+            rig.zoom_cursor = None;
+            rig.target += (-right * drag_delta.x - forward * drag_delta.y * depth) * per_pixel;
         }
-        if buttons.pressed(MouseButton::Left)
-            && let (Some(start), Some(now)) = (drag.0, pointer)
-            && (drag.1 || start.distance(now) > 5.)
-        {
-            drag.1 = true;
-            rig.target += (-right * motion.delta.x - forward * motion.delta.y * depth) * per_pixel;
+        if pointer_state.double && construction.tool.is_none() {
+            let factor = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+                2.
+            } else {
+                0.5
+            };
+            anchored_zoom(&mut rig, factor, cursor, aspect, range);
         }
-        let clicked = buttons.just_released(MouseButton::Left) && !drag.1;
+        let clicked = pointer_state.click.is_some() && construction.tool.is_none();
         if clicked
             && let Some(position) = pointer
             && let Ok(ray) = camera.0.viewport_to_world(camera.1, position)
@@ -619,21 +664,15 @@ pub fn control(
     let transform = rig.transform();
     let moved = transform.translation.distance_squared(previous.translation) > 0.00001
         || transform.rotation != previous.rotation
-        || camera.2.translation.distance_squared(transform.translation) > 0.00001;
+        || camera.2.translation.distance_squared(transform.translation) > 0.00001
+        || rig.shown != rig.distance
+        || (in_map && (scroll.delta != Vec2::ZERO || pinch_total != 0.));
     if moved {
         rig.active_until = time.elapsed_secs_f64() + 0.2;
     }
-    if *camera.2 != transform {
-        let k = if camera.2.translation.distance(transform.translation) > 30. {
-            1.
-        } else {
-            1.0 - (-time.delta_secs().min(0.1) * 16.).exp()
-        };
-        camera.2.translation = camera.2.translation.lerp(transform.translation, k);
-        camera.2.rotation = camera.2.rotation.slerp(transform.rotation, k);
-        if camera.2.translation.distance_squared(transform.translation) < 0.0000001 {
-            *camera.2 = transform;
-        }
+    *camera.2 = transform;
+    if let Projection::Orthographic(projection) = &mut *camera.3 {
+        projection.scale = rig.shown;
     }
     let cadence = if rig.unlimited || time.elapsed_secs_f64() < rig.active_until {
         255
@@ -686,6 +725,7 @@ mod tests {
         let mut rig = Rig {
             pitch: std::f32::consts::FRAC_PI_2 - 0.001,
             distance: 20.,
+            shown: 20.,
             ..default()
         };
         let cursor = Vec2::new(0.6, -0.3);
@@ -695,11 +735,14 @@ mod tests {
             let forward = Vec3::new(rig.yaw.sin(), 0., rig.yaw.cos());
             rig.target
                 + (right * (cursor.x * aspect * 0.5) - forward * (cursor.y * 0.5 / rig.pitch.sin()))
-                    * rig.distance
+                    * rig.shown
         };
         let before = point(&rig);
         anchored_zoom(&mut rig, 0.5, Some(cursor), aspect, (1., 100.));
-        assert!((point(&rig) - before).length() < 1e-3);
+        for _ in 0..100 {
+            rig.advance_zoom(1. / 60., aspect);
+            assert!((point(&rig) - before).length() < 1e-3);
+        }
         assert_eq!(rig.distance, 10.);
     }
 }

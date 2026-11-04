@@ -163,6 +163,7 @@ pub fn layout(
     rig: Res<Rig>,
     nav: Res<Navigation>,
     options: Res<Options>,
+    regions: Res<crate::input::Regions>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Camera, &GlobalTransform), With<WorldCamera>>,
     curves: Res<Curves>,
@@ -227,7 +228,7 @@ pub fn layout(
             || here.x > size.x - 12.
             || here.y > size.y - 48.
             || nav.covers(here, size)
-            || (nav.screen.is_none() || nav.peek) && here.x < 568. && here.y < 760.;
+            || regions.overlaps(Rect::from_center_size(here, Vec2::new(glyph, glyph * 1.2)));
         node.display = if hidden { Display::None } else { Display::Flex };
         node.width = px(glyph * 0.9);
         node.height = px(glyph * 1.2);

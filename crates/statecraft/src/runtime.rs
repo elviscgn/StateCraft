@@ -265,6 +265,8 @@ impl Default for GameClock {
 #[derive(Resource, Default)]
 pub struct Telemetry {
     pub fps: f64,
+    pub rendered_frames: u64,
+    pub smoke_render_start: u64,
     pub last_tick: Duration,
     pub max_tick: Duration,
     pub updates: u64,
@@ -863,6 +865,7 @@ pub fn smoke_test(
         }
         8 => {
             rig.unlimited = true;
+            telemetry.smoke_render_start = telemetry.rendered_frames;
             key_events.write(bevy::input::keyboard::KeyboardInput {
                 key_code: KeyCode::KeyP,
                 logical_key: bevy::input::keyboard::Key::Character("p".into()),
@@ -875,10 +878,15 @@ pub fn smoke_test(
         9 => {
             if start.elapsed() < Duration::from_secs(18)
                 || camera.translation.distance(rig.transform().translation) > 0.05
+                || telemetry.rendered_frames <= telemetry.smoke_render_start + 3
+                || telemetry.fps <= 0.
             {
                 return;
             }
-            assert!(telemetry.fps > 0., "renderer frame counter must advance");
+            assert!(
+                telemetry.rendered_frames > telemetry.smoke_render_start,
+                "renderer frame counter must advance"
+            );
             assert_eq!(
                 window.1.present_mode,
                 bevy::window::PresentMode::AutoNoVsync

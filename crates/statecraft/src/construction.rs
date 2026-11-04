@@ -192,7 +192,6 @@ pub struct Construction {
     pub moving: Option<u64>,
     pub reason: String,
     pub revision: u64,
-    last_click: Option<(f64, Vec2)>,
     signature: Vec<([u16; 5], u16, Option<Build>, u8)>,
     owner: Option<CountryId>,
     scene_revision: u64,
@@ -478,14 +477,13 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
 }
 #[allow(clippy::too_many_arguments)]
 pub fn pointer(
-    time: Res<Time<Real>>,
+    pointer: Res<crate::input::MapPointer>,
     options: Res<Options>,
     game: Res<Game>,
     nav: Res<Navigation>,
     land: Res<Land>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Camera, &GlobalTransform), With<camera::WorldCamera>>,
-    buttons: Res<ButtonInput<MouseButton>>,
     mut state: ResMut<Construction>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
 ) {
@@ -517,7 +515,7 @@ pub fn pointer(
     if state.pending.is_none() {
         state.pointer = Some(at);
     }
-    if !buttons.just_pressed(MouseButton::Left) {
+    if pointer.click.is_none() {
         return;
     }
     if let Some(tool) = state.tool {
@@ -538,12 +536,7 @@ pub fn pointer(
                 }
             }
             Tool::Route(_) => {
-                let now = time.elapsed_secs_f64();
-                let double = state
-                    .last_click
-                    .is_some_and(|(t, p)| now - t < 0.32 && p.distance(screen) < 8.);
-                state.last_click = Some((now, screen));
-                if double && state.route.len() >= 2 {
+                if pointer.double && state.route.len() >= 2 {
                     if let Err(error) = state.finish_route(&game.sim.world, &land) {
                         state.reason = error;
                     }

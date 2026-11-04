@@ -43,6 +43,7 @@ pub fn setup(mut commands: Commands) {
         BorderColor::all(LINE),
         GlobalZIndex(4),
         Bar,
+        crate::input::PointerRegion::Overlay,
     ));
 }
 pub fn refresh(
