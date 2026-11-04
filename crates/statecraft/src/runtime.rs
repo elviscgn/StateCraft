@@ -324,6 +324,7 @@ pub enum Action {
     Credits,
     Focus,
     Lead,
+    LeadReady(u16),
     Build(Build),
     Tool(crate::construction::Tool),
     ConfirmSite,
@@ -448,7 +449,26 @@ pub fn apply_intents(
     mut construction: ResMut<crate::construction::Construction>,
     land: Res<crate::ground::Land>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
+    mut commands: Commands,
+    telemetry: Option<Res<Telemetry>>,
+    mut pending_lead: Local<Option<(u16, Instant, u64)>>,
+    mut loading_overlay: Local<Option<Entity>>,
 ) {
+    if pending_lead.is_none() {
+        if let Some(entity) = loading_overlay.take() {
+            commands.entity(entity).despawn();
+        }
+    } else if let Some((owner, started, frames)) = *pending_lead {
+        redraw.write(bevy::window::RequestRedraw);
+        if started.elapsed() >= Duration::from_millis(150)
+            && telemetry
+                .as_ref()
+                .is_none_or(|t| t.rendered_frames > frames + 1)
+        {
+            intents.0.insert(0, Action::LeadReady(owner));
+            *pending_lead = None;
+        }
+    }
     if options.still() {
         intents.0.clear();
         return;
@@ -605,7 +625,48 @@ pub fn apply_intents(
                 }
             }
             Action::Lead => {
+                if pending_lead.is_some() {
+                    continue;
+                }
                 let owner = game.sim.world.provinces[game.selected.0 as usize].owner;
+                let name = &game.sim.world.countries[owner.0 as usize].name;
+                *loading_overlay = Some(
+                    commands
+                        .spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: px(176),
+                                right: px(0),
+                                top: px(56),
+                                bottom: px(0),
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.04, 0.04, 0.035, 0.94)),
+                            GlobalZIndex(1000),
+                        ))
+                        .with_children(|p| {
+                            p.spawn((
+                                Text::new(format!("Loading {name}…")),
+                                TextFont {
+                                    font_size: FontSize::Px(26.),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        })
+                        .id(),
+                );
+                *pending_lead = Some((
+                    owner.0,
+                    Instant::now(),
+                    telemetry.as_ref().map_or(0, |t| t.rendered_frames),
+                ));
+                redraw.write(bevy::window::RequestRedraw);
+            }
+            Action::LeadReady(owner) => {
+                let owner = statecraft_sim::CountryId(owner);
                 let _ = game.sim.world.lead(owner);
                 clock.paused = true;
                 game.notice = format!(

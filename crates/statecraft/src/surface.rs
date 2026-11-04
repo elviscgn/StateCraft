@@ -144,7 +144,6 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     // Same clustered field the 3D trees use, so canopy and trees agree.
     let patch = ((fbm(p * 0.55) - 0.32) * 3.2).clamp(0., 1.);
     let treeness = b.density * (0.5 + 0.6 * patch);
-    let wet = b.wet;
     // Open ground: streaked grass, dry speckle, or field patches.
     let streak = 0.9 + 0.2 * noise(Vec2::new(p.x * 55., p.y * 18.));
     let speckle = 0.92 + 0.16 * noise(p * 70.);
@@ -171,21 +170,12 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     }
     let mut color = open.map(|c| c * streak * speckle);
     let forest = smooth(0.22, 0.46, treeness);
+    // Ground is soil and undergrowth, not a photograph of tree crowns. The
+    // streamed tree models supply canopy without magnifying baked blobs.
     if forest > 0. {
-        let (dome, id) = crowns(p);
-        let gap = [0.10, 0.17, 0.09];
-        let hue = if wet {
-            [0.12, 0.27, 0.22]
-        } else {
-            [0.14, 0.26, 0.10]
-        };
-        let tone = mix(hue, [0.21, 0.35, 0.13], id);
-        let crown = if dome > 0. {
-            tone.map(|c| c * (0.5 + 0.75 * dome))
-        } else {
-            gap
-        };
-        color = mix(color, crown, forest);
+        let litter = noise(p * 95.);
+        let understory = mix([0.23, 0.29, 0.16], [0.31, 0.37, 0.20], litter);
+        color = mix(color, understory, forest * 0.65);
     }
     let (rise, slope) = relief.at(p);
     // Farmland patches on gentle lowland clearings: vivid, rotated, with crop rows.
@@ -193,7 +183,7 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
         * (1. - smooth(0.35, 0.6, rise))
         * (1. - forest)
         * (1. - smooth(0.18, 0.3, slope));
-    if field > 0. && !wet {
+    if field > 0. && !b.wet {
         let warped =
             p + Vec2::new(noise(p * 9.) - 0.5, noise(p * 9. + Vec2::splat(5.)) - 0.5) * 0.07;
         let cell = (warped / 0.17).floor();

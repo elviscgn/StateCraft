@@ -226,7 +226,7 @@ fn style_border(
     } else if national {
         ribbon(v, c, a, b, 0.05 * scale, [1., 0.9, 0.62, 0.10]);
         ribbon(v, c, a, b, 0.026 * scale, [1., 0.93, 0.7, 0.22]);
-        ribbon(v, c, a, b, 0.011 * scale, [1., 0.96, 0.8, 0.95]);
+        ribbon(v, c, a, b, 0.018 * scale, [1., 0.96, 0.8, 0.95]);
     } else {
         ribbon(v, c, a, b, 0.0036 * scale, [0.95, 0.92, 0.82, 0.38]);
     }
@@ -333,7 +333,7 @@ fn trade_lanes(w: &World) -> Mesh {
     }
     mesh(v, Some(c))
 }
-fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
+fn borders(w: &World, _regional: bool, scale: f32) -> Mesh {
     let mut edges: BTreeMap<([i32; 2], [i32; 2]), Vec<u16>> = BTreeMap::new();
     for p in &w.provinces {
         for poly in &p.geometry {
@@ -354,7 +354,7 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
     for ((a, b), owners) in edges {
         let coast = owners.len() == 1;
         let national = !coast && owners.iter().any(|o| *o != owners[0]);
-        if !national && !coast && !regional {
+        if !national && !coast {
             continue;
         }
         let a = geo(a);
@@ -377,7 +377,7 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
             }
             _ => false,
         };
-        if national || coast || regional {
+        if national || coast {
             let owner = left
                 .or(right)
                 .map_or(0, |p| w.provinces[p.0 as usize].owner.0);
@@ -390,35 +390,37 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
 fn selection(w: &World, selected: usize, scale: f32) -> Mesh {
     let mut v = Vec::new();
     let mut c = Vec::new();
-    for poly in &w.provinces[selected].geometry {
-        for ring in &poly.rings {
-            for (a, b) in ring
-                .iter()
-                .zip(ring.iter().cycle().skip(1))
-                .take(ring.len())
-            {
-                let a = geo(*a);
-                let b = geo(*b);
-                let count = (a.distance(b) / 0.07).ceil().max(1.) as usize;
-                for i in 0..count {
-                    if crate::region::contains(a.lerp(b, (i as f32 + 0.5) / count as f32)) {
-                        continue;
-                    }
-                    ribbon(
-                        &mut v,
-                        &mut c,
-                        a.lerp(b, i as f32 / count as f32),
-                        a.lerp(b, (i + 1) as f32 / count as f32),
-                        0.012 * scale,
-                        [0.95, 0.77, 0.34, 1.],
-                    );
+    let owner = w.provinces[selected].owner;
+    let mut boundary = BTreeMap::new();
+    for province in w.provinces.iter().filter(|p| p.owner == owner) {
+        for poly in &province.geometry {
+            for ring in &poly.rings {
+                for (a, b) in ring
+                    .iter()
+                    .zip(ring.iter().cycle().skip(1))
+                    .take(ring.len())
+                {
+                    let edge = if a < b { (*a, *b) } else { (*b, *a) };
+                    *boundary.entry(edge).or_insert(0usize) += 1;
                 }
             }
         }
     }
+    for ((a, b), count) in boundary {
+        if count == 1 {
+            ribbon(
+                &mut v,
+                &mut c,
+                geo(a),
+                geo(b),
+                0.024 * scale,
+                [1., 0.78, 0.24, 1.],
+            );
+        }
+    }
     crate::coast::edges(|a, b, left, right| {
-        if (left == Some(ProvinceId(selected as u16)))
-            != (right == Some(ProvinceId(selected as u16)))
+        if left.is_some_and(|p| w.provinces[p.0 as usize].owner == owner)
+            != right.is_some_and(|p| w.provinces[p.0 as usize].owner == owner)
         {
             ribbon(&mut v, &mut c, a, b, 0.012 * scale, [0.95, 0.77, 0.34, 1.]);
         }

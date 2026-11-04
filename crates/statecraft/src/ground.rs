@@ -849,14 +849,17 @@ pub struct SelectionGlow;
 pub fn selection_glow(
     mut commands: Commands,
     game: Res<Game>,
+    rig: Res<camera::Rig>,
     land: Res<Land>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     existing: Query<Entity, With<SelectionGlow>>,
     roots: Query<Entity, With<GroundRoot>>,
-    mut last: Local<Option<(u16, u64)>>,
+    mut last: Local<Option<(u16, u64, i32)>>,
 ) {
-    let key = (game.selected.0, game.scene_revision);
+    let bucket = (rig.shown.max(0.45).log2() * 4.).round() as i32;
+    let scale = (2_f32.powf(bucket as f32 / 4.) / 12.).clamp(0.025, 1.);
+    let key = (game.selected.0, game.scene_revision, bucket);
     let missing = existing.is_empty() && !roots.is_empty();
     if *last == Some(key) && !land.is_changed() && !missing {
         return;
@@ -876,8 +879,22 @@ pub fn selection_glow(
             .zip(island.ring.iter().cycle().skip(1))
             .take(island.ring.len())
         {
-            batch.line_on(&land, *a, *b, 0.055, 0.0085, Color::srgba(1., 1., 1., 0.2));
-            batch.line_on(&land, *a, *b, 0.024, 0.009, Color::srgba(1., 1., 1., 0.85));
+            batch.line_on(
+                &land,
+                *a,
+                *b,
+                0.055 * scale,
+                0.0085,
+                Color::srgba(1., 1., 1., 0.2),
+            );
+            batch.line_on(
+                &land,
+                *a,
+                *b,
+                0.024 * scale,
+                0.009,
+                Color::srgba(1., 1., 1., 0.85),
+            );
         }
     }
     commands.spawn((
