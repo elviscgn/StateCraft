@@ -773,6 +773,29 @@ pub fn setup(
                 },
                 BorderColor::all(ACCENT.with_alpha(0.10)),
             ));
+            // Corner brackets on the keyline, drawn from plain nodes (no art needed).
+            for (left, top) in [(true, true), (false, true), (true, false), (false, false)] {
+                for horizontal in [true, false] {
+                    let (w, h) = if horizontal { (18., 2.) } else { (2., 18.) };
+                    let mut node = Node {
+                        position_type: PositionType::Absolute,
+                        width: px(w),
+                        height: px(h),
+                        ..default()
+                    };
+                    if left {
+                        node.left = px(7);
+                    } else {
+                        node.right = px(7);
+                    }
+                    if top {
+                        node.top = px(7);
+                    } else {
+                        node.bottom = px(7);
+                    }
+                    panel.spawn((node, BackgroundColor(ACCENT.with_alpha(0.75))));
+                }
+            }
             panel
                 .spawn(Node {
                     height: px(72),
