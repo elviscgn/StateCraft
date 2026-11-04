@@ -142,8 +142,17 @@ fn icon(
         .id()
 }
 fn flag(parent: &mut ChildSpawnerCommands, icons: &Icons, key: &str, width: f32) {
+    flag_for(parent, icons, key, width, u16::MAX);
+}
+pub(crate) fn flag_for(
+    parent: &mut ChildSpawnerCommands,
+    icons: &Icons,
+    key: &str,
+    width: f32,
+    country: u16,
+) {
     if !key.is_empty() {
-        parent.spawn((
+        let mut flag = parent.spawn((
             ImageNode {
                 image: icons.get(&format!("flags/{key}")),
                 ..default()
@@ -157,6 +166,9 @@ fn flag(parent: &mut ChildSpawnerCommands, icons: &Icons, key: &str, width: f32)
                 ..default()
             },
         ));
+        if country != u16::MAX {
+            flag.insert(crate::curved::StraightName(country));
+        }
     }
 }
 fn line(parent: &mut ChildSpawnerCommands) {
@@ -2758,13 +2770,18 @@ pub fn setup_labels(mut commands: Commands, game: Res<Game>, icons: Res<Icons>) 
                 ))
                 .with_children(|root| {
                     if !small {
-                        flag(root, &icons, &c.flag, 24.);
+                        flag_for(root, &icons, &c.flag, 24., c.id.0);
                     }
                     let id = bold(root, &c.name, if small { 13. } else { 20. }, INK);
                     root.commands().entity(id).insert(TextShadow {
                         offset: Vec2::splat(1.5),
                         color: Color::BLACK,
                     });
+                    if !small {
+                        root.commands()
+                            .entity(id)
+                            .insert((crate::curved::StraightName(c.id.0), Node::default()));
+                    }
                 });
         }
     }

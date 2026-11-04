@@ -3,6 +3,7 @@ mod camera;
 mod coast;
 mod construction;
 mod construction_ui;
+mod curved;
 mod earth;
 mod ground;
 mod icons;
@@ -75,6 +76,7 @@ fn main() {
         .init_resource::<earth::EarthCache>()
         .init_resource::<landscape::MapStyle>()
         .init_resource::<worldtiles::Tiles>()
+        .init_resource::<curved::Curves>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "StateCraft".into(),
@@ -105,6 +107,7 @@ fn main() {
                 icons::setup,
                 ui::setup,
                 ui::setup_labels,
+                curved::setup,
                 construction::setup,
                 construction::setup_visuals,
                 construction_ui::setup,
@@ -144,6 +147,7 @@ fn main() {
             (ui::workspace, ui::scrolling).chain().after(ui::refresh),
         )
         .add_systems(Update, measure.before(camera::control))
+        .add_systems(Update, curved::layout.after(ui::refresh_labels))
         .add_systems(
             Update,
             (
