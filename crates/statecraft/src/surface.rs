@@ -101,10 +101,154 @@ fn texel(land: &Land, p: Vec2) -> [f32; 3] {
         };
         color = mix(color, crown, forest);
     }
+    // Built-up ground under towns, so villages read as places from far away.
+    for t in &land.towns {
+        let d = p.distance(t.centre) / t.reach();
+        if d < 1. {
+            let n = 0.85 + 0.3 * noise(p * 30.);
+            color = mix(color, [0.58 * n, 0.52 * n, 0.40 * n], (1. - d * d) * 0.65);
+        }
+    }
     // Beach: a sand band along the shoreline.
     let sand = 1. - smooth(0.03, 0.09, land.shore(p));
     color = mix(color, [0.80, 0.74, 0.55], sand * 0.9);
     color.map(|c| (c * shade).clamp(0., 1.))
+}
+/// Flow-accumulation rivers: water runs downhill to the coast; wide where much drains.
+fn rivers(land: &Land, low: Vec2, extent: Vec2) -> Vec<(Vec2, Vec2, f32)> {
+    let cell = (extent.max_element() / 260.).max(0.12);
+    let cols = (extent.x / cell) as usize + 1;
+    let rows = (extent.y / cell) as usize + 1;
+    let at = |x: usize, y: usize| low + Vec2::new(x as f32 + 0.5, y as f32 + 0.5) * cell;
+    let mut height = vec![f32::NAN; cols * rows];
+    for y in 0..rows {
+        for x in 0..cols {
+            let p = at(x, y);
+            if land.land_at(p).is_some() {
+                // A gentle tilt away from the coast makes basins drain outward.
+                height[y * cols + x] = land.height(p)
+                    + 0.05 * land.shore(p).min(4.)
+                    + 0.06 * noise(p * 1.1)
+                    + 0.02 * noise(p * 3.1);
+            }
+        }
+    }
+    // Priority-flood from the coast: every basin drains outward, so rivers never dead-end.
+    let n = cols * rows;
+    let mut parent = vec![usize::MAX; n];
+    let mut seen = vec![false; n];
+    let mut order = Vec::new();
+    let mut heap = std::collections::BinaryHeap::new();
+    let key = |h: f32| std::cmp::Reverse((h.max(0.) * 1_000_000.) as u32);
+    let neighbours = |i: usize| {
+        let (x, y) = ((i % cols) as isize, (i / cols) as isize);
+        [
+            (-1, -1),
+            (0, -1),
+            (1, -1),
+            (-1, 0),
+            (1, 0),
+            (-1, 1),
+            (0, 1),
+            (1, 1),
+        ]
+        .into_iter()
+        .filter_map(move |(dx, dy)| {
+            let (nx, ny) = (x + dx, y + dy);
+            (nx >= 0 && ny >= 0 && nx < cols as isize && ny < rows as isize)
+                .then(|| ny as usize * cols + nx as usize)
+        })
+    };
+    for i in 0..n {
+        if !height[i].is_nan() && neighbours(i).any(|j| height[j].is_nan()) {
+            seen[i] = true;
+            heap.push((key(height[i]), i));
+        }
+    }
+    while let Some((_, i)) = heap.pop() {
+        order.push(i);
+        for j in neighbours(i) {
+            if height[j].is_nan() || seen[j] {
+                continue;
+            }
+            seen[j] = true;
+            parent[j] = i;
+            height[j] = height[j].max(height[i] + 0.000_02);
+            heap.push((key(height[j]), j));
+        }
+    }
+    let mut flow = vec![1.0_f32; n];
+    for &i in order.iter().rev() {
+        if parent[i] != usize::MAX {
+            flow[parent[i]] += flow[i];
+        }
+    }
+    // Smooth each cell toward its downstream neighbours so paths curve instead of stepping.
+    let centre = |i: usize| at(i % cols, i / cols);
+    let smoothed = |i: usize| {
+        let p1 = parent[i];
+        if p1 == usize::MAX {
+            return centre(i);
+        }
+        let p2 = if parent[p1] == usize::MAX {
+            p1
+        } else {
+            parent[p1]
+        };
+        (centre(i) * 2. + centre(p1) + centre(p2)) / 4.
+    };
+    let mut out = Vec::new();
+    for &i in &order {
+        let j = parent[i];
+        if flow[i] < 240. || j == usize::MAX {
+            continue;
+        }
+        let (a, b) = (smoothed(i), smoothed(j));
+        let wobble = |p: Vec2| {
+            Vec2::new(noise(p * 1.7) - 0.5, noise(p * 1.7 + Vec2::splat(9.)) - 0.5) * cell * 1.6
+        };
+        let width = (0.014 + 0.0022 * flow[i].sqrt()).min(0.11);
+        out.push((a + wobble(a), b + wobble(b), width));
+    }
+    out
+}
+/// Roads: a minimum spanning tree over the towns, wandering gently, never over water.
+fn roads(land: &Land) -> Vec<Vec<Vec2>> {
+    let towns = &land.towns;
+    if towns.len() < 2 {
+        return Vec::new();
+    }
+    let mut joined = vec![false; towns.len()];
+    joined[0] = true;
+    let mut out = Vec::new();
+    for _ in 1..towns.len() {
+        let mut best = (f32::MAX, 0, 0);
+        for (i, a) in towns.iter().enumerate().filter(|(i, _)| joined[*i]) {
+            for (j, b) in towns.iter().enumerate().filter(|(j, _)| !joined[*j]) {
+                let d = a.centre.distance(b.centre);
+                if d < best.0 {
+                    best = (d, i, j);
+                }
+            }
+        }
+        joined[best.2] = true;
+        let (a, b) = (towns[best.1].centre, towns[best.2].centre);
+        let count = (a.distance(b) / 0.2).ceil().max(2.) as usize;
+        let side = (b - a).perp().normalize_or_zero();
+        let mut line = Vec::new();
+        for k in 0..=count {
+            let t = k as f32 / count as f32;
+            let sway = (noise(a.lerp(b, t) * 1.4) - 0.5) * 0.5 * (t * (1. - t) * 4.).min(1.);
+            let p = a.lerp(b, t) + side * sway;
+            if land.land_at(p).is_some() {
+                line.push(p);
+            }
+        }
+        if line.len() >= 2 {
+            out.push(line);
+        }
+    }
+    out
 }
 /// Region texture covering `[low, low + extent]`, with a full mip chain.
 pub fn bake(land: &Land, low: Vec2, extent: Vec2) -> Image {
@@ -124,6 +268,48 @@ pub fn bake(land: &Land, low: Vec2, extent: Vec2) -> Image {
             for k in 0..3 {
                 data[i + k] = (c[k] * 255.).round() as u8;
             }
+        }
+    }
+    let paint = |a: Vec2, b: Vec2, radius: f32, color: [f32; 3], strength: f32, data: &mut [u8]| {
+        let to_px = |p: Vec2| {
+            Vec2::new(
+                (p.x - low.x) / extent.x * w as f32,
+                (p.y - low.y) / extent.y * h as f32,
+            )
+        };
+        let (pa, pb) = (to_px(a), to_px(b));
+        let r = radius * scale;
+        let (lo, hi) = (
+            pa.min(pb) - Vec2::splat(r + 1.),
+            pa.max(pb) + Vec2::splat(r + 1.),
+        );
+        for y in lo.y.max(0.) as usize..=(hi.y.min(h as f32 - 1.)) as usize {
+            for x in lo.x.max(0.) as usize..=(hi.x.min(w as f32 - 1.)) as usize {
+                let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                let t =
+                    ((p - pa).dot(pb - pa) / (pb - pa).length_squared().max(1e-6)).clamp(0., 1.);
+                let d = p.distance(pa.lerp(pb, t));
+                let cover = (1. - ((d - r * 0.6) / (r * 0.4).max(0.5)).clamp(0., 1.)) * strength;
+                if cover > 0. {
+                    let i = (y * w + x) * 4;
+                    for k in 0..3 {
+                        let old = f32::from(data[i + k]) / 255.;
+                        data[i + k] =
+                            ((old * (1. - cover) + color[k] * cover) * 255.).round() as u8;
+                    }
+                }
+            }
+        }
+    };
+    // Rivers first, then roads, so a road crossing a river reads as a bridge.
+    for (a, b, width) in rivers(land, low, extent) {
+        paint(a, b, width * 1.35, [0.13, 0.27, 0.34], 0.85, &mut data);
+        paint(a, b, width, [0.22, 0.45, 0.55], 0.95, &mut data);
+    }
+    for road in roads(land) {
+        for pair in road.windows(2) {
+            paint(pair[0], pair[1], 0.034, [0.40, 0.33, 0.24], 0.8, &mut data);
+            paint(pair[0], pair[1], 0.024, [0.72, 0.64, 0.47], 0.95, &mut data);
         }
     }
     let (chain, mips) = crate::region::mip_chain(data, w, h);

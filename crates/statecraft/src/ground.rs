@@ -4,6 +4,19 @@ use bevy::{asset::RenderAssetUsages, prelude::*, render::render_resource::Primit
 use statecraft_sim::{Build, CountryId, Industry, ProvinceId, World};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// A settlement placed on the ground.
+#[derive(Clone, Copy)]
+pub struct Town {
+    pub centre: Vec2,
+    pub province: ProvinceId,
+    pub count: usize,
+}
+impl Town {
+    /// Radius of the built-up area, matching the street layout.
+    pub fn reach(&self) -> f32 {
+        0.4 + 0.09 * (self.count as f32).sqrt()
+    }
+}
 #[derive(Clone)]
 pub struct Island {
     pub province: ProvinceId,
@@ -31,6 +44,8 @@ pub struct Land {
     shore: Option<Shore>,
     /// Province id per lattice cell (rasterised islands): O(1) bulk land queries.
     ids: Lattice,
+    /// Owned settlements: centre, population-derived house count, province.
+    pub towns: Vec<Town>,
     /// Ring edges shared with another province, tagged `(a, b, same_owner)`.
     borders: Vec<(Vec2, Vec2, bool)>,
 }
@@ -142,6 +157,7 @@ impl Land {
             coast_index,
             shore: None,
             ids,
+            towns: Vec::new(),
             borders,
         };
         for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
@@ -157,6 +173,23 @@ impl Land {
             }
             land.shore = Some(Shore::new(&land, lo, hi - lo));
         }
+        let towns: Vec<Town> = w
+            .settlements
+            .iter()
+            .filter(|s| w.provinces[s.province.0 as usize].owner == w.player())
+            .map(|s| {
+                let at = camera::ground_projection(
+                    w,
+                    Vec2::from_array(s.position.map(|v| v as f32 / 100.)),
+                );
+                Town {
+                    centre: land.nearest(Vec2::new(at.x, at.z), s.province, 0.3),
+                    province: s.province,
+                    count: (s.population / 20).clamp(4, 64) as usize,
+                }
+            })
+            .collect();
+        land.towns = towns;
         land
     }
     /// Province under a ground point from the rasterised lattice (fast, ~0.05 accurate).
@@ -764,22 +797,15 @@ fn scenery(
     parent: &mut ChildSpawnerCommands,
     land: &Land,
     models: &Models,
-    w: &World,
     meshes: &mut Assets<Mesh>,
     material: &Handle<StandardMaterial>,
 ) {
     let mut streets = Batch::default();
     let mut settlements = Vec::new();
-    for s in w
-        .settlements
-        .iter()
-        .filter(|s| w.provinces[s.province.0 as usize].owner == w.player())
-    {
-        let at =
-            camera::ground_projection(w, Vec2::from_array(s.position.map(|v| v as f32 / 100.)));
-        let center = land.nearest(Vec2::new(at.x, at.z), s.province, 0.3);
+    for s in &land.towns {
+        let center = s.centre;
         settlements.push(center);
-        let count = (s.population / 20).clamp(4, 64) as usize;
+        let count = s.count;
         // Streets radiate from a market centre; houses face the street they stand on.
         let seed = u32::from(s.province.0) * 7919 + (center.x * 131.) as u32;
         let rnd = |i: u32, salt: u32| {
@@ -792,7 +818,7 @@ fn scenery(
         };
         let axes = 2 + (count > 24) as u32;
         let base = rnd(0, 1) * std::f32::consts::PI;
-        let reach = 0.4 + 0.09 * (count as f32).sqrt();
+        let reach = s.reach();
         let mut placed = 0;
         'streets: for axis in 0..axes {
             let angle = base
@@ -921,14 +947,7 @@ pub fn setup(
                 &material,
             );
             let t = std::time::Instant::now();
-            scenery(
-                root,
-                &land,
-                &models,
-                &game.sim.world,
-                &mut meshes,
-                &material,
-            );
+            scenery(root, &land, &models, &mut meshes, &material);
             info!(ms = t.elapsed().as_millis() as u64, "ground: scenery built");
         });
     let t = std::time::Instant::now();
@@ -990,7 +1009,7 @@ pub fn sync(
                     &mut images,
                     &material,
                 );
-                scenery(root, &next, &models, w, &mut meshes, &material);
+                scenery(root, &next, &models, &mut meshes, &material);
             });
         crate::scatter::install(
             &mut commands,
