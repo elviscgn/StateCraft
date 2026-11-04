@@ -4,6 +4,13 @@ use bevy::{asset::RenderAssetUsages, prelude::*, render::render_resource::Primit
 use statecraft_sim::{Build, CountryId, Industry, ProvinceId, World};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// A shared outline between two provinces; `national` when the owners differ.
+#[derive(Clone, Copy)]
+pub struct Border {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub national: bool,
+}
 /// A settlement placed on the ground.
 #[derive(Clone, Copy)]
 pub struct Town {
@@ -38,6 +45,8 @@ pub struct Land {
     anchors: BTreeMap<u16, Vec2>,
     /// Ring edges with open water outside them. Borders between provinces are not coast.
     coast: Vec<(Vec2, Vec2)>,
+    /// Country colour on the land side of each `coast` edge, for the coastal halo.
+    coast_tint: Vec<[u8; 3]>,
     /// Spatial index of `coast` edges by 0.6-unit cell, for fast clearance queries.
     coast_index: BTreeMap<(i32, i32), Vec<u32>>,
     /// Coarse coast-distance lattice: fades relief to sea level at the shore.
@@ -47,7 +56,7 @@ pub struct Land {
     /// Owned settlements: centre, population-derived house count, province.
     pub towns: Vec<Town>,
     /// Ring edges shared with another province, tagged `(a, b, same_owner)`.
-    borders: Vec<(Vec2, Vec2, bool)>,
+    pub borders: Vec<Border>,
 }
 /// Presentation-only window of the East Africa coastal mask, in map units.
 fn inside_coast_window(p: &statecraft_sim::Province) -> bool {
@@ -119,6 +128,7 @@ impl Land {
         let ids = Lattice::build(&islands);
         let reach = (ids.step * 1.2).max(0.03);
         let mut coast = Vec::new();
+        let mut coast_tint: Vec<[u8; 3]> = Vec::new();
         let mut borders = Vec::new();
         for island in &islands {
             let sign = area(&island.ring).signum();
@@ -132,10 +142,15 @@ impl Land {
                 let d = (*b - *a).normalize_or_zero();
                 let probe = (*a + *b) * 0.5 + Vec2::new(d.y, -d.x) * sign * reach;
                 match ids.at(probe) {
-                    None => coast.push((*a, *b)),
-                    Some(other) if other.0 > island.province.0 => {
-                        borders.push((*a, *b, w.provinces[other.0 as usize].owner == owner))
+                    None => {
+                        coast.push((*a, *b));
+                        coast_tint.push(w.countries[owner.0 as usize].color);
                     }
+                    Some(other) if other.0 > island.province.0 => borders.push(Border {
+                        a: *a,
+                        b: *b,
+                        national: w.provinces[other.0 as usize].owner != owner,
+                    }),
                     Some(_) => {}
                 }
             }
@@ -154,6 +169,7 @@ impl Land {
             islands,
             anchors: BTreeMap::new(),
             coast,
+            coast_tint,
             coast_index,
             shore: None,
             ids,
@@ -210,10 +226,10 @@ impl Land {
         let geo = self.geo(p) * 4.;
         let metres =
             statecraft_sim::terrain::metres(f64::from(geo.x), f64::from(-geo.y)).max(0.) as f32;
-        let hills = (crate::scatter::fbm(p * 0.7) - 0.45) * 0.42
+        let hills = (crate::scatter::fbm(p * 0.7) - 0.45) * 0.3
             + (1. - (2. * crate::scatter::noise(p * 0.45) - 1.).abs())
                 * 0.16
-                * (metres / 1000.).clamp(0.25, 1.);
+                * (metres / 1300.).clamp(0.04, 1.);
         GROUND + ((metres * 0.00022 + hills).max(0.)) * fade
     }
     /// Map-space (longitude/4, -latitude/4) position of a ground point.
@@ -595,6 +611,57 @@ fn offset(ring: &[Vec2], distance: f32) -> Vec<Vec2> {
 }
 #[derive(Component)]
 pub struct GroundRoot;
+#[derive(Component)]
+pub struct SelectionGlow;
+/// A white halo around the selected province's outline, rebuilt only when it changes.
+#[allow(clippy::too_many_arguments)]
+pub fn selection_glow(
+    mut commands: Commands,
+    game: Res<Game>,
+    land: Res<Land>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    existing: Query<Entity, With<SelectionGlow>>,
+    roots: Query<Entity, With<GroundRoot>>,
+    mut last: Local<Option<(u16, u64)>>,
+) {
+    let key = (game.selected.0, game.scene_revision);
+    let missing = existing.is_empty() && !roots.is_empty();
+    if *last == Some(key) && !land.is_changed() && !missing {
+        return;
+    }
+    let Some(root) = roots.iter().next() else {
+        return;
+    };
+    *last = Some(key);
+    for entity in &existing {
+        commands.entity(entity).despawn();
+    }
+    let mut batch = Batch::default();
+    for island in land.islands.iter().filter(|i| i.province == game.selected) {
+        for (a, b) in island
+            .ring
+            .iter()
+            .zip(island.ring.iter().cycle().skip(1))
+            .take(island.ring.len())
+        {
+            batch.line_on(&land, *a, *b, 0.2, 0.008, Color::srgba(1., 1., 1., 0.10));
+            batch.line_on(&land, *a, *b, 0.1, 0.0085, Color::srgba(1., 1., 1., 0.22));
+            batch.line_on(&land, *a, *b, 0.032, 0.009, Color::srgba(1., 1., 1., 0.85));
+        }
+    }
+    commands.spawn((
+        Mesh3d(meshes.add(batch.mesh())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            cull_mode: None,
+            ..default()
+        })),
+        SelectionGlow,
+        ChildOf(root),
+    ));
+}
 /// A drifting cloud sheet; `home` is where it hovers on average.
 #[derive(Component)]
 pub struct Cloud {
@@ -635,15 +702,15 @@ fn terrain(
             Vec2::new(40., 160.),
         ],
         -0.12,
-        Color::srgb_u8(18, 44, 62),
+        Color::srgb_u8(14, 48, 82),
     );
     for island in &land.islands {
         for (distance, height, color) in [
-            (0.9, -0.10, [22, 56, 76]),
-            (0.55, -0.08, [28, 72, 92]),
-            (0.32, -0.06, [38, 94, 110]),
-            (0.18, -0.04, [58, 122, 128]),
-            (0.08, -0.02, [96, 152, 144]),
+            (1.1, -0.10, [20, 70, 104]),
+            (0.7, -0.09, [24, 92, 126]),
+            (0.42, -0.07, [30, 120, 150]),
+            (0.24, -0.05, [52, 152, 168]),
+            (0.1, -0.03, [104, 196, 188]),
         ] {
             batch.polygon(
                 &offset(&island.ring, distance),
@@ -811,13 +878,78 @@ fn terrain(
         batch.line(*a, *b, 0.03, 0.181, Color::srgb_u8(206, 192, 146));
     }
     // Administrative boundaries are overlays on the landscape, never changes in height.
-    for (a, b, same_owner) in &land.borders {
-        if *same_owner {
-            batch.line_on(land, *a, *b, 0.012, 0.004, Color::srgb_u8(52, 58, 44));
+    let mut glow = Batch::default();
+    for border in &land.borders {
+        if border.national {
+            // Country border: a soft warm halo under a bright double line.
+            glow.line_on(
+                land,
+                border.a,
+                border.b,
+                0.16,
+                0.003,
+                Color::srgba(1., 0.9, 0.62, 0.10),
+            );
+            glow.line_on(
+                land,
+                border.a,
+                border.b,
+                0.085,
+                0.0035,
+                Color::srgba(1., 0.92, 0.68, 0.18),
+            );
+            glow.line_on(
+                land,
+                border.a,
+                border.b,
+                0.034,
+                0.004,
+                Color::srgba(1., 0.95, 0.78, 0.55),
+            );
+            batch.line_on(
+                land,
+                border.a,
+                border.b,
+                0.017,
+                0.006,
+                Color::srgb_u8(255, 244, 205),
+            );
         } else {
-            batch.line_on(land, *a, *b, 0.030, 0.005, Color::srgb_u8(122, 106, 62));
+            glow.line_on(
+                land,
+                border.a,
+                border.b,
+                0.05,
+                0.003,
+                Color::srgba(0., 0., 0., 0.10),
+            );
+            batch.line_on(
+                land,
+                border.a,
+                border.b,
+                0.011,
+                0.005,
+                Color::srgb_u8(206, 200, 172),
+            );
         }
     }
+    // Foam where sea meets land, just outside the lip.
+    for (i, (a, b)) in land.coast.iter().enumerate() {
+        glow.line(*a, *b, 0.07, 0.1795, Color::srgba(0.86, 0.97, 0.95, 0.38));
+        // Country-coloured halo straddling the coast, like a painted territorial edge.
+        let t = land.coast_tint[i].map(|v| f32::from(v) / 255. * 0.6 + 0.4);
+        glow.line(*a, *b, 0.24, 0.1796, Color::srgba(t[0], t[1], t[2], 0.16));
+        glow.line(*a, *b, 0.09, 0.1797, Color::srgba(t[0], t[1], t[2], 0.34));
+    }
+    parent.spawn((
+        Mesh3d(meshes.add(glow.mesh())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            cull_mode: None,
+            ..default()
+        })),
+    ));
     parent.spawn((
         Mesh3d(meshes.add(batch.mesh())),
         MeshMaterial3d(material.clone()),
