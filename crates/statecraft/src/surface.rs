@@ -18,15 +18,15 @@ use bevy::{
 const MAX_SIDE: usize = 2048;
 const CROWN: f32 = 0.06;
 
-fn smooth(a: f32, b: f32, x: f32) -> f32 {
+pub(crate) fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
-fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+pub(crate) fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     std::array::from_fn(|i| a[i] * (1. - t) + b[i] * t)
 }
 /// Overlapping jittered crowns: returns (crown shade 0..1, crown id hash).
-fn crowns(p: Vec2) -> (f32, f32) {
+pub(crate) fn crowns(p: Vec2) -> (f32, f32) {
     let cell = (p / CROWN).floor();
     let (cx, cy) = (cell.x as i32, cell.y as i32);
     let mut best = (0_f32, 0_f32);
@@ -106,7 +106,7 @@ impl Relief {
     }
 }
 /// Warmer, richer colour in the spirit of a painted strategy map.
-fn grade(c: [f32; 3]) -> [f32; 3] {
+pub(crate) fn grade(c: [f32; 3]) -> [f32; 3] {
     let lum = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
     let saturated: [f32; 3] = std::array::from_fn(|i| lum + (c[i] - lum) * 1.22);
     [
