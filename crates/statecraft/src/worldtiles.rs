@@ -338,7 +338,7 @@ pub fn stream(
     }
     tiles.frame += 1;
     let frame = tiles.frame;
-    let visible = !game.detail && !matches!(style.mode, 1 | 4);
+    let visible = !game.detail && style.mode != 4;
     let distance = rig.shown.max(0.1);
     let centre = Vec2::new(crate::camera::wrap_x(rig.target.x), rig.target.z);
     // Which tiles does the view need? Half-extent in map units, generously.
