@@ -173,6 +173,7 @@ fn border_scale(distance: f32) -> f32 {
         1.
     }
 }
+#[allow(clippy::too_many_arguments)]
 /// Country borders: a warm halo under a bright double line; provinces: pale and fine.
 fn style_border(
     v: &mut Vec<[f32; 3]>,
@@ -181,10 +182,14 @@ fn style_border(
     b: Vec2,
     national: bool,
     coast: bool,
+    tint: [u8; 3],
     scale: f32,
 ) {
     if coast {
-        // The sea edge is soft: the painted terrain already shows the coastline.
+        // A soft country-coloured rim on the sea edge, as on a printed political map.
+        let t = tint.map(|v| f32::from(v) / 255. * 0.55 + 0.45);
+        ribbon(v, c, a, b, 0.085 * scale, [t[0], t[1], t[2], 0.14]);
+        ribbon(v, c, a, b, 0.04 * scale, [t[0], t[1], t[2], 0.3]);
         ribbon(v, c, a, b, 0.006 * scale, [1., 0.96, 0.84, 0.3]);
     } else if national {
         ribbon(v, c, a, b, 0.05 * scale, [1., 0.9, 0.62, 0.10]);
@@ -264,7 +269,8 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
                 a.lerp(b, i as f32 / count as f32),
                 a.lerp(b, (i + 1) as f32 / count as f32),
             );
-            style_border(&mut v, &mut c, p, q, national, coast, scale);
+            let tint = w.countries[owners[0] as usize].color;
+            style_border(&mut v, &mut c, p, q, national, coast, tint, scale);
         }
     }
     crate::coast::edges(|a, b, left, right| {
@@ -276,7 +282,11 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
             _ => false,
         };
         if national || coast || regional {
-            style_border(&mut v, &mut c, a, b, national, coast, scale);
+            let owner = left
+                .or(right)
+                .map_or(0, |p| w.provinces[p.0 as usize].owner.0);
+            let tint = w.countries[owner as usize].color;
+            style_border(&mut v, &mut c, a, b, national, coast, tint, scale);
         }
     });
     mesh(v, Some(c))

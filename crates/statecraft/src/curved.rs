@@ -8,7 +8,7 @@ use crate::{
     camera::{Rig, WorldCamera, nearest_copy},
     navigation::Navigation,
     runtime::{Game, Options},
-    ui::{INK, bold},
+    ui::{INK, MapFonts, serif},
 };
 use bevy::{prelude::*, window::PrimaryWindow};
 
@@ -88,6 +88,7 @@ pub fn setup(
     mut commands: Commands,
     game: Res<Game>,
     mut curves: ResMut<Curves>,
+    fonts: Res<MapFonts>,
     existing: Query<Entity, With<Letter>>,
 ) {
     for entity in &existing {
@@ -136,7 +137,13 @@ pub fn setup(
                 ))
                 .id();
             commands.entity(id).with_children(|parent| {
-                let t = bold(parent, ch.to_string(), 24., INK.with_alpha(0.92));
+                let t = serif(
+                    parent,
+                    ch.to_string(),
+                    24.,
+                    INK.with_alpha(0.95),
+                    &fonts.capitals,
+                );
                 parent.commands().entity(t).insert(TextShadow {
                     offset: Vec2::splat(1.5),
                     color: Color::srgba(0., 0., 0., 0.85),
@@ -199,7 +206,10 @@ pub fn layout(
             node.display = Display::None;
             continue;
         };
-        let u = (letter.index as f32 + 0.5) / letter.count as f32;
+        // Cap letter spacing: long countries get a tighter name centred on the curve.
+        let glyph_size = (advance * 0.88).clamp(12., 40.);
+        let span = (glyph_size * 1.55 / advance).min(1.);
+        let u = 0.5 + ((letter.index as f32 + 0.5) / letter.count as f32 - 0.5) * span;
         let (here, behind, ahead) = (
             project(quad(*points, u)),
             project(quad(*points, (u - 0.04).max(0.))),

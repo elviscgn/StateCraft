@@ -359,12 +359,43 @@ fn figure(parent: &mut ChildSpawnerCommands, title: &str, field: Field, color: C
             dynamic(p, field, 15., color, true);
         });
 }
+/// Serif faces for map lettering: engraved capitals for countries, a text serif for places.
+#[derive(Resource, Clone)]
+pub struct MapFonts {
+    pub capitals: Handle<Font>,
+    pub places: Handle<Font>,
+}
+/// Like `bold`, but in one of the map serif faces.
+pub(crate) fn serif(
+    parent: &mut ChildSpawnerCommands,
+    value: impl Into<String>,
+    size: f32,
+    color: Color,
+    font: &Handle<Font>,
+) -> Entity {
+    let id = label(parent, value, size, color);
+    parent.commands().entity(id).insert(TextFont {
+        font: bevy::text::FontSource::Handle(font.clone()),
+        font_size: FontSize::Px(size),
+        weight: FontWeight::SEMIBOLD,
+        ..default()
+    });
+    id
+}
 pub fn setup(
     mut commands: Commands,
     game: Res<Game>,
     icons: Res<Icons>,
     mut fonts: ResMut<Assets<Font>>,
 ) {
+    commands.insert_resource(MapFonts {
+        capitals: fonts.add(Font::from_bytes(
+            include_bytes!("../../../assets/fonts/cinzel-variable.ttf").to_vec(),
+        )),
+        places: fonts.add(Font::from_bytes(
+            include_bytes!("../../../assets/fonts/playfair-variable.ttf").to_vec(),
+        )),
+    });
     fonts
         .insert(
             bevy::asset::AssetId::default(),
@@ -2710,7 +2741,12 @@ pub struct SceneLabel {
     world: bool,
     small: bool,
 }
-pub fn setup_labels(mut commands: Commands, game: Res<Game>, icons: Res<Icons>) {
+pub fn setup_labels(
+    mut commands: Commands,
+    game: Res<Game>,
+    icons: Res<Icons>,
+    fonts: Res<MapFonts>,
+) {
     let w = &game.sim.world;
     for p in &w.provinces {
         commands
@@ -2730,7 +2766,7 @@ pub fn setup_labels(mut commands: Commands, game: Res<Game>, icons: Res<Icons>) 
                 GlobalZIndex(1),
             ))
             .with_children(|root| {
-                let id = bold(root, &p.name, 16., INK);
+                let id = serif(root, &p.name, 17., INK, &fonts.places);
                 root.commands().entity(id).insert(TextShadow {
                     offset: Vec2::splat(1.5),
                     color: Color::BLACK,
@@ -2772,7 +2808,11 @@ pub fn setup_labels(mut commands: Commands, game: Res<Game>, icons: Res<Icons>) 
                     if !small {
                         flag_for(root, &icons, &c.flag, 24., c.id.0);
                     }
-                    let id = bold(root, &c.name, if small { 13. } else { 20. }, INK);
+                    let id = if small {
+                        serif(root, &c.name, 14., INK, &fonts.places)
+                    } else {
+                        serif(root, c.name.to_uppercase(), 20., INK, &fonts.capitals)
+                    };
                     root.commands().entity(id).insert(TextShadow {
                         offset: Vec2::splat(1.5),
                         color: Color::BLACK,
