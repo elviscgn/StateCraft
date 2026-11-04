@@ -323,6 +323,11 @@ pub fn control(
     }) {
         camera.0.viewport = Some(viewport);
     }
+    if options.still() && crate::earth::enabled(&game.sim.world) && !game.detail {
+        let aspect =
+            (physical.x as f32 / scale - 176.).max(1.) / (physical.y as f32 / scale - 56.).max(1.);
+        constrain_map(&mut rig, aspect, None);
+    }
     if options.still() || rig.shown <= 0. {
         rig.shown = rig.distance;
     } else {
@@ -338,12 +343,6 @@ pub fn control(
         projection.scale = rig.shown;
     }
     if options.still() {
-        if crate::earth::enabled(&game.sim.world) && !game.detail {
-            let aspect = (physical.x as f32 / scale - 176.).max(1.)
-                / (physical.y as f32 / scale - 56.).max(1.);
-            constrain_map(&mut rig, aspect, None);
-            rig.shown = rig.distance;
-        }
         *camera.2 = rig.transform();
         return;
     }
@@ -609,9 +608,11 @@ mod tests {
     }
     #[test]
     fn zoom_out_fits_the_world_and_latitude_stays_bounded() {
-        let mut rig = Rig::default();
-        rig.distance = 500.;
-        rig.target = Vec3::new(200., 0., 50.);
+        let mut rig = Rig {
+            distance: 500.,
+            target: Vec3::new(200., 0., 50.),
+            ..default()
+        };
         constrain_map(&mut rig, 1.5, None);
         assert_eq!(rig.distance, 60.);
         assert!(rig.target.x.abs() <= 45.);
@@ -623,9 +624,11 @@ mod tests {
     }
     #[test]
     fn cursor_anchored_zoom_keeps_the_point_under_the_cursor() {
-        let mut rig = Rig::default();
-        rig.pitch = std::f32::consts::FRAC_PI_2 - 0.001;
-        rig.distance = 20.;
+        let mut rig = Rig {
+            pitch: std::f32::consts::FRAC_PI_2 - 0.001,
+            distance: 20.,
+            ..default()
+        };
         let cursor = Vec2::new(0.6, -0.3);
         let aspect = 1.5;
         let point = |rig: &Rig| {
