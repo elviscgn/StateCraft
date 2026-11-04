@@ -188,7 +188,10 @@ pub fn generate(land: &Land) -> Scatter {
             for x in 0..cols {
                 let jitter = Vec2::new(hash(x, y, 11), hash(x, y, 13));
                 let at = lo + (Vec2::new(x as f32, y as f32) + jitter) * SPACING;
-                if land.land_at(at) != Some(island.province) || land.shore(at) < 0.08 {
+                if land.land_at(at) != Some(island.province)
+                    || land.shore(at) < 0.08
+                    || land.wet(at)
+                {
                     continue;
                 }
                 let geo = land.geo(at) * 4.;
