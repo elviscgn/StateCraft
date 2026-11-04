@@ -1466,6 +1466,45 @@ fn scenery(
             CoarseDistrict(index),
         ));
     }
+    // Civic squares and a bounded landmark distinguish the derived national capitals.
+    for town in land.towns.iter().filter(|t| t.capital) {
+        let c = town.centre;
+        let corners = [
+            Vec2::new(-0.075, -0.075),
+            Vec2::new(-0.075, 0.075),
+            Vec2::new(0.075, 0.075),
+            Vec2::new(0.075, -0.075),
+        ]
+        .map(|p| c + p);
+        if corners
+            .iter()
+            .all(|p| land.land_at(*p).is_some() && !land.wet(*p))
+        {
+            let v = corners.map(|p| Vec3::new(p.x, land.height(p) + 0.008, p.y));
+            let paving = Color::srgb_u8(172, 158, 130);
+            streets.triangle([v[0], v[1], v[2]], paving);
+            streets.triangle([v[0], v[2], v[3]], paving);
+            let h = land.height(c) + 0.01;
+            streets.cuboid(
+                c - Vec2::X * 0.026,
+                c + Vec2::X * 0.026,
+                0.052,
+                h,
+                h + 0.09,
+                Color::srgb_u8(154, 131, 100),
+                Color::srgb_u8(210, 196, 164),
+            );
+            streets.cuboid(
+                c - Vec2::X * 0.012,
+                c + Vec2::X * 0.012,
+                0.024,
+                h + 0.09,
+                h + 0.21,
+                Color::srgb_u8(115, 105, 88),
+                Color::srgb_u8(210, 196, 164),
+            );
+        }
+    }
     // Timber bridges where a road crosses a river: deck, side rails and posts.
     for bridge in &land.bridges {
         let (a, b) = (

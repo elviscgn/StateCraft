@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 pub const KEYS: [&str; 3] = ["oak", "palm", "rock"];
 const CHUNK: f32 = 2.5;
-const SPACING: f32 = 0.16;
+const SPACING: f32 = 0.12;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Placement {
@@ -200,7 +200,7 @@ pub fn generate(land: &Land) -> Scatter {
                 let (density, wet, height) = (b.density, b.wet, b.height);
                 // Clusters and clearings: forests are patches, not a lattice.
                 let patch = ((fbm(at * 0.55) - 0.32) * 3.2).clamp(0., 1.);
-                let chance = density * (0.03 + 1.35 * patch);
+                let chance = density * (0.02 + 2.4 * crate::surface::smooth(0.42, 0.78, patch));
                 let roll = hash(x, y, 17);
                 if roll > chance {
                     continue;
@@ -218,7 +218,7 @@ pub fn generate(land: &Land) -> Scatter {
                 };
                 let scale = match model {
                     2 => 0.025 + hash(x, y, 23) * 0.018,
-                    _ => 0.032 + hash(x, y, 23) * 0.018 + patch * 0.008,
+                    _ => 0.052 + hash(x, y, 23) * 0.025 + patch * 0.012,
                 };
                 let key = ((at.x / CHUNK).floor() as i32, (at.y / CHUNK).floor() as i32);
                 scatter.chunks.entry(key).or_default().push(Placement {
@@ -277,9 +277,11 @@ pub fn stream(
     }
     let (stride, enlarge) = match level {
         0 => (1, 1.),
-        1 => (4, 1.5),
+        1 => (3, 1.5),
         _ => (usize::MAX, 1.),
     };
+    // Bound live vegetation even in a very large national frame.
+    let mut live_trees = 0;
     for (key, list) in &scatter.chunks {
         let middle = (Vec2::new(key.0 as f32, key.1 as f32) + Vec2::splat(0.5)) * CHUNK;
         if middle.distance(center) > radius + CHUNK {
@@ -294,9 +296,10 @@ pub fn stream(
             ))
             .with_children(|chunk| {
                 for (i, p) in list.iter().enumerate() {
-                    if stride == usize::MAX || i % stride != 0 {
+                    if stride == usize::MAX || i % stride != 0 || live_trees >= 6000 {
                         continue;
                     }
+                    live_trees += 1;
                     let model = models.get(KEYS[p.model as usize]);
                     let transform = Transform::from_xyz(p.at.x, land.height(p.at), p.at.y)
                         .with_rotation(Quat::from_rotation_y(p.yaw))
