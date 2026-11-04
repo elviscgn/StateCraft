@@ -213,3 +213,70 @@ impl World {
         Ok(())
     }
 }
+
+/// Land adjacency between provinces, derived deterministically from fixed-point geometry.
+///
+/// Two provinces are adjacent when their outlines run together for several kilometres,
+/// including across the antimeridian. This graph is geographical identity: it never
+/// changes with ownership, and it does not include sea links (those are a separate
+/// maritime concept). Each list is sorted and symmetric.
+pub fn province_adjacency(provinces: &[crate::Province]) -> Vec<Vec<crate::ProvinceId>> {
+    use std::collections::{BTreeMap, BTreeSet};
+    const CELL: i64 = 40_000; // 0.04 degrees, about 4.4 km at the equator
+    const COLUMNS: i64 = 360_000_000 / CELL;
+    let cell = |p: [i32; 2]| -> (i64, i64) {
+        (
+            (i64::from(p[0]) + 180_000_000)
+                .div_euclid(CELL)
+                .rem_euclid(COLUMNS),
+            i64::from(p[1]).div_euclid(CELL),
+        )
+    };
+    let mut cells: BTreeMap<(i64, i64), BTreeSet<u16>> = BTreeMap::new();
+    for p in provinces {
+        for polygon in &p.geometry {
+            for ring in &polygon.rings {
+                for (a, b) in ring
+                    .iter()
+                    .zip(ring.iter().cycle().skip(1))
+                    .take(ring.len())
+                {
+                    let length = (i64::from(b[0]) - i64::from(a[0]))
+                        .abs()
+                        .max((i64::from(b[1]) - i64::from(a[1])).abs());
+                    let steps = (length / (CELL / 2)).max(1);
+                    for i in 0..=steps {
+                        let q = [
+                            (i64::from(a[0]) + (i64::from(b[0]) - i64::from(a[0])) * i / steps)
+                                as i32,
+                            (i64::from(a[1]) + (i64::from(b[1]) - i64::from(a[1])) * i / steps)
+                                as i32,
+                        ];
+                        cells.entry(cell(q)).or_default().insert(p.id.0);
+                    }
+                }
+            }
+        }
+    }
+    let mut contact: BTreeMap<(u16, u16), u32> = BTreeMap::new();
+    for owners in cells.values().filter(|o| o.len() > 1) {
+        let owners: Vec<_> = owners.iter().copied().collect();
+        for (i, a) in owners.iter().enumerate() {
+            for b in &owners[i + 1..] {
+                *contact.entry((*a, *b)).or_default() += 1;
+            }
+        }
+    }
+    let mut graph = vec![Vec::new(); provinces.len()];
+    for ((a, b), count) in contact {
+        // A shared border covers many cells; a lone touching vertex or narrow strait does not.
+        if count >= 3 {
+            graph[a as usize].push(crate::ProvinceId(b));
+            graph[b as usize].push(crate::ProvinceId(a));
+        }
+    }
+    for list in &mut graph {
+        list.sort_by_key(|p| p.0);
+    }
+    graph
+}
