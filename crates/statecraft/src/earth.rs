@@ -213,6 +213,13 @@ fn trade_lanes(w: &World) -> Mesh {
         let dashes = (length / 0.55).ceil().max(3.) as usize;
         for i in 0..dashes {
             let (t0, t1) = (i as f32 / dashes as f32, (i as f32 + 0.55) / dashes as f32);
+            // Sea lanes only: skip dashes whose middle lies on land.
+            let mid = point((t0 + t1) * 0.5);
+            if statecraft_sim::terrain::global_metres(f64::from(mid.x) * 4., -f64::from(mid.y) * 4.)
+                > 15.
+            {
+                continue;
+            }
             ribbon(
                 &mut v,
                 &mut c,
