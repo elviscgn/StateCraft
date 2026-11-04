@@ -154,8 +154,31 @@ impl Rig {
             );
             let mut lo = Vec2::splat(f32::MAX);
             let mut hi = Vec2::splat(f32::MIN);
-            for island in land.islands.iter().filter(|i| {
+            let owned = |i: &&crate::ground::Island| {
                 game.sim.world.provinces[i.province.0 as usize].owner == game.sim.world.player()
+            };
+            // Frame the main cluster: islands near the country's largest landmass, so a
+            // distant outlying province does not leave the view mostly empty sea.
+            let anchor = land
+                .islands
+                .iter()
+                .filter(owned)
+                .max_by(|a, b| {
+                    let size = |i: &crate::ground::Island| {
+                        let (l, h) = i.bounds();
+                        (h - l).length()
+                    };
+                    size(a).total_cmp(&size(b))
+                })
+                .map(|i| {
+                    let (l, h) = i.bounds();
+                    (l + h) * 0.5
+                });
+            for island in land.islands.iter().filter(owned).filter(|i| {
+                anchor.is_none_or(|a| {
+                    let (l, h) = i.bounds();
+                    ((l + h) * 0.5).distance(a) < 9.
+                })
             }) {
                 for p in &island.ring {
                     let delta = Vec3::new(p.x - 100., 0., p.y - 100.);
