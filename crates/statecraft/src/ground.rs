@@ -211,7 +211,7 @@ impl Land {
         let towns: Vec<Town> = w
             .settlements
             .iter()
-            .filter(|s| w.provinces[s.province.0 as usize].owner == w.player())
+            .filter(|s| in_region.contains(&s.province.0))
             .map(|s| {
                 let at = camera::ground_projection(
                     w,
