@@ -22,7 +22,11 @@ differences between the base image and painted tiles.
 
 Political mode blends country colour over terrain. Terrain and Satellite retain
 their respective presentations; Trade uses flat country fills. Borders overlay
-the physical map. Decorative dashed lanes and gold coastal markers are derived
+the physical map. Coast rims use a continuous vertex-alpha fade, rather than three
+stacked bands. Outline widths track the displayed camera distance in four buckets
+per doubling (about ±9% screen-width variation), replacing the large 3/12-unit
+jumps. The border/selection cache includes this bucket so easing and zoom changes
+actually rebuild the appropriate geometry. Decorative dashed lanes and gold coastal markers are derived
 from trade partners; they do not simulate ports or navigable shipping paths.
 Clipping dashes over land is not ocean-pathfinding.
 

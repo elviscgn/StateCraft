@@ -20,6 +20,7 @@ pub struct WorldSurface {
 pub struct EarthCache {
     owners: Vec<u16>,
     mode: i32,
+    border_bucket: i32,
     selected: u16,
     detail: bool,
     revision: u64,
@@ -164,13 +165,36 @@ fn ribbon(
         c.push(color);
     }
 }
+fn border_bucket(distance: f32) -> i32 {
+    // Four small steps per doubling keep screen widths approximately constant without
+    // rebuilding the whole border mesh on every frame of an eased zoom.
+    (distance.clamp(0.125, 90.).log2() * 4.).round() as i32
+}
 fn border_scale(distance: f32) -> f32 {
-    if distance < 3. {
-        0.025
-    } else if distance < 12. {
-        0.12
-    } else {
-        1.
+    2_f32.powf(border_bucket(distance) as f32 / 4.) / 35.5
+}
+/// A single continuous alpha ramp, rather than nested opaque-looking coastal bands.
+fn feathered_ribbon(
+    v: &mut Vec<[f32; 3]>,
+    c: &mut Vec<[f32; 4]>,
+    a: Vec2,
+    b: Vec2,
+    width: f32,
+    color: [f32; 4],
+) {
+    let side = (b - a).perp().normalize_or_zero() * width;
+    for sign in [-1., 1.] {
+        for (p, alpha) in [
+            (a, color[3]),
+            (b, color[3]),
+            (b + side * sign, 0.),
+            (a, color[3]),
+            (b + side * sign, 0.),
+            (a + side * sign, 0.),
+        ] {
+            v.push(at(p, 0.05));
+            c.push([color[0], color[1], color[2], alpha]);
+        }
     }
 }
 #[allow(clippy::too_many_arguments)]
@@ -187,10 +211,12 @@ fn style_border(
 ) {
     if coast {
         // A soft country-coloured rim on the sea edge, as on a printed political map.
-        let t = tint.map(|v| f32::from(v) / 255. * 0.55 + 0.45);
-        ribbon(v, c, a, b, 0.085 * scale, [t[0], t[1], t[2], 0.14]);
-        ribbon(v, c, a, b, 0.04 * scale, [t[0], t[1], t[2], 0.3]);
-        ribbon(v, c, a, b, 0.006 * scale, [1., 0.96, 0.84, 0.3]);
+        let t = tint.map(|v| f32::from(v) / 255. * 0.8 + 0.12);
+        let color = Color::srgba(t[0], t[1], t[2], 0.55)
+            .to_linear()
+            .to_f32_array();
+        feathered_ribbon(v, c, a, b, 0.14 * scale, color);
+        ribbon(v, c, a, b, 0.008 * scale, [1., 0.96, 0.84, 0.38]);
     } else if national {
         ribbon(v, c, a, b, 0.05 * scale, [1., 0.9, 0.62, 0.10]);
         ribbon(v, c, a, b, 0.026 * scale, [1., 0.93, 0.7, 0.22]);
@@ -580,6 +606,8 @@ pub fn update(
         } else {
             0
         };
+    let border_bucket = border_bucket(rig.shown);
+    let border_changed = cache.border_bucket != border_bucket;
     let changed = cache.owners.len() != w.provinces.len()
         || cache
             .owners
@@ -600,6 +628,7 @@ pub fn update(
             .collect();
     }
     if changed
+        || border_changed
         || cache.mode != mode
         || cache.selected != game.selected.0
         || cache.detail != game.detail
@@ -648,13 +677,18 @@ pub fn update(
                 material.0 = handle.clone();
             }
         }
-        if changed || cache.mode / 100 != mode / 100 || cache.revision != game.scene_revision {
-            let handle = meshes.add(borders(w, rig.distance < 25., border_scale(rig.distance)));
+        if changed
+            || border_changed
+            || cache.mode / 100 != mode / 100
+            || cache.revision != game.scene_revision
+        {
+            let handle = meshes.add(borders(w, rig.distance < 25., border_scale(rig.shown)));
             for mut edge in &mut edges {
                 *edge = Mesh3d(handle.clone());
             }
         }
         if cache.mode / 100 != mode / 100
+            || border_changed
             || cache.selected != game.selected.0
             || cache.owners.is_empty()
             || cache.revision != game.scene_revision
@@ -662,7 +696,7 @@ pub fn update(
             let handle = meshes.add(selection(
                 w,
                 game.selected.0 as usize,
-                border_scale(rig.distance),
+                border_scale(rig.shown),
             ));
             for mut edge in &mut selected_edges {
                 *edge = Mesh3d(handle.clone());
@@ -670,6 +704,7 @@ pub fn update(
         }
         cache.owners = w.provinces.iter().map(|p| p.owner.0).collect();
         cache.mode = mode;
+        cache.border_bucket = border_bucket;
         cache.selected = game.selected.0;
         cache.detail = game.detail;
         cache.revision = game.scene_revision;
@@ -716,6 +751,39 @@ pub fn country_label(w: &World, c: u16) -> Option<Vec2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn world_outlines_keep_a_consistent_screen_width_through_zoom_thresholds() {
+        for distance in [0.25, 1., 2.99, 3.01, 8., 11.99, 12.01, 25., 35.5, 60.] {
+            // Orthographic pixels per map unit are inversely proportional to distance.
+            let relative_width = border_scale(distance) / distance * 35.5;
+            assert!(
+                (0.91..1.10).contains(&relative_width),
+                "distance={distance}"
+            );
+        }
+        for threshold in [3., 12.] {
+            let before = border_scale(threshold - 0.001);
+            let after = border_scale(threshold + 0.001);
+            assert!(after / before < 1.20);
+        }
+    }
+
+    #[test]
+    fn coastal_halo_fades_to_transparent_at_both_outer_edges() {
+        let (mut positions, mut colors) = (Vec::new(), Vec::new());
+        feathered_ribbon(
+            &mut positions,
+            &mut colors,
+            Vec2::ZERO,
+            Vec2::X,
+            0.2,
+            [0.2, 0.3, 0.4, 0.55],
+        );
+        assert_eq!(positions.len(), 12);
+        for (p, c) in positions.iter().zip(&colors) {
+            assert_eq!(c[3], if p[2] == 0. { 0.55 } else { 0. });
+        }
+    }
     #[test]
     fn territory_and_marker_visibility_queries_run_together() {
         let world = statecraft_sim::earth_world();
