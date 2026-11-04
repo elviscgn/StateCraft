@@ -9,6 +9,7 @@ mod curved;
 mod earth;
 mod ground;
 mod icons;
+mod input;
 mod kenney;
 mod landscape;
 mod navigation;
@@ -49,6 +50,13 @@ fn main() {
         rig.distance = distance;
     }
     let measure_run = options.measure;
+    let title = if options.earth_smoke {
+        "StateCraft · Earth validation"
+    } else if options.smoke {
+        "StateCraft · isolated validation"
+    } else {
+        "StateCraft"
+    };
     let capture_scale = options.still();
     let mut navigation = navigation::Navigation::default();
     if options.capture_panel {
@@ -71,6 +79,8 @@ fn main() {
         .insert_resource(rig)
         .insert_resource(options)
         .init_resource::<Intents>()
+        .init_resource::<input::Regions>()
+        .init_resource::<input::MapPointer>()
         .insert_resource(navigation)
         .init_resource::<branding::BrandState>()
         .init_resource::<GameClock>()
@@ -81,7 +91,7 @@ fn main() {
         .init_resource::<curved::Curves>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "StateCraft".into(),
+                title: title.into(),
                 visible: !capture_scale,
                 focused: !capture_scale,
                 resolution: if capture_scale {
@@ -150,6 +160,10 @@ fn main() {
             (ui::workspace, ui::scrolling).chain().after(ui::refresh),
         )
         .add_systems(Update, measure.before(camera::control))
+        .add_systems(
+            PostUpdate,
+            input::collect.after(bevy::ui::UiSystems::PostLayout),
+        )
         .add_systems(Update, curved::layout.after(ui::refresh_labels))
         .add_systems(Update, chrome::refresh.after(branding::refresh))
         .add_systems(

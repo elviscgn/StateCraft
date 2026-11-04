@@ -406,10 +406,10 @@ pub fn setup(
 ) {
     let map_fonts = MapFonts {
         capitals: fonts.add(Font::from_bytes(
-            include_bytes!("../../../assets/fonts/cinzel-variable.ttf").to_vec(),
+            include_bytes!("../../../assets/fonts/work-sans-variable.ttf").to_vec(),
         )),
         places: fonts.add(Font::from_bytes(
-            include_bytes!("../../../assets/fonts/playfair-variable.ttf").to_vec(),
+            include_bytes!("../../../assets/fonts/work-sans-variable.ttf").to_vec(),
         )),
     };
     commands.insert_resource(map_fonts.clone());
@@ -698,6 +698,7 @@ pub fn setup(
             BorderColor::all(LINE),
             GlobalZIndex(2),
             Pager,
+            crate::input::PointerRegion::Overlay,
         ))
         .with_children(|p| {
             control(
@@ -755,6 +756,7 @@ pub fn setup(
             BorderColor::all(LINE),
             GlobalZIndex(10),
             PanelFrame,
+            crate::input::PointerRegion::Overlay,
             BoxShadow(vec![ShadowStyle {
                 color: Color::BLACK.with_alpha(0.35),
                 x_offset: px(5),
@@ -914,6 +916,7 @@ pub fn setup(
                 },
                 ScrollPosition::default(),
                 Workspace,
+                crate::input::PointerRegion::Workspace,
             ));
         });
     commands
@@ -934,6 +937,7 @@ pub fn setup(
             BorderColor::all(LINE),
             GlobalZIndex(5),
             BuildBar,
+            crate::input::PointerRegion::Overlay,
         ))
         .with_children(|p| {
             bold(p, "Build on the ground", 13., INK2);
@@ -966,6 +970,7 @@ pub fn setup(
         BorderColor::all(ACCENT.with_alpha(0.35)),
         GlobalZIndex(3),
         WorldSummary,
+        crate::input::PointerRegion::Overlay,
     ));
     commands
         .spawn((
@@ -985,6 +990,7 @@ pub fn setup(
             BorderColor::all(LINE),
             GlobalZIndex(4),
             WorldTools,
+            crate::input::PointerRegion::Overlay,
         ))
         .with_children(|p| {
             for (name, mode) in [
@@ -1016,6 +1022,7 @@ pub fn setup(
             },
             GlobalZIndex(4),
             WorldTools,
+            crate::input::PointerRegion::Overlay,
         ))
         .with_children(|p| {
             control(
@@ -1072,6 +1079,7 @@ pub fn setup(
         BorderColor::all(LINE),
         GlobalZIndex(15),
         Activity,
+        crate::input::PointerRegion::Overlay,
     ));
     commands.spawn((
         Node {
@@ -1091,6 +1099,7 @@ pub fn setup(
         BorderColor::all(LINE),
         GlobalZIndex(12),
         Catalogue,
+        crate::input::PointerRegion::Overlay,
     ));
 }
 fn set_display(node: &mut Node, visible: bool) {
@@ -3008,11 +3017,28 @@ pub fn refresh_labels(
 pub fn scrolling(
     scroll: Res<bevy::input::mouse::AccumulatedMouseScroll>,
     nav: Res<Navigation>,
-    mut nodes: Query<&mut ScrollPosition, With<Workspace>>,
+    brand: Res<crate::branding::BrandState>,
+    regions: Res<crate::input::Regions>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut nodes: Query<(&mut ScrollPosition, &ComputedNode), With<Workspace>>,
 ) {
-    if nav.screen.is_some() && !nav.peek && scroll.delta.y != 0. {
-        for mut position in &mut nodes {
-            position.y = (position.y - scroll.delta.y * 24.).max(0.);
+    if !brand.open
+        && nav.screen.is_some()
+        && !nav.peek
+        && scroll.delta.y != 0.
+        && window
+            .cursor_position()
+            .is_some_and(|p| regions.workspace.is_some_and(|r| r.contains(p)))
+    {
+        let delta = match scroll.unit {
+            bevy::input::mouse::MouseScrollUnit::Pixel => scroll.delta.y / window.scale_factor(),
+            bevy::input::mouse::MouseScrollUnit::Line => scroll.delta.y * 28.,
+        };
+        for (mut position, computed) in &mut nodes {
+            let max = ((computed.content_size().y - computed.size().y)
+                * computed.inverse_scale_factor())
+            .max(0.);
+            position.y = (position.y - delta).clamp(0., max);
         }
     }
 }
