@@ -97,7 +97,7 @@ pub fn detail_pixel(base: &Image, lon: f64, lat: f64) -> [u8; 4] {
         (alpha * 255.).round() as u8,
     ]
 }
-fn mip_chain(mut level: Vec<u8>, mut w: usize, mut h: usize) -> (Vec<u8>, u32) {
+pub(crate) fn mip_chain(mut level: Vec<u8>, mut w: usize, mut h: usize) -> (Vec<u8>, u32) {
     let mut all = level.clone();
     let mut count = 1;
     while w > 1 && h > 1 {

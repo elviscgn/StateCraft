@@ -15,6 +15,7 @@ mod runtime;
 mod scatter;
 mod scene;
 mod settlements;
+mod surface;
 mod ui;
 
 use bevy::{
