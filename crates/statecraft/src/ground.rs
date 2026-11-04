@@ -55,6 +55,8 @@ pub struct Land {
     ids: Lattice,
     /// Owned settlements: centre, population-derived house count, province.
     pub towns: Vec<Town>,
+    /// River segments (start, end, half-width): houses and trees keep off the water.
+    pub water: Vec<(Vec2, Vec2, f32)>,
     /// Ring edges shared with another province, tagged `(a, b, same_owner)`.
     pub borders: Vec<Border>,
 }
@@ -174,6 +176,7 @@ impl Land {
             shore: None,
             ids,
             towns: Vec::new(),
+            water: Vec::new(),
             borders,
         };
         for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
@@ -206,11 +209,30 @@ impl Land {
             })
             .collect();
         land.towns = towns;
+        if let Some(shore) = &land.shore {
+            let (lo, extent) = (shore.low(), shore.extent());
+            land.water = crate::surface::rivers(&land, lo, extent);
+        }
         land
     }
     /// Province under a ground point from the rasterised lattice (fast, ~0.05 accurate).
     pub fn land_at(&self, p: Vec2) -> Option<ProvinceId> {
         self.ids.at(p)
+    }
+    /// Is this ground point inside a river channel (with a small bank margin)?
+    pub fn wet(&self, p: Vec2) -> bool {
+        self.water.iter().any(|(a, b, w)| {
+            let reach = w * 1.4 + 0.03;
+            if p.x < a.x.min(b.x) - reach
+                || p.x > a.x.max(b.x) + reach
+                || p.y < a.y.min(b.y) - reach
+                || p.y > a.y.max(b.y) + reach
+            {
+                return false;
+            }
+            let t = ((p - *a).dot(*b - *a) / (*b - *a).length_squared().max(1e-6)).clamp(0., 1.);
+            p.distance(a.lerp(*b, t)) < reach
+        })
     }
     /// Distance to the nearest coast, interpolated from a coarse lattice.
     pub fn shore(&self, p: Vec2) -> f32 {
@@ -395,6 +417,12 @@ pub struct Shore {
     values: Vec<f32>,
 }
 impl Shore {
+    pub fn low(&self) -> Vec2 {
+        self.low
+    }
+    pub fn extent(&self) -> Vec2 {
+        Vec2::new(self.cols as f32 - 2., self.rows as f32 - 2.) * self.step
+    }
     pub fn new(land: &Land, low: Vec2, extent: Vec2) -> Self {
         let step = (extent.max_element() / 220.).max(0.05);
         let cols = (extent.x / step).ceil() as usize + 2;
@@ -1165,7 +1193,8 @@ fn scenery(
                     }
                     let at =
                         center + dir * (along + (rnd(i, 5) - 0.5) * 0.05) + side * sign * setback;
-                    if land.shore(at) < 0.08 || land.land_at(at) != Some(s.province) {
+                    if land.shore(at) < 0.08 || land.land_at(at) != Some(s.province) || land.wet(at)
+                    {
                         continue;
                     }
                     let kind = rnd(i, 6);
@@ -1198,7 +1227,7 @@ fn scenery(
             let angle2 = rnd(k + 500, 11) * std::f32::consts::TAU;
             let radius = reach * 0.95 * rnd(k + 500, 12).sqrt();
             let at = center + Vec2::new(angle2.cos(), angle2.sin()) * radius;
-            if land.shore(at) < 0.08 || land.land_at(at) != Some(s.province) {
+            if land.shore(at) < 0.08 || land.land_at(at) != Some(s.province) || land.wet(at) {
                 continue;
             }
             let key = ["house-a", "house-b", "house-c"][(rnd(k + 500, 13) * 3.) as usize % 3];
@@ -1378,8 +1407,15 @@ pub fn sync(
             if let Some(mut mat) = materials.get_mut(handle) {
                 mat.metallic = 0.;
                 mat.perceptual_roughness = 1.;
-                mat.base_color_texture = None;
                 mat.unlit = false;
+                // Buildings keep their original Kenney colormap (roofs, walls, windows);
+                // only nature models are repainted to match the terrain palette.
+                if !matches!(*key, "oak" | "palm" | "wheat" | "rock") {
+                    mat.base_color = Color::srgb(1.0, 0.97, 0.92);
+                    tinted.insert(handle.id());
+                    continue;
+                }
+                mat.base_color_texture = None;
                 let rgb = match (*key, part) {
                     ("oak" | "palm", 0) => [87, 131, 84],
                     ("oak" | "palm", _) => [121, 107, 74],

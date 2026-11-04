@@ -241,7 +241,7 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     grade(color).map(|c| (c * shade * grain).clamp(0., 1.))
 }
 /// Flow-accumulation rivers: water runs downhill to the coast; wide where much drains.
-fn rivers(land: &Land, low: Vec2, extent: Vec2) -> Vec<(Vec2, Vec2, f32)> {
+pub(crate) fn rivers(land: &Land, low: Vec2, extent: Vec2) -> Vec<(Vec2, Vec2, f32)> {
     let cell = (extent.max_element() / 260.).max(0.12);
     let cols = (extent.x / cell) as usize + 1;
     let rows = (extent.y / cell) as usize + 1;
@@ -387,7 +387,11 @@ impl Bake {
     pub fn new(land: &Land, low: Vec2, extent: Vec2) -> Self {
         Self {
             relief: Relief::new(land, low, extent),
-            rivers: rivers(land, low, extent),
+            rivers: if land.water.is_empty() {
+                rivers(land, low, extent)
+            } else {
+                land.water.clone()
+            },
             roads: roads(land),
         }
     }

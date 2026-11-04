@@ -243,6 +243,9 @@ impl Construction {
         rotation: u8,
     ) -> Result<(ProvinceId, i64), String> {
         let province = land.province(at).ok_or("Needs dry land")?;
+        if land.wet(at) {
+            return Err("Rivers need a bridge, not a building".into());
+        }
         if w.provinces[province.0 as usize].owner != w.player() {
             return Err("Build inside your country's territory".into());
         }
