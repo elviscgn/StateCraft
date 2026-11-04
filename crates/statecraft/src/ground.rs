@@ -8,27 +8,64 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Island {
     pub province: ProvinceId,
     pub ring: Vec<Vec2>,
+    low: Vec2,
+    high: Vec2,
 }
 #[derive(Resource, Clone, Default)]
 pub struct Land {
+    /// Every province in the ground region, any owner: terrain is one continuous surface.
     pub islands: Vec<Island>,
     anchors: BTreeMap<u16, Vec2>,
+    /// Ring edges with open water outside them. Borders between provinces are not coast.
+    coast: Vec<(Vec2, Vec2)>,
+    /// Ring edges shared with another province, tagged `(a, b, same_owner)`.
+    borders: Vec<(Vec2, Vec2, bool)>,
+}
+/// Presentation-only window of the East Africa coastal mask, in map units.
+fn inside_coast_window(p: &statecraft_sim::Province) -> bool {
+    camera::ground_rings(p)
+        .iter()
+        .flatten()
+        .all(|q| (9. ..=10.25).contains(&q.x) && (0.75..=2.25).contains(&q.y))
 }
 impl Land {
     pub fn from_world(w: &World) -> Self {
+        // Region: the player's country plus neighbouring land, so the ground has no cut-out edge.
+        let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
+        for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+            for q in camera::ground_rings(p).iter().flatten() {
+                lo = lo.min(*q);
+                hi = hi.max(*q);
+            }
+        }
+        let margin = (hi - lo).max_element().max(0.5) * 0.35;
+        let (lo, hi) = (lo - Vec2::splat(margin), hi + Vec2::splat(margin));
+        let in_region: BTreeSet<u16> = w
+            .provinces
+            .iter()
+            .filter(|p| {
+                camera::ground_rings(p)
+                    .iter()
+                    .flatten()
+                    .any(|q| q.x >= lo.x && q.x <= hi.x && q.y >= lo.y && q.y <= hi.y)
+                    || p.owner == w.player()
+            })
+            .map(|p| p.id.0)
+            .collect();
         let mut cells: BTreeMap<u16, Vec<[Vec2; 4]>> = BTreeMap::new();
         if crate::earth::enabled(w) {
             crate::coast::cells(|id, cell| {
-                if w.provinces
-                    .get(id.0 as usize)
-                    .is_some_and(|p| p.owner == w.player())
+                if in_region.contains(&id.0)
+                    && w.provinces
+                        .get(id.0 as usize)
+                        .is_some_and(inside_coast_window)
                 {
                     cells.entry(id.0).or_default().push(cell);
                 }
             });
         }
         let mut islands = Vec::new();
-        for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+        for p in w.provinces.iter().filter(|p| in_region.contains(&p.id.0)) {
             let rings = if let Some(cells) = cells.get(&p.id.0) {
                 contours(cells)
             } else {
@@ -43,16 +80,51 @@ impl Land {
                     })
                     .collect();
                 if ring.len() >= 3 && area(&ring).abs() > 0.025 {
+                    let (low, high) = bounds(&ring);
                     islands.push(Island {
                         province: p.id,
                         ring,
+                        low,
+                        high,
                     });
+                }
+            }
+        }
+        let mut coast = Vec::new();
+        let mut borders = Vec::new();
+        for (index, island) in islands.iter().enumerate() {
+            let sign = area(&island.ring).signum();
+            let owner = w.provinces[island.province.0 as usize].owner;
+            for (a, b) in island
+                .ring
+                .iter()
+                .zip(island.ring.iter().cycle().skip(1))
+                .take(island.ring.len())
+            {
+                let d = (*b - *a).normalize_or_zero();
+                let probe = (*a + *b) * 0.5 + Vec2::new(d.y, -d.x) * sign * 0.03;
+                let neighbour = islands.iter().enumerate().find(|(other, o)| {
+                    *other != index
+                        && probe.x >= o.low.x
+                        && probe.x <= o.high.x
+                        && probe.y >= o.low.y
+                        && probe.y <= o.high.y
+                        && inside(probe, &o.ring)
+                });
+                match neighbour {
+                    None => coast.push((*a, *b)),
+                    Some((_, o)) if o.province.0 > island.province.0 => {
+                        borders.push((*a, *b, w.provinces[o.province.0 as usize].owner == owner))
+                    }
+                    Some(_) => {}
                 }
             }
         }
         let mut land = Self {
             islands,
             anchors: BTreeMap::new(),
+            coast,
+            borders,
         };
         for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
             let at = camera::ground_position(w, p.id);
@@ -74,14 +146,8 @@ impl Land {
         if self.province(p).is_none() {
             return 0.;
         }
-        self.islands
+        self.coast
             .iter()
-            .flat_map(|s| {
-                s.ring
-                    .iter()
-                    .zip(s.ring.iter().cycle().skip(1))
-                    .take(s.ring.len())
-            })
             .map(|(a, b)| {
                 let t =
                     ((p - *a).dot(*b - *a) / b.distance_squared(*a).max(0.000001)).clamp(0., 1.);
@@ -97,7 +163,7 @@ impl Land {
                 for x in 0..=((hi.x - lo.x) / 0.1).ceil() as usize {
                     let p = lo + Vec2::new(x as f32, y as f32) * 0.1;
                     let d = p.distance_squared(desired);
-                    if d < best.0 && self.clearance(p) >= margin {
+                    if d < best.0 && inside(p, &island.ring) && self.clearance(p) >= margin {
                         best = (d, p);
                     }
                 }
@@ -305,30 +371,28 @@ fn terrain(
                 Color::srgb_u8(color[0], color[1], color[2]),
             );
         }
-        for (a, b) in island
-            .ring
-            .iter()
-            .zip(island.ring.iter().cycle().skip(1))
-            .take(island.ring.len())
-        {
-            let q = [
-                Vec3::new(a.x, -0.02, a.y),
-                Vec3::new(b.x, -0.02, b.y),
-                Vec3::new(b.x, 0.18, b.y),
-                Vec3::new(a.x, 0.18, a.y),
-            ];
-            batch.triangle([q[0], q[1], q[2]], Color::srgb_u8(54, 51, 39));
-            batch.triangle([q[0], q[2], q[3]], Color::srgb_u8(54, 51, 39));
-        }
         batch.polygon(&island.ring, 0.18, Color::srgb_u8(77, 80, 63));
-        // A narrow coastal lip makes the land edge readable at the national scale.
-        for (a, b) in island
-            .ring
-            .iter()
-            .zip(island.ring.iter().cycle().skip(1))
-            .take(island.ring.len())
-        {
-            batch.line(*a, *b, 0.025, 0.181, Color::srgb_u8(113, 111, 80));
+    }
+    // One continuous surface: cliffs and the coastal lip exist only where there is water.
+    for (a, b) in &land.coast {
+        let q = [
+            Vec3::new(a.x, -0.02, a.y),
+            Vec3::new(b.x, -0.02, b.y),
+            Vec3::new(b.x, 0.18, b.y),
+            Vec3::new(a.x, 0.18, a.y),
+        ];
+        batch.triangle([q[0], q[1], q[2]], Color::srgb_u8(54, 51, 39));
+        batch.triangle([q[0], q[2], q[3]], Color::srgb_u8(54, 51, 39));
+    }
+    for (a, b) in &land.coast {
+        batch.line(*a, *b, 0.025, 0.181, Color::srgb_u8(113, 111, 80));
+    }
+    // Administrative boundaries are overlays on the landscape, never changes in height.
+    for (a, b, same_owner) in &land.borders {
+        if *same_owner {
+            batch.line(*a, *b, 0.012, 0.1805, Color::srgb_u8(63, 66, 52));
+        } else {
+            batch.line(*a, *b, 0.030, 0.1806, Color::srgb_u8(112, 100, 66));
         }
     }
     parent.spawn((
@@ -580,6 +644,32 @@ mod tests {
         let land = Land::from_world(&w);
         assert!(land.islands.len() >= 2);
         assert!(land.islands.iter().all(|i| area(&i.ring).abs() > 0.025));
-        assert!(land.province(Vec2::new(80., 80.)).is_none());
+        assert!(land.province(Vec2::new(-500., -500.)).is_none());
+    }
+}
+#[cfg(test)]
+mod continuity {
+    use super::*;
+    #[test]
+    fn congo_ground_is_one_surface_with_neighbours_and_coast_only_walls() {
+        let mut w = statecraft_sim::earth_world();
+        let congo = w.countries.iter().find(|c| c.name == "Congo").unwrap().id;
+        w.lead(congo).unwrap();
+        let land = Land::from_world(&w);
+        let owned = land
+            .islands
+            .iter()
+            .filter(|i| w.provinces[i.province.0 as usize].owner == congo)
+            .count();
+        let foreign = land.islands.len() - owned;
+        assert!(owned >= 10, "all Congo provinces are present");
+        assert!(foreign > 0, "neighbouring land continues past the border");
+        // Borders between provinces are boundaries to draw, not coast to build cliffs on.
+        assert!(!land.borders.is_empty());
+        assert!(land.coast.len() < land.islands.iter().map(|i| i.ring.len()).sum::<usize>());
+        // A point in the middle of the country resolves to a province and is far from any coast.
+        let centre = Vec2::splat(100.);
+        assert!(land.province(centre).is_some());
+        assert!(land.clearance(centre) > 1.);
     }
 }

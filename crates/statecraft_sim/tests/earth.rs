@@ -94,3 +94,74 @@ fn fixed_point_polygon_holes_and_small_islands_are_selectable() {
     assert!(!poly.contains([50, 50]));
     assert!(!poly.contains([101, 10]));
 }
+
+fn components(
+    w: &statecraft_sim::World,
+    graph: &[Vec<statecraft_sim::ProvinceId>],
+    country: &str,
+) -> usize {
+    let id = w.countries.iter().find(|c| c.name == country).unwrap().id;
+    let own: Vec<usize> = w
+        .provinces
+        .iter()
+        .filter(|p| p.owner == id)
+        .map(|p| p.id.0 as usize)
+        .collect();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut groups = 0;
+    for &start in &own {
+        if !seen.insert(start) {
+            continue;
+        }
+        groups += 1;
+        let mut stack = vec![start];
+        while let Some(at) = stack.pop() {
+            for n in &graph[at] {
+                let n = n.0 as usize;
+                if own.contains(&n) && seen.insert(n) {
+                    stack.push(n);
+                }
+            }
+        }
+    }
+    groups
+}
+
+#[test]
+fn mainland_provinces_form_one_connected_adjacency_graph() {
+    let w = statecraft_sim::earth_world();
+    let graph = statecraft_sim::province_adjacency(&w.provinces);
+    assert_eq!(graph.len(), w.provinces.len());
+    for (a, list) in graph.iter().enumerate() {
+        for b in list {
+            assert!(
+                graph[b.0 as usize].iter().any(|n| n.0 as usize == a),
+                "symmetry"
+            );
+            assert_ne!(b.0 as usize, a);
+        }
+    }
+    // Congo is one contiguous mainland country, and it borders other countries' provinces.
+    assert_eq!(components(&w, &graph, "Congo"), 1);
+    let congo = w.countries.iter().find(|c| c.name == "Congo").unwrap().id;
+    assert!(w.provinces.iter().filter(|p| p.owner == congo).any(|p| {
+        graph[p.id.0 as usize]
+            .iter()
+            .any(|n| w.provinces[n.0 as usize].owner != congo)
+    }));
+    // Zanzibar is an island country: no land neighbours.
+    let zanzibar = w
+        .countries
+        .iter()
+        .find(|c| c.name == "Zanzibar")
+        .unwrap()
+        .id;
+    assert!(
+        w.provinces
+            .iter()
+            .filter(|p| p.owner == zanzibar)
+            .all(|p| graph[p.id.0 as usize].is_empty())
+    );
+    // Deterministic.
+    assert_eq!(graph, statecraft_sim::province_adjacency(&w.provinces));
+}

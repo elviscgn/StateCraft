@@ -151,7 +151,9 @@ impl Rig {
             );
             let mut lo = Vec2::splat(f32::MAX);
             let mut hi = Vec2::splat(f32::MIN);
-            for island in &land.islands {
+            for island in land.islands.iter().filter(|i| {
+                game.sim.world.provinces[i.province.0 as usize].owner == game.sim.world.player()
+            }) {
                 for p in &island.ring {
                     let delta = Vec3::new(p.x - 100., 0., p.y - 100.);
                     let screen = Vec2::new(delta.dot(right), delta.dot(up));

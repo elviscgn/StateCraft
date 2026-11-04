@@ -20,6 +20,8 @@ pub struct Options {
     pub world_view: bool,
     /// Map-view camera for captures: east-west and north-south map units, distance.
     pub capture_view: Option<[f32; 3]>,
+    /// Lead this country at launch (same rules as the in-game lead action).
+    pub lead: Option<String>,
 }
 impl Options {
     pub fn still(&self) -> bool {
@@ -48,6 +50,7 @@ impl Options {
         let mut capture_panel = false;
         let mut world_view = false;
         let mut capture_view = None;
+        let mut lead = None;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -82,6 +85,7 @@ impl Options {
                 }
                 "--capture-panel" => capture_panel = true,
                 "--world" => world_view = true,
+                "--lead" => lead = Some(args.next().expect("--lead needs a country name")),
                 "--capture-view" => {
                     let text = args.next().expect("--capture-view needs X,Z,DISTANCE");
                     let v: Vec<f32> = text
@@ -126,6 +130,7 @@ impl Options {
             capture_panel,
             world_view,
             capture_view,
+            lead,
             capture,
             capture_size,
         }
@@ -191,9 +196,20 @@ impl Game {
                 }
             }
         }
+        if let Some(name) = &options.lead
+            && let Some(id) = sim
+                .world
+                .countries
+                .iter()
+                .find(|c| &c.name == name)
+                .map(|c| c.id)
+        {
+            let _ = sim.world.lead(id);
+        }
         let selected = options
             .focus_country
             .as_ref()
+            .or(options.lead.as_ref())
             .map(|name| {
                 let c = sim
                     .world
@@ -1053,6 +1069,7 @@ mod panel_acceptance {
             capture_panel: false,
             world_view: false,
             capture_view: None,
+            lead: None,
         };
         let game = Game::open(&options);
         let land = crate::ground::Land::from_world(&game.sim.world);
