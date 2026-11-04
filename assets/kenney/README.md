@@ -10,3 +10,11 @@ The shell milestone uses this model as a bounded illustration of existing instal
 capacity, not as a new facility or an authoritative footprint. Catalogue-specific
 models, farms, routes, pylons, ghost materials and placement are pending. Do not
 interpret scenery samples as fixed building lots.
+
+The commercial subset includes building-d/f/h/j/l/n and skyscraper-a/c, copied
+unchanged from the same read-only reference asset collection. The road subset is
+from Kenney City Kit Roads, downloaded from https://kenney.nl/assets/city-kit-roads.
+Road models and their colormap are unchanged; `roads/License.txt` preserves CC0.
+`source-archives.json` records the official archive URL and file checksums.
+Roads, houses, parks and towers illustrate settlement development; they do not
+create simulation stock, population or installed production capacity.

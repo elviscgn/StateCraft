@@ -129,3 +129,24 @@ failed its `renderer frame counter must advance` assertion after focus changes.
 A retry was stopped when the owner requested the actual Earth map back on screen;
 neither run is counted as a native command-smoke pass. The visible app was restored
 to an isolated Earth world view. No normal player checkpoint was used or written.
+
+## Unified editing pass (2026-11-04)
+
+Both chats' changes were retained in one checkout. Workspace tests, fmt and
+Clippy with warnings denied pass, including peak-fixture conservation and
+checkpoint continuation, gesture ownership, cursor anchoring and scroll DPI/event
+batching tests. The arm64 debug app bundle builds and signs. A native Metal peak
+city still was inspected at `artifacts/local/unified/peak-city-close.png`.
+
+Two short scripted M1 runs compared synchronous with asynchronous coastline
+rebuilds, after tile feature filtering and bounded upload changes. Zoom mean/p95/max
+frame times were 19.17/79.80/121.05 ms before and 13.45/32.25/63.38 ms after.
+Machine load was uncontrolled; these are diagnostic runs, not sustained FPS claims.
+With new bakes paused during zoom, a third run measured 16.81/30.83/53.27 ms.
+Different pan timings between runs confirm variable background load. Remaining
+30 ms tail frames mean this is not a locked 60 FPS zoom result.
+
+Earth command-smoke attempts did not produce a success record: a separate native
+test window appeared blank and focus gating prevented acceptance from completing.
+They are not counted as passes. Physical trackpad pinch smoothness and sustained
+zoom responsiveness remain unverified.

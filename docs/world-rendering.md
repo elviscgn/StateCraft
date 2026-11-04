@@ -99,3 +99,32 @@ Ground generation and initial tile uploads can hitch. Native still captures and
 the command smoke workflow validate bounded scenarios, not minimum FPS, display
 latency, sustained memory, battery use, thermals or long sessions. See
 [verification.md](verification.md) for the checks actually performed.
+
+## Unified settlement and input pass
+
+Map and interface fonts use Work Sans. Vertical wheel/two-finger scrolling and
+pinch both zoom; left dragging pans. Zoom interpolation preserves the cursor's
+world position at each step. Measured overlay rectangles block map gestures and
+workspace scrolling is limited to the workspace under the cursor.
+
+Settlement scenery follows a connected road grid with road-facing plots, smaller
+houses, parks and population/development-dependent centres. Ground zoom reaches
+0.45 units. At most six nearby districts instantiate detailed models; other
+districts use batched coarse geometry. Decorative density is bounded at 256 lots
+per settlement and does not represent one rendered house per household.
+
+`--peak-test --save-dir /tmp/statecraft-peak` starts an isolated planning fixture:
+one million residents per settlement, maximum installed industry, and explicit
+initial funds/stocks. It is a pressure test, not a calibrated mature economy.
+Normal campaign checkpoints are not migrated. The fixture uses ordinary simulation
+rules after initialization; ledger and checkpoint continuation tests cover it.
+
+World terrain bakes filter road/settlement features once per tile. Two background
+bakes and one completed texture upload per frame bound contention. This is a work
+budget, not an FPS guarantee; the reported 45 FPS during zoom remains a performance
+issue until a comparable native measurement confirms improvement.
+
+Interactive coastline/selection mesh rebuilds run as one background task, retaining
+previous geometry until completion. Ownership or scene changes cancel stale work.
+Still captures build synchronously. This prevents topology construction from
+blocking each zoom threshold, with briefly lagging outline widths as the tradeoff.

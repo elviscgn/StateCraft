@@ -7,6 +7,7 @@ use std::{
 
 #[derive(Resource)]
 pub struct Options {
+    pub peak_test: bool,
     pub save: PathBuf,
     pub smoke: bool,
     pub earth_smoke: bool,
@@ -20,6 +21,7 @@ pub struct Options {
     pub world_view: bool,
     /// Map-view camera for captures: east-west and north-south map units, distance.
     pub capture_view: Option<[f32; 3]>,
+    pub capture_town: Option<String>,
     /// Lead this country at launch (same rules as the in-game lead action).
     pub lead: Option<String>,
     /// Scripted, uncapped frame-time run on the real window; logs and exits.
@@ -42,6 +44,8 @@ impl Options {
             .unwrap_or_else(|| PathBuf::from("."))
             .join("Library/Application Support/StateCraft/earth-checkpoint.json");
         let mut smoke = false;
+        let mut peak_test = false;
+        let mut isolated = false;
         let mut earth_smoke = false;
         let mut capture = None;
         let mut capture_size = [1440, 900];
@@ -52,16 +56,19 @@ impl Options {
         let mut capture_panel = false;
         let mut world_view = false;
         let mut capture_view = None;
+        let mut capture_town = None;
         let mut lead = None;
         let mut measure = false;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--save-dir" => {
+                    isolated = true;
                     save = PathBuf::from(args.next().expect("--save-dir needs a directory"))
                         .join("checkpoint.json")
                 }
                 "--smoke" => smoke = true,
+                "--peak-test" => peak_test = true,
                 "--earth-smoke" => {
                     smoke = true;
                     earth_smoke = true;
@@ -87,6 +94,10 @@ impl Options {
                     );
                 }
                 "--capture-panel" => capture_panel = true,
+                "--capture-town" => {
+                    capture_town =
+                        Some(args.next().expect("--capture-town needs a settlement name"))
+                }
                 "--world" => world_view = true,
                 "--measure" => measure = true,
                 "--lead" => lead = Some(args.next().expect("--lead needs a country name")),
@@ -113,7 +124,7 @@ impl Options {
                 }
                 "--help" => {
                     println!(
-                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel zoom\nLeft click select | right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene."
+                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel / two-finger scroll / pinch zoom\nLeft click select | left/right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene.\n--peak-test --save-dir DIRECTORY starts an isolated peak Earth planning fixture.\n--capture-town NAME frames a settlement; --capture-view X,Z,DISTANCE sets zoom."
                     );
                     std::process::exit(0);
                 }
@@ -123,7 +134,12 @@ impl Options {
                 }
             }
         }
+        assert!(
+            !peak_test || (isolated && !smoke),
+            "--peak-test requires --save-dir and cannot be combined with --smoke"
+        );
         Self {
+            peak_test,
             save,
             smoke,
             earth_smoke,
@@ -134,6 +150,7 @@ impl Options {
             capture_panel,
             world_view,
             capture_view,
+            capture_town,
             lead,
             measure,
             capture,
@@ -153,7 +170,9 @@ pub struct Game {
 }
 impl Game {
     pub fn open(options: &Options) -> Self {
-        let (mut sim, notice) = if options.smoke {
+        let (mut sim, notice) = if options.peak_test {
+            (Simulation::new(statecraft_sim::peak_earth_world()), "Peak Earth planning fixture · 1,000,000 people per settlement · authored maximum installed capacity. Real costs, shortages and conservation still apply.".into())
+        } else if options.smoke {
             (
                 if options.earth_smoke {
                     Simulation::new(statecraft_sim::earth_world())
@@ -988,6 +1007,30 @@ pub fn warm_up_renderer(
 }
 
 /// A still capture of the normal launch view, without scripted economic actions.
+pub fn frame_settlement(
+    options: Res<Options>,
+    game: Res<Game>,
+    land: Res<crate::ground::Land>,
+    mut rig: ResMut<crate::camera::Rig>,
+) {
+    if let Some(name) = &options.capture_town {
+        let site = game
+            .sim
+            .world
+            .settlements
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case(name))
+            .expect("known settlement");
+        let town = land
+            .towns
+            .iter()
+            .find(|t| t.province == site.province)
+            .expect("settlement in ground region");
+        rig.target = Vec3::new(town.centre.x, land.height(town.centre), town.centre.y);
+        rig.distance = options.capture_view.map_or(1.2, |v| v[2]);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn capture_still(
     options: Res<Options>,
@@ -995,6 +1038,7 @@ pub fn capture_still(
     mut started: Local<Option<Instant>>,
     mut rig: ResMut<crate::camera::Rig>,
     game: Res<Game>,
+    land: Res<crate::ground::Land>,
     mut style: ResMut<crate::landscape::MapStyle>,
     mut requested: Local<bool>,
     mut commands: Commands,
@@ -1014,6 +1058,22 @@ pub fn capture_still(
     if let Some([x, z, distance]) = options.capture_view {
         rig.target = Vec3::new(x, 0., z);
         rig.distance = distance;
+    }
+    if let Some(name) = &options.capture_town {
+        let site = game
+            .sim
+            .world
+            .settlements
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case(name))
+            .expect("known capture settlement");
+        let town = land
+            .towns
+            .iter()
+            .find(|t| t.province == site.province)
+            .expect("capture settlement is in ground region");
+        rig.target = Vec3::new(town.centre.x, land.height(town.centre), town.centre.y);
+        rig.distance = options.capture_view.map_or(1.2, |v| v[2]);
     }
     style.mode = options.capture_mode;
     redraw.write(bevy::window::RequestRedraw);
@@ -1157,6 +1217,7 @@ mod panel_acceptance {
     #[test]
     fn every_panel_preserves_scene_camera_and_province_in_both_views() {
         let options = Options {
+            peak_test: false,
             save: PathBuf::from("/tmp/statecraft-panel-test/checkpoint.json"),
             smoke: true,
             earth_smoke: false,
@@ -1169,6 +1230,7 @@ mod panel_acceptance {
             capture_panel: false,
             world_view: false,
             capture_view: None,
+            capture_town: None,
             lead: None,
             measure: false,
         };

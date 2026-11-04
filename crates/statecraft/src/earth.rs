@@ -28,6 +28,9 @@ pub struct EarthCache {
     detail: bool,
     revision: u64,
     paints: Vec<Handle<StandardMaterial>>,
+    border_job: Option<bevy::tasks::Task<(Mesh, Mesh)>>,
+    border_request: Option<(i32, bool, u64, u16)>,
+    border_ready: Option<(i32, bool, u64, u16)>,
 }
 /// Tint applied to the textured base map and to the regional detail alike.
 pub const TEXTURE_TINT: Color = Color::srgb(0.55, 0.52, 0.45);
@@ -557,6 +560,7 @@ pub fn spawn(
 }
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update(
+    options: Option<Res<crate::runtime::Options>>,
     game: Res<Game>,
     rig: Res<Rig>,
     style: Res<crate::landscape::MapStyle>,
@@ -629,6 +633,11 @@ pub fn update(
             .iter()
             .zip(&w.provinces)
             .any(|(o, p)| *o != p.owner.0);
+    if changed || cache.revision != game.scene_revision {
+        cache.border_job = None;
+        cache.border_request = None;
+        cache.border_ready = None;
+    }
     if cache.paints.len() != w.countries.len() {
         cache.paints = w
             .countries
@@ -692,37 +701,60 @@ pub fn update(
                 material.0 = handle.clone();
             }
         }
-        if changed
-            || border_changed
-            || cache.mode / 100 != mode / 100
-            || cache.revision != game.scene_revision
-        {
-            let handle = meshes.add(borders(w, rig.distance < 25., border_scale(rig.shown)));
-            for mut edge in &mut edges {
-                *edge = Mesh3d(handle.clone());
-            }
-        }
-        if cache.mode / 100 != mode / 100
-            || border_changed
-            || cache.selected != game.selected.0
-            || cache.owners.is_empty()
-            || cache.revision != game.scene_revision
-        {
-            let handle = meshes.add(selection(
-                w,
-                game.selected.0 as usize,
-                border_scale(rig.shown),
-            ));
-            for mut edge in &mut selected_edges {
-                *edge = Mesh3d(handle.clone());
-            }
-        }
         cache.owners = w.provinces.iter().map(|p| p.owner.0).collect();
         cache.mode = mode;
         cache.border_bucket = border_bucket;
         cache.selected = game.selected.0;
         cache.detail = game.detail;
         cache.revision = game.scene_revision;
+    }
+    // Rebuilding coast topology used to block the input/render frame at each
+    // zoom bucket. Keep the last mesh while one bounded worker prepares its replacement.
+    use bevy::tasks::{AsyncComputeTaskPool, block_on, poll_once};
+    if let Some(task) = cache.border_job.as_mut()
+        && let Some((border, selection)) = block_on(poll_once(task))
+    {
+        let handle = meshes.add(border);
+        for mut edge in &mut edges {
+            *edge = Mesh3d(handle.clone());
+        }
+        let handle = meshes.add(selection);
+        for mut edge in &mut selected_edges {
+            *edge = Mesh3d(handle.clone());
+        }
+        cache.border_ready = cache.border_request.take();
+        cache.border_job = None;
+    }
+    let wanted = (
+        border_bucket,
+        rig.distance < 25.,
+        game.scene_revision,
+        game.selected.0,
+    );
+    if cache.border_ready != Some(wanted) && cache.border_job.is_none() {
+        let distance = rig.shown;
+        let selected = game.selected.0 as usize;
+        let regional = wanted.1;
+        if options.as_ref().is_none_or(|options| options.still()) {
+            let handle = meshes.add(borders(w, regional, border_scale(distance)));
+            for mut edge in &mut edges {
+                *edge = Mesh3d(handle.clone());
+            }
+            let handle = meshes.add(selection(w, selected, border_scale(distance)));
+            for mut edge in &mut selected_edges {
+                *edge = Mesh3d(handle.clone());
+            }
+            cache.border_ready = Some(wanted);
+        } else {
+            let snapshot = w.clone();
+            cache.border_request = Some(wanted);
+            cache.border_job = Some(AsyncComputeTaskPool::get().spawn(async move {
+                (
+                    borders(&snapshot, regional, border_scale(distance)),
+                    selection(&snapshot, selected, border_scale(distance)),
+                )
+            }));
+        }
     }
     for (marker, mut t, mut v) in &mut markers {
         let scale = (rig.distance * 0.06).clamp(0.2, 6.);

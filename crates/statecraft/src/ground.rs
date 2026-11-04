@@ -17,11 +17,13 @@ pub struct Town {
     pub centre: Vec2,
     pub province: ProvinceId,
     pub count: usize,
+    pub population: u32,
+    pub development: u16,
 }
 impl Town {
     /// Radius of the built-up area, matching the street layout.
     pub fn reach(&self) -> f32 {
-        0.35 + 0.07 * (self.count as f32).sqrt()
+        crate::towns::radius(self.count) as f32 * crate::towns::CELL + 0.12
     }
 }
 #[derive(Clone)]
@@ -55,6 +57,7 @@ pub struct Land {
     ids: Lattice,
     /// Owned settlements: centre, population-derived house count, province.
     pub towns: Vec<Town>,
+    pub districts: Vec<crate::towns::District>,
     /// River segments (start, end, half-width): houses and trees keep off the water.
     pub water: Vec<(Vec2, Vec2, f32)>,
     /// Roads between towns, street plans inside them, and bridges where roads cross rivers.
@@ -189,6 +192,7 @@ impl Land {
             shore: None,
             ids,
             towns: Vec::new(),
+            districts: Vec::new(),
             water: Vec::new(),
             roads: Vec::new(),
             streets: Vec::new(),
@@ -220,7 +224,9 @@ impl Land {
                 Town {
                     centre: land.nearest(Vec2::new(at.x, at.z), s.province, 0.3),
                     province: s.province,
-                    count: (s.population / 9).clamp(18, 80) as usize,
+                    count: (s.population / 14).clamp(12, 256) as usize,
+                    population: s.population,
+                    development: w.provinces[s.province.0 as usize].industries.iter().sum(),
                 }
             })
             .collect();
@@ -258,6 +264,24 @@ impl Land {
     /// Ground height: sea level at the coast, rising inland with real elevation plus
     /// hills. Relief is exaggerated for readability; it never affects the simulation.
     pub fn height(&self, p: Vec2) -> f32 {
+        let original = self.natural_height(p);
+        for district in &self.districts {
+            let d = p - district.centre;
+            if d.length_squared() > (district.half + 0.2).powi(2) * 2. {
+                continue;
+            }
+            let local = Vec2::new(d.dot(district.dir), d.dot(district.dir.perp())).abs();
+            let outside = (local - Vec2::splat(district.half))
+                .max(Vec2::ZERO)
+                .length();
+            if outside < 0.14 {
+                return district.level
+                    + (original - district.level) * smooth_step(0., 0.14, outside);
+            }
+        }
+        original
+    }
+    pub fn natural_height(&self, p: Vec2) -> f32 {
         let fade = smooth_step(0.12, 1.0, self.shore(p));
         if fade <= 0. {
             return GROUND;
@@ -816,27 +840,6 @@ pub fn stream_tiles(
         ));
     }
 }
-/// Copy of an RGBA8 texture with every hue rotated by `degrees`.
-fn hue_rotated(image: &Image, degrees: f32) -> Option<Image> {
-    let mut copy = image.clone();
-    let data = copy.data.as_mut()?;
-    if data.len() % 4 != 0 {
-        return None;
-    }
-    let (s, c) = degrees.to_radians().sin_cos();
-    // Rotation about the grey axis in RGB space.
-    let k = 1. / 3.;
-    let a = c + (1. - c) * k;
-    let b = k * (1. - c) - 0.57735 * s;
-    let d = k * (1. - c) + 0.57735 * s;
-    for px in data.chunks_exact_mut(4) {
-        let (r, g, bl) = (f32::from(px[0]), f32::from(px[1]), f32::from(px[2]));
-        px[0] = (r * a + g * b + bl * d).clamp(0., 255.) as u8;
-        px[1] = (r * d + g * a + bl * b).clamp(0., 255.) as u8;
-        px[2] = (r * b + g * d + bl * a).clamp(0., 255.) as u8;
-    }
-    Some(copy)
-}
 #[derive(Component)]
 pub struct GroundRoot;
 #[derive(Component)]
@@ -1226,35 +1229,202 @@ fn terrain(
         MeshMaterial3d(material.clone()),
     ));
 }
-fn scenery(
+#[derive(Component)]
+pub struct CoarseDistrict(usize);
+#[derive(Component)]
+pub struct DetailedDistrict(usize);
+#[derive(Default)]
+pub struct TownStream {
+    key: Option<(CountryId, u64)>,
+    live: BTreeSet<usize>,
+    material: Option<Handle<StandardMaterial>>,
+}
+
+/// Detailed Kenney districts are limited to the six nearest visible towns. At
+/// national scale, one batched roof mesh per town preserves the population footprint.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn stream_towns(
+    mut commands: Commands,
+    game: Res<Game>,
+    rig: Res<camera::Rig>,
+    land: Res<Land>,
+    models: Res<Models>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    detailed: Query<(Entity, &DetailedDistrict)>,
+    mut coarse: Query<(&CoarseDistrict, &mut Visibility), Without<DetailedDistrict>>,
+    mut cache: Local<TownStream>,
+) {
+    let key = (game.sim.world.player(), game.scene_revision);
+    if cache.key != Some(key) {
+        for (entity, _) in &detailed {
+            commands.entity(entity).despawn();
+        }
+        cache.live.clear();
+        cache.key = Some(key);
+    }
+    let mut nearest: Vec<_> = land
+        .districts
+        .iter()
+        .enumerate()
+        .filter_map(|(i, d)| {
+            let distance = d.centre.distance(Vec2::new(rig.target.x, rig.target.z));
+            (game.detail && rig.shown <= 6. && distance < rig.shown * 1.5 + d.half)
+                .then_some((i, distance))
+        })
+        .collect();
+    nearest.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+    let wanted: BTreeSet<_> = nearest.into_iter().take(6).map(|v| v.0).collect();
+    for (entity, district) in &detailed {
+        if !wanted.contains(&district.0) {
+            commands.entity(entity).despawn();
+        }
+    }
+    let material = cache
+        .material
+        .get_or_insert_with(|| {
+            materials.add(StandardMaterial {
+                unlit: true,
+                ..default()
+            })
+        })
+        .clone();
+    for &index in wanted.difference(&cache.live) {
+        commands
+            .spawn((
+                Transform::default(),
+                Visibility::default(),
+                DetailedDistrict(index),
+            ))
+            .with_children(|root| {
+                district_scenery(
+                    root,
+                    &land.districts[index],
+                    &models,
+                    &mut meshes,
+                    &material,
+                )
+            });
+    }
+    for (district, mut visibility) in &mut coarse {
+        visibility.set_if_neq(if wanted.contains(&district.0) {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+    }
+    cache.live = wanted;
+}
+
+fn district_scenery(
     parent: &mut ChildSpawnerCommands,
-    land: &Land,
+    district: &crate::towns::District,
     models: &Models,
     meshes: &mut Assets<Mesh>,
     material: &Handle<StandardMaterial>,
 ) {
     let mut streets = Batch::default();
-    for town in 0..land.towns.len() {
-        for lot in crate::towns::lots(land, town) {
-            models.get(crate::towns::model_name(lot.model)).spawn(
+    for tile in &district.roads {
+        models.get(tile.model).spawn(
+            parent,
+            Transform::from_xyz(tile.at.x, district.level + 0.003, tile.at.y)
+                .with_scale(Vec3::splat(crate::towns::CELL))
+                .with_rotation(Quat::from_rotation_y(tile.yaw)),
+        );
+        if tile.sockets.count_ones() >= 3 && district.roads.len() > 80 {
+            let at = tile.at
+                + district.dir * crate::towns::CELL * 0.37
+                + district.dir.perp() * crate::towns::CELL * 0.37;
+            models.get("light-curved").spawn(
                 parent,
-                Transform::from_xyz(lot.at.x, land.height(lot.at) + 0.008, lot.at.y)
+                Transform::from_xyz(at.x, district.level + 0.004, at.y)
+                    .with_scale(Vec3::splat(0.065)),
+            );
+        }
+    }
+    for lot in &district.lots {
+        let half = crate::towns::CELL * 0.47;
+        let a = lot.at - district.dir * half;
+        let b = lot.at + district.dir * half;
+        streets.cuboid(
+            a,
+            b,
+            half * 2.,
+            district.level + 0.001,
+            district.level + 0.003,
+            Color::srgb_u8(92, 130, 91),
+            Color::srgb_u8(96, 108, 91),
+        );
+        let front = lot.at + lot.front * half;
+        streets.line(
+            lot.at,
+            front,
+            0.014,
+            district.level + 0.004,
+            Color::srgb_u8(182, 186, 178),
+        );
+        if lot.park {
+            models.get("oak").spawn(
+                parent,
+                Transform::from_xyz(lot.at.x, district.level + 0.004, lot.at.y)
+                    .with_scale(Vec3::splat(0.027)),
+            );
+        } else {
+            models.get(lot.model).spawn(
+                parent,
+                Transform::from_xyz(lot.at.x, district.level + 0.005, lot.at.y)
                     .with_scale(Vec3::splat(lot.scale))
                     .with_rotation(Quat::from_rotation_y(lot.yaw)),
             );
         }
-        // Large towns get a water tower on the edge of the built-up area.
-        let t = &land.towns[town];
-        if t.count > 60 {
-            let at = t.centre + Vec2::new(t.reach() * 0.7, -t.reach() * 0.5);
-            if land.land_at(at).is_some() && land.shore(at) > 0.1 && !land.wet(at) {
-                models.get("water-tower").spawn(
-                    parent,
-                    Transform::from_xyz(at.x, land.height(at) + 0.008, at.y)
-                        .with_scale(Vec3::splat(0.075)),
-                );
-            }
+    }
+
+    parent.spawn((
+        Mesh3d(meshes.add(streets.mesh())),
+        MeshMaterial3d(material.clone()),
+    ));
+}
+
+fn scenery(
+    parent: &mut ChildSpawnerCommands,
+    land: &Land,
+    _models: &Models,
+    meshes: &mut Assets<Mesh>,
+    material: &Handle<StandardMaterial>,
+) {
+    let mut streets = Batch::default();
+    for (index, district) in land.districts.iter().enumerate() {
+        let mut coarse = Batch::default();
+        for lot in district.lots.iter().filter(|lot| !lot.park) {
+            let half = if lot.model.starts_with("urban-") {
+                0.027
+            } else {
+                0.022
+            };
+            let height = if lot.model.contains("skyscraper") {
+                0.18
+            } else if lot.model.starts_with("urban-") {
+                0.08
+            } else {
+                0.032
+            };
+            let a = lot.at - district.dir * half;
+            let b = lot.at + district.dir * half;
+            coarse.cuboid(
+                a,
+                b,
+                half * 2.,
+                district.level + 0.002,
+                district.level + height,
+                Color::srgb_u8(70, 120, 104),
+                Color::srgb_u8(184, 183, 174),
+            );
         }
+        parent.spawn((
+            Mesh3d(meshes.add(coarse.mesh())),
+            MeshMaterial3d(material.clone()),
+            CoarseDistrict(index),
+        ));
     }
     // Timber bridges where a road crosses a river: deck, side rails and posts.
     for bridge in &land.bridges {
@@ -1469,25 +1639,6 @@ pub fn sync(
                 // only nature models are repainted to match the terrain palette.
                 if !matches!(*key, "oak" | "palm" | "wheat" | "rock") {
                     mat.base_color = Color::srgb(1.0, 0.97, 0.92);
-                    // Variants of the shared colormap: rotate hue so towns mix roof colours.
-                    let shift = match *key {
-                        "house-b" | "house-e" | "house-i" => Some(-125.),
-                        "house-c" | "house-f" | "house-j" => Some(70.),
-                        "house-h" => Some(-30.),
-                        _ => None,
-                    };
-                    if let Some(degrees) = shift {
-                        let source = mat.base_color_texture.clone();
-                        if let Some(source) = source
-                            && let Some(image) = images.get(&source)
-                            && let Some(rotated) = hue_rotated(image, degrees)
-                        {
-                            mat.base_color_texture = Some(images.add(rotated));
-                        } else {
-                            // Texture not loaded yet: try again next frame.
-                            continue;
-                        }
-                    }
                     tinted.insert(handle.id());
                     continue;
                 }

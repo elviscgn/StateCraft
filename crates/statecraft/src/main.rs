@@ -50,7 +50,9 @@ fn main() {
         rig.distance = distance;
     }
     let measure_run = options.measure;
-    let title = if options.earth_smoke {
+    let title = if options.peak_test {
+        "StateCraft · Peak Earth planning"
+    } else if options.earth_smoke {
         "StateCraft · Earth validation"
     } else if options.smoke {
         "StateCraft · isolated validation"
@@ -116,6 +118,7 @@ fn main() {
                 scene::setup,
                 kenney::setup,
                 ground::setup,
+                runtime::frame_settlement,
                 icons::setup,
                 chrome::setup,
                 ui::setup,
@@ -184,6 +187,7 @@ fn main() {
             Update,
             (
                 scatter::stream,
+                ground::stream_towns,
                 ground::drift_clouds,
                 ground::stream_tiles,
                 ground::selection_glow,

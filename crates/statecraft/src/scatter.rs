@@ -217,8 +217,8 @@ pub fn generate(land: &Land) -> Scatter {
                     0
                 };
                 let scale = match model {
-                    2 => 0.055 + hash(x, y, 23) * 0.04,
-                    _ => 0.068 + hash(x, y, 23) * 0.04 + patch * 0.015,
+                    2 => 0.025 + hash(x, y, 23) * 0.018,
+                    _ => 0.032 + hash(x, y, 23) * 0.018 + patch * 0.008,
                 };
                 let key = ((at.x / CHUNK).floor() as i32, (at.y / CHUNK).floor() as i32);
                 scatter.chunks.entry(key).or_default().push(Placement {
