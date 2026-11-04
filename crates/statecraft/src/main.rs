@@ -121,6 +121,7 @@ fn main() {
                 ui::setup,
                 ui::setup_labels,
                 curved::setup,
+                banners::vignette,
                 construction::setup,
                 construction::setup_visuals,
                 construction_ui::setup,
