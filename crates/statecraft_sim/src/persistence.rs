@@ -12,8 +12,9 @@ const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const VERSION: u16 = 1;
 const FORMAT: &str = "statecraft-world";
 const RULESET: &str = "foundation-1";
-const LOCAL_RULESET: &str = "foundation-local-freight-2";
-const PREVIOUS_LOCAL_RULESET: &str = "foundation-local-freight-1";
+const LOCAL_RULESET: &str = "foundation-local-freight-3";
+const PREVIOUS_LOCAL_RULESETS: [&str; 2] =
+    ["foundation-local-freight-1", "foundation-local-freight-2"];
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -90,7 +91,6 @@ pub fn validate(world: &World) -> Result<(), String> {
                         .get(w.province.0 as usize)
                         .is_none_or(|p| p.owner != w.owner)
             })
-            || world.provinces.iter().any(|p| p.construction.is_some())
         {
             return fail("local logistics authority or campaign restrictions");
         }
@@ -310,12 +310,22 @@ pub fn decode(raw: &str) -> Result<World, String> {
     } else {
         RULESET
     };
-    let prior_local = save.world.local_freight.is_some() && save.ruleset == PREVIOUS_LOCAL_RULESET;
+    let prior_local = save.world.local_freight.is_some()
+        && PREVIOUS_LOCAL_RULESETS.contains(&save.ruleset.as_str());
     if save.format != FORMAT
         || save.version != VERSION
         || (save.ruleset != expected_ruleset && !prior_local)
     {
         return Err("Unsupported checkpoint format or version".into());
+    }
+    if prior_local
+        && save
+            .world
+            .provinces
+            .iter()
+            .any(|p| p.construction.is_some())
+    {
+        return Err("Older local rulesets do not allow construction".into());
     }
     validate(&save.world)?;
     Ok(save.world)

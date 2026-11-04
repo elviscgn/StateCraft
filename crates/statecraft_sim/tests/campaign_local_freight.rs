@@ -199,14 +199,6 @@ fn campaign_factory_requires_physical_delivery_and_replays_in_transit() {
     let money = sim.world.total_money();
     let initial = sim.world.total_goods();
     assert!(
-        sim.command(Command::Build {
-            actor: CountryId(0),
-            province: ProvinceId(0),
-            build: Build::Grid
-        })
-        .is_err()
-    );
-    assert!(
         sim.command(Command::SetTrade {
             actor: CountryId(0),
             open: true
@@ -284,8 +276,10 @@ fn checkpoints_use_distinct_rulesets_and_stop_at_day_limit() {
     let world = local_world();
     let mut local: serde_json::Value =
         serde_json::from_str(&persistence::encode(&world).unwrap()).unwrap();
-    assert_eq!(local["ruleset"], "foundation-local-freight-2");
+    assert_eq!(local["ruleset"], "foundation-local-freight-3");
     local["ruleset"] = "foundation-local-freight-1".into();
+    assert_eq!(persistence::decode(&local.to_string()).unwrap(), world);
+    local["ruleset"] = "foundation-local-freight-2".into();
     assert_eq!(persistence::decode(&local.to_string()).unwrap(), world);
     local["ruleset"] = "foundation-1".into();
     assert!(persistence::decode(&local.to_string()).is_err());
@@ -294,7 +288,7 @@ fn checkpoints_use_distinct_rulesets_and_stop_at_day_limit() {
     assert_eq!(legacy["ruleset"], "foundation-1");
     legacy["ruleset"] = "foundation-local-freight-1".into();
     assert!(persistence::decode(&legacy.to_string()).is_err());
-    local["ruleset"] = "foundation-local-freight-2".into();
+    local["ruleset"] = "foundation-local-freight-3".into();
     local["world"]["day"] = 10_000_000_u64.into();
     local["world"]["local_freight"]["day"] = 10_000_000_u64.into();
     let world = persistence::decode(&local.to_string()).unwrap();
@@ -309,6 +303,95 @@ fn failed_activation_does_not_move_national_stock() {
     let before = world.clone();
     assert!(activate_local_freight(&mut world, &[], vec![]).is_err());
     assert_eq!(world, before);
+}
+
+#[test]
+fn construction_requires_delivered_local_materials_and_pays_once() {
+    let mut world = local_world();
+    for p in &mut world.provinces {
+        p.industries = [0; 5];
+    }
+    for s in &mut world.settlements {
+        s.population = 0;
+    }
+    let mut sim = Simulation::new(world);
+    let build = Command::Build {
+        actor: CountryId(0),
+        province: ProvinceId(0),
+        build: Build::Grid,
+    };
+    let foreign = Command::Build {
+        actor: CountryId(0),
+        province: ProvinceId(2),
+        build: Build::Grid,
+    };
+    let before = sim.world.clone();
+    assert!(sim.command(foreign).is_err());
+    assert!(sim.command(build).is_err());
+    assert_eq!(sim.world, before);
+    let money = sim.world.total_money();
+    let goods = sim.world.total_goods();
+    for _ in 0..3 {
+        sim.dispatch_local(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Steel, 2)
+            .unwrap();
+        assert!(sim.command(build).is_err());
+        sim.step();
+    }
+    // Two tonnes remain in transit; only four are available locally.
+    assert!(sim.command(build).is_err());
+    let checkpoint = persistence::encode(&sim.world).unwrap();
+    let mut resumed = Simulation::new(persistence::decode(&checkpoint).unwrap());
+    sim.step();
+    resumed.step();
+    assert_eq!(sim.world, resumed.world);
+    let price = sim
+        .world
+        .build_quote(CountryId(0), ProvinceId(0), Build::Grid)
+        .unwrap();
+    let mut insolvent = Simulation::new(sim.world.clone());
+    insolvent.world.countries[0].treasury = price - 1;
+    let before = insolvent.world.clone();
+    assert!(insolvent.command(build).is_err());
+    assert_eq!(insolvent.world, before);
+    let treasury = sim.world.countries[0].treasury;
+    let industry_cash = sim.world.countries[0].industry_cash;
+    let previous_level = sim.world.provinces[0].grid_level;
+    sim.command(build).unwrap();
+    resumed.command(build).unwrap();
+    assert_eq!(sim.world, resumed.world);
+    assert_eq!(sim.world.countries[0].treasury, treasury - price);
+    assert_eq!(sim.world.countries[0].industry_cash, industry_cash + price);
+    assert_eq!(sim.world.total_money(), money);
+    assert_eq!(sim.world.ledger.construction[Good::Steel.index()], 6);
+    assert_eq!(sim.world.ledger.construction[Good::Tools.index()], 2);
+    for g in Good::ALL {
+        let i = g.index();
+        assert_eq!(
+            goods[i],
+            sim.world.total_goods()[i] + sim.world.ledger.construction[i]
+        );
+    }
+    let before_duplicate = sim.world.clone();
+    assert!(sim.command(build).is_err());
+    assert_eq!(sim.world, before_duplicate);
+    let checkpoint = persistence::encode(&sim.world).unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(&checkpoint).unwrap();
+    doc["world"]["provinces"][0]["construction"]["days_left"] = 0.into();
+    assert!(persistence::decode(&doc.to_string()).is_err());
+    doc = serde_json::from_str(&checkpoint).unwrap();
+    doc["ruleset"] = "foundation-local-freight-2".into();
+    assert!(persistence::decode(&doc.to_string()).is_err());
+    resumed = Simulation::new(persistence::decode(&checkpoint).unwrap());
+    sim.advance(4);
+    resumed.advance(4);
+    assert_eq!(sim.world, resumed.world);
+    assert_eq!(sim.world.provinces[0].grid_level, previous_level);
+    sim.step();
+    resumed.step();
+    assert_eq!(sim.world, resumed.world);
+    assert_eq!(sim.world.provinces[0].grid_level, previous_level + 1);
+    assert!(sim.world.provinces[0].construction.is_none());
+    assert_eq!(sim.world.total_money(), money);
 }
 
 #[test]

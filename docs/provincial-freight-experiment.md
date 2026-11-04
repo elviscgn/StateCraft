@@ -8,7 +8,7 @@ remains a national approximation rather than a model of local demand.
 `statecraft_sim::provincial_freight` began as an isolated opt-in model. It is also
 used by the restricted, opt-in campaign integration described below. The default
 game UI and campaign continue to use national stocks; this is not a full local
-logistics, paid construction or production-control implementation.
+logistics or production-control implementation.
 
 Each experimental warehouse is authoritative for its local inventory. A validated
 same-owner dispatch removes stock immediately and reserves destination capacity per
@@ -107,14 +107,18 @@ warehouses and cargo, and the existing campaign checkpoint validates them.
 This is an opt-in simulation integration, **not yet a playable campaign feature**:
 there is no native UI to activate it or issue local dispatch. To prevent national
 stock consumers from bypassing transport, international trade and AI construction
-are disabled in this mode; build and trade commands
-and ownership changes are rejected. Existing income transfers and working
+are disabled in this mode; trade commands and ownership changes are rejected.
+Paid player construction consumes materials physically present at the selected
+province's warehouse and transfers treasury cash to domestic contractors in the
+enterprise account. Cargo in transit does not satisfy a construction quote. The
+same validated command, five-day timer and construction ledger apply; no automatic
+delivery or AI building is provided. Existing income transfers and working
 capital rules remain active. Warehouses and ownership are fixed after activation,
 and links are direct, scenario-provided and restricted to the freight model's
 limits. No freight charge, import destination policy, automatic
 routing or migration from an in-progress campaign is implemented. Legacy worlds
 omit the optional field, retain their old format and continue using national pools.
-Restricted local saves use the distinct `foundation-local-freight-2` ruleset so
+Restricted local saves use the distinct `foundation-local-freight-3` ruleset so
 older versions reject them rather than silently dropping local stocks. The local
 scenario stops advancing at day 10,000,000, the freight model's limit.
 
@@ -129,7 +133,9 @@ and consumption ledger entries use the same aggregate country accounts; these
 are not separate household budgets or local prices. Freight in transit cannot be
 purchased. Empty provinces receive no demand.
 
-The decoder accepts older `foundation-local-freight-1` saves and upgrades them on
-the next save to `foundation-local-freight-2`. On loading, the new local household
-purchase rules apply; continuation therefore differs from running the old binary.
+The decoder accepts older `foundation-local-freight-1` and `foundation-local-freight-2`
+saves and upgrades them on the next save to `foundation-local-freight-3`. On loading,
+the new local household and construction rules apply; continuation therefore differs
+from running the old binary. Older local rulesets could not contain construction jobs
+and such checkpoints remain invalid.
 National `foundation-1` saves and national household behavior are unchanged.

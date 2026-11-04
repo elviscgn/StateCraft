@@ -382,9 +382,6 @@ impl World {
         province: ProvinceId,
         build: Build,
     ) -> Result<Money, String> {
-        if self.local_freight.is_some() {
-            return Err("Construction is unavailable in the local logistics scenario".into());
-        }
         let p = self
             .provinces
             .get(province.0 as usize)
@@ -423,8 +420,19 @@ impl World {
         if c.treasury < price {
             return Err(format!("Requires {price} credits in the treasury"));
         }
+        let stock = match &self.local_freight {
+            Some(freight) => {
+                &freight
+                    .warehouses()
+                    .iter()
+                    .find(|w| w.province == province && w.owner == actor)
+                    .ok_or("No owned warehouse in province")?
+                    .stock
+            }
+            None => &c.stock,
+        };
         for g in Good::ALL {
-            if c.stock[g.index()] < build.materials()[g.index()] {
+            if stock[g.index()] < build.materials()[g.index()] {
                 return Err(format!(
                     "Requires {} t {}",
                     build.materials()[g.index()],

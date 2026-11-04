@@ -78,7 +78,14 @@ impl Simulation {
                 // Aggregate domestic contractors are included in the enterprise account.
                 c.industry_cash += price;
                 for (g, material) in build.materials().into_iter().enumerate() {
-                    c.stock[g] -= material;
+                    if let Some(freight) = &mut self.world.local_freight {
+                        freight
+                            .warehouse_mut(province)
+                            .expect("validated warehouse")
+                            .stock[g] -= material;
+                    } else {
+                        c.stock[g] -= material;
+                    }
                     self.world.ledger.construction[g] += u64::from(material);
                 }
                 self.world.provinces[province.0 as usize].construction = Some(Construction {
