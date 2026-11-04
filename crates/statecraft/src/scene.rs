@@ -54,12 +54,14 @@ pub fn setup(
 ) {
     commands.insert_resource(bevy::light::DirectionalLightShadowMap { size: 4096 });
     commands.insert_resource(GlobalAmbientLight {
-        brightness: 380.0,
+        brightness: 540.0,
+        color: Color::srgb(0.72, 0.82, 1.0),
         ..default()
     });
     commands.spawn((
         DirectionalLight {
-            illuminance: 8_500.0,
+            illuminance: 9_000.0,
+            color: Color::srgb(1.0, 0.93, 0.82),
             shadow_maps_enabled: true,
             ..default()
         },
@@ -125,6 +127,29 @@ pub fn setup(
         bevy::asset::RenderAssetUsages::default(),
     )
     .expect("embedded Earth terrain JPEG");
+    let mut texture = texture;
+    // Grade the basemap once: richer saturation, warmer land, deeper blue sea.
+    if let Some(data) = texture.data.as_mut() {
+        for px in data.chunks_exact_mut(4) {
+            let c = [
+                f32::from(px[0]) / 255.,
+                f32::from(px[1]) / 255.,
+                f32::from(px[2]) / 255.,
+            ];
+            let lum = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+            let sea = c[2] >= c[0] && c[2] >= c[1] * 0.92;
+            let boost = if sea { 1.55 } else { 1.35 };
+            let mut g: [f32; 3] = std::array::from_fn(|i| lum + (c[i] - lum) * boost);
+            if sea {
+                g = [g[0] * 0.8, g[1] * 1.0, g[2] * 1.12];
+            } else {
+                g = [g[0] * 1.08, g[1] * 1.03, g[2] * 0.86];
+            }
+            for i in 0..3 {
+                px[i] = (g[i].clamp(0., 1.) * 255.) as u8;
+            }
+        }
+    }
     let earth_texture = images.add(texture);
     let detail = crate::region::prepare(&mut images, &mut materials, &earth_texture);
     if let Some(detail) = &detail {

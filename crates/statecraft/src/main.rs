@@ -146,6 +146,7 @@ fn main() {
             (
                 scatter::stream,
                 ground::drift_clouds,
+                ground::selection_glow,
                 construction::pointer,
                 construction::reconcile,
                 construction::visuals,

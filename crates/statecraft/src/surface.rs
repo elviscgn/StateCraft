@@ -51,7 +51,71 @@ fn crowns(p: Vec2) -> (f32, f32) {
     }
     best
 }
-fn texel(land: &Land, p: Vec2) -> [f32; 3] {
+/// Coarse height and slope lattice for rock, snow and field decisions.
+struct Relief {
+    low: Vec2,
+    step: f32,
+    cols: usize,
+    rows: usize,
+    height: Vec<f32>,
+    slope: Vec<f32>,
+}
+impl Relief {
+    fn new(land: &Land, low: Vec2, extent: Vec2) -> Self {
+        let step = (extent.max_element() / 512.).max(0.04);
+        let cols = (extent.x / step) as usize + 2;
+        let rows = (extent.y / step) as usize + 2;
+        let mut height = vec![0.; cols * rows];
+        for y in 0..rows {
+            for x in 0..cols {
+                let p = low + Vec2::new(x as f32, y as f32) * step;
+                height[y * cols + x] = land.height(p) - crate::ground::GROUND;
+            }
+        }
+        let mut slope = vec![0.; cols * rows];
+        for y in 1..rows - 1 {
+            for x in 1..cols - 1 {
+                let dx = (height[y * cols + x + 1] - height[y * cols + x - 1]) / (2. * step);
+                let dy = (height[(y + 1) * cols + x] - height[(y - 1) * cols + x]) / (2. * step);
+                slope[y * cols + x] = dx.hypot(dy);
+            }
+        }
+        Self {
+            low,
+            step,
+            cols,
+            rows,
+            height,
+            slope,
+        }
+    }
+    fn at(&self, p: Vec2) -> (f32, f32) {
+        let q = (p - self.low) / self.step;
+        let (x, y) = (
+            q.x.clamp(0., self.cols as f32 - 1.01),
+            q.y.clamp(0., self.rows as f32 - 1.01),
+        );
+        let (ix, iy) = (x as usize, y as usize);
+        let (u, v) = (x - ix as f32, y - iy as f32);
+        let lerp = |a: &Vec<f32>| {
+            let s = |x: usize, y: usize| a[y * self.cols + x];
+            (s(ix, iy) * (1. - u) + s(ix + 1, iy) * u) * (1. - v)
+                + (s(ix, iy + 1) * (1. - u) + s(ix + 1, iy + 1) * u) * v
+        };
+        (lerp(&self.height), lerp(&self.slope))
+    }
+}
+/// Warmer, richer colour in the spirit of a painted strategy map.
+fn grade(c: [f32; 3]) -> [f32; 3] {
+    let lum = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+    let saturated: [f32; 3] = std::array::from_fn(|i| lum + (c[i] - lum) * 1.22);
+    [
+        saturated[0] * 1.06,
+        saturated[1] * 1.02,
+        saturated[2] * 0.92,
+    ]
+}
+fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     let geo = land.geo(p) * 4.;
     let (lon, lat) = (f64::from(geo.x), f64::from(-geo.y));
     let b = biome(lon, lat);
@@ -101,6 +165,43 @@ fn texel(land: &Land, p: Vec2) -> [f32; 3] {
         };
         color = mix(color, crown, forest);
     }
+    let (rise, slope) = relief.at(p);
+    // Farmland patches on gentle lowland clearings: vivid, rotated, with crop rows.
+    let field = smooth(0.58, 0.7, noise(p * 0.85 + Vec2::splat(21.)))
+        * (1. - smooth(0.35, 0.6, rise))
+        * (1. - forest)
+        * (1. - smooth(0.18, 0.3, slope));
+    if field > 0. && !wet {
+        let cell = (p / 0.17).floor();
+        let (fx, fy) = (cell.x as i32, cell.y as i32);
+        let crop = hash(fx, fy, 61);
+        let tone = if crop < 0.28 {
+            [0.80, 0.68, 0.30]
+        } else if crop < 0.52 {
+            [0.62, 0.40, 0.22]
+        } else if crop < 0.78 {
+            [0.46, 0.62, 0.22]
+        } else {
+            [0.52, 0.38, 0.26]
+        };
+        let a = hash(fx, fy, 67) * std::f32::consts::PI;
+        let rows = 0.9 + 0.1 * ((p.x * a.cos() + p.y * a.sin()) * 160.).sin();
+        color = mix(color, tone.map(|v| v * rows), field * 0.75);
+    }
+    // Bare rock on steep ground and snow high up.
+    let rock = smooth(0.3, 0.62, slope);
+    if rock > 0. {
+        let strata = 0.82 + 0.3 * noise(Vec2::new(p.x * 14., p.y * 60.));
+        color = mix(
+            color,
+            [0.50 * strata, 0.43 * strata, 0.36 * strata],
+            rock * 0.85,
+        );
+    }
+    // Snow follows real elevation and latitude, never the decorative hills.
+    let snow = smooth(2900., 4300., b.height + 400. * (noise(p * 9.) - 0.5))
+        .max(smooth(64., 76., lat.abs() as f32) * 0.8);
+    color = mix(color, [0.93, 0.95, 0.98], snow);
     // Built-up ground under towns, so villages read as places from far away.
     for t in &land.towns {
         let d = p.distance(t.centre) / t.reach();
@@ -112,7 +213,7 @@ fn texel(land: &Land, p: Vec2) -> [f32; 3] {
     // Beach: a sand band along the shoreline.
     let sand = 1. - smooth(0.03, 0.09, land.shore(p));
     color = mix(color, [0.80, 0.74, 0.55], sand * 0.9);
-    color.map(|c| (c * shade).clamp(0., 1.))
+    grade(color).map(|c| (c * shade).clamp(0., 1.))
 }
 /// Flow-accumulation rivers: water runs downhill to the coast; wide where much drains.
 fn rivers(land: &Land, low: Vec2, extent: Vec2) -> Vec<(Vec2, Vec2, f32)> {
@@ -255,6 +356,7 @@ pub fn bake(land: &Land, low: Vec2, extent: Vec2) -> Image {
     let scale = MAX_SIDE as f32 / extent.max_element().max(0.001);
     let w = ((extent.x * scale).ceil() as usize).clamp(64, MAX_SIDE);
     let h = ((extent.y * scale).ceil() as usize).clamp(64, MAX_SIDE);
+    let relief = Relief::new(land, low, extent);
     let mut data = vec![255u8; w * h * 4];
     for y in 0..h {
         for x in 0..w {
@@ -263,7 +365,7 @@ pub fn bake(land: &Land, low: Vec2, extent: Vec2) -> Image {
                     (x as f32 + 0.5) / w as f32 * extent.x,
                     (y as f32 + 0.5) / h as f32 * extent.y,
                 );
-            let c = texel(land, p);
+            let c = texel(land, &relief, p);
             let i = (y * w + x) * 4;
             for k in 0..3 {
                 data[i + k] = (c[k] * 255.).round() as u8;
@@ -336,10 +438,10 @@ pub fn clouds() -> Image {
     for y in 0..N {
         for x in 0..N {
             let p = Vec2::new(x as f32, y as f32) / N as f32;
-            let n = fbm(p * 11.0 + Vec2::splat(3.7));
-            let body = smooth(0.64, 0.8, n);
+            let n = fbm(p * 18.0 + Vec2::splat(3.7));
+            let body = smooth(0.66, 0.82, n);
             let edge = smooth(0.0, 0.18, p.x.min(1. - p.x).min(p.y).min(1. - p.y));
-            data[(y * N + x) * 4 + 3] = (body * edge * 95.) as u8;
+            data[(y * N + x) * 4 + 3] = (body * edge * 85.) as u8;
         }
     }
     let mut image = Image::new(

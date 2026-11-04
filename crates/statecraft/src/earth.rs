@@ -173,6 +173,23 @@ fn border_scale(distance: f32) -> f32 {
         1.
     }
 }
+/// Country borders: a warm halo under a bright double line; provinces: pale and fine.
+fn style_border(
+    v: &mut Vec<[f32; 3]>,
+    c: &mut Vec<[f32; 4]>,
+    a: Vec2,
+    b: Vec2,
+    national: bool,
+    scale: f32,
+) {
+    if national {
+        ribbon(v, c, a, b, 0.05 * scale, [1., 0.9, 0.62, 0.10]);
+        ribbon(v, c, a, b, 0.026 * scale, [1., 0.93, 0.7, 0.22]);
+        ribbon(v, c, a, b, 0.011 * scale, [1., 0.96, 0.8, 0.95]);
+    } else {
+        ribbon(v, c, a, b, 0.0036 * scale, [0.95, 0.92, 0.82, 0.38]);
+    }
+}
 fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
     let mut edges: BTreeMap<([i32; 2], [i32; 2]), Vec<u16>> = BTreeMap::new();
     for p in &w.provinces {
@@ -199,24 +216,12 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
         let a = geo(a);
         let b = geo(b);
         let count = (a.distance(b) / 0.08).ceil().max(1.) as usize;
-        let col = if national {
-            [0.48, 0.43, 0.30, 1.]
-        } else {
-            [0.06, 0.09, 0.08, 1.]
-        };
         for i in 0..count {
-            ribbon(
-                &mut v,
-                &mut c,
+            let (p, q) = (
                 a.lerp(b, i as f32 / count as f32),
                 a.lerp(b, (i + 1) as f32 / count as f32),
-                if national {
-                    0.012 * scale
-                } else {
-                    0.004 * scale
-                },
-                col,
             );
+            style_border(&mut v, &mut c, p, q, national, scale);
         }
     }
     crate::coast::edges(|a, b, left, right| {
@@ -227,18 +232,7 @@ fn borders(w: &World, regional: bool, scale: f32) -> Mesh {
             _ => true,
         };
         if national || regional {
-            ribbon(
-                &mut v,
-                &mut c,
-                a,
-                b,
-                if national { 0.012 } else { 0.004 } * scale,
-                if national {
-                    [0.48, 0.43, 0.30, 1.]
-                } else {
-                    [0.06, 0.09, 0.08, 1.]
-                },
-            );
+            style_border(&mut v, &mut c, a, b, national, scale);
         }
     });
     mesh(v, Some(c))
@@ -347,6 +341,8 @@ pub fn spawn(
     let selection_mesh = meshes.add(selection(w, 0, 1.));
     let line = materials.add(StandardMaterial {
         unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
         ..default()
     });
     let disc = meshes.add(Cylinder::new(0.06, 0.015));
@@ -437,7 +433,8 @@ pub fn update(
             Some(surface.texture.clone())
         };
         material.base_color = if matches!(style.mode, 1 | 4) {
-            Color::srgb_u8(32, 35, 32)
+            // Political and trade maps show the sea as deep water, not a void.
+            Color::srgb_u8(24, 62, 98)
         } else {
             TEXTURE_TINT
         };
@@ -488,11 +485,17 @@ pub fn update(
                 let a = blend + if c.id == selected { 0.10 } else { 0. };
                 let rgb = c.color;
                 let color = if matches!(style.mode, 1 | 4) {
-                    Color::srgb(
-                        rgb[0] as f32 / 255. * 0.78 + 0.03,
-                        rgb[1] as f32 / 255. * 0.78 + 0.03,
-                        rgb[2] as f32 / 255. * 0.76 + 0.025,
-                    )
+                    // Bold, slightly saturated country colour, as on a printed political map.
+                    let c = [
+                        f32::from(rgb[0]) / 255.,
+                        f32::from(rgb[1]) / 255.,
+                        f32::from(rgb[2]) / 255.,
+                    ];
+                    let lum = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+                    let v: [f32; 3] = std::array::from_fn(|i| {
+                        ((lum + (c[i] - lum) * 1.45) * 0.92 + 0.02).clamp(0., 1.)
+                    });
+                    Color::srgb(v[0], v[1], v[2])
                 } else {
                     Color::srgba_u8(rgb[0], rgb[1], rgb[2], (a.min(0.82) * 255.) as u8)
                 };
