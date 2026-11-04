@@ -13,6 +13,7 @@ struct Scratch {
     incoming: Vec<Inventory>,
     output: Vec<Inventory>,
     local_output: Vec<Inventory>,
+    local_committed: Vec<[u64; GOOD_COUNT]>,
     targets: Vec<Inventory>,
     offers: Vec<Inventory>,
     bids: Vec<Inventory>,
@@ -226,6 +227,26 @@ impl Simulation {
     }
 
     fn produce(&mut self) {
+        // In local mode, national working targets are shared by every province.
+        // Cargo is owned by the sender's country and is counted only once.
+        self.scratch
+            .local_committed
+            .resize(self.world.countries.len(), [0; GOOD_COUNT]);
+        self.scratch.local_committed.fill([0; GOOD_COUNT]);
+        if let Some(freight) = &self.world.local_freight {
+            for warehouse in freight.warehouses() {
+                for (total, stock) in self.scratch.local_committed[usize::from(warehouse.owner.0)]
+                    .iter_mut()
+                    .zip(warehouse.stock)
+                {
+                    *total += u64::from(stock);
+                }
+            }
+            for cargo in freight.cargo() {
+                self.scratch.local_committed[usize::from(cargo.owner.0)][cargo.good.index()] +=
+                    u64::from(cargo.quantity);
+            }
+        }
         // Rotate scarce input/cash priority without privileging an owner or insertion tail.
         let province_count = self.world.provinces.len();
         for offset in 0..province_count {
@@ -301,8 +322,14 @@ impl Simulation {
                     + self.world.market.demand[output]
                     + r.output_amount * 4)
                     .min(STOCK_CAPACITY);
+                let demand_committed = if freight.is_some() {
+                    self.scratch.local_committed[owner][output]
+                } else {
+                    u64::from(committed)
+                };
                 limit(
-                    operating_target.saturating_sub(committed) / r.output_amount,
+                    (u64::from(operating_target).saturating_sub(demand_committed)
+                        / u64::from(r.output_amount)) as u32,
                     Bottleneck::Demand,
                 );
                 limit(
@@ -351,6 +378,7 @@ impl Simulation {
                     let used = input * batches;
                     if let Some(f) = freight.as_mut() {
                         f.warehouse_mut(p.id).expect("validated warehouse").stock[g] -= used;
+                        self.scratch.local_committed[owner][g] -= u64::from(used);
                     } else {
                         c.stock[g] -= used;
                     }
@@ -360,6 +388,7 @@ impl Simulation {
                 let output = r.output.index();
                 if freight.is_some() {
                     self.scratch.local_output[index][output] += made;
+                    self.scratch.local_committed[owner][output] += u64::from(made);
                 } else {
                     self.scratch.output[owner][output] += made;
                 }

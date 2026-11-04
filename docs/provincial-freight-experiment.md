@@ -1,5 +1,10 @@
 # Provincial freight experiment
 
+In the restricted campaign integration, national production targets are shared
+across a country's warehouses. They count local stock, in-transit cargo and staged
+output, while each province still respects its own warehouse capacity. The target
+remains a national approximation rather than a model of local demand.
+
 `statecraft_sim::provincial_freight` began as an isolated opt-in model. It is also
 used by the restricted, opt-in campaign integration described below. The default
 game UI and campaign continue to use national stocks; this is not a full local

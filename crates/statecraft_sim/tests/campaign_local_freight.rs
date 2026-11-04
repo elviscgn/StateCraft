@@ -159,3 +159,65 @@ fn failed_activation_does_not_move_national_stock() {
     assert!(activate_local_freight(&mut world, &[], vec![]).is_err());
     assert_eq!(world, before);
 }
+
+#[test]
+fn same_country_producers_share_target_with_stock_in_transit_and_staged_output() {
+    let mut world = small_world();
+    world.countries[0].stock[Good::Grain.index()] = 9;
+    world.provinces[0].industries = [1, 0, 0, 0, 0];
+    world.provinces[1].industries = [1, 0, 0, 0, 0];
+    let mut allocations: Vec<_> = world
+        .provinces
+        .iter()
+        .map(|p| StockAllocation {
+            province: p.id,
+            owner: p.owner,
+            capacity: STOCK_CAPACITY,
+            stock: [0; 5],
+        })
+        .collect();
+    for c in &world.countries {
+        allocations
+            .iter_mut()
+            .find(|a| a.owner == c.id)
+            .unwrap()
+            .stock = c.stock;
+    }
+    activate_local_freight(
+        &mut world,
+        &allocations,
+        vec![Link {
+            a: ProvinceId(0),
+            b: ProvinceId(1),
+            capacity: 9,
+            travel_days: 3,
+            used: 0,
+        }],
+    )
+    .unwrap();
+    let mut sim = Simulation::new(world);
+    sim.dispatch_local(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 9)
+        .unwrap();
+    let saved = persistence::encode(&sim.world).unwrap();
+    let mut resumed = Simulation::new(persistence::decode(&saved).unwrap());
+    let money = sim.world.total_money();
+    sim.step();
+    resumed.step();
+    assert_eq!(sim.world, resumed.world);
+    // Grain's national target is 12; nine tonnes are in transit. One batch
+    // of three may be staged across both provinces, not one target per site.
+    assert_eq!(
+        sim.world.countries[0].report.produced[Good::Grain.index()],
+        3
+    );
+    assert_eq!(sim.world.total_money(), money);
+    assert_eq!(sim.world.local_freight.as_ref().unwrap().cargo().len(), 1);
+    sim.step();
+    resumed.step();
+    assert_eq!(sim.world, resumed.world);
+    assert_eq!(
+        sim.world.countries[0].report.produced[Good::Grain.index()],
+        0
+    );
+    assert_eq!(sim.world.total_money(), money);
+}
