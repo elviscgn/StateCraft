@@ -90,7 +90,12 @@ pub fn setup(
     mut curves: ResMut<Curves>,
     fonts: Res<MapFonts>,
     existing: Query<Entity, With<Letter>>,
+    mut revision: Local<Option<u64>>,
 ) {
+    if *revision == Some(game.scene_revision) {
+        return;
+    }
+    *revision = Some(game.scene_revision);
     for entity in &existing {
         commands.entity(entity).despawn();
     }
@@ -192,8 +197,11 @@ pub fn layout(
             };
             let length = a.distance(m) + m.distance(b);
             let advance = length / curve.letters.max(1) as f32;
-            if length > 140. && advance > 11. {
-                state[curve.country as usize] = Some((advance, curve.points));
+            if length > 140.
+                && advance > 11.
+                && let Some(slot) = state.get_mut(curve.country as usize)
+            {
+                *slot = Some((advance, curve.points));
             }
         }
     }
