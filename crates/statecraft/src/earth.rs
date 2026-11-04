@@ -243,7 +243,7 @@ fn trade_lanes(w: &World) -> Mesh {
             continue;
         };
         for at in [a, b] {
-            if ports.iter().all(|p| p.distance(at) > 0.3) {
+            if ports.iter().all(|p| p.distance(at) > 0.6) {
                 ports.push(at);
             }
         }
@@ -255,7 +255,7 @@ fn trade_lanes(w: &World) -> Mesh {
         let normal = Vec2::new(-dir.y, dir.x).normalize_or_zero();
         let bow = length * 0.14;
         let point = |t: f32| a.lerp(b, t) + normal * (4. * t * (1. - t)) * bow;
-        let dashes = (length / 0.55).ceil().max(3.) as usize;
+        let dashes = (length / 1.0).ceil().max(3.) as usize;
         for i in 0..dashes {
             let (t0, t1) = (i as f32 / dashes as f32, (i as f32 + 0.55) / dashes as f32);
             // Sea lanes only: skip dashes whose middle lies on land.
@@ -270,35 +270,34 @@ fn trade_lanes(w: &World) -> Mesh {
                 &mut c,
                 point(t0),
                 point(t1),
-                0.02,
-                [0.52, 0.72, 0.95, 0.75],
+                0.075,
+                [0.28, 0.50, 0.92, 0.95],
             );
         }
     }
-    // Port markers: a gold ring with a dark centre.
+    // Port markers: solid gold nodes with a dark rim, like Victoria's lane junctions.
     for at in &ports {
-        for k in 0..16 {
-            let (a0, a1) = (
-                k as f32 / 16. * std::f32::consts::TAU,
-                (k + 1) as f32 / 16. * std::f32::consts::TAU,
-            );
-            ribbon(
-                &mut v,
-                &mut c,
-                *at + Vec2::new(a0.cos(), a0.sin()) * 0.09,
-                *at + Vec2::new(a1.cos(), a1.sin()) * 0.09,
-                0.022,
-                [0.96, 0.82, 0.42, 0.95],
-            );
+        for (radius, color) in [
+            (0.27, [0.10, 0.12, 0.2, 0.95]),
+            (0.21, [0.96, 0.78, 0.30, 1.]),
+            (0.11, [1.0, 0.92, 0.6, 1.]),
+        ] {
+            for k in 0..12 {
+                let (a0, a1) = (
+                    k as f32 / 12. * std::f32::consts::TAU,
+                    (k + 1) as f32 / 12. * std::f32::consts::TAU,
+                );
+                let centre = *at;
+                for p in [
+                    centre,
+                    centre + Vec2::new(a0.cos(), a0.sin()) * radius,
+                    centre + Vec2::new(a1.cos(), a1.sin()) * radius,
+                ] {
+                    v.push([p.x, 0.06, p.y]);
+                    c.push(color);
+                }
+            }
         }
-        ribbon(
-            &mut v,
-            &mut c,
-            *at - Vec2::X * 0.04,
-            *at + Vec2::X * 0.04,
-            0.05,
-            [0.12, 0.17, 0.2, 0.9],
-        );
     }
     mesh(v, Some(c))
 }

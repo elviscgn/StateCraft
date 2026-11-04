@@ -8,7 +8,7 @@ use crate::{
     camera::{Rig, WorldCamera, nearest_copy},
     navigation::Navigation,
     runtime::{Game, Options},
-    ui::{INK, MapFonts, serif},
+    ui::{MapFonts, serif},
 };
 use bevy::{prelude::*, window::PrimaryWindow};
 
@@ -141,12 +141,12 @@ pub fn setup(
                     parent,
                     ch.to_string(),
                     24.,
-                    INK.with_alpha(0.95),
+                    Color::srgba(0.09, 0.075, 0.06, 0.92),
                     &fonts.capitals,
                 );
                 parent.commands().entity(t).insert(TextShadow {
-                    offset: Vec2::splat(1.5),
-                    color: Color::srgba(0., 0., 0., 0.85),
+                    offset: Vec2::splat(1.),
+                    color: Color::srgba(1., 0.96, 0.85, 0.55),
                 });
             });
         }
