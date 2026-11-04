@@ -68,6 +68,30 @@ fn plan_streets(land: &Land) -> Vec<Street> {
             let mid = c + dir * x * reach;
             cands.push((mid - side * reach * 0.62, mid + side * reach * 0.62));
         }
+        if t.count >= 60 {
+            // Larger towns: extra parallel streets and a ring road around the core.
+            for k in [-2., 2.] {
+                cands.push((
+                    c + side * k * 0.27 - dir * reach * 0.6,
+                    c + side * k * 0.27 + dir * reach * 0.6,
+                ));
+            }
+            for x in [-0.9_f32, 0.9] {
+                let mid = c + dir * x * reach;
+                cands.push((mid - side * reach * 0.5, mid + side * reach * 0.5));
+            }
+            let ring = reach * 0.8;
+            for i in 0..8 {
+                let (a0, a1) = (
+                    i as f32 / 8. * std::f32::consts::TAU,
+                    (i + 1) as f32 / 8. * std::f32::consts::TAU,
+                );
+                cands.push((
+                    c + Vec2::new(a0.cos(), a0.sin()) * ring,
+                    c + Vec2::new(a1.cos(), a1.sin()) * ring,
+                ));
+            }
+        }
         if t.count < 28 {
             cands.truncate(4);
         }
