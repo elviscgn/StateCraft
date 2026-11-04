@@ -329,31 +329,6 @@ pub fn bake(land: &Land, low: Vec2, extent: Vec2) -> Image {
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
     image
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn crowns_cover_a_forest_densely_and_deterministically() {
-        let mut inside = 0;
-        for i in 0..400 {
-            let p = Vec2::new(10. + (i % 20) as f32 * 0.013, 10. + (i / 20) as f32 * 0.013);
-            if crowns(p).0 > 0. {
-                inside += 1;
-            }
-            assert_eq!(crowns(p), crowns(p));
-        }
-        assert!(
-            inside > 200,
-            "canopy should mostly cover the ground: {inside}"
-        );
-    }
-    #[test]
-    fn smoothstep_is_bounded() {
-        assert_eq!(smooth(0., 1., -1.), 0.);
-        assert_eq!(smooth(0., 1., 2.), 1.);
-    }
-}
-
 /// Soft cloud sprite sheet: white with fbm-driven alpha that fades to nothing at the border.
 pub fn clouds() -> Image {
     const N: usize = 512;
@@ -380,4 +355,28 @@ pub fn clouds() -> Image {
     );
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
     image
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn crowns_cover_a_forest_densely_and_deterministically() {
+        let mut inside = 0;
+        for i in 0..400 {
+            let p = Vec2::new(10. + (i % 20) as f32 * 0.013, 10. + (i / 20) as f32 * 0.013);
+            if crowns(p).0 > 0. {
+                inside += 1;
+            }
+            assert_eq!(crowns(p), crowns(p));
+        }
+        assert!(
+            inside > 200,
+            "canopy should mostly cover the ground: {inside}"
+        );
+    }
+    #[test]
+    fn smoothstep_is_bounded() {
+        assert_eq!(smooth(0., 1., -1.), 0.);
+        assert_eq!(smooth(0., 1., 2.), 1.);
+    }
 }
