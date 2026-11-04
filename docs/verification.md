@@ -100,3 +100,32 @@ without the earlier wide coastal ribbons. The menu readiness message no longer
 uses instantaneous FPS as a loading flag: a sleeping static menu can legitimately
 report zero render throughput after startup. Bundle signature verification passed;
 font/data notices and editable geographic sources are included in Resources.
+
+## Native UI continuation, 4 November 2026
+
+The banner and panel changes in `1a73ada` were followed by a world-map coast pass.
+`cargo fmt --all --check`, `cargo test --workspace --locked` (83 tests),
+`cargo clippy --workspace --all-targets --locked -- -D warnings`, and
+`./scripts/bundle-macos.sh --debug` passed. The bundle includes all shipped OFL
+font notices and font provenance, including Cinzel and Playfair Display.
+
+Native Metal stills were inspected for regional settlement banners, the textured
+Economy dock, and 1024 × 768 layout. The narrow top bar fits without wrapping money
+into the map; metric rows grow when their labels wrap. A live, isolated Earth
+campaign was used to click Economy and Production, scroll the workspace, and close
+the dock. The visible town and selected province were preserved on closing.
+These checks cover those interactions, not every construction tool or a physical
+trackpad. Unit coverage checks banner ownership/name/position refresh and stable
+population ties, plus whole-label exclusion at edges and under panels.
+
+The coastline pass was inspected at camera distances 12 and 11.99, including a
+1366 × 768 native still. Regression coverage checks approximate screen-space line
+width across the former 3/12-unit thresholds and transparent outer halo vertices.
+Captures are local artifacts in `artifacts/local/continuation/`; they are not
+golden-image tests or evidence of sustained rendering performance.
+
+The small-fixture `--smoke` run reached paid construction and checkpoint load but
+failed its `renderer frame counter must advance` assertion after focus changes.
+A retry was stopped when the owner requested the actual Earth map back on screen;
+neither run is counted as a native command-smoke pass. The visible app was restored
+to an isolated Earth world view. No normal player checkpoint was used or written.
