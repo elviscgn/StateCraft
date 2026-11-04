@@ -1041,7 +1041,15 @@ pub fn refresh(
                     format!("Running · {}×", clock.speed)
                 }
             }
-            Field::Province => w.provinces[game.selected.0 as usize].name.clone(),
+            Field::Province => {
+                let p = &w.provinces[game.selected.0 as usize];
+                // A neighbour's province can be selected on the continuous ground; say so.
+                if p.owner == c.id {
+                    p.name.clone()
+                } else {
+                    format!("{} · {}", p.name, w.countries[p.owner.0 as usize].name)
+                }
+            }
             Field::AllCountry => format!("All {}", c.name),
             Field::PanelTitle => nav.screen.map_or("", Screen::title).into(),
             Field::PanelSubtitle => nav.screen.map_or("", Screen::subtitle).into(),
