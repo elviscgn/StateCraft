@@ -4156,6 +4156,8 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "earcutr",
+ "serde",
+ "serde_json",
  "statecraft_sim",
 ]
 

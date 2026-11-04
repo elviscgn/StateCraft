@@ -5,6 +5,7 @@ pub const GOOD_COUNT: usize = 5;
 pub const INDUSTRY_COUNT: usize = 5;
 pub const STOCK_CAPACITY: u32 = 2_000; // tonnes per good per national stockpile
 pub const MAX_LEVEL: u16 = 10;
+pub const BUILD_DAYS: u8 = 5;
 pub const PLAYER: CountryId = CountryId(0);
 pub type Inventory = [u32; GOOD_COUNT];
 pub type Money = i64; // indivisible credits; every payment has a counterparty
@@ -419,11 +420,11 @@ impl World {
             }
         };
         if level >= MAX_LEVEL {
-            return Err("Prototype capacity limit reached (10 levels)".into());
+            return Err("Maximum installed capacity reached (10 units)".into());
         }
         let price = cost * (1 + i64::from(level));
         if c.treasury < price {
-            return Err(format!("Requires {price} credits in the treasury"));
+            return Err(format!("Requires {price} {} in the treasury", c.currency));
         }
         let stock = match &self.local_freight {
             Some(freight) => {
@@ -452,6 +453,11 @@ impl World {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
     Build {
+        actor: CountryId,
+        province: ProvinceId,
+        build: Build,
+    },
+    Demolish {
         actor: CountryId,
         province: ProvinceId,
         build: Build,

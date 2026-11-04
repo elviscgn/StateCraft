@@ -67,6 +67,41 @@ impl Simulation {
                     .ok_or("Unknown country")?
                     .trade_open = open;
             }
+            Command::Demolish {
+                actor,
+                province,
+                build,
+            } => {
+                let p = self
+                    .world
+                    .provinces
+                    .get_mut(province.0 as usize)
+                    .ok_or("Unknown province")?;
+                if p.owner != actor {
+                    return Err("You can demolish only in your own territory".into());
+                }
+                if p.construction.is_some() {
+                    return Err(
+                        "Finish the current project before demolishing works in this province"
+                            .into(),
+                    );
+                }
+                match build {
+                    Build::Industry(i) => {
+                        if p.industries[i.index()] == 0 {
+                            return Err("No installed facility of this type".into());
+                        }
+                        p.industries[i.index()] -= 1;
+                    }
+                    Build::Grid => {
+                        if p.grid_level == 0 || p.energy < 24 {
+                            return Err("No installed grid capacity to remove".into());
+                        }
+                        p.grid_level -= 1;
+                        p.energy -= 24;
+                    }
+                }
+            }
             Command::Build {
                 actor,
                 province,
@@ -90,7 +125,7 @@ impl Simulation {
                 }
                 self.world.provinces[province.0 as usize].construction = Some(Construction {
                     build,
-                    days_left: 5,
+                    days_left: BUILD_DAYS,
                 });
             }
         }

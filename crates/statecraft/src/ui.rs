@@ -19,9 +19,9 @@ pub(crate) const MUTED: Color = Color::srgb_u8(143, 139, 128);
 pub(crate) const ACCENT: Color = Color::srgb_u8(221, 166, 63);
 pub(crate) const PANEL: Color = Color::srgb_u8(24, 24, 22);
 pub(crate) const LINE: Color = Color::srgb_u8(49, 48, 44);
-const CARD: Color = Color::srgb_u8(33, 32, 29);
-const POS: Color = Color::srgb_u8(79, 181, 143);
-const WARM: Color = Color::srgb_u8(231, 135, 92);
+pub(crate) const CARD: Color = Color::srgb_u8(33, 32, 29);
+pub(crate) const POS: Color = Color::srgb_u8(79, 181, 143);
+pub(crate) const WARM: Color = Color::srgb_u8(231, 135, 92);
 #[derive(Component, Clone, Copy)]
 pub enum Field {
     Nation,
@@ -96,7 +96,7 @@ pub(crate) fn label(
         ))
         .id()
 }
-fn bold(
+pub(crate) fn bold(
     parent: &mut ChildSpawnerCommands,
     value: impl Into<String>,
     size: f32,
@@ -2468,17 +2468,59 @@ pub fn workspace(
                             ..default()
                         })
                         .with_children(|cards| {
-                            let builds: Vec<_> = if nav.catalogue == Some(2) {
-                                vec![Build::Grid]
-                            } else if nav.catalogue == Some(1) {
-                                Vec::new()
-                            } else {
-                                Industry::ALL.into_iter().map(Build::Industry).collect()
+                            let tools: Vec<crate::construction::Tool> = match nav.catalogue {
+                                Some(2) => vec![
+                                    crate::construction::Tool::Facility(Build::Grid),
+                                    crate::construction::Tool::Route(
+                                        crate::construction::RouteKind::Power,
+                                    ),
+                                ],
+                                Some(1) => vec![
+                                    crate::construction::Tool::Route(
+                                        crate::construction::RouteKind::Road,
+                                    ),
+                                    crate::construction::Tool::Route(
+                                        crate::construction::RouteKind::Rail,
+                                    ),
+                                ],
+                                _ => Industry::ALL
+                                    .into_iter()
+                                    .map(|i| {
+                                        crate::construction::Tool::Facility(Build::Industry(i))
+                                    })
+                                    .collect(),
                             };
-                            for build in builds {
-                                let quote = w.build_quote(w.player(), game.selected, build);
+                            let unit = &w.countries[w.player().0 as usize].currency;
+                            for tool in tools {
+                                let (detail, note, ok) = match tool {
+                                    crate::construction::Tool::Facility(build) => {
+                                        match w.build_quote(w.player(), game.selected, build) {
+                                            Ok(cost) => (
+                                                format!(
+                                                    "{} {unit} · {} days",
+                                                    number(cost),
+                                                    statecraft_sim::BUILD_DAYS
+                                                ),
+                                                "Place anywhere on your dry land".to_string(),
+                                                true,
+                                            ),
+                                            Err(e) => (e, "Selected province".to_string(), false),
+                                        }
+                                    }
+                                    crate::construction::Tool::Route(_) => (
+                                        "No cost".to_string(),
+                                        "Saved route plan only: no capacity or income yet"
+                                            .to_string(),
+                                        true,
+                                    ),
+                                };
                                 cards
                                     .spawn((
+                                        Button,
+                                        Hovered::default(),
+                                        ClickAction(Action::Tool(tool)),
+                                        Available(ok),
+                                        Style::Button,
                                         Node {
                                             flex_grow: 1.,
                                             flex_basis: px(0),
@@ -2492,34 +2534,17 @@ pub fn workspace(
                                         },
                                         BackgroundColor(CARD),
                                         BorderColor::all(LINE),
+                                        observe(
+                                            move |_: On<Activate>, mut intents: ResMut<Intents>| {
+                                                intents.0.push(Action::Tool(tool));
+                                            },
+                                        ),
                                     ))
                                     .with_children(|p| {
-                                        bold(p, build.name(), 14., INK);
-                                        label(
-                                            p,
-                                            if quote.is_ok() {
-                                                "Freeform placement".into()
-                                            } else {
-                                                quote.as_ref().err().cloned().unwrap_or_default()
-                                            },
-                                            12.,
-                                            MUTED,
-                                        );
-                                        label(
-                                            p,
-                                            "Placement tools are being integrated",
-                                            12.,
-                                            MUTED,
-                                        );
+                                        bold(p, tool.name(), 14., INK);
+                                        label(p, detail, 12., if ok { INK2 } else { WARM });
+                                        label(p, note, 12., MUTED);
                                     });
-                            }
-                            if nav.catalogue == Some(1) {
-                                label(
-                                    cards,
-                                    "Draw roads, freight railways and power lines point by point.",
-                                    14.,
-                                    INK2,
-                                );
                             }
                         });
                 });

@@ -1,6 +1,8 @@
 mod branding;
 mod camera;
 mod coast;
+mod construction;
+mod construction_ui;
 mod earth;
 mod ground;
 mod icons;
@@ -87,6 +89,9 @@ fn main() {
                 icons::setup,
                 ui::setup,
                 ui::setup_labels,
+                construction::setup,
+                construction::setup_visuals,
+                construction_ui::setup,
                 branding::setup,
                 settlements::labels,
             )
@@ -121,6 +126,18 @@ fn main() {
         .add_systems(
             Update,
             (ui::workspace, ui::scrolling).chain().after(ui::refresh),
+        )
+        .add_systems(
+            Update,
+            (
+                construction::pointer,
+                construction::reconcile,
+                construction::visuals,
+                construction_ui::refresh,
+            )
+                .chain()
+                .after(ground::sync)
+                .after(apply_intents),
         );
     kenney::register(&mut app);
     // The minimal feature set does not enable global reflection auto-registration.

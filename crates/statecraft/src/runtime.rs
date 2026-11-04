@@ -270,6 +270,12 @@ pub enum Action {
     Focus,
     Lead,
     Build(Build),
+    Tool(crate::construction::Tool),
+    ConfirmSite,
+    RotateSite,
+    MoveSite,
+    FinishRoute,
+    CancelTool,
     Trade,
     Save,
     Load,
@@ -303,25 +309,37 @@ pub fn keyboard(
         (KeyCode::F5, Action::Save),
         (KeyCode::F9, Action::Load),
         (KeyCode::KeyO, Action::Trade),
+        (KeyCode::KeyR, Action::RotateSite),
+        (KeyCode::Enter, Action::FinishRoute),
         (
             KeyCode::KeyF,
-            Action::Build(Build::Industry(Industry::Farm)),
+            Action::Tool(crate::construction::Tool::Facility(Build::Industry(
+                Industry::Farm,
+            ))),
         ),
         (
             KeyCode::KeyM,
-            Action::Build(Build::Industry(Industry::Mine)),
+            Action::Tool(crate::construction::Tool::Facility(Build::Industry(
+                Industry::Mine,
+            ))),
         ),
         (
             KeyCode::KeyC,
-            Action::Build(Build::Industry(Industry::FoodWorks)),
+            Action::Tool(crate::construction::Tool::Facility(Build::Industry(
+                Industry::FoodWorks,
+            ))),
         ),
         (
             KeyCode::KeyL,
-            Action::Build(Build::Industry(Industry::SteelWorks)),
+            Action::Tool(crate::construction::Tool::Facility(Build::Industry(
+                Industry::SteelWorks,
+            ))),
         ),
         (
             KeyCode::KeyT,
-            Action::Build(Build::Industry(Industry::ToolWorks)),
+            Action::Tool(crate::construction::Tool::Facility(Build::Industry(
+                Industry::ToolWorks,
+            ))),
         ),
     ];
     for (key, action) in shortcuts {
@@ -372,6 +390,8 @@ pub fn apply_intents(
     mut brand: ResMut<crate::branding::BrandState>,
     mut style: ResMut<crate::landscape::MapStyle>,
     mut rig: ResMut<crate::camera::Rig>,
+    mut construction: ResMut<crate::construction::Construction>,
+    land: Res<crate::ground::Land>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
 ) {
     if options.still() {
@@ -415,8 +435,49 @@ pub fn apply_intents(
                 rig.distance = (rig.distance * (1. - f32::from(direction) * 0.15)).clamp(0.3, 100.);
             }
             Action::Activity => navigation.activity = !navigation.activity,
+            Action::Tool(tool) => {
+                if !game.detail {
+                    game.detail = true;
+                    rig.focus(&game);
+                }
+                navigation.catalogue = None;
+                navigation.peek = true;
+                construction.pick(tool);
+                game.notice = format!("{}: choose a position on the ground.", tool.name());
+            }
+            Action::ConfirmSite => match construction.confirm(&mut game, &land) {
+                Ok(()) => {
+                    game.notice = "Commissioned. Paid from the treasury; ready in 5 days.".into()
+                }
+                Err(error) => construction.reason = error,
+            },
+            Action::RotateSite => {
+                construction.rotation = (construction.rotation + 1) % 4;
+                let rotation = construction.rotation;
+                if let Some(p) = construction.pending.as_mut() {
+                    p.rotation = rotation;
+                }
+                construction.revision += 1;
+            }
+            Action::MoveSite => {
+                if let Err(e) = construction.move_selected(&game.sim.world) {
+                    construction.reason = e;
+                }
+            }
+            Action::FinishRoute => {
+                if matches!(construction.tool, Some(crate::construction::Tool::Route(_))) {
+                    match construction.finish_route(&game.sim.world, &land) {
+                        Ok(()) => game.notice = "Route plan saved. It adds no capacity yet.".into(),
+                        Err(error) => construction.reason = error,
+                    }
+                }
+            }
+            Action::CancelTool => {
+                construction.cancel_step();
+            }
             Action::ClosePanel => {
-                if navigation.catalogue.take().is_none() {
+                if construction.cancel_step() {
+                } else if navigation.catalogue.take().is_none() {
                     navigation.close();
                 }
             }
@@ -530,7 +591,12 @@ pub fn apply_intents(
                 .into();
             }
             Action::Save => match persistence::save_atomic(&options.save, &game.sim.world) {
-                Ok(()) => game.notice = format!("Checkpoint saved · {}", options.save.display()),
+                Ok(()) => {
+                    game.notice = match construction.layout.save(&options.save, &game.sim.world) {
+                        Ok(()) => format!("Checkpoint saved · {}", options.save.display()),
+                        Err(e) => format!("Checkpoint saved, but layout sidecar failed: {e}"),
+                    }
+                }
                 Err(error) => game.notice = format!("Save failed: {error}"),
             },
             Action::Load => {
@@ -544,6 +610,9 @@ pub fn apply_intents(
                 match result {
                     Ok((world, recovered)) => {
                         game.sim = Simulation::new(world);
+                        let layout =
+                            crate::construction::Layout::load(&options.save, &game.sim.world);
+                        construction.reset(layout);
                         if game.selected.0 as usize >= game.sim.world.provinces.len() {
                             game.selected = ProvinceId(0);
                         }
@@ -968,14 +1037,17 @@ mod panel_acceptance {
             world_view: false,
         };
         let game = Game::open(&options);
+        let land = crate::ground::Land::from_world(&game.sim.world);
         let mut app = App::new();
-        app.insert_resource(game)
+        app.insert_resource(land)
+            .insert_resource(game)
             .insert_resource(options)
             .init_resource::<crate::landscape::MapStyle>()
             .init_resource::<Rig>()
             .init_resource::<Navigation>()
             .init_resource::<Intents>()
             .init_resource::<GameClock>()
+            .init_resource::<crate::construction::Construction>()
             .init_resource::<crate::branding::BrandState>()
             .add_message::<bevy::window::RequestRedraw>()
             .add_systems(Update, apply_intents);

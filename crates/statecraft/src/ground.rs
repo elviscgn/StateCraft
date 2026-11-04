@@ -201,7 +201,7 @@ fn smooth(ring: &[Vec2]) -> Vec<Vec2> {
     points
 }
 #[derive(Default)]
-struct Batch {
+pub(crate) struct Batch {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
     colors: Vec<[f32; 4]>,
@@ -218,7 +218,7 @@ impl Batch {
             self.colors.push(color.to_linear().to_f32_array());
         }
     }
-    fn polygon(&mut self, ring: &[Vec2], height: f32, color: Color) {
+    pub(crate) fn polygon(&mut self, ring: &[Vec2], height: f32, color: Color) {
         let flat: Vec<_> = ring.iter().flat_map(|p| [p.x as f64, p.y as f64]).collect();
         if let Ok(indices) = earcutr::earcut(&flat, &[], 2) {
             for t in indices.chunks_exact(3) {
@@ -231,13 +231,13 @@ impl Batch {
             }
         }
     }
-    fn line(&mut self, a: Vec2, b: Vec2, width: f32, height: f32, color: Color) {
+    pub(crate) fn line(&mut self, a: Vec2, b: Vec2, width: f32, height: f32, color: Color) {
         let s = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero() * width * 0.5;
         let q = [a - s, a + s, b + s, b - s].map(|p| Vec3::new(p.x, height, p.y));
         self.triangle([q[0], q[1], q[2]], color);
         self.triangle([q[0], q[2], q[3]], color);
     }
-    fn mesh(self) -> Mesh {
+    pub(crate) fn mesh(self) -> Mesh {
         Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::default(),
@@ -461,28 +461,6 @@ pub fn model_key(build: Build) -> &'static str {
         Build::Grid => "power",
     }
 }
-fn facilities(parent: &mut ChildSpawnerCommands, w: &World, land: &Land, models: &Models) {
-    for (_, build, at) in facility_sites(w, land) {
-        if build == Build::Industry(Industry::Farm) {
-            for y in 0..4 {
-                for x in 0..4 {
-                    let p = at + Vec2::new(x as f32 - 1.5, y as f32 - 1.5) * 0.09;
-                    if land.clearance(p) > 0.04 {
-                        models.get("wheat").spawn(
-                            parent,
-                            Transform::from_xyz(p.x, 0.19, p.y).with_scale(Vec3::splat(0.15)),
-                        );
-                    }
-                }
-            }
-        } else {
-            models.get(model_key(build)).spawn(
-                parent,
-                Transform::from_xyz(at.x, 0.19, at.y).with_scale(Vec3::splat(0.17)),
-            );
-        }
-    }
-}
 pub fn setup(
     mut commands: Commands,
     game: Res<Game>,
@@ -508,14 +486,6 @@ pub fn setup(
                 &material,
             );
         });
-    commands
-        .spawn((
-            Transform::default(),
-            Visibility::default(),
-            GroundRoot,
-            Facilities,
-        ))
-        .with_children(|root| facilities(root, &game.sim.world, &land, &models));
     commands.insert_resource(land);
     commands.init_resource::<GroundCache>();
 }
@@ -524,7 +494,6 @@ pub fn sync(
     mut commands: Commands,
     game: Res<Game>,
     models: Res<Models>,
-    land: Res<Land>,
     mut cache: ResMut<GroundCache>,
     mut roots: Query<(Entity, Has<Facilities>, &mut Visibility), With<GroundRoot>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -561,24 +530,7 @@ pub fn sync(
                 terrain(root, &next, &mut meshes, &material);
                 scenery(root, &next, &models, w, &mut meshes, &material);
             });
-        commands
-            .spawn((
-                Transform::default(),
-                Visibility::default(),
-                GroundRoot,
-                Facilities,
-            ))
-            .with_children(|root| facilities(root, w, &next, &models));
         commands.insert_resource(next);
-    } else if cache.signature != signature {
-        for (entity, fac, _) in &mut roots {
-            if fac {
-                commands
-                    .entity(entity)
-                    .despawn_children()
-                    .with_children(|root| facilities(root, w, &land, &models));
-            }
-        }
     }
     for (_, _, mut v) in &mut roots {
         v.set_if_neq(if game.detail {

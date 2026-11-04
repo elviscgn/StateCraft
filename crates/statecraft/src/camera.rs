@@ -156,6 +156,7 @@ pub fn ground_projection(w: &statecraft_sim::World, at: Vec2) -> Vec3 {
     let point = (at - (lo + hi) * 0.5) / (hi - lo).max_element().max(0.001) * 18.;
     Vec3::new(100. + point.x, 0.18, 100. + point.y)
 }
+
 pub fn ground_rings(p: &statecraft_sim::Province) -> Vec<Vec<Vec2>> {
     if p.geometry.is_empty() {
         vec![
