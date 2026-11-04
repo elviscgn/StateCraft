@@ -29,4 +29,8 @@ No minimum FPS, power, thermal or long-session claims were measured.
 Validation: cargo fmt --all --check; cargo test --workspace --locked;
 cargo clippy --workspace --all-targets --locked -- -D warnings; debug app bundle.
 Earth native smoke printed STATECRAFT_SMOKE_OK, day 5, checksum
-3943df352b24701f. Native captures also reported still-capture success.
+3943df352b24701f before the final canopy-size/civic-square adjustment. The final
+repeat could not complete: the smoke runner requires a focused native window, and
+the desktop automation surface reported cgWindowNotFound. That repeat was stopped;
+it must not be counted as a passing final smoke run. Final native captures did
+report still-capture success. The final Rust test and lint checks passed.
