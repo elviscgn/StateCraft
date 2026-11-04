@@ -372,7 +372,6 @@ pub struct Bake {
     relief: Relief,
     rivers: Vec<(Vec2, Vec2, f32)>,
     roads: Vec<Vec<Vec2>>,
-    streets: Vec<(Vec2, Vec2)>,
 }
 impl Bake {
     pub fn new(land: &Land, low: Vec2, extent: Vec2) -> Self {
@@ -384,7 +383,6 @@ impl Bake {
                 land.water.clone()
             },
             roads: land.roads.clone(),
-            streets: land.streets.iter().map(|s| (s.a, s.b)).collect(),
         }
     }
     /// Bakes `[low, low + extent]` to a `w`×`h` texture with mips.
@@ -465,10 +463,6 @@ impl Bake {
                 paint(pair[0], pair[1], 0.034, [0.40, 0.33, 0.24], 0.8, &mut data);
                 paint(pair[0], pair[1], 0.024, [0.72, 0.64, 0.47], 0.95, &mut data);
             }
-        }
-        for (a, b) in &self.streets {
-            paint(*a, *b, 0.05, [0.61, 0.63, 0.62], 0.9, &mut data);
-            paint(*a, *b, 0.033, [0.25, 0.27, 0.31], 0.95, &mut data);
         }
         let (chain, mips) = crate::region::mip_chain(data, w, h);
         let mut image = Image::new(

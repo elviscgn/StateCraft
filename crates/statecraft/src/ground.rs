@@ -1412,29 +1412,51 @@ fn scenery(
     let mut streets = Batch::default();
     for (index, district) in land.districts.iter().enumerate() {
         let mut coarse = Batch::default();
-        for lot in district.lots.iter().filter(|lot| !lot.park) {
-            let half = if lot.model.starts_with("urban-") {
-                0.027
-            } else {
-                0.022
-            };
+        for (n, lot) in district.lots.iter().filter(|lot| !lot.park).enumerate() {
+            let key = (lot.at.x * 997.) as i32;
+            let key2 = (lot.at.y * 991.) as i32;
+            let roll = |salt: u32| crate::scatter::hash(key, key2, salt);
+            let tall = lot.model.starts_with("urban-");
+            let half = if tall { 0.027 } else { 0.016 + 0.008 * roll(3) };
             let height = if lot.model.contains("skyscraper") {
                 0.18
-            } else if lot.model.starts_with("urban-") {
+            } else if tall {
                 0.08
             } else {
-                0.032
+                0.026 + 0.012 * roll(4)
             };
-            let a = lot.at - district.dir * half;
-            let b = lot.at + district.dir * half;
+            // Packed-earth footprint so lots read as one settlement, not floating tiles.
+            let pad = district.dir * crate::towns::CELL * 0.52;
             coarse.cuboid(
-                a,
-                b,
-                half * 2.,
+                lot.at - pad,
+                lot.at + pad,
+                crate::towns::CELL * 1.04,
+                district.level + 0.0005,
+                district.level + 0.0015,
+                Color::srgb_u8(150, 128, 92),
+                Color::srgb_u8(120, 102, 74),
+            );
+            // Small yaw and offset break the lattice.
+            let turn = (roll(5) - 0.5) * 0.5;
+            let dir = Vec2::from_angle(turn).rotate(district.dir);
+            let at = lot.at + (Vec2::new(roll(6), roll(7)) - 0.5) * 0.03;
+            let roof = [
+                [176, 98, 72],
+                [158, 84, 62],
+                [196, 150, 96],
+                [132, 120, 108],
+                [92, 112, 138],
+                [210, 190, 160],
+            ][(roll(8) * 6.) as usize % 6];
+            let _ = n;
+            coarse.cuboid(
+                at - dir * half,
+                at + dir * half,
+                half * (1.2 + 0.5 * roll(9)),
                 district.level + 0.002,
                 district.level + height,
-                Color::srgb_u8(70, 120, 104),
-                Color::srgb_u8(184, 183, 174),
+                Color::srgb_u8(roof[0], roof[1], roof[2]),
+                Color::srgb_u8(214, 206, 188),
             );
         }
         parent.spawn((
