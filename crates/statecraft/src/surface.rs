@@ -149,24 +149,11 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     let speckle = 0.92 + 0.16 * noise(p * 70.);
     let mut open = b.color;
     if b.density < 0.16 {
-        // Cropland: rotated field cells with stripes and varied crops.
-        let warped =
-            p + Vec2::new(noise(p * 9.) - 0.5, noise(p * 9. + Vec2::splat(5.)) - 0.5) * 0.08;
-        let cell = (warped / 0.22).floor();
-        let (fx, fy) = (cell.x as i32, cell.y as i32);
-        let angle = hash(fx, fy, 3) * std::f32::consts::PI;
-        let (s, c) = angle.sin_cos();
-        let local = Vec2::new(p.x * c - p.y * s, p.x * s + p.y * c);
-        let crop = hash(fx, fy, 5);
-        let tone = if crop < 0.3 {
-            [0.62, 0.58, 0.30]
-        } else if crop < 0.6 {
-            [0.42, 0.52, 0.26]
-        } else {
-            [0.54, 0.44, 0.28]
-        };
-        let rows = 0.93 + 0.07 * (local.x * 150.).sin();
-        open = mix(open, tone.map(|v| v * rows), 0.55);
+        // Soft cultivated ribbons follow a warped landscape instead of square parcels.
+        let bend = noise(p * 1.8) * 1.4;
+        let crop = noise(Vec2::new(p.x * 3. + bend, p.y * 1.7));
+        let tone = mix([0.45, 0.48, 0.29], [0.58, 0.54, 0.34], crop);
+        open = mix(open, tone, 0.38 * smooth(0.3, 0.65, noise(p * 2.3)));
     }
     let mut color = open.map(|c| c * streak * speckle);
     let forest = smooth(0.22, 0.46, treeness);
@@ -184,23 +171,10 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
         * (1. - forest)
         * (1. - smooth(0.18, 0.3, slope));
     if field > 0. && !b.wet {
-        let warped =
-            p + Vec2::new(noise(p * 9.) - 0.5, noise(p * 9. + Vec2::splat(5.)) - 0.5) * 0.07;
-        let cell = (warped / 0.17).floor();
-        let (fx, fy) = (cell.x as i32, cell.y as i32);
-        let crop = hash(fx, fy, 61);
-        let tone = if crop < 0.28 {
-            [0.80, 0.68, 0.30]
-        } else if crop < 0.52 {
-            [0.62, 0.40, 0.22]
-        } else if crop < 0.78 {
-            [0.46, 0.62, 0.22]
-        } else {
-            [0.52, 0.38, 0.26]
-        };
-        let a = hash(fx, fy, 67) * std::f32::consts::PI;
-        let rows = 0.9 + 0.1 * ((p.x * a.cos() + p.y * a.sin()) * 160.).sin();
-        color = mix(color, tone.map(|v| v * rows), field * 0.75);
+        let crop = noise(p * 3. + Vec2::splat(noise(p * 1.2)));
+        let tone = mix([0.49, 0.47, 0.30], [0.64, 0.59, 0.37], crop);
+        color = mix(color, tone, field * 0.42);
+
     }
     // Bare rock on steep ground and snow high up.
     let rock = smooth(0.3, 0.62, slope);

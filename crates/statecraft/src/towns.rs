@@ -144,7 +144,6 @@ pub struct District {
     pub centre: Vec2,
     pub dir: Vec2,
     pub half: f32,
-    pub level: f32,
     pub lots: Vec<Lot>,
     pub roads: Vec<RoadTile>,
 }
@@ -302,7 +301,6 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
         centre: town.centre,
         dir,
         half: (r as f32 + 0.5) * CELL,
-        level: land.natural_height(town.centre),
         lots,
         roads,
     }
