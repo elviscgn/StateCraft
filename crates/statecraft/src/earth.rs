@@ -678,9 +678,9 @@ pub fn update(
                     ];
                     let lum = ch[0] * 0.3 + ch[1] * 0.59 + ch[2] * 0.11;
                     let v: [f32; 3] =
-                        std::array::from_fn(|i| (lum + (ch[i] - lum) * 1.5).clamp(0., 1.));
+                        std::array::from_fn(|i| (lum + (ch[i] - lum) * 1.7).clamp(0., 1.));
                     let boost = if c.id == selected { 0.08 } else { 0. };
-                    Color::srgba(v[0], v[1], v[2], 0.58 + boost)
+                    Color::srgba(v[0], v[1], v[2], 0.8 + boost)
                 } else if style.mode == 4 {
                     // Bold, slightly saturated country colour, as on a printed political map.
                     let c = [
