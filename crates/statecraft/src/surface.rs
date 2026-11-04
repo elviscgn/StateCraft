@@ -353,3 +353,31 @@ mod tests {
         assert_eq!(smooth(0., 1., 2.), 1.);
     }
 }
+
+/// Soft cloud sprite sheet: white with fbm-driven alpha that fades to nothing at the border.
+pub fn clouds() -> Image {
+    const N: usize = 512;
+    let mut data = vec![255u8; N * N * 4];
+    for y in 0..N {
+        for x in 0..N {
+            let p = Vec2::new(x as f32, y as f32) / N as f32;
+            let n = fbm(p * 11.0 + Vec2::splat(3.7));
+            let body = smooth(0.64, 0.8, n);
+            let edge = smooth(0.0, 0.18, p.x.min(1. - p.x).min(p.y).min(1. - p.y));
+            data[(y * N + x) * 4 + 3] = (body * edge * 95.) as u8;
+        }
+    }
+    let mut image = Image::new(
+        Extent3d {
+            width: N as u32,
+            height: N as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
+    image
+}

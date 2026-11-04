@@ -145,6 +145,7 @@ fn main() {
             Update,
             (
                 scatter::stream,
+                ground::drift_clouds,
                 construction::pointer,
                 construction::reconcile,
                 construction::visuals,

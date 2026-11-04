@@ -595,6 +595,19 @@ fn offset(ring: &[Vec2], distance: f32) -> Vec<Vec2> {
 }
 #[derive(Component)]
 pub struct GroundRoot;
+/// A drifting cloud sheet; `home` is where it hovers on average.
+#[derive(Component)]
+pub struct Cloud {
+    home: Vec2,
+}
+/// Slow, bounded drift so clouds never leave the region or need a wrap seam.
+pub fn drift_clouds(time: Res<Time<Real>>, mut clouds: Query<(&Cloud, &mut Transform)>) {
+    let t = time.elapsed_secs() * 0.03;
+    for (cloud, mut transform) in &mut clouds {
+        transform.translation.x = cloud.home.x + t.sin() * 3.0;
+        transform.translation.z = cloud.home.y + (t * 0.7).cos() * 1.6;
+    }
+}
 #[derive(Component)]
 pub(crate) struct Facilities;
 #[derive(Resource, Default)]
@@ -765,6 +778,23 @@ fn terrain(
                 MeshMaterial3d(surface),
             ));
         }
+        // Drifting clouds: one soft translucent sheet above the land; no shadows cast.
+        let cloud_material = materials.add(StandardMaterial {
+            base_color_texture: Some(images.add(crate::surface::clouds())),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        });
+        let middle = (lo + hi) * 0.5;
+        let size = extent.max_element() * 1.5;
+        parent.spawn((
+            Mesh3d(meshes.add(Rectangle::new(size, size))),
+            MeshMaterial3d(cloud_material),
+            Transform::from_xyz(middle.x, 1.6, middle.y)
+                .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+            bevy::light::NotShadowCaster,
+            Cloud { home: middle },
+        ));
     }
     // One continuous surface: cliffs and the coastal lip exist only where there is water.
     for (a, b) in &land.coast {
