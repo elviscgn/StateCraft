@@ -115,8 +115,52 @@ fn plan_bridges(land: &Land) -> Vec<Bridge> {
     }
     out
 }
+/// Fraction of a ring of probe points around `c` that is wet or off land.
+fn spoilage(land: &Land, c: Vec2, reach: f32) -> f32 {
+    let mut bad = 0;
+    let mut total = 0;
+    for ring in [0.4_f32, 0.8, 1.2] {
+        for k in 0..12 {
+            let a = k as f32 / 12. * std::f32::consts::TAU;
+            let p = c + Vec2::new(a.cos(), a.sin()) * reach * ring;
+            total += 1;
+            if !dry(land, p) {
+                bad += 1;
+            }
+        }
+    }
+    bad as f32 / total as f32
+}
+/// Moves each settlement's drawn centre to the nearest place whose built-up area sits on
+/// one dry bank, so rivers pass beside towns instead of cutting them in two.
+fn relocate(land: &mut Land) {
+    for i in 0..land.towns.len() {
+        let t = land.towns[i];
+        let reach = t.reach();
+        let mut best = (spoilage(land, t.centre, reach), 0., t.centre);
+        for step in 1..=10 {
+            let r = step as f32 * 0.14;
+            for k in 0..16 {
+                let a = k as f32 / 16. * std::f32::consts::TAU + step as f32 * 0.3;
+                let c = t.centre + Vec2::new(a.cos(), a.sin()) * r;
+                if land.land_at(c) != Some(t.province) || !dry(land, c) {
+                    continue;
+                }
+                let score = spoilage(land, c, reach) + r * 0.08;
+                if score < best.0 + best.1 {
+                    best = (spoilage(land, c, reach), r * 0.08, c);
+                }
+            }
+            if best.0 + best.1 < 0.04 {
+                break;
+            }
+        }
+        land.towns[i].centre = best.2;
+    }
+}
 /// Chooses a road network that links settlements and bridges rivers. Called once per land.
 pub fn plan(land: &mut Land) {
+    relocate(land);
     land.roads = crate::surface::roads(land);
     land.streets = plan_streets(land);
     land.bridges = plan_bridges(land);
