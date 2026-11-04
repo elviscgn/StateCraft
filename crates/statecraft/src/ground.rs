@@ -615,6 +615,115 @@ impl Batch {
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
     }
 }
+/// Relief cells per streamed texture tile edge.
+const CHUNK_CELLS: usize = 14;
+/// Texels per tile edge, and how many tiles may be sharp at once.
+const TILE_SIDE: usize = 1024;
+const TILE_LIMIT: usize = 20;
+struct ChunkInfo {
+    centre: Vec2,
+    low: Vec2,
+    extent: Vec2,
+    entity: Entity,
+    low_mesh: Handle<Mesh>,
+    high_mesh: Handle<Mesh>,
+    /// Sharp material while this tile is streamed in.
+    near: Option<Handle<StandardMaterial>>,
+}
+/// Near-camera high-resolution ground tiles; the region-wide texture is the fallback.
+#[derive(Resource)]
+pub struct GroundTiles {
+    chunks: Vec<ChunkInfo>,
+    land: std::sync::Arc<Land>,
+    bake: std::sync::Arc<crate::surface::Bake>,
+    fallback: Handle<StandardMaterial>,
+    tasks: Vec<(usize, bevy::tasks::Task<Image>)>,
+}
+/// Streams sharp tiles around the camera and reverts far ones to the soft fallback.
+pub fn stream_tiles(
+    mut commands: Commands,
+    game: Res<Game>,
+    rig: Res<camera::Rig>,
+    tiles: Option<ResMut<GroundTiles>>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(mut tiles) = tiles else { return };
+    let tiles = &mut *tiles;
+    let active = game.detail && rig.distance < 9.;
+    let centre = Vec2::new(rig.target.x, rig.target.z);
+    let radius = rig.distance * 1.4 + 3.;
+    // Finish bakes.
+    let mut finished = Vec::new();
+    tiles.tasks.retain_mut(|(index, task)| {
+        match bevy::tasks::block_on(bevy::tasks::poll_once(task)) {
+            Some(image) => {
+                finished.push((*index, image));
+                false
+            }
+            None => true,
+        }
+    });
+    for (index, image) in finished {
+        let chunk = &mut tiles.chunks[index];
+        let material = materials.add(StandardMaterial {
+            base_color_texture: Some(images.add(image)),
+            perceptual_roughness: 1.,
+            reflectance: 0.05,
+            ..default()
+        });
+        commands.entity(chunk.entity).insert((
+            Mesh3d(chunk.high_mesh.clone()),
+            MeshMaterial3d(material.clone()),
+        ));
+        chunk.near = Some(material);
+    }
+    // Revert far tiles; keep the sharp set bounded.
+    let mut sharp: Vec<(usize, f32)> = tiles
+        .chunks
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.near.is_some())
+        .map(|(i, c)| (i, c.centre.distance(centre)))
+        .collect();
+    sharp.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let over = sharp.len().saturating_sub(TILE_LIMIT);
+    for (rank, (index, distance)) in sharp.iter().enumerate() {
+        if !active || *distance > radius * 1.6 || rank < over {
+            let chunk = &mut tiles.chunks[*index];
+            commands.entity(chunk.entity).insert((
+                Mesh3d(chunk.low_mesh.clone()),
+                MeshMaterial3d(tiles.fallback.clone()),
+            ));
+            chunk.near = None;
+        }
+    }
+    if !active {
+        return;
+    }
+    // Start the nearest missing tiles.
+    let pool = bevy::tasks::AsyncComputeTaskPool::get();
+    let mut wanted: Vec<(usize, f32)> = tiles
+        .chunks
+        .iter()
+        .enumerate()
+        .filter(|(i, c)| c.near.is_none() && !tiles.tasks.iter().any(|(t, _)| t == i))
+        .map(|(i, c)| (i, c.centre.distance(centre)))
+        .filter(|(_, d)| *d < radius)
+        .collect();
+    wanted.sort_by(|a, b| a.1.total_cmp(&b.1));
+    for (index, _) in wanted {
+        if tiles.tasks.len() >= 3 {
+            break;
+        }
+        let (land, bake) = (tiles.land.clone(), tiles.bake.clone());
+        let (low, extent) = (tiles.chunks[index].low, tiles.chunks[index].extent);
+        tiles.tasks.push((
+            index,
+            pool.spawn(async move { bake.image(&land, low, extent, TILE_SIDE, TILE_SIDE, 1) }),
+        ));
+    }
+}
 #[derive(Component)]
 pub struct GroundRoot;
 #[derive(Component)]
@@ -733,7 +842,8 @@ fn terrain(
         }
         let extent = hi - lo;
         let baked = std::time::Instant::now();
-        let texture = images.add(crate::surface::bake(land, lo, extent));
+        let (baked_image, bake_inputs) = crate::surface::bake(land, lo, extent);
+        let texture = images.add(baked_image);
         info!(
             ms = baked.elapsed().as_millis() as u64,
             "ground: surface baked"
@@ -790,10 +900,8 @@ fn terrain(
         let cols = (extent.x / cell).ceil() as usize + 1;
         let rows = (extent.y / cell).ceil() as usize + 1;
         if cols * rows < 300_000 {
-            let mut index = vec![u32::MAX; cols * rows];
-            let mut pos: Vec<[f32; 3]> = Vec::new();
-            let mut nor: Vec<[f32; 3]> = Vec::new();
-            let mut uv: Vec<[f32; 2]> = Vec::new();
+            // Grid heights and normals once; chunks below slice it.
+            let mut verts: Vec<Option<([f32; 3], [f32; 3])>> = vec![None; cols * rows];
             for y in 0..rows {
                 for x in 0..cols {
                     let p = lo + Vec2::new(x as f32, y as f32) * cell;
@@ -806,49 +914,95 @@ fn terrain(
                             land.height(p - Vec2::Y * e) - land.height(p + Vec2::Y * e),
                         )
                         .normalize();
-                        index[y * cols + x] = pos.len() as u32;
-                        pos.push([p.x, h + 0.0015, p.y]);
-                        nor.push(n.to_array());
-                        let t = (p - lo) / extent;
-                        uv.push([t.x, t.y]);
+                        verts[y * cols + x] = Some(([p.x, h + 0.0015, p.y], n.to_array()));
                     }
                 }
             }
             info!(
                 ms = clock.elapsed().as_millis() as u64,
-                verts = pos.len(),
                 "ground: relief vertices"
             );
-            let mut tris = Vec::new();
-            for y in 0..rows - 1 {
-                for x in 0..cols - 1 {
-                    let c = [
-                        index[y * cols + x],
-                        index[y * cols + x + 1],
-                        index[(y + 1) * cols + x + 1],
-                        index[(y + 1) * cols + x],
-                    ];
-                    if c.contains(&u32::MAX) {
+            let land_arc = std::sync::Arc::new(land.clone());
+            let mut infos = Vec::new();
+            for cy in (0..rows - 1).step_by(CHUNK_CELLS) {
+                for cx in (0..cols - 1).step_by(CHUNK_CELLS) {
+                    let (x1, y1) = (
+                        (cx + CHUNK_CELLS).min(cols - 1),
+                        (cy + CHUNK_CELLS).min(rows - 1),
+                    );
+                    let chunk_lo = lo + Vec2::new(cx as f32, cy as f32) * cell;
+                    let chunk_ext = Vec2::new((x1 - cx) as f32, (y1 - cy) as f32) * cell;
+                    let mut index = vec![u32::MAX; (x1 - cx + 1) * (y1 - cy + 1)];
+                    let (mut pos, mut nor): (Vec<[f32; 3]>, Vec<[f32; 3]>) =
+                        (Vec::new(), Vec::new());
+                    let (mut uv_low, mut uv_high): (Vec<[f32; 2]>, Vec<[f32; 2]>) =
+                        (Vec::new(), Vec::new());
+                    for y in cy..=y1 {
+                        for x in cx..=x1 {
+                            if let Some((p, n)) = verts[y * cols + x] {
+                                index[(y - cy) * (x1 - cx + 1) + (x - cx)] = pos.len() as u32;
+                                pos.push(p);
+                                nor.push(n);
+                                let g = (Vec2::new(p[0], p[2]) - lo) / extent;
+                                uv_low.push([g.x, g.y]);
+                                let l = (Vec2::new(p[0], p[2]) - chunk_lo) / chunk_ext;
+                                uv_high.push([l.x, l.y]);
+                            }
+                        }
+                    }
+                    let mut tris = Vec::new();
+                    let width = x1 - cx + 1;
+                    for y in 0..(y1 - cy) {
+                        for x in 0..(x1 - cx) {
+                            let c = [
+                                index[y * width + x],
+                                index[y * width + x + 1],
+                                index[(y + 1) * width + x + 1],
+                                index[(y + 1) * width + x],
+                            ];
+                            if c.contains(&u32::MAX) {
+                                continue;
+                            }
+                            tris.extend([c[0], c[2], c[1], c[0], c[3], c[2]]);
+                        }
+                    }
+                    if tris.is_empty() {
                         continue;
                     }
-                    tris.extend([c[0], c[2], c[1], c[0], c[3], c[2]]);
+                    let mut make = |uv: Vec<[f32; 2]>| {
+                        meshes.add(
+                            Mesh::new(
+                                PrimitiveTopology::TriangleList,
+                                RenderAssetUsages::default(),
+                            )
+                            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos.clone())
+                            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor.clone())
+                            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+                            .with_inserted_indices(bevy::mesh::Indices::U32(tris.clone())),
+                        )
+                    };
+                    let (low_mesh, high_mesh) = (make(uv_low), make(uv_high));
+                    let entity = parent
+                        .spawn((Mesh3d(low_mesh.clone()), MeshMaterial3d(surface.clone())))
+                        .id();
+                    infos.push(ChunkInfo {
+                        centre: chunk_lo + chunk_ext * 0.5,
+                        low: chunk_lo,
+                        extent: chunk_ext,
+                        entity,
+                        low_mesh,
+                        high_mesh,
+                        near: None,
+                    });
                 }
             }
-            parent.spawn((
-                Mesh3d(
-                    meshes.add(
-                        Mesh::new(
-                            PrimitiveTopology::TriangleList,
-                            RenderAssetUsages::default(),
-                        )
-                        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-                        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
-                        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
-                        .with_inserted_indices(bevy::mesh::Indices::U32(tris)),
-                    ),
-                ),
-                MeshMaterial3d(surface),
-            ));
+            parent.commands().insert_resource(GroundTiles {
+                chunks: infos,
+                land: land_arc,
+                bake: std::sync::Arc::new(bake_inputs),
+                fallback: surface.clone(),
+                tasks: Vec::new(),
+            });
         }
         // Drifting clouds: one soft translucent sheet above the land; no shadows cast.
         let cloud_material = materials.add(StandardMaterial {

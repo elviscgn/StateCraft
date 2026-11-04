@@ -118,7 +118,27 @@ pub(crate) fn grade(c: [f32; 3]) -> [f32; 3] {
 fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     let geo = land.geo(p) * 4.;
     let (lon, lat) = (f64::from(geo.x), f64::from(-geo.y));
-    let b = biome(lon, lat);
+    // Land cover is a categorical raster: warp the lookup and average four taps so cell
+    // edges become organic instead of a mosaic, at any zoom.
+    let warp = Vec2::new(noise(p * 6.) - 0.5, noise(p * 6. + Vec2::splat(13.)) - 0.5) * 0.02;
+    let (wl, wt) = (lon + f64::from(warp.x), lat + f64::from(warp.y));
+    let mut b = biome(wl, wt);
+    let mut color = [0.; 3];
+    let mut density = 0.;
+    for (dx, dz) in [
+        (-0.012, -0.012),
+        (0.012, -0.012),
+        (0.012, 0.012),
+        (-0.012, 0.012),
+    ] {
+        let t = biome(wl + dx, wt + dz);
+        for (c, v) in color.iter_mut().zip(t.color) {
+            *c += v * 0.25;
+        }
+        density += t.density * 0.25;
+    }
+    b.color = color;
+    b.density = density;
     // Real lighting shades the relief; only a faint baked tint remains.
     let shade = 0.9 + 0.1 * hillshade(lon, lat);
     // Same clustered field the 3D trees use, so canopy and trees agree.
@@ -357,94 +377,127 @@ fn roads(land: &Land) -> Vec<Vec<Vec2>> {
     out
 }
 /// Region texture covering `[low, low + extent]`, with a full mip chain.
-pub fn bake(land: &Land, low: Vec2, extent: Vec2) -> Image {
+/// Shared inputs for baking any rectangle of ground: relief lattice, rivers and roads.
+pub struct Bake {
+    relief: Relief,
+    rivers: Vec<(Vec2, Vec2, f32)>,
+    roads: Vec<Vec<Vec2>>,
+}
+impl Bake {
+    pub fn new(land: &Land, low: Vec2, extent: Vec2) -> Self {
+        Self {
+            relief: Relief::new(land, low, extent),
+            rivers: rivers(land, low, extent),
+            roads: roads(land),
+        }
+    }
+    /// Bakes `[low, low + extent]` to a `w`×`h` texture with mips.
+    pub fn image(
+        &self,
+        land: &Land,
+        low: Vec2,
+        extent: Vec2,
+        w: usize,
+        h: usize,
+        threads: usize,
+    ) -> Image {
+        let scale = w as f32 / extent.x.max(0.001);
+        let mut data = vec![255u8; w * h * 4];
+        let rows = h.div_ceil(threads.max(1));
+        std::thread::scope(|scope| {
+            for (k, chunk) in data.chunks_mut(rows * w * 4).enumerate() {
+                let relief = &self.relief;
+                scope.spawn(move || {
+                    for (j, px) in chunk.chunks_exact_mut(4).enumerate() {
+                        let (x, y) = (j % w, k * rows + j / w);
+                        let p = low
+                            + Vec2::new(
+                                (x as f32 + 0.5) / w as f32 * extent.x,
+                                (y as f32 + 0.5) / h as f32 * extent.y,
+                            );
+                        let c = texel(land, relief, p);
+                        for i in 0..3 {
+                            px[i] = (c[i] * 255.).round() as u8;
+                        }
+                    }
+                });
+            }
+        });
+        let paint =
+            |a: Vec2, b: Vec2, radius: f32, color: [f32; 3], strength: f32, data: &mut [u8]| {
+                let to_px = |p: Vec2| {
+                    Vec2::new(
+                        (p.x - low.x) / extent.x * w as f32,
+                        (p.y - low.y) / extent.y * h as f32,
+                    )
+                };
+                let (pa, pb) = (to_px(a), to_px(b));
+                let r = radius * scale;
+                let (lo, hi) = (
+                    pa.min(pb) - Vec2::splat(r + 1.),
+                    pa.max(pb) + Vec2::splat(r + 1.),
+                );
+                if hi.x < 0. || hi.y < 0. || lo.x > w as f32 || lo.y > h as f32 {
+                    return;
+                }
+                for y in lo.y.max(0.) as usize..=(hi.y.min(h as f32 - 1.)) as usize {
+                    for x in lo.x.max(0.) as usize..=(hi.x.min(w as f32 - 1.)) as usize {
+                        let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                        let t = ((p - pa).dot(pb - pa) / (pb - pa).length_squared().max(1e-6))
+                            .clamp(0., 1.);
+                        let d = p.distance(pa.lerp(pb, t));
+                        let cover =
+                            (1. - ((d - r * 0.6) / (r * 0.4).max(0.5)).clamp(0., 1.)) * strength;
+                        if cover > 0. {
+                            let i = (y * w + x) * 4;
+                            for k in 0..3 {
+                                let old = f32::from(data[i + k]) / 255.;
+                                data[i + k] =
+                                    ((old * (1. - cover) + color[k] * cover) * 255.).round() as u8;
+                            }
+                        }
+                    }
+                }
+            };
+        // Rivers first, then roads, so a road crossing a river reads as a bridge.
+        for (a, b, width) in &self.rivers {
+            paint(*a, *b, width * 1.35, [0.13, 0.27, 0.34], 0.85, &mut data);
+            paint(*a, *b, *width, [0.22, 0.45, 0.55], 0.95, &mut data);
+        }
+        for road in &self.roads {
+            for pair in road.windows(2) {
+                paint(pair[0], pair[1], 0.034, [0.40, 0.33, 0.24], 0.8, &mut data);
+                paint(pair[0], pair[1], 0.024, [0.72, 0.64, 0.47], 0.95, &mut data);
+            }
+        }
+        let (chain, mips) = crate::region::mip_chain(data, w, h);
+        let mut image = Image::new(
+            Extent3d {
+                width: w as u32,
+                height: h as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            vec![0; w * h * 4],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        image.data = Some(chain);
+        image.texture_descriptor.mip_level_count = mips;
+        image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
+        image
+    }
+}
+/// Region-wide texture (soft fallback) plus the shared bake inputs for near-camera tiles.
+pub fn bake(land: &Land, low: Vec2, extent: Vec2) -> (Image, Bake) {
     let scale = MAX_SIDE as f32 / extent.max_element().max(0.001);
     let w = ((extent.x * scale).ceil() as usize).clamp(64, MAX_SIDE);
     let h = ((extent.y * scale).ceil() as usize).clamp(64, MAX_SIDE);
-    let relief = Relief::new(land, low, extent);
-    let mut data = vec![255u8; w * h * 4];
-    // Rows are independent: bake them on all cores.
+    let bake = Bake::new(land, low, extent);
     let threads = std::thread::available_parallelism()
         .map_or(4, |n| n.get())
         .min(8);
-    let rows = h.div_ceil(threads);
-    std::thread::scope(|scope| {
-        for (k, chunk) in data.chunks_mut(rows * w * 4).enumerate() {
-            let relief = &relief;
-            scope.spawn(move || {
-                for (j, px) in chunk.chunks_exact_mut(4).enumerate() {
-                    let (x, y) = (j % w, k * rows + j / w);
-                    let p = low
-                        + Vec2::new(
-                            (x as f32 + 0.5) / w as f32 * extent.x,
-                            (y as f32 + 0.5) / h as f32 * extent.y,
-                        );
-                    let c = texel(land, relief, p);
-                    for i in 0..3 {
-                        px[i] = (c[i] * 255.).round() as u8;
-                    }
-                }
-            });
-        }
-    });
-    let paint = |a: Vec2, b: Vec2, radius: f32, color: [f32; 3], strength: f32, data: &mut [u8]| {
-        let to_px = |p: Vec2| {
-            Vec2::new(
-                (p.x - low.x) / extent.x * w as f32,
-                (p.y - low.y) / extent.y * h as f32,
-            )
-        };
-        let (pa, pb) = (to_px(a), to_px(b));
-        let r = radius * scale;
-        let (lo, hi) = (
-            pa.min(pb) - Vec2::splat(r + 1.),
-            pa.max(pb) + Vec2::splat(r + 1.),
-        );
-        for y in lo.y.max(0.) as usize..=(hi.y.min(h as f32 - 1.)) as usize {
-            for x in lo.x.max(0.) as usize..=(hi.x.min(w as f32 - 1.)) as usize {
-                let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
-                let t =
-                    ((p - pa).dot(pb - pa) / (pb - pa).length_squared().max(1e-6)).clamp(0., 1.);
-                let d = p.distance(pa.lerp(pb, t));
-                let cover = (1. - ((d - r * 0.6) / (r * 0.4).max(0.5)).clamp(0., 1.)) * strength;
-                if cover > 0. {
-                    let i = (y * w + x) * 4;
-                    for k in 0..3 {
-                        let old = f32::from(data[i + k]) / 255.;
-                        data[i + k] =
-                            ((old * (1. - cover) + color[k] * cover) * 255.).round() as u8;
-                    }
-                }
-            }
-        }
-    };
-    // Rivers first, then roads, so a road crossing a river reads as a bridge.
-    for (a, b, width) in rivers(land, low, extent) {
-        paint(a, b, width * 1.35, [0.13, 0.27, 0.34], 0.85, &mut data);
-        paint(a, b, width, [0.22, 0.45, 0.55], 0.95, &mut data);
-    }
-    for road in roads(land) {
-        for pair in road.windows(2) {
-            paint(pair[0], pair[1], 0.034, [0.40, 0.33, 0.24], 0.8, &mut data);
-            paint(pair[0], pair[1], 0.024, [0.72, 0.64, 0.47], 0.95, &mut data);
-        }
-    }
-    let (chain, mips) = crate::region::mip_chain(data, w, h);
-    let mut image = Image::new(
-        Extent3d {
-            width: w as u32,
-            height: h as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        vec![0; w * h * 4],
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    image.data = Some(chain);
-    image.texture_descriptor.mip_level_count = mips;
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
-    image
+    (bake.image(land, low, extent, w, h, threads), bake)
 }
 /// Soft cloud sprite sheet: white with fbm-driven alpha that fades to nothing at the border.
 pub fn clouds() -> Image {
