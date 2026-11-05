@@ -3032,7 +3032,26 @@ pub fn refresh_labels(
                 continue;
             };
             let (lo, hi) = site.bounds();
-            let q = (lo + hi) * 0.5;
+            let mut points = Vec2::ZERO;
+            let mut count = 0.;
+            for z in -4..=4 {
+                for x in -4..=4 {
+                    let at = Vec2::new(rig.target.x, rig.target.z)
+                        + Vec2::new(x as f32, z as f32) * rig.shown * 0.1;
+                    if land
+                        .land_at(at)
+                        .is_some_and(|id| w.provinces[id.0 as usize].owner == p.owner)
+                    {
+                        points += at;
+                        count += 1.;
+                    }
+                }
+            }
+            let q = if count > 0. {
+                points / count
+            } else {
+                (lo + hi) * 0.5
+            };
             Vec3::new(q.x, land.height(q) + 0.03, q.y)
         } else if label.world {
             let q = crate::earth::country_label(w, p.owner.0)
