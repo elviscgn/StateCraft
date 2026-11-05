@@ -1,3 +1,9 @@
+> Historical East African scenery milestone. Its five authored strategic silhouettes
+> are distinct from today's simulation-derived Ground capitals and settlement LOD.
+> Old capture failures and proposed next steps below describe that checkpoint.
+> See [world-rendering.md](world-rendering.md), [verification.md](verification.md)
+> and [the current handoff](../NEXT_AGENT_HANDOFF.md) for current behaviour.
+
 # East African settlement scenery foundation
 
 The Earth strategic renderer now adds five static, original procedural settlement

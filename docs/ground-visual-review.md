@@ -1,4 +1,15 @@
-# Ground visual pass — 4 November 2026
+# Ground visual review log — 4–5 November 2026
+
+This is a chronological log: later revisions supersede earlier descriptions and
+captures. Current rendering is consolidated in [world-rendering.md](world-rendering.md).
+The latest code checkpoint is `a0ada7f`: continuous curved river ribbons with
+animated downstream ripples, following population-scaled capitals/harbours, domestic
+roads, fixed foreign labels and the macOS logo icon. The original civic tower and
+blue stamped rivers described below are no longer current. Latest final river
+captures are `artifacts/local/world-fix/river-sahelia-final.png` and
+`artifacts/local/world-fix/river-close-final.png`; the current-state ZIP predates them.
+
+## Initial terrain and settlement pass (4 November)
 
 Presentation-only changes; no statecraft_sim files or Industrialise files changed.
 
