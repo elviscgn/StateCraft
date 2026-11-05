@@ -54,6 +54,14 @@ An isolated physical industrial chain is available with
 paid construction, delayed manual freight, link closure and paid expansion.
 See [play instructions and experimental limits](docs/provincial-playable-slice.md).
 
+On the **World** map, choose **Resources** in the bottom-left map-mode
+toolbar to see coloured geological-site markers. Use the right-side resource
+filters to show a particular mineral, oil or gas; click a marker for its name,
+province, type and gameplay-estimated reserves in the World inspection card.
+These are fixed geographical locations, **not** operating mines or authenticated
+reserve figures. The initial atlas is selective rather than exhaustive;
+see [resource atlas](docs/resource-atlas.md).
+
 Construction tools place facilities on the ground; confirmation spends real
 materials and treasury cash through the simulation validator. Projects take five
 economic days. Road, rail and power drawings are saved **route plans**, with no
