@@ -158,8 +158,8 @@ it is not a second economic simulation. The visual map milestone in
 `map-milestone.md` supersedes the original flat-board renderer description. UI economic
 text publishes up to 4 Hz and changes only when values differ. Camera movement
 uses continuous updates paced by display VSync, watching uses 30 Hz. Ground keeps a 30 Hz target while paused for cosmetic ocean
-motion; paused World and unfocused idle retain low-frequency updates. F10 explicitly enables uncapped continuous benchmarking. No invisible city
-details, animated citizens, dynamic ocean shader or per-tonne mesh are simulated.
+motion; paused World and unfocused idle retain low-frequency updates. F10 explicitly enables uncapped continuous benchmarking. Ocean swells and river ripples animate in presentation shaders using real time.
+They do not advance the economy or simulate fluid flow, citizens or per-tonne cargo.
 
 The headless runner records p50/p95/max wall time per tick plus repeatability
 checksums. The native footer shows update cadence, last/peak simulation time and
@@ -182,7 +182,8 @@ automatic save-on-exit. Industrialise saves are intentionally incompatible.
 Fonts, offline geography and selected CC0 Kenney models/textures are embedded at
 compile time with their licences/provenance. Other graphics are procedural; there
 are no runtime asset downloads or network requests. The
-macOS bundle contains one executable and metadata. Rust 1.97.1 meets Bevy 0.20.1's
+macOS bundle contains the executable, metadata, the multi-resolution StateCraft
+logo icon, redistribution notices and the packaged geography source/provenance. Rust 1.97.1 meets Bevy 0.20.1's
 MSRV; the engine is pinned exactly and Cargo.lock pins the dependency graph. We
 enable only the needed rendering/UI/window/glTF/scene features rather than audio,
 physics, a plugin stack or an asset processor. References:
@@ -225,3 +226,31 @@ prototype is a reference and has not been ported into the native executable.
 `--capture-panel` captures Economy over the current scene; `--capture` continues to
 write an isolated native PNG and exit. No short native check establishes sustained
 frame rate, energy use or thermal behavior.
+
+## Ground presentation revision (5 November 2026)
+
+`ocean.rs` registers embedded ocean and river materials. Ocean geometry has fixed
+topology with vertex-displaced swells; the fragment shader combines resolved fine
+wave scales, analytic normals, a procedural sky reflection and coastal absorption
+colour. River geometry follows the existing presentation drainage graph: shared
+endpoint tangents, four Hermite subdivisions per edge and tapered source widths
+replace overlapping blue texture stamps. Upstream-distance UVs drive downstream
+ripple animation. This is visual flow, not hydrological discharge or water physics.
+Baked river banks remain on the ground texture. Neither shader writes world state.
+
+Ground height queries follow the rendered relief triangles. Settlement roads sample
+terrain, and building footprints use dry-ground/grade checks and level foundations.
+Coarse and near districts share street plans; only bounded nearby districts instantiate
+models. Capitals derive from the largest existing settlement per owner, with stable
+ID tie-breaking. Their decorative count is capped at 320; tall central buildings
+require population of at least 2,000. The former obelisk is replaced by a small civic
+building/plaza. Nearby coastal capitals receive a cosmetic quay, pier and shore
+building. These do not grant port access or production.
+
+The decorative inter-town road tree connects only same-owner towns and stops at sea
+or foreign territory. International connections remain abstract simulation routes;
+they are not the roads drawn on Ground. Country names/flags use fixed national-frame
+anchors. Ground camera bounds and maximum distance apply to interactive input and
+still captures. Label priority is stable, with retained/new collision margins to
+reduce visibility oscillation. The dismissible World summary card is navigation
+state, independent of camera and economy.

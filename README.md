@@ -35,41 +35,57 @@ To create a double-clickable application:
 open dist/StateCraft.app
 ```
 
-The bundle is locally ad hoc signed; distribution signing/notarization is deferred.
+The bundle includes the supplied StateCraft logo as its multi-resolution macOS
+app icon and is locally ad hoc signed; distribution signing/notarization is deferred.
 The native build has been exercised on Apple M1 / 16 GB / macOS 15.7.4 / Metal.
 
 ## Play the foundation
 
-Click a territory to inspect it, use **H** to focus its country, and **B** to lead
-that country without resetting its assets. Enter opens the selected province's
-construction stage. Build controls there spend treasury cash and real materials;
-projects take five economic days. Save before experimenting. Existing paid
-shipments still arrive after a country closes to new trade.
+Ground opens by default. Click a province to inspect it; use the Ground/World
+buttons or **G** to change scene. **J** focuses the selected nation and **B** leads
+it without resetting its assets. Management panels overlay the scene and preserve
+the camera. The World country card has an **×** close button; selecting again
+reopens it.
+
+Construction tools place facilities on the ground; confirmation spends real
+materials and treasury cash through the simulation validator. Projects take five
+economic days. Road, rail and power drawings are saved **route plans**, with no
+transport capacity or economic effect. Coastal harbour scenery is decorative;
+physical maritime routing and paid port mechanics remain future work.
 
 | Control | Action |
 | --- | --- |
-| Left click / Tab | Select territory / cycle nations (Shift reverses) |
-| WASD or arrows / right drag | Pan; Shift accelerates keyboard movement |
+| Left click / Tab | Select territory / next province |
+| Left or right drag / WASD or arrows | Pan; Shift accelerates keyboard movement |
 | Q/E / middle drag | Orbit; middle drag also tilts |
-| Mouse wheel | Zoom |
-| Home | Reset the current view |
-| Enter / Escape | Toggle settlement/map / return to map |
+| Wheel / two-finger vertical scroll / pinch | Zoom; cursor position is preserved during zoom |
+| Home / A | Frame the current country |
+| G | Toggle Ground/World |
+| Escape / H | Close tool, catalogue or panel / peek at the scene |
 | Space / `.` | Pause/resume / advance exactly one day |
 | 1 / 2 / 3 | 1× / 4× / 12× (base speed: two days per second) |
-| F / M / C / L / T / G | Commission farm / mine / food / steel / tools / grid |
-| B / H | Lead / focus the selected nation |
-| P | Cycle automatic, political and terrain presentation |
+| F / M / C / L / T | Choose farm / mine / food / steel / tools placement tool |
+| R / Enter | Rotate placement / finish a route plan |
+| B / J | Lead / focus the selected nation |
+| P | Cycle map presentation |
+| Alt+1–9 | Open management destinations |
 | F1 / F8 / F3 | Menu / light–dark theme / diagnostics |
 | F10 | Toggle continuous uncapped rendering for measurement |
 | O | Open/close the player's borders to new trade |
 | F5 / F9 | Save / load checkpoint |
+
+Ground movement stays within the player's national bounds plus a small margin,
+with a maximum camera distance of 24. Neighbouring terrain remains visible, darker
+than the player's land, with borders and geographically anchored country names and
+flags. This is camera framing, not a fog-of-war or diplomatic-access rule.
 
 When a UI button has keyboard focus, Enter/Space activate that button; clicking
 the map restores the global shortcuts.
 
 The simulation stops advancing when the window loses focus. Sleep and slow frames
 do not accumulate hours of catch-up. Viewing runs at about 30 updates/second,
-camera input renders continuously with VSync, and paused idle/unfocused work falls to about 1 Hz.
+camera input renders continuously with VSync. Paused Ground targets 30 Hz for
+cosmetic water motion; paused World and unfocused idle use low-frequency updates.
 These are pacing targets, not a guarantee of minimum FPS.
 
 Checkpoints default to `~/Library/Application Support/StateCraft/earth-checkpoint.json`.
@@ -102,7 +118,28 @@ See the [visual map milestone](docs/map-milestone.md), the [Industrialise audit]
 [architecture and trade-offs](docs/architecture.md),
 [verification record](docs/verification.md) and [next steps](docs/roadmap.md).
 
-The supplied factory-and-sun logos are preserved. Work Sans is embedded under its
+The original supplied factory-and-sun logos are preserved byte-for-byte. The app
+icon is a resized derivative with export margins removed; provenance is recorded
+in `assets/branding/provenance.json`. Work Sans is embedded under its
 [OFL licence](assets/fonts/worksans-OFL.txt). Geographic assets and processed data
 carry [attribution and licences](assets/world/ATTRIBUTION.md). Industrialise source,
 campaigns, dependencies and caches remain untouched.
+
+## Current visual state and captures
+
+Ground has continuous relief, terrain-following settlement streets, population-based
+capital scenery, domestic connecting roads and decorative coastal quays/piers.
+Ocean water uses displaced travelling swells and fine analytic wave normals;
+rivers use joined curved meshes with downstream ripple animation. Both are cosmetic
+shaders, independent of the simulation clock and checksum. Neither is a fluid,
+bathymetry or navigable transport simulation.
+
+The art remains provisional: street grids, shoreline edging, river mouths/junctions,
+coarse drainage and some terrain transitions still need work. Victoria 3 is visual
+inspiration only; no assets or mappings were copied.
+
+Current screenshot paths and validation are in [the visual review](docs/ground-visual-review.md).
+A local screenshot pack is `artifacts/local/current-state/statecraft-current-screenshots.zip`;
+it predates the latest river revision. Latest river captures are in
+`artifacts/local/world-fix/river-sahelia-final.png` and `river-close-final.png`.
+Local captures are development artifacts and may not exist in a fresh checkout.

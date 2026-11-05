@@ -1,5 +1,38 @@
 # Verification record
 
+## Current checkpoint — 5 November 2026
+
+Latest native visual revision: `a0ada7f` (continuous rivers), following `4d48d07`
+(macOS logo icon) and `89af93f` (domestic roads and coastal capital scenery).
+
+- `cargo fmt --all --check`: passed.
+- `cargo test --workspace --locked`: passed; do not use historical test totals below
+  as the current count.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
+- `./scripts/bundle-macos.sh --debug`: passed; bundle plist and ad hoc signature
+  were also verified after icon integration.
+- Native captures inspected: Sahelia and Hindustan wide river ribbons, then final
+  Sahelia wide and close curved/tapered channels. Icon revision also launched and
+  produced an inspected native frame.
+- Initial concurrent river smoke failed its construction-button assertion. The
+  isolated rerun with the window focused passed:
+  `STATECRAFT_SMOKE_OK day=5 checksum=3943df352b24701f`.
+
+Logs for that run are local `/tmp/sc-river-tests.log`, `/tmp/sc-river-clippy.log`,
+`/tmp/sc-river-build.log` and `/tmp/sc-river-smoke-alone.log`; temporary files are
+not durable repository evidence. Captures: `artifacts/local/world-fix/river-sahelia-final.png`
+and `river-close-final.png`. These are bounded still/command checks, not proof of
+smooth animation, all-camera label stability, all construction interactions or
+long-session performance. Shader water is presentation-only; no simulation rules
+were edited by these visual revisions.
+
+## Historical verification records
+
+The remainder records earlier milestones and their original test counts,
+checksums and measurements. It is not a statement of the current build's test
+count or renderer performance. Later corrections supersede earlier claims.
+
+
 Apple M1, 16 GB RAM, macOS 15.7.4, Metal; Rust 1.97.1, Bevy 0.20.1.
 
 - `cargo fmt --all --check`: passed.

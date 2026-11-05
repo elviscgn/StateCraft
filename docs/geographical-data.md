@@ -89,6 +89,14 @@ consume these inputs without coupling economic rules to render meshes.
 
 ## Rendering and limits
 
+The following regional-data/rendering notes include historical milestones. The
+current Ground renderer has its own national terrain frame, custom ocean shader,
+continuous animated river ribbons, settlement LOD, domestic roads and decorative
+capital harbours. See [world-rendering.md](world-rendering.md) for the consolidated
+current description. Those presentation changes do not improve source survey
+resolution or create authoritative hydrology/port access.
+
+
 The global map uses 288 culled terrain chunks, indexed province overlays, cached
 country materials and country-level labels. The East African window has 30 coarse
 one-degree tiles. Coarse tile colour follows the global raster, avoiding a dark
