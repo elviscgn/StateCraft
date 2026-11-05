@@ -810,9 +810,21 @@ pub fn smoke_test(
     buttons: Query<(Entity, &crate::ui::ClickAction, &crate::ui::Style)>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
     mut rig: ResMut<crate::camera::Rig>,
+    mut last_stage: Local<Option<(u8, bool, bool)>>,
 ) {
     if !options.smoke {
         return;
+    }
+    let status = (telemetry.smoke_stage, window.1.focused, game.detail);
+    if last_stage.as_ref() != Some(&status) {
+        info!(
+            stage = status.0,
+            focused = status.1,
+            ground = status.2,
+            day = game.sim.world.day,
+            "native smoke progress"
+        );
+        *last_stage = Some(status);
     }
     redraw.write(bevy::window::RequestRedraw);
     // macOS may suppress GPU work for an occluded/background window. A native
