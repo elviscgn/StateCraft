@@ -2,7 +2,8 @@
 
 ## Current checkpoint — 5 November 2026
 
-Latest native visual revision: `a0ada7f` (continuous rivers), following `4d48d07`
+Latest native visual revision: `8f5c2e0` (ownership and elevation seams), following
+`a0ada7f` (continuous rivers), `4d48d07`
 (macOS logo icon) and `89af93f` (domestic roads and coastal capital scenery).
 
 - `cargo fmt --all --check`: passed.
@@ -25,6 +26,13 @@ and `river-close-final.png`. These are bounded still/command checks, not proof o
 smooth animation, all-camera label stability, all construction interactions or
 long-session performance. Shader water is presentation-only; no simulation rules
 were edited by these visual revisions.
+
+The ownership/elevation revision also passed fmt, locked workspace tests, strict
+Clippy, debug bundling and isolated Earth smoke with the same day-5 checksum
+`3943df352b24701f` (`/tmp/sc-gen-smoke-final.log`). Inspected final native Swahilia
+wide, hill and close-border captures plus Nordmark. Regression tests sample country
+ownership across plots, national-border/DEM height continuity and unchanged world
+state. This covers the reported scenarios, not every possible border or slope.
 
 ## Historical verification records
 

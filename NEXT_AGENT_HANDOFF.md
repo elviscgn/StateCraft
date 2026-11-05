@@ -1,6 +1,7 @@
 # StateCraft continuation handoff
 
-Updated 5 November 2026 after `a0ada7f` (continuous rivers) and `4d48d07` (macOS icon).
+Updated 5 November 2026 after `8f5c2e0` (settlement ownership and elevation seams),
+`a0ada7f` (continuous rivers) and `4d48d07` (macOS icon).
 Read this as current state; the former v10/uncompiled-construction handoff is obsolete.
 The visual goal remains unfinished. The owner wants a much stronger Victoria 3-like
 Ground view and has repeatedly rejected flat, cartoonish water and crude settlements.
@@ -31,6 +32,12 @@ viewport-dependent samples. Ground navigation is constrained to national bounds
 plus a margin, maximum distance 24, in interactive and still-capture paths.
 
 Recent changes:
+
+- District relocation, road/plot footprints, capital paving and built-up textures
+  now check country ownership. A regression samples Swahilia, Zanzibar and Nordmark.
+  Ground source heights are filtered/cached at mesh resolution and blend over DEM
+  coverage boundaries; exaggerated narrow peaks are compressed. Border/DEM seam
+  regressions cover the reported Swahilia failures. See the latest visual-review log.
 
 - Terrain height queries match rendered triangles. Street edges sample terrain;
   buildings use dry/grade checks and level foundations. No town-wide green pads.
