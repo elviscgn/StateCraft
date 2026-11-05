@@ -130,12 +130,14 @@ pub struct Lot {
     pub model: &'static str,
     pub scale: f32,
     pub park: bool,
+    pub entrance: Vec2,
+    pub base: f32,
+    pub bottom: f32,
 }
 #[derive(Clone)]
 pub struct RoadTile {
     pub cell: IVec2,
     pub at: Vec2,
-    pub sockets: u8,
 }
 #[derive(Clone)]
 pub struct District {
@@ -150,7 +152,17 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
     use std::collections::{BTreeSet, VecDeque};
     let r = radius(if town.capital { 420 } else { town.count });
     let seed = i32::from(town.province.0);
-    let angle = (hash(seed, 3, 1) * 4.).floor() * std::f32::consts::FRAC_PI_4;
+    // Main streets follow the local contour; steep cross-slope lots are left open.
+    let e = 0.16;
+    let gradient = Vec2::new(
+        land.height(town.centre + Vec2::X * e) - land.height(town.centre - Vec2::X * e),
+        land.height(town.centre + Vec2::Y * e) - land.height(town.centre - Vec2::Y * e),
+    );
+    let angle = if gradient.length() > 0.015 {
+        gradient.perp().to_angle()
+    } else {
+        hash(seed, 3, 1) * std::f32::consts::PI
+    };
     let dir = Vec2::new(angle.cos(), angle.sin());
     let world = |p: IVec2| {
         let q = (dir * p.x as f32 + dir.perp() * p.y as f32) * CELL;
@@ -174,12 +186,17 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
             // An irregular disc, not a square lattice: the edge wanders with the angle.
             let wander = 0.78 + 0.3 * hash(seed, ((z as f32).atan2(x as f32) * 2.2) as i32, 5);
             let inside = ((x * x + z * z) as f32) <= (r * r) as f32 * wander;
-            let grid = if hash(seed, x.div_euclid(3) * 7 + z.div_euclid(3), 9) < 0.3 {
-                4
-            } else {
-                3
-            };
-            if inside && (x % grid == 0 || z % grid == 0) && valid(IVec2::new(x, z)) {
+            let grid = 3;
+            if inside
+                && (x % grid == 0 || z % grid == 0)
+                && valid(IVec2::new(x, z))
+                && STEPS.iter().all(|d| {
+                    (land.height(world(IVec2::new(x, z) + *d))
+                        - land.height(world(IVec2::new(x, z))))
+                    .abs()
+                        < CELL * 0.5
+                })
+            {
                 candidates.insert((x, z));
             }
         }
@@ -213,7 +230,6 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
         roads.push(RoadTile {
             cell,
             at: world(cell),
-            sockets,
         });
     }
     let mut cells = Vec::new();
@@ -225,7 +241,7 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
             }
             if let Some(front) = STEPS
                 .iter()
-                .find(|d| road_cells.contains(&(x + d.x, z + d.y)))
+                .find(|d| roads.iter().any(|r| r.cell == cell + **d))
             {
                 cells.push((x * x + z * z, cell, *front));
             }
@@ -238,8 +254,31 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
         .take(if town.capital { 420 } else { town.count })
         .enumerate()
     {
-        let front = dir * front.x as f32 + dir.perp() * front.y as f32;
-        let at = world(cell);
+        let entrance = world(cell + front);
+        let front = (entrance - world(cell)).normalize_or_zero();
+        let at =
+            world(cell) + front * 0.022 + front.perp() * (hash(cell.x, cell.y, 17) - 0.5) * 0.014;
+        let footprint = [
+            Vec2::new(-0.038, -0.038),
+            Vec2::new(-0.038, 0.038),
+            Vec2::new(0.038, -0.038),
+            Vec2::new(0.038, 0.038),
+        ]
+        .map(|q| at + front * q.x + front.perp() * q.y);
+        if footprint.iter().any(|p| !dry(land, *p)) {
+            continue;
+        }
+        let base = footprint
+            .iter()
+            .map(|p| land.height(*p))
+            .fold(f32::MIN, f32::max);
+        let bottom = footprint
+            .iter()
+            .map(|p| land.height(*p))
+            .fold(f32::MAX, f32::min);
+        if base - bottom > 0.022 {
+            continue;
+        }
         let core = at.distance(town.centre) < CELL * 2.5;
         let model = if core && town.population >= 20_000 && town.development >= 8 {
             [
@@ -271,12 +310,15 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
         lots.push(Lot {
             at,
             front,
+            entrance,
+            base,
+            bottom,
             yaw: front.x.atan2(front.y),
             model,
             scale: if model.starts_with("urban-") {
                 0.058
             } else {
-                0.062
+                0.054 + hash(cell.x, cell.y, 31) * 0.014
             },
             park: (town.capital && at.distance(town.centre) < CELL * 1.7) || i > 4 && i % 19 == 0,
         });
@@ -306,4 +348,46 @@ pub fn built(land: &Land, p: Vec2) -> bool {
         .iter()
         .any(|r| r.windows(2).any(|w| near(w[0], w[1], 0.09)))
         || land.streets.iter().any(|s| near(s.a, s.b, 0.09))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn lots_have_dry_level_foundations_and_paths_to_real_streets() {
+        let mut world = statecraft_sim::earth_world();
+        for name in ["Sahelia", "Congo", "Zanzibar"] {
+            let id = world.countries.iter().find(|c| c.name == name).unwrap().id;
+            world.lead(id).unwrap();
+            let checksum = world.checksum();
+            let land = Land::from_world(&world);
+            let mut count = 0;
+            for district in &land.districts {
+                for lot in &district.lots {
+                    count += 1;
+                    assert!(dry(&land, lot.at));
+                    assert!(lot.base >= lot.bottom);
+                    assert!(lot.base - lot.bottom <= 0.022);
+                    assert!(
+                        district
+                            .roads
+                            .iter()
+                            .any(|r| r.at.distance(lot.entrance) < 1e-5)
+                    );
+                    for q in [
+                        Vec2::new(-0.038, -0.038),
+                        Vec2::new(-0.038, 0.038),
+                        Vec2::new(0.038, -0.038),
+                        Vec2::new(0.038, 0.038),
+                    ] {
+                        let p = lot.at + lot.front * q.x + lot.front.perp() * q.y;
+                        assert!(dry(&land, p));
+                        assert!(land.height(p) <= lot.base + 1e-6);
+                    }
+                }
+            }
+            assert!(count > 20, "{name} lost its settlements");
+            assert_eq!(checksum, world.checksum());
+        }
+    }
 }

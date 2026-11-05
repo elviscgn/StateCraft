@@ -69,6 +69,7 @@ pub struct Land {
     pub bridges: Vec<crate::towns::Bridge>,
     /// Ring edges shared with another province, tagged `(a, b, same_owner)`.
     pub borders: Vec<Border>,
+    foreign: BTreeSet<u16>,
 }
 /// Presentation-only window of the East Africa coastal mask, in map units.
 fn inside_coast_window(p: &statecraft_sim::Province) -> bool {
@@ -201,6 +202,12 @@ impl Land {
             streets: Vec::new(),
             bridges: Vec::new(),
             borders,
+            foreign: w
+                .provinces
+                .iter()
+                .filter(|p| p.owner != w.player())
+                .map(|p| p.id.0)
+                .collect(),
         };
         for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
             let at = camera::ground_position(w, p.id);
@@ -251,6 +258,10 @@ impl Land {
         land
     }
     /// Province under a ground point from the rasterised lattice (fast, ~0.05 accurate).
+    pub fn foreign(&self, p: Vec2) -> bool {
+        self.land_at(p)
+            .is_some_and(|id| self.foreign.contains(&id.0))
+    }
     pub fn land_at(&self, p: Vec2) -> Option<ProvinceId> {
         self.ids.at(p)
     }
@@ -639,22 +650,13 @@ impl Batch {
         lift: f32,
         color: Color,
     ) {
-        let count = (a.distance(b) / 0.08).ceil().clamp(1., 400.) as usize;
+        let count = (a.distance(b) / 0.025).ceil().clamp(1., 400.) as usize;
         let side = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero() * width * 0.5;
-        let point = |t: f32| {
-            let p = a.lerp(b, t);
-            (p, land.height(p) + lift)
-        };
         for i in 0..count {
-            let (p, hp) = point(i as f32 / count as f32);
-            let (q, hq) = point((i + 1) as f32 / count as f32);
-            let v = |p: Vec2, h: f32, s: Vec2| Vec3::new((p + s).x, h, (p + s).y);
-            let c = [
-                v(p, hp, -side),
-                v(p, hp, side),
-                v(q, hq, side),
-                v(q, hq, -side),
-            ];
+            let p = a.lerp(b, i as f32 / count as f32);
+            let q = a.lerp(b, (i + 1) as f32 / count as f32);
+            let v = |p: Vec2| Vec3::new(p.x, land.height(p) + lift, p.y);
+            let c = [v(p - side), v(p + side), v(q + side), v(q - side)];
             self.triangle([c[0], c[1], c[2]], color);
             self.triangle([c[0], c[2], c[3]], color);
         }
@@ -972,9 +974,21 @@ fn terrain(
             }
         }
     }
+    let uv: Vec<[f32; 2]> = sea
+        .positions
+        .iter()
+        .map(|p| [p[0] * 0.65, p[2] * 0.65])
+        .collect();
+    let tangents = vec![[1., 0., 0., -1.]; uv.len()];
+    let ocean_mesh = sea
+        .mesh()
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
+    let ocean = crate::ocean::material(images, materials);
     parent.spawn((
-        Mesh3d(meshes.add(sea.mesh())),
-        MeshMaterial3d(material.clone()),
+        Mesh3d(meshes.add(ocean_mesh)),
+        MeshMaterial3d(ocean),
+        crate::ocean::Water,
     ));
     // Land: the smooth coastline polygons textured from one baked surface image.
     if !land.islands.is_empty() {
@@ -1213,8 +1227,8 @@ fn terrain(
                 border.a,
                 border.b,
                 0.017,
-                0.006,
-                Color::srgb_u8(255, 244, 205),
+                0.018,
+                Color::srgb_u8(255, 218, 157),
             );
         } else {
             glow.line_on(
@@ -1231,7 +1245,7 @@ fn terrain(
                 border.b,
                 0.011,
                 0.005,
-                Color::srgb_u8(206, 200, 172),
+                Color::srgb_u8(143, 145, 124),
             );
         }
     }
@@ -1264,7 +1278,6 @@ pub struct DetailedDistrict(usize);
 pub struct TownStream {
     key: Option<(CountryId, u64)>,
     live: BTreeSet<usize>,
-    material: Option<Handle<StandardMaterial>>,
 }
 
 /// Detailed Kenney districts are limited to the six nearest visible towns. At
@@ -1276,8 +1289,6 @@ pub fn stream_towns(
     rig: Res<camera::Rig>,
     land: Res<Land>,
     models: Res<Models>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
     detailed: Query<(Entity, &DetailedDistrict)>,
     mut coarse: Query<(&CoarseDistrict, &mut Visibility), Without<DetailedDistrict>>,
     mut cache: Local<TownStream>,
@@ -1307,15 +1318,6 @@ pub fn stream_towns(
             commands.entity(entity).despawn();
         }
     }
-    let material = cache
-        .material
-        .get_or_insert_with(|| {
-            materials.add(StandardMaterial {
-                unlit: true,
-                ..default()
-            })
-        })
-        .clone();
     for &index in wanted.difference(&cache.live) {
         commands
             .spawn((
@@ -1323,16 +1325,7 @@ pub fn stream_towns(
                 Visibility::default(),
                 DetailedDistrict(index),
             ))
-            .with_children(|root| {
-                district_scenery(
-                    root,
-                    &land,
-                    &land.districts[index],
-                    &models,
-                    &mut meshes,
-                    &material,
-                )
-            });
+            .with_children(|root| district_scenery(root, &land, &land.districts[index], &models));
     }
     for (district, mut visibility) in &mut coarse {
         visibility.set_if_neq(if wanted.contains(&district.0) {
@@ -1349,49 +1342,8 @@ fn district_scenery(
     land: &Land,
     district: &crate::towns::District,
     models: &Models,
-    meshes: &mut Assets<Mesh>,
-    material: &Handle<StandardMaterial>,
 ) {
-    let mut streets = Batch::default();
-    for tile in &district.roads {
-        for step in [Vec2::X, Vec2::Y] {
-            if let Some(next) = district
-                .roads
-                .iter()
-                .find(|r| r.cell == tile.cell + step.as_ivec2())
-            {
-                streets.line_on(
-                    land,
-                    tile.at,
-                    next.at,
-                    0.025,
-                    0.006,
-                    Color::srgb_u8(161, 147, 120),
-                );
-            }
-        }
-        if tile.sockets.count_ones() >= 3 && district.roads.len() > 80 {
-            let at = tile.at
-                + district.dir * crate::towns::CELL * 0.37
-                + district.dir.perp() * crate::towns::CELL * 0.37;
-            models.get("light-curved").spawn(
-                parent,
-                Transform::from_xyz(at.x, land.height(at) + 0.004, at.y)
-                    .with_scale(Vec3::splat(0.065)),
-            );
-        }
-    }
     for lot in &district.lots {
-        let half = crate::towns::CELL * 0.47;
-        let front = lot.at + lot.front * half;
-        streets.line_on(
-            land,
-            lot.at,
-            front,
-            0.014,
-            0.006,
-            Color::srgb_u8(182, 186, 178),
-        );
         if lot.park {
             models.get("oak").spawn(
                 parent,
@@ -1401,29 +1353,105 @@ fn district_scenery(
         } else {
             models.get(lot.model).spawn(
                 parent,
-                Transform::from_xyz(lot.at.x, land.height(lot.at) + 0.005, lot.at.y)
+                Transform::from_xyz(lot.at.x, lot.base + 0.002, lot.at.y)
                     .with_scale(Vec3::splat(lot.scale))
                     .with_rotation(Quat::from_rotation_y(lot.yaw)),
             );
         }
     }
-
-    parent.spawn((
-        Mesh3d(meshes.add(streets.mesh())),
-        MeshMaterial3d(material.clone()),
-    ));
 }
 
 fn scenery(
     parent: &mut ChildSpawnerCommands,
     land: &Land,
     _models: &Models,
+    materials: &mut Assets<StandardMaterial>,
     meshes: &mut Assets<Mesh>,
     material: &Handle<StandardMaterial>,
 ) {
+    let local_material = materials.add(StandardMaterial {
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
     let mut streets = Batch::default();
+    // Roads share the same terrain-draped geometry at every zoom. Opaque overlap
+    // avoids the repeated round caps that appeared in the old texture bake.
+    for road in &land.roads {
+        for pair in road.windows(2) {
+            if !land.wet((pair[0] + pair[1]) * 0.5) {
+                streets.line_on(
+                    land,
+                    pair[0],
+                    pair[1],
+                    0.042,
+                    0.012,
+                    Color::srgb_u8(115, 101, 78),
+                );
+                streets.line_on(
+                    land,
+                    pair[0],
+                    pair[1],
+                    0.031,
+                    0.014,
+                    Color::srgb_u8(177, 157, 119),
+                );
+            }
+        }
+    }
     for (index, district) in land.districts.iter().enumerate() {
         let mut coarse = Batch::default();
+        let mut local_roads = Batch::default();
+        for tile in &district.roads {
+            for step in [IVec2::X, IVec2::Y] {
+                if let Some(next) = district.roads.iter().find(|r| r.cell == tile.cell + step) {
+                    local_roads.line_on(
+                        land,
+                        tile.at,
+                        next.at,
+                        0.034,
+                        0.013,
+                        Color::srgb_u8(113, 105, 87),
+                    );
+                    local_roads.line_on(
+                        land,
+                        tile.at,
+                        next.at,
+                        0.025,
+                        0.014,
+                        Color::srgb_u8(168, 153, 124),
+                    );
+                }
+            }
+        }
+        for lot in &district.lots {
+            if !lot.park {
+                local_roads.line_on(
+                    land,
+                    lot.at,
+                    lot.entrance,
+                    0.009,
+                    0.015,
+                    Color::srgb_u8(155, 143, 118),
+                );
+                let side = lot.front.perp() * 0.033;
+                streets.cuboid(
+                    lot.at - side,
+                    lot.at + side,
+                    0.064,
+                    lot.bottom - 0.004,
+                    lot.base + 0.003,
+                    Color::srgb_u8(133, 123, 103),
+                    Color::srgb_u8(123, 113, 94),
+                );
+            }
+        }
+
+        parent.spawn((
+            Mesh3d(meshes.add(local_roads.mesh())),
+            MeshMaterial3d(local_material.clone()),
+            LocalStreets,
+        ));
         for (n, lot) in district.lots.iter().filter(|lot| !lot.park).enumerate() {
             let key = (lot.at.x * 997.) as i32;
             let key2 = (lot.at.y * 991.) as i32;
@@ -1454,8 +1482,8 @@ fn scenery(
                 at - dir * half,
                 at + dir * half,
                 half * (1.2 + 0.5 * roll(9)),
-                land.height(at) + 0.002,
-                land.height(at) + height,
+                lot.base + 0.002,
+                lot.base + height,
                 Color::srgb_u8(roof[0], roof[1], roof[2]),
                 Color::srgb_u8(214, 206, 188),
             );
@@ -1623,7 +1651,7 @@ pub fn setup(
                 &material,
             );
             let t = std::time::Instant::now();
-            scenery(root, &land, &models, &mut meshes, &material);
+            scenery(root, &land, &models, &mut materials, &mut meshes, &material);
             info!(ms = t.elapsed().as_millis() as u64, "ground: scenery built");
         });
     let t = std::time::Instant::now();
@@ -1685,7 +1713,7 @@ pub fn sync(
                     &mut images,
                     &material,
                 );
-                scenery(root, &next, &models, &mut meshes, &material);
+                scenery(root, &next, &models, &mut materials, &mut meshes, &material);
             });
         crate::scatter::install(
             &mut commands,
@@ -1776,5 +1804,21 @@ mod continuity {
         let centre = Vec2::splat(100.);
         assert!(land.province(centre).is_some());
         assert!(land.clearance(centre) > 1.);
+    }
+}
+
+/// Minor streets recede into the terrain at national scale, using one shared material.
+#[derive(Component)]
+pub struct LocalStreets;
+pub fn fade_streets(
+    rig: Res<camera::Rig>,
+    query: Query<&MeshMaterial3d<StandardMaterial>, With<LocalStreets>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let alpha = 1. - smooth_step(4., 12., rig.shown) * 0.94;
+    if let Some(handle) = query.iter().next()
+        && let Some(mut material) = materials.get_mut(&handle.0)
+    {
+        material.base_color = Color::WHITE.with_alpha(alpha);
     }
 }

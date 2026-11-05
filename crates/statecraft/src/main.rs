@@ -12,6 +12,7 @@ mod input;
 mod kenney;
 mod landscape;
 mod navigation;
+mod ocean;
 mod performance;
 mod region;
 mod runtime;
@@ -185,6 +186,8 @@ fn main() {
                 scatter::stream,
                 ground::stream_towns,
                 ground::drift_clouds,
+                ocean::animate,
+                ground::fade_streets,
                 ground::stream_tiles,
                 ground::selection_glow,
                 construction::pointer,
