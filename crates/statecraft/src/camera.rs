@@ -177,7 +177,7 @@ impl Rig {
             self.distance = 12.8;
             self.pitch = 0.70;
             self.yaw = std::f32::consts::FRAC_PI_4;
-            let land = crate::ground::Land::from_world(&game.sim.world);
+            let land = crate::ground::Land::from_world_for(&game.sim.world, game.ground_country);
             let right = Vec3::new(self.yaw.cos(), 0., -self.yaw.sin());
             let up = Vec3::new(
                 -self.yaw.sin() * self.pitch.sin(),
@@ -187,7 +187,7 @@ impl Rig {
             let mut lo = Vec2::splat(f32::MAX);
             let mut hi = Vec2::splat(f32::MIN);
             let owned = |i: &&crate::ground::Island| {
-                game.sim.world.provinces[i.province.0 as usize].owner == game.sim.world.player()
+                game.sim.world.provinces[i.province.0 as usize].owner == game.ground_country
             };
             // Frame the main cluster: islands near the country's largest landmass, so a
             // distant outlying province does not leave the view mostly empty sea.
@@ -233,7 +233,7 @@ impl Rig {
     }
     pub fn focus_province(&mut self, game: &Game) {
         if game.detail {
-            self.target = ground_position(&game.sim.world, game.selected);
+            self.target = ground_position_for(&game.sim.world, game.ground_country, game.selected);
             self.distance = 6.;
         } else {
             self.focus_selected(game);
@@ -260,9 +260,18 @@ pub fn map_point(point: [i32; 2]) -> Vec3 {
 
 /// National ground coordinates use one uniform scale for all province geometry.
 pub fn ground_projection(w: &statecraft_sim::World, at: Vec2) -> Vec3 {
+    ground_projection_for(w, w.player(), at)
+}
+
+/// Projects a geographic point into the currently visited country's local ground.
+pub fn ground_projection_for(
+    w: &statecraft_sim::World,
+    viewed: statecraft_sim::CountryId,
+    at: Vec2,
+) -> Vec3 {
     let mut lo = Vec2::splat(f32::MAX);
     let mut hi = Vec2::splat(f32::MIN);
-    for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+    for p in w.provinces.iter().filter(|p| p.owner == viewed) {
         for ring in ground_rings(p) {
             for v in ring {
                 lo = lo.min(v);
@@ -403,11 +412,11 @@ pub fn control(
         let aspect = (window.width() - 176.).max(1.) / (window.height() - 56.).max(1.);
         rig.advance_zoom(time.delta_secs(), aspect);
     }
-    if game.detail {
+    if game.detail && land.viewed == game.ground_country {
         let mut lo = Vec2::splat(f32::MAX);
         let mut hi = Vec2::splat(f32::MIN);
         for island in &land.islands {
-            if game.sim.world.provinces[island.province.0 as usize].owner == game.sim.world.player()
+            if game.sim.world.provinces[island.province.0 as usize].owner == game.ground_country
             {
                 let (a, b) = island.bounds();
                 lo = lo.min(a);
@@ -432,12 +441,12 @@ pub fn control(
         return;
     }
     if !window.focused {
-        if game.detail {
+        if game.detail && land.viewed == game.ground_country {
             let mut lo = Vec2::splat(f32::MAX);
             let mut hi = Vec2::splat(f32::MIN);
             for island in &land.islands {
                 if game.sim.world.provinces[island.province.0 as usize].owner
-                    == game.sim.world.player()
+                    == game.ground_country
                 {
                     let (a, b) = island.bounds();
                     lo = lo.min(a);
