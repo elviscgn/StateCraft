@@ -3010,11 +3010,31 @@ pub fn refresh_labels(
             node.display = Display::None;
             continue;
         };
-        if label.world == game.detail || (!label.world && p.owner != w.player()) {
+        let foreign_ground = game.detail && label.world && p.owner != w.player();
+        if (label.world == game.detail && !foreign_ground)
+            || (!label.world && p.owner != w.player())
+        {
             node.display = Display::None;
             continue;
         }
-        let at = if label.world {
+        let at = if foreign_ground {
+            let site = land
+                .islands
+                .iter()
+                .filter(|i| w.provinces[i.province.0 as usize].owner == p.owner)
+                .max_by(|a, b| {
+                    let (al, ah) = a.bounds();
+                    let (bl, bh) = b.bounds();
+                    ((ah - al).element_product()).total_cmp(&(bh - bl).element_product())
+                });
+            let Some(site) = site else {
+                node.display = Display::None;
+                continue;
+            };
+            let (lo, hi) = site.bounds();
+            let q = (lo + hi) * 0.5;
+            Vec3::new(q.x, land.height(q) + 0.03, q.y)
+        } else if label.world {
             let q = crate::earth::country_label(w, p.owner.0)
                 .unwrap_or(Vec2::from_array(p.center.map(|v| v as f32 / 100.)));
             Vec3::new(
