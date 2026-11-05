@@ -3036,8 +3036,9 @@ pub fn refresh_labels(
             let mut count = 0.;
             for z in -4..=4 {
                 for x in -4..=4 {
-                    let at = Vec2::new(rig.target.x, rig.target.z)
-                        + Vec2::new(x as f32, z as f32) * rig.shown * 0.1;
+                    // Sample the fixed national frame, never the camera viewport.
+                    // This keeps the name and flag attached to one place on the map.
+                    let at = Vec2::splat(100.) + Vec2::new(x as f32, z as f32) * 2.4;
                     if land
                         .land_at(at)
                         .is_some_and(|id| w.provinces[id.0 as usize].owner == p.owner)

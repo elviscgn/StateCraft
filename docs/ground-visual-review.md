@@ -172,3 +172,9 @@ waves-close-v4.png. Sahelia: waves-sahelia-v4.png. Country card with its larger
 close control: country-close-final.png. All are in artifacts/local/close-fix/.
 The app must be restarted to load rebuilt embedded shaders; an already running
 instance retains its previous executable and materials.
+
+Foreign-name anchor correction: Ground labels now use a fixed national-frame
+sample instead of the visible-camera sample. Panning/zooming cannot recompute
+their geographic anchor. They move on screen with the land and leave the viewport
+with it. The previous viewport-relative approach caused the unwanted sliding.
+Formatting, workspace tests, clippy and the debug bundle passed for this change.
