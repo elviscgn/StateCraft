@@ -107,3 +107,14 @@ Shallow colour approximates transmission; the shader does not sample refracted
 terrain. Wave normals move; there is no FFT surface displacement or fluid solver.
 Coastline wash is constrained by the coarse distance mesh. The current visual
 passes do not establish sustained GPU cost, frame rate, power or thermal limits.
+
+The final ripple frequency is finer than v3, reviewed in ocean-shader-final.png;
+the larger curled highlights were still too obvious at national scale.
+Additional primary references for future surface displacement:
+- https://dev.epicgames.com/documentation/en-us/unreal-engine/simulating-waves-using-the-water-waves-asset-in-unreal-engine
+- https://www.ubisoft.com/en-us/studio/laforge/news/5WHMK3tLGMGsqhxmWls1Jw/making-waves-in-ocean-surface-rendering-using-tiling-and-blending
+
+The native shader compiled and rendered in Zanzibar and Sahelia captures. Rust
+workspace tests, formatting and clippy passed. The live shader window was inspected,
+but focus/desktop-window availability prevented a reliable final live motion check;
+still captures establish appearance, not sustained animation performance.

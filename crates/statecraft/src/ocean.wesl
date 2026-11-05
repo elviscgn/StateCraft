@@ -29,8 +29,8 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     let p = mesh.world_position.xz;
     let time = params.x;
     // Independent speeds, scales and directions prevent a sliding fabric pattern.
-    let uv1 = p*0.34+vec2<f32>(time*0.006,time*0.003);
-    let uv2 = vec2<f32>(p.y,-p.x)*0.63+vec2<f32>(-time*0.004,time*0.005);
+    let uv1 = p*1.1+vec2<f32>(time*0.006,time*0.003);
+    let uv2 = vec2<f32>(p.y,-p.x)*2.3+vec2<f32>(-time*0.004,time*0.005);
     let n1 = textureSample(ripple,ripple_sampler,uv1).xy*2.0-1.0;
     let n2 = textureSample(ripple,ripple_sampler,uv2).xy*2.0-1.0;
     let swell = vec2<f32>(sin(dot(p,vec2<f32>(1.8,0.7))-time*0.8),
