@@ -114,6 +114,19 @@ impl Simulation {
                 freight.expand_link(link);
             }
 
+            Command::SetPublicServices {
+                actor,
+                education,
+                healthcare,
+                governance,
+            } => {
+                self.world
+                    .countries
+                    .get_mut(actor.0 as usize)
+                    .ok_or("Unknown country")?
+                    .society
+                    .set_shares(education, healthcare, governance)?;
+            }
             Command::SetTrade { actor, open } => {
                 if self.world.local_freight.is_some() && !self.world.provincial_campaign() {
                     return Err(
@@ -403,9 +416,13 @@ impl Simulation {
             let freight = &mut self.world.local_freight;
             let mut plans = [0; INDUSTRY_COUNT];
             let mut causes = [Bottleneck::Idle; INDUSTRY_COUNT];
+            // Skills and health set workers per batch; institutions set batches per level.
+            let labour = c.society.labour_permille();
+            let capacity = c.society.capacity_permille();
+            let crew = |i: Industry| crate::society::workers_per_batch(i.recipe().workers, labour);
             for i in Industry::ALL {
                 let r = i.recipe();
-                let installed = u32::from(p.industries[i.index()]) * BATCHES_PER_LEVEL;
+                let installed = crate::society::batches_for(p.industries[i.index()], capacity);
                 if installed == 0 {
                     continue;
                 }
@@ -485,7 +502,7 @@ impl Simulation {
                     Bottleneck::Demand,
                 );
                 limit(
-                    (c.industry_cash / wage_per_batch(r.workers)).min(i64::from(u32::MAX)) as u32,
+                    (c.industry_cash / wage_per_batch(crew(i))).min(i64::from(u32::MAX)) as u32,
                     Bottleneck::Cash,
                 );
                 plans[i.index()] = batches;
@@ -495,7 +512,7 @@ impl Simulation {
             // fictitious vacancies and power at the expense of viable employers.
             let labour_demand: u32 = Industry::ALL
                 .iter()
-                .map(|i| plans[i.index()] * i.recipe().workers)
+                .map(|i| plans[i.index()] * crew(*i))
                 .sum();
             let energy_demand: u32 = Industry::ALL
                 .iter()
@@ -522,7 +539,7 @@ impl Simulation {
                     limit(planned * p.energy / energy_demand.max(1), Bottleneck::Power);
                 }
                 limit(
-                    (c.industry_cash / wage_per_batch(r.workers)).min(i64::from(u32::MAX)) as u32,
+                    (c.industry_cash / wage_per_batch(crew(i))).min(i64::from(u32::MAX)) as u32,
                     Bottleneck::Cash,
                 );
                 // Every input is removed now; all outputs become available together after planning.
@@ -550,8 +567,8 @@ impl Simulation {
                     p.iron_deposit -= made;
                     crate::natural::consume_iron(&mut self.world.deposits, p.id, made);
                 }
-                let workers = batches * r.workers;
-                let wages = Money::from(batches) * wage_per_batch(r.workers);
+                let workers = batches * crew(i);
+                let wages = Money::from(batches) * wage_per_batch(crew(i));
                 c.industry_cash -= wages;
                 c.household_cash += wages;
                 c.report.workers += workers;
@@ -1012,13 +1029,23 @@ impl Simulation {
     }
 
     fn fiscal_budget(&mut self) {
-        for c in &mut self.world.countries {
+        for (c, residents) in self
+            .world
+            .countries
+            .iter_mut()
+            .zip(&self.scratch.population)
+        {
             // A transparent sixty-day disbursement budget recirculates tax receipts.
-            // These are household transfers, not manufactured GDP or newly minted money.
-            let transfers = c.treasury / 60;
-            c.treasury -= transfers;
-            c.household_cash += transfers;
-            c.report.public_transfers = transfers;
+            // Part pays for education, healthcare and governance (public-sector pay);
+            // the rest is household transfers. All of it reaches households: services
+            // build skills, health and institutions, not manufactured GDP or money.
+            let disbursement = c.treasury / 60;
+            let services = c.society.fund(disbursement, *residents);
+            c.treasury -= disbursement;
+            c.household_cash += disbursement;
+            c.report.public_services = services.spent;
+            c.report.diverted = services.diverted;
+            c.report.public_transfers = disbursement - services.spent;
         }
     }
 

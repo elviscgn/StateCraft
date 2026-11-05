@@ -428,6 +428,8 @@ pub enum Action {
     LocalLink(usize, bool),
     ExpandLink(usize),
     AutoFreight(bool),
+    /// Move public service `0` education, `1` healthcare, `2` governance by permille.
+    Services(u8, i16),
     Save,
     Load,
 }
@@ -917,6 +919,27 @@ pub fn apply_intents(
                 let actor = game.sim.world.player();
                 game.notice = match game.sim.command(Command::UpgradeLocalLink { actor, link }) {
                     Ok(()) => "Paid corridor expansion complete: +2 tonnes/day.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::Services(which, delta) => {
+                let actor = game.sim.world.player();
+                let s = game.sim.world.countries[actor.0 as usize].society;
+                let mut shares = [s.education, s.healthcare, s.governance];
+                let slot = &mut shares[usize::from(which.min(2))];
+                *slot = (i32::from(*slot) + i32::from(delta)).clamp(0, 1_000) as u16;
+                game.notice = match game.sim.command(Command::SetPublicServices {
+                    actor,
+                    education: shares[0],
+                    healthcare: shares[1],
+                    governance: shares[2],
+                }) {
+                    Ok(()) => format!(
+                        "Public services: education {}%, healthcare {}%, governance {}%.",
+                        shares[0] / 10,
+                        shares[1] / 10,
+                        shares[2] / 10
+                    ),
                     Err(e) => e,
                 };
             }

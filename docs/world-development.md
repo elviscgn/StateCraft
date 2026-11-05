@@ -91,10 +91,44 @@ attempts to lead another nation are refused.
 
 ### Calibration result
 
+### Productivity (`statecraft_sim::society`)
+
+Countries differ in productivity through three stocks, not GDP multipliers.
+Each stock is in parts per million and starts from the country's development tier:
+
+| Tier | Skills | Health | Institutions | Labour | Capacity |
+|---|---|---|---|---|---|
+| 0 | 22% | 30% | 28% | 69% | 86% |
+| 2 | 56% | 60% | 52% | 108% | 101% |
+| 4 | 86% | 88% | 82% | 144% | 119% |
+
+- **Labour productivity** (from skills and health) sets workers per batch:
+  `ceil(base × 1000 / labour)`. At 144%, a steel works batch needs 11 workers
+  instead of 15. The same people then run more batches, and each unit costs less in
+  wages. Inputs per unit of output never change.
+- **Plant capacity** (from institutions) sets batches per installed level,
+  rounded: `levels × 4 × capacity / 1000`.
+- **Funding.** Each day the treasury disburses 1/60 of its balance. Education,
+  healthcare and governance take policy shares of that (AI and the player both start
+  at 25% / 20% / 15%), and the rest is household transfers. All of it is paid to
+  households.
+- **Corruption** is the share of each service budget equal to 1 − institutions.
+  That share is paid as rents and builds nothing.
+- **Stock update.** Each stock relaxes toward a funded level of
+  `effective Crowns per 1,000 residents ÷ (that + 4)`. The time constant is five
+  years for skills, two for health and eight for institutions, so unfunded stocks
+  decay. The player sets shares in Country › Budget (`Command::SetPublicServices`).
+- **Compatibility.** Legacy saves and the prototype world are neutral (100%) and
+  static.
+
+Because the money economy compresses per-resident spending, poor AI countries'
+funded levels sit above their starting stocks, so they slowly converge upward. Real
+divergence needs richer income dynamics.
+
 GDP is not computed in the game. As a **diagnostic** only,
 `tests/development.rs` measures goods value added (output minus inputs at current
 prices) per country over days 17 to 24 and ranks it against the GDP targets. The
-Spearman rank correlation is about 0.87, and the test requires more than 0.8.
+Spearman rank correlation was 0.87 before productivity and is 0.911 with it; the test requires more than 0.8.
 
 Shares of world value added compared with GDP targets, days 21 to 30 (rank
 correlation 0.87 over all 34 countries):
@@ -112,8 +146,7 @@ correlation 0.87 over all 34 countries):
 
 Most rich economies come out too small, and populous poor ones too large. Arabia's
 oil and gas earn nothing because fuels are not goods in the economy. The economy has
-no services, no differences in worker productivity and only five goods, so a large
-population counts for a lot. Better calibration needs those, not stronger multipliers.
+no private services and only five goods, so a large population still counts for a lot. Better calibration needs those, not stronger multipliers.
 
 ## What the Ground shows
 
