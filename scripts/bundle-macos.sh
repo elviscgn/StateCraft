@@ -13,6 +13,15 @@ case "${1:-}" in
 esac
 bundle="$PWD/dist/StateCraft.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+iconset="$(mktemp -d)/StateCraft.iconset"
+mkdir -p "$iconset"
+for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" assets/branding/statecraft-app.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    retina=$((size * 2))
+    sips -z "$retina" "$retina" assets/branding/statecraft-app.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$bundle/Contents/Resources/StateCraft.icns"
+rm -r "$(dirname "$iconset")"
 # Ship redistribution notices and editable source for GSHHG-derived geography.
 notices="$bundle/Contents/Resources/Licenses"
 geography="$bundle/Contents/Resources/Geography"
@@ -33,6 +42,7 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
     <key>CFBundleDisplayName</key><string>StateCraft</string>
     <key>CFBundleIdentifier</key><string>games.statecraft.foundation</string>
     <key>CFBundleExecutable</key><string>statecraft</string>
+    <key>CFBundleIconFile</key><string>StateCraft.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
