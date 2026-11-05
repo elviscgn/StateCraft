@@ -342,6 +342,9 @@ pub struct World {
     pub shipments: Vec<Shipment>,
     pub market: Market,
     pub ledger: Ledger,
+    /// Set once the player picks a nation; that choice holds for the whole game.
+    #[serde(default)]
+    pub nation_chosen: bool,
 }
 impl World {
     pub fn provincial_campaign(&self) -> bool {

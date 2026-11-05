@@ -226,6 +226,7 @@ pub fn small_world() -> World {
             traded: [0; GOOD_COUNT],
         },
         ledger: Ledger::default(),
+        nation_chosen: false,
     }
 }
 

@@ -257,6 +257,11 @@ pub fn generate(w: &World, land: &Land) -> BTreeMap<(i32, i32), Cell> {
     let Some(viewed) = land.viewed else {
         return BTreeMap::new();
     };
+    // An undeveloped player nation starts without decorative harbours, rail, mines or
+    // bases: only what the player builds (drawn by `construction`) appears.
+    if crate::ground::frontier(w, viewed) {
+        return BTreeMap::new();
+    }
     let mut l = Layout {
         land,
         claimed: BTreeMap::new(),
@@ -1422,16 +1427,11 @@ mod tests {
         );
         let military = |props: &[Prop]| count(props, |p| matches!(p.kind, Kind::Military(_)));
         assert!(military(&arabia) > 0);
-        // The led nation's own facilities are drawn elsewhere; a blank slate has no bases.
+        // The led nation's own facilities are drawn elsewhere; an undeveloped player
+        // nation starts with no decorative harbour, rail, mines or bases at all.
         let zanzibar = props_for(&w, "Zanzibar");
-        assert_eq!(
-            count(&zanzibar, |p| matches!(
-                p.kind,
-                Kind::Installed(_) | Kind::Grid
-            )),
-            0
-        );
-        assert_eq!(military(&zanzibar), 0);
+        assert_eq!(w.countries[w.player().0 as usize].name, "Zanzibar");
+        assert!(zanzibar.is_empty(), "{} props", zanzibar.len());
         let again = props_for(&w, "Arabia");
         assert_eq!(
             arabia

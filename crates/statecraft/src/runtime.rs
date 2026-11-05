@@ -305,7 +305,7 @@ impl Game {
                 .find(|c| &c.name == name)
                 .map(|c| c.id)
         {
-            let _ = sim.world.lead(id);
+            let _ = sim.world.choose_nation(id);
         }
         let selected = options
             .focus_country
@@ -794,6 +794,15 @@ pub fn apply_intents(
                     continue;
                 }
                 let owner = game.sim.world.provinces[game.selected.0 as usize].owner;
+                // Smoke checks visit every nation; real games choose one, once.
+                let w = &game.sim.world;
+                if !options.smoke && w.nation_chosen && owner != w.player() {
+                    game.notice = format!(
+                        "You lead {} for this whole game; a nation is chosen once.",
+                        w.countries[w.player().0 as usize].name
+                    );
+                    continue;
+                }
                 let name = &game.sim.world.countries[owner.0 as usize].name;
                 *loading_overlay = Some(
                     commands
@@ -832,7 +841,11 @@ pub fn apply_intents(
             }
             Action::LeadReady(owner) => {
                 let owner = statecraft_sim::CountryId(owner);
-                let _ = game.sim.world.lead(owner);
+                let _ = if options.smoke {
+                    game.sim.world.lead(owner)
+                } else {
+                    game.sim.world.choose_nation(owner)
+                };
                 game.selected_deposit = None;
                 if game.ground_country != owner {
                     game.ground_country = owner;
