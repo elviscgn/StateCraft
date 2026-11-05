@@ -2078,6 +2078,34 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     format!("{} t", number(i64::from(p.iron_deposit))),
                     INK,
                 );
+                let sites: Vec<_> = w
+                    .deposits
+                    .iter()
+                    .filter(|deposit| deposit.province == p.id)
+                    .collect();
+                if !sites.is_empty() {
+                    section(right, "Geological sites (estimated)", None);
+                    for site in sites.iter().take(8) {
+                        ledger(
+                            right,
+                            &site.name,
+                            format!(
+                                "{:?} · {} t",
+                                site.resource_type,
+                                number(site.quantity as i64)
+                            ),
+                            INK,
+                        );
+                    }
+                    if sites.len() > 8 {
+                        label(
+                            right,
+                            format!("{} more sites in this province", sites.len() - 8),
+                            12.,
+                            MUTED,
+                        );
+                    }
+                }
                 section(right, "Production", None);
                 for i in Industry::ALL {
                     if p.industries[i.index()] > 0 {
