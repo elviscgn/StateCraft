@@ -77,6 +77,9 @@ pub struct Land {
     foreign: BTreeSet<u16>,
     relief_low: Vec2,
     relief_cell: f32,
+    relief_heights: Vec<f32>,
+    relief_cols: usize,
+    owners: BTreeMap<u16, CountryId>,
 }
 /// Presentation-only window of the East Africa coastal mask, in map units.
 fn inside_coast_window(p: &statecraft_sim::Province) -> bool {
@@ -207,6 +210,9 @@ impl Land {
             frame,
             relief_low,
             relief_cell,
+            relief_heights: Vec::new(),
+            relief_cols: 0,
+            owners: w.provinces.iter().map(|p| (p.id.0, p.owner)).collect(),
             islands,
             anchors: BTreeMap::new(),
             coast,
@@ -241,6 +247,18 @@ impl Land {
             }
             land.shore = Some(Shore::new(&land, lo, hi - lo));
         }
+        // Filter source elevation once at the actual mesh resolution. All consumers
+        // then share this continuous heightfield, including across DEM coverage edges.
+        land.relief_cols = (relief_extent.x / relief_cell).ceil() as usize + 2;
+        let rows = (relief_extent.y / relief_cell).ceil() as usize + 2;
+        land.relief_heights = (0..rows * land.relief_cols)
+            .map(|i| {
+                let p = relief_low
+                    + Vec2::new((i % land.relief_cols) as f32, (i / land.relief_cols) as f32)
+                        * relief_cell;
+                land.source_height(p)
+            })
+            .collect();
         let towns: Vec<Town> = w
             .settlements
             .iter()
@@ -331,18 +349,56 @@ impl Land {
         }
     }
     pub fn natural_height(&self, p: Vec2) -> f32 {
+        if self.relief_heights.is_empty() {
+            return self.source_height(p);
+        }
+        let q = (p - self.relief_low) / self.relief_cell;
+        let rows = self.relief_heights.len() / self.relief_cols;
+        let q = q.clamp(
+            Vec2::ZERO,
+            Vec2::new((self.relief_cols - 2) as f32, (rows - 2) as f32),
+        );
+        let base = q.floor().as_uvec2();
+        let f = q.fract();
+        let at = |x: usize, y: usize| self.relief_heights[y * self.relief_cols + x];
+        let (x, y) = (base.x as usize, base.y as usize);
+        let a = at(x, y) + (at(x + 1, y) - at(x, y)) * f.x;
+        let b = at(x, y + 1) + (at(x + 1, y + 1) - at(x, y + 1)) * f.x;
+        a + (b - a) * f.y
+    }
+    fn source_height(&self, p: Vec2) -> f32 {
         let fade = smooth_step(0.12, 1.0, self.shore(p));
         if fade <= 0. {
             return GROUND;
         }
         let geo = self.geo(p) * 4.;
-        let metres =
-            statecraft_sim::terrain::metres(f64::from(geo.x), f64::from(-geo.y)).max(0.) as f32;
-        let hills = (crate::scatter::fbm(p * 0.7) - 0.45) * 0.3
-            + (1. - (2. * crate::scatter::noise(p * 0.45) - 1.).abs())
-                * 0.16
-                * (metres / 1300.).clamp(0.04, 1.);
-        GROUND + ((metres * 0.00022 + hills).max(0.)) * fade
+        // Broad peaks at map scale, rather than a single DEM sample stretched into a needle.
+        let radius = (self.frame.1 * 4. / 18. * self.relief_cell * 1.5).max(0.035);
+        let mut metres = 0.;
+        for y in -1_i32..=1 {
+            for x in -1_i32..=1 {
+                let g = geo + Vec2::new(x as f32, y as f32) * radius;
+                let (lon, lat) = (f64::from(g.x), f64::from(-g.y));
+                let global = statecraft_sim::terrain::global_metres(lon, lat).max(0.) as f32;
+                let regional = statecraft_sim::terrain::metres(lon, lat).max(0.) as f32;
+                let edge = (g.x - 36.).min(41. - g.x).min(-g.y + 9.).min(-3. + g.y);
+                let blend = smooth_step(0., 0.35, edge);
+                let weight = (if x == 0 { 2. } else { 1. }) * (if y == 0 { 2. } else { 1. });
+                metres += (global + (regional - global) * blend) * weight / 16.;
+            }
+        }
+        let hills = (crate::scatter::fbm(p * 0.7) - 0.45) * 0.15;
+        GROUND + (0.7 * (1. - (-metres / 3200.).exp()) + hills).max(0.) * fade
+    }
+    /// Ownership is checked for the whole footprint, not only a settlement centre.
+    pub(crate) fn belongs(&self, p: Vec2, owner: CountryId) -> bool {
+        self.land_at(p)
+            .and_then(|id| self.owners.get(&id.0))
+            .is_some_and(|id| *id == owner)
+            && self
+                .province(p)
+                .and_then(|id| self.owners.get(&id.0))
+                .is_some_and(|id| *id == owner)
     }
     /// Map-space (longitude/4, -latitude/4) position of a ground point.
     pub fn geo(&self, ground: Vec2) -> Vec2 {
@@ -412,6 +468,8 @@ impl Land {
                         let d = p.distance_squared(desired);
                         if best.is_none_or(|b| d < b.0)
                             && inside(p, &island.ring)
+                            && self.land_at(p) == Some(province)
+                            && !self.wet(p)
                             && self.clearance(p) >= m
                         {
                             best = Some((d, p));
@@ -1581,7 +1639,7 @@ fn scenery(
             // Small yaw and offset break the lattice.
             let turn = (roll(5) - 0.5) * 0.5;
             let dir = Vec2::from_angle(turn).rotate(district.dir);
-            let at = lot.at + (Vec2::new(roll(6), roll(7)) - 0.5) * 0.03;
+            let at = lot.at;
             let roof = [
                 [176, 98, 72],
                 [158, 84, 62],
@@ -1619,7 +1677,7 @@ fn scenery(
         .map(|p| c + p);
         if corners
             .iter()
-            .all(|p| land.land_at(*p).is_some() && !land.wet(*p))
+            .all(|p| land.belongs(*p, town.owner) && !land.wet(*p))
         {
             let v = corners.map(|p| Vec3::new(p.x, land.height(p) + 0.008, p.y));
             let paving = Color::srgb_u8(172, 158, 130);
@@ -1942,6 +2000,60 @@ pub fn sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn settlements_stay_inside_their_country_and_dem_edges_are_continuous() {
+        for name in ["Swahilia", "Zanzibar", "Nordmark"] {
+            let mut w = statecraft_sim::earth_world();
+            let owner = w.countries.iter().find(|c| c.name == name).unwrap().id;
+            w.lead(owner).unwrap();
+            let before = w.clone();
+            let land = Land::from_world(&w);
+            assert_eq!(w, before, "presentation generation changed the world");
+            for (town, district) in land.towns.iter().zip(&land.districts) {
+                for lot in &district.lots {
+                    for x in [-0.038, 0., 0.038] {
+                        for y in [-0.038, 0., 0.038] {
+                            let p = lot.at + lot.front * x + lot.front.perp() * y;
+                            assert!(
+                                land.belongs(p, town.owner),
+                                "{name}: plot crosses owner at {p:?}"
+                            );
+                        }
+                    }
+                }
+                for road in &district.roads {
+                    assert!(
+                        land.belongs(road.at, town.owner),
+                        "{name}: street crosses owner"
+                    );
+                }
+            }
+            if name == "Swahilia" {
+                for border in land.borders.iter().filter(|b| b.national) {
+                    let p = (border.a + border.b) * 0.5;
+                    let side = (border.b - border.a).normalize_or_zero().perp() * 0.001;
+                    if land.shore(p) > 0.5 {
+                        assert!(
+                            (land.height(p - side) - land.height(p + side)).abs() < 0.025,
+                            "terrain tears across national border at {p:?}"
+                        );
+                    }
+                }
+                for lon in [36., 41.] {
+                    for lat in [-8., -6., -4.] {
+                        let p = Vec2::splat(100.)
+                            + (Vec2::new(lon / 4., -lat / 4.) - land.frame.0) / land.frame.1 * 18.;
+                        let a = land.natural_height(p - Vec2::X * 0.0001);
+                        let b = land.natural_height(p + Vec2::X * 0.0001);
+                        assert!(
+                            (a - b).abs() < 0.002,
+                            "DEM coverage seam at {lon},{lat}: {a} / {b}"
+                        );
+                    }
+                }
+            }
+        }
+    }
     #[test]
     fn coastal_contours_form_real_land_and_keep_islands_separate() {
         let w = statecraft_sim::earth_world();
