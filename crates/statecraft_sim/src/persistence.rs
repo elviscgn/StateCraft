@@ -205,7 +205,9 @@ pub fn validate(world: &World) -> Result<(), String> {
         }
         population += u64::from(s.population);
     }
-    if population > 1_000_000_000 {
+    // Daily national population and workforce are accumulated in u32. Bounding the
+    // whole world below u32::MAX keeps every nation's sum exact under any ownership.
+    if population > 4_000_000_000 {
         return fail("total population");
     }
     for (index, r) in world.routes.iter().enumerate() {
@@ -305,7 +307,9 @@ pub fn validate(world: &World) -> Result<(), String> {
                 world.market.traded[gi],
             ]
             .iter()
-            .any(|q| *q > 1_000_000)
+            // Sanity bound on daily world orders; developed Earth bids about 1,000 t
+            // per province, so this leaves headroom for several thousand provinces.
+            .any(|q| *q > 10_000_000)
         {
             return fail("market quotes or orders");
         }
@@ -384,6 +388,21 @@ pub fn decode(raw: &str) -> Result<World, String> {
         return Err("Older local rulesets do not allow construction".into());
     }
     validate(&save.world)?;
+    // Regional rasters and deposits name provinces by bundled catalogue ID. A
+    // checkpoint from a different province catalogue would silently mismatch them.
+    if save.world.map == MapKind::Earth {
+        let catalog = &crate::geography::earth_catalog().provinces;
+        if save.world.provinces.len() != catalog.len()
+            || save
+                .world
+                .provinces
+                .iter()
+                .zip(catalog)
+                .any(|(p, c)| p.geometry != c.geometry)
+        {
+            return Err("Checkpoint uses an older Earth province map".into());
+        }
+    }
     crate::campaign_logistics::migrate_earth(&mut save.world)?;
     Ok(save.world)
 }

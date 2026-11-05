@@ -43,3 +43,10 @@ native bundle includes these geographic source files and licence notices. No
 upstream coastline version was specified by the supplied file, so its exact
 version is not asserted. National grouping and province clipping are StateCraft
 modifications, not upstream geographic claims.
+
+Province borders: Natural Earth 1:10m Cultural Vectors, Admin 1 – States, Provinces,
+v5.1.2 (https://github.com/nvkelso/natural-earth-vector, file
+`geojson/ne_10m_admin_1_states_provinces.geojson`, SHA-256 in provenance.json). Natural Earth
+data are public domain (https://www.naturalearthdata.com/about/terms-of-use/). Units are clipped
+to the supplied fictional national outlines, small units and slivers are merged, and interior
+borders are simplified; see scripts/import-earth.py. Province names are Natural Earth names.

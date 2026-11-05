@@ -157,12 +157,13 @@ impl Options {
                     capture_mode = match args.next().as_deref() {
                         Some("political") => 1,
                         Some("terrain") => 2,
-                        _ => panic!("--capture-mode needs terrain or political"),
+                        Some("resources") => 5,
+                        _ => panic!("--capture-mode needs terrain, political or resources"),
                     };
                 }
                 "--help" => {
                     println!(
-                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel / two-finger scroll / pinch zoom\nLeft click select | left/right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-economy-smoke --save-dir DIRECTORY validates Congo freight and Zanzibar imports on normal Earth.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene.\n--capture-screen NAME selects a review panel (country, budget, people, country-economy, provinces, economy, production, markets, trade, companies, logistics, diplomacy, military, technology, skills, summary).\n--provincial-slice --save-dir DIRECTORY opens the experimental physical chain.\n--peak-test --save-dir DIRECTORY starts an isolated peak Earth planning fixture.\n--capture-town NAME frames a settlement; --capture-view X,Z,DISTANCE sets zoom."
+                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel / two-finger scroll / pinch zoom\nLeft click select | left/right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-economy-smoke --save-dir DIRECTORY validates Congo freight and Zanzibar imports on normal Earth.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political|resources selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene.\n--capture-screen NAME selects a review panel (country, budget, people, country-economy, provinces, economy, production, markets, trade, companies, logistics, diplomacy, military, technology, skills, summary).\n--provincial-slice --save-dir DIRECTORY opens the experimental physical chain.\n--peak-test --save-dir DIRECTORY starts an isolated peak Earth planning fixture.\n--capture-town NAME frames a settlement; --capture-view X,Z,DISTANCE sets zoom."
                     );
                     std::process::exit(0);
                 }
@@ -1804,14 +1805,20 @@ mod panel_acceptance {
         let foreign = app.world().resource::<Game>().inspected_country();
         let led = app.world().resource::<Game>().sim.world.player();
         assert_ne!(foreign, led);
-        app.world_mut().resource_mut::<Intents>().0.push(Action::Scene(true));
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::Scene(true));
         app.update();
         let visit = app.world().resource::<Game>();
         assert!(visit.detail);
         assert_eq!(visit.ground_country, foreign);
         assert_eq!(visit.sim.world.player(), led);
         assert_eq!(visit.sim.world, world_before);
-        app.world_mut().resource_mut::<Intents>().0.push(Action::Scene(false));
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::Scene(false));
         app.update();
         let back = app.world().resource::<Game>();
         assert!(!back.detail);

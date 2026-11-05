@@ -215,7 +215,13 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         .unwrap()
         .links()
         .iter()
-        .position(|l| sim.world.provinces[l.a.0 as usize].owner == actor)
+        .position(|l| {
+            // The national hub supplies a spoke that already mines iron and makes steel.
+            let spoke = &sim.world.provinces[l.b.0 as usize];
+            sim.world.provinces[l.a.0 as usize].owner == actor
+                && spoke.industries[Industry::Mine.index()] > 0
+                && spoke.industries[Industry::SteelWorks.index()] > 0
+        })
         .unwrap();
     let route = sim.world.local_freight.as_ref().unwrap().links()[link].clone();
     let (tools, steel) = (route.a, route.b);

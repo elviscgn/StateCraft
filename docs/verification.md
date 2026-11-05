@@ -1,5 +1,32 @@
 # Verification record
 
+## Admin-1 province borders — 5 November 2026
+
+Replaced the 8-degree grid (609 provinces) with 1,418 Natural Earth admin-1 provinces.
+Also fixed the Resources-map compile error (`earth.rs`, missing `mut`) and an unused
+`Land::from_world` that failed strict Clippy. `cargo fmt --all` reformatted several
+files that were unformatted at the previous HEAD.
+
+- `cargo fmt --all --check`, `cargo test --workspace --locked` (all passed) and
+  strict Clippy: passed.
+- Native `--earth-smoke`: `STATECRAFT_SMOKE_OK day=5 checksum=e4a976724dc79ff0`.
+- Native `--earth-economy-smoke`: `STATECRAFT_EARTH_ECONOMY_OK day=13
+  checksum=2ecc27cc0703d0a3 Congo=0,1,0,4`.
+- The small-fixture `--smoke` was not rerun to completion; its first concurrent run
+  timed out at the focus-sensitive stage 5, as previously recorded.
+- Inspected native still captures: Resources over Congo, Political over Rhenmark.
+- Importer checks: every polygon valid, no border segment shared by three provinces,
+  coast-edge length 4,196° (grid catalogue 4,232°), union of each nation's provinces
+  equal to its source outline within 7e-6 relative area.
+- Rule bounds raised for the larger map: world population 4B (u32 national sums stay
+  exact) and daily market orders 10M t. Developed-Earth peak bids are 1,418,000 t.
+- The Congo test and native smoke now pick a hub-to-spoke link whose spoke already
+  mines iron and makes steel, the precondition the scenario always assumed.
+- `crates/statecraft_sim/tests/earth.rs` takes about 80 s in a debug test build.
+
+Not measured: frame rate or memory with 15× more border vertices, Ground view in
+every nation, label collisions at all zooms, long-session performance.
+
 ## Current checkpoint — 5 November 2026
 
 Latest native visual revision: `8f5c2e0` (ownership and elevation seams), following

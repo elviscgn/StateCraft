@@ -387,8 +387,17 @@ pub fn control(
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
 ) {
-    let (brand, clock, options, mut pinch, mut drag, mut pointer_state, regions, construction, style) =
-        status;
+    let (
+        brand,
+        clock,
+        options,
+        mut pinch,
+        mut drag,
+        mut pointer_state,
+        regions,
+        construction,
+        style,
+    ) = status;
     pointer_state.click = None;
     pointer_state.double = false;
     let physical = if options.still() {
@@ -432,8 +441,7 @@ pub fn control(
         let mut lo = Vec2::splat(f32::MAX);
         let mut hi = Vec2::splat(f32::MIN);
         for island in &land.islands {
-            if game.sim.world.provinces[island.province.0 as usize].owner == game.ground_country
-            {
+            if game.sim.world.provinces[island.province.0 as usize].owner == game.ground_country {
                 let (a, b) = island.bounds();
                 lo = lo.min(a);
                 hi = hi.max(b);
@@ -461,8 +469,7 @@ pub fn control(
             let mut lo = Vec2::splat(f32::MAX);
             let mut hi = Vec2::splat(f32::MIN);
             for island in &land.islands {
-                if game.sim.world.provinces[island.province.0 as usize].owner
-                    == game.ground_country
+                if game.sim.world.provinces[island.province.0 as usize].owner == game.ground_country
                 {
                     let (a, b) = island.bounds();
                     lo = lo.min(a);

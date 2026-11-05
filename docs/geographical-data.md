@@ -1,15 +1,31 @@
 # Earth and the East African slice
 
 StateCraft's current world has 34 fictional starting countries, 11 in Africa,
-and 609 provisional provinces. There is no 34-country engine limit. The supplied
+and 1,418 provinces. There is no 34-country engine limit. The supplied
 GeoJSON is retained unchanged; the importer renames Capeland to Azania, preserving
 South Africa, Lesotho and Eswatini within its shape. Madagascar and Zanzibar are
 independent. Zanzibar's two source island polygons form one selectable province.
 
 Province IDs and fixed-point polygon rings are geographical identity. `owner` is
 mutable simulation data. Country selection/leadership changes neither money nor
-natural endowments. The current 8-degree grid intersections and placeholder names
-are temporary province authoring, not permanent modern-country ownership rules.
+natural endowments.
+
+Provinces are Natural Earth 1:10m admin-1 states/provinces (v5.1.2, public
+domain) clipped to the fictional national outlines, which stay exactly as supplied.
+Units under 15,000 km² and border slivers merge into the neighbour sharing the
+longest border (the larger unit keeps its name), so dense regions such as Britain
+or capital districts are coarser than reality and huge units such as Western
+Australia or Nunavut remain single provinces. Gaps where the coarse national
+outline extends past admin-1 coverage are absorbed by the nearest province.
+Interior borders are coverage-simplified at 0.04°; neighbouring provinces share
+identical integer segments, so coasts and land borders still classify correctly.
+A real unit cut by a fictional border is named by direction (`Alberta (north)`);
+distinct units sharing a name gain their real country (`Eastern, Kenya`). The first province
+of each nation is its freight hub: the most central province by total centre distance.
+These are real administrative borders, not claims about modern sovereignty.
+Starting population and legacy industry are still one 500-person settlement and
+placeholder recipes per province, so national size now follows admin-1 counts;
+that is a provisional economic baseline, not calibrated demography.
 Regenerating/reordering the catalog is a content migration; don't silently reuse
 old campaign IDs after such changes. Source coastlines remain coarse at local zoom.
 
@@ -26,6 +42,18 @@ python3 -m venv .venv-geography
 # Rebuild entirely from the populated cache:
 .venv-geography/bin/python scripts/import-earth.py --regional --offline
 ```
+
+After changing only province geography, the national catalogue and the East African
+province lookup can be rebuilt without the large raster cache (numpy and shapely only):
+
+```sh
+.venv-geography/bin/python scripts/import-earth.py --fetch   # admin-1 source, checked by SHA-256
+.venv-geography/bin/python scripts/rasterize-provinces.py
+```
+
+Regenerating provinces is a content migration. Earth checkpoints whose province
+geometry differs from the bundled catalogue are rejected on load. Province geometry
+is stored in checkpoints; a fresh Earth save is about 5.2 MB of the 8 MiB limit.
 
 The default cache is `.cache/geography` (ignored). `--cache DIRECTORY` overrides it.
 Only the preparer downloads data, explicitly with `--fetch`. GDAL reads/resamples
