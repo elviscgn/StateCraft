@@ -55,12 +55,17 @@ paid construction, delayed manual freight, link closure and paid expansion.
 See [play instructions and experimental limits](docs/provincial-playable-slice.md).
 
 On the **World** map, choose **Resources** in the bottom-left map-mode
-toolbar to see coloured geological-site markers. Use the right-side resource
-filters to show a particular mineral, oil or gas; click a marker for its name,
-province, type and gameplay-estimated reserves in the World inspection card.
-These are fixed geographical locations, **not** operating mines or authenticated
-reserve figures. The initial atlas is selective rather than exhaustive;
-see [resource atlas](docs/resource-atlas.md).
+toolbar to tint entire provinces by their dominant *mapped* natural resource.
+Use the right-side filters to tint only provinces with iron, copper, coal, oil,
+gas, etc. Stronger shades indicate a larger estimated reserve **relative to
+other provinces of the same resource**. Provinces with no mapped deposits stay
+neutral; this does not prove they are geologically barren. Click a province
+to see all mapped resource types and totals in its World inspection card.
+Zoom in to see smaller exact deposit markers. Country markers and trade lanes
+are suppressed in this mode to keep the resource map readable.
+The estimates come from geographically fixed district sites, **not** operating
+mines or authenticated reserves. The initial atlas is selective rather than
+exhaustive; see [resource atlas](docs/resource-atlas.md).
 
 Construction tools place facilities on the ground; confirmation spends real
 materials and treasury cash through the simulation validator. Projects take five
