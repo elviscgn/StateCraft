@@ -1,11 +1,13 @@
 //! Headless campaign report.
 //!
-//! `cargo run -p statecraft_sim --example campaign -- <years> [active]`
+//! `cargo run -p statecraft_sim --example campaign -- <years> [active|passive] [COUNTRY] [SAVE_DIR]`
 //!
 //! Prints yearly figures for five reference countries. With `active`, a scripted
 //! Zanzibar player funds education, builds what it can afford, follows the skills
 //! ladder with its priority industry and expands full lanes; otherwise the player
-//! is passive.
+//! is passive. `COUNTRY` is the nation led (default Zanzibar; the script plays
+//! whichever is led); with `SAVE_DIR` the final world is written to
+//! `SAVE_DIR/checkpoint.json` for the native app's `--save-dir`.
 use statecraft_sim::*;
 use std::time::Instant;
 
@@ -77,13 +79,10 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let years: u64 = args.next().and_then(|a| a.parse().ok()).unwrap_or(2);
     let active = args.next().as_deref() == Some("active");
+    let lead = args.next().unwrap_or_else(|| "Zanzibar".into());
+    let save = args.next();
     let mut w = earth_world();
-    let z = w
-        .countries
-        .iter()
-        .find(|c| c.name == "Zanzibar")
-        .unwrap()
-        .id;
+    let z = w.countries.iter().find(|c| c.name == lead).unwrap().id;
     w.choose_nation(z).unwrap();
     let mut sim = Simulation::new(w);
     if active {
@@ -98,7 +97,7 @@ fn main() {
     let money = sim.world.total_money();
     let t = Instant::now();
     println!(
-        "Zanzibar player: {}",
+        "{lead} player: {}",
         if active {
             "active (scripted)"
         } else {
@@ -190,5 +189,11 @@ fn main() {
         for n in w.news.iter().rev().take(3) {
             println!("  news day {}: {}", n.day, n.text);
         }
+    }
+    if let Some(dir) = save {
+        let path = std::path::Path::new(&dir).join("checkpoint.json");
+        std::fs::create_dir_all(&dir).expect("save directory");
+        persistence::save_atomic(&path, &sim.world).expect("checkpoint saved");
+        println!("saved {}", path.display());
     }
 }
