@@ -2989,7 +2989,7 @@ fn tabs(screen: Screen) -> &'static [&'static str] {
         Screen::Military => &["Forces"],
         Screen::Technology => &["Capabilities"],
         Screen::Skills => &["Country upgrades"],
-        Screen::Rankings => &["Treasury", "Resources", "Exports", "Population", "Output"],
+        Screen::Rankings => &["Treasury", "Resources", "Exports", "Population", "GDP"],
     }
 }
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
