@@ -70,6 +70,8 @@ pub struct Land {
     /// Ring edges shared with another province, tagged `(a, b, same_owner)`.
     pub borders: Vec<Border>,
     foreign: BTreeSet<u16>,
+    relief_low: Vec2,
+    relief_cell: f32,
 }
 /// Presentation-only window of the East Africa coastal mask, in map units.
 fn inside_coast_window(p: &statecraft_sim::Province) -> bool {
@@ -186,8 +188,20 @@ impl Land {
                 }
             }
         }
+        let relief_low = islands
+            .iter()
+            .fold(Vec2::splat(f32::MAX), |lo, i| lo.min(i.low));
+        let relief_high = islands
+            .iter()
+            .fold(Vec2::splat(f32::MIN), |hi, i| hi.max(i.high));
+        let relief_extent = relief_high - relief_low;
+        let relief_cell = (relief_extent.x * relief_extent.y / 90_000.)
+            .sqrt()
+            .clamp(0.1, 0.3);
         let mut land = Self {
             frame,
+            relief_low,
+            relief_cell,
             islands,
             anchors: BTreeMap::new(),
             coast,
@@ -287,7 +301,28 @@ impl Land {
     /// Ground height: sea level at the coast, rising inland with real elevation plus
     /// hills. Relief is exaggerated for readability; it never affects the simulation.
     pub fn height(&self, p: Vec2) -> f32 {
-        self.natural_height(p)
+        // Match the triangles actually rendered, rather than the unsampled analytic
+        // hill function: otherwise thin roads disappear into coarse relief triangles.
+        if self.relief_cell <= 0. {
+            return self.natural_height(p);
+        }
+        let q = (p - self.relief_low) / self.relief_cell;
+        let base = q.floor();
+        let f = q - base;
+        let corners = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y]
+            .map(|d| self.relief_low + (base + d) * self.relief_cell);
+        if corners
+            .iter()
+            .any(|p| self.land_at(*p).is_none() || self.shore(*p) <= 0.025)
+        {
+            return GROUND;
+        }
+        let h = corners.map(|p| self.natural_height(p));
+        if f.x >= f.y {
+            h[0] * (1. - f.x) + h[1] * (f.x - f.y) + h[2] * f.y
+        } else {
+            h[0] * (1. - f.y) + h[2] * f.x + h[3] * (f.y - f.x)
+        }
     }
     pub fn natural_height(&self, p: Vec2) -> f32 {
         let fade = smooth_step(0.12, 1.0, self.shore(p));
@@ -1063,12 +1098,14 @@ fn terrain(
                 for x in 0..cols {
                     let p = lo + Vec2::new(x as f32, y as f32) * cell;
                     if land.shore(p) > 0.025 && land.land_at(p).is_some() {
-                        let h = land.height(p);
+                        let h = land.natural_height(p);
                         let e = cell * 0.5;
                         let n = Vec3::new(
-                            land.height(p - Vec2::X * e) - land.height(p + Vec2::X * e),
+                            land.natural_height(p - Vec2::X * e)
+                                - land.natural_height(p + Vec2::X * e),
                             e * 6.,
-                            land.height(p - Vec2::Y * e) - land.height(p + Vec2::Y * e),
+                            land.natural_height(p - Vec2::Y * e)
+                                - land.natural_height(p + Vec2::Y * e),
                         )
                         .normalize();
                         verts[y * cols + x] = Some(([p.x, h + 0.0015, p.y], n.to_array()));
