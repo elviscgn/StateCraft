@@ -678,6 +678,7 @@ pub fn control(
             let deposit = if !game.detail
                 && crate::earth::enabled(&game.sim.world)
                 && style.mode == 5
+                && rig.shown < 9.
             {
                 crate::earth::pick_resource(
                     &game.sim.world,
