@@ -39,7 +39,7 @@ const GOOD_ART: [(&str, &[u8]); 5] = [
 ];
 /// Fictional portrait studies keyed `portraits/<flag key>` (`meso_cariba`, not the
 /// art file's `meso-cariba`). They are visual studies, not named officeholders.
-const PORTRAITS: [(&str, &[u8]); 34] = [
+const PORTRAITS: [(&str, &[u8]); 35] = [
     (
         "portraits/albiora",
         include_bytes!("../../../assets/art/portraits/albiora-v1.png"),
@@ -176,6 +176,11 @@ const PORTRAITS: [(&str, &[u8]); 34] = [
         "portraits/zanzibar",
         include_bytes!("../../../assets/art/portraits/zanzibar-v1.png"),
     ),
+    // Supplied by the project owner: Zanzibar's economy adviser (unnamed).
+    (
+        "advisers/zanzibar",
+        include_bytes!("../../../assets/art/portraits/zanzibar-economy-v1.png"),
+    ),
 ];
 /// The item illustration bound to an implemented good. Bindings are explicit: the
 /// legacy Food and Tools art covers only those two goods, not every processed food
@@ -193,6 +198,10 @@ pub fn good_art(good: statecraft_sim::Good) -> &'static str {
 /// The portrait study for a country's flag key; absent keys draw nothing.
 pub fn portrait(flag: &str) -> String {
     format!("portraits/{flag}")
+}
+/// The economy adviser shown to a country's leader, where one has been supplied.
+pub fn adviser(flag: &str) -> String {
+    format!("advisers/{flag}")
 }
 
 fn image(bytes: &[u8], images: &mut Assets<Image>) -> Handle<Image> {

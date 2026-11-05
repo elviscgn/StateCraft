@@ -23,6 +23,10 @@ pub fn small_world() -> World {
         ai: i != 0,
         report: CountryReport::default(),
         society: Society::default(),
+        policy: Policy::default(),
+        army: Army::default(),
+        wage: 1_000,
+        month: Default::default(),
     })
     .collect();
     // Adjacent polygons share exact border coordinates. Coastline leaves wide ocean margins.
@@ -154,6 +158,7 @@ pub fn small_world() -> World {
                     last_batches: [0; INDUSTRY_COUNT],
                     energy_used: 0,
                     workers_used: 0,
+                    neglected: [0; INDUSTRY_COUNT],
                 }
             },
         )
@@ -228,6 +233,11 @@ pub fn small_world() -> World {
         },
         ledger: Ledger::default(),
         nation_chosen: false,
+        companies: vec![],
+        relations: vec![],
+        wars: vec![],
+        history: vec![],
+        news: vec![],
     }
 }
 

@@ -156,7 +156,13 @@ fn icon(
 }
 /// Full-colour artwork (goods illustrations, portrait studies): never tinted like the
 /// monochrome icons. A missing binding keeps the box so rows stay aligned.
-fn art(parent: &mut ChildSpawnerCommands, icons: &Icons, key: &str, width: f32, height: f32) {
+pub(crate) fn art(
+    parent: &mut ChildSpawnerCommands,
+    icons: &Icons,
+    key: &str,
+    width: f32,
+    height: f32,
+) {
     let mut node = parent.spawn(Node {
         width: px(width),
         height: px(height),
@@ -200,7 +206,7 @@ fn good_ledger(
             bold(p, value, 14., color);
         });
 }
-fn flag(parent: &mut ChildSpawnerCommands, icons: &Icons, key: &str, width: f32) {
+pub(crate) fn flag(parent: &mut ChildSpawnerCommands, icons: &Icons, key: &str, width: f32) {
     flag_for(parent, icons, key, width, u16::MAX);
 }
 pub(crate) fn flag_for(
@@ -238,7 +244,7 @@ fn line(parent: &mut ChildSpawnerCommands) {
         BackgroundColor(LINE),
     ));
 }
-fn section(parent: &mut ChildSpawnerCommands, title: &str, aside: Option<String>) {
+pub(crate) fn section(parent: &mut ChildSpawnerCommands, title: &str, aside: Option<String>) {
     parent
         .spawn(Node {
             width: percent(100),
@@ -1508,7 +1514,7 @@ pub fn label_buttons(
         }
     }
 }
-fn metric(
+pub(crate) fn metric(
     parent: &mut ChildSpawnerCommands,
     title: &str,
     value: String,
@@ -1541,7 +1547,7 @@ fn metric(
             });
         });
 }
-fn ledger(parent: &mut ChildSpawnerCommands, key: &str, value: String, color: Color) {
+pub(crate) fn ledger(parent: &mut ChildSpawnerCommands, key: &str, value: String, color: Color) {
     parent
         .spawn((
             Node {
@@ -1560,7 +1566,7 @@ fn ledger(parent: &mut ChildSpawnerCommands, key: &str, value: String, color: Co
             bold(p, value, 14., color);
         });
 }
-fn card(
+pub(crate) fn card(
     parent: &mut ChildSpawnerCommands,
     title: &str,
     detail: impl Into<String>,
@@ -1673,6 +1679,9 @@ fn province_rows(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
 }
 fn today(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Game) {
     let c = &w.countries[game.inspected_country().0 as usize];
+    if c.id == w.player() {
+        crate::play::adviser(parent, w, icons);
+    }
     let provinces: Vec<_> = w.provinces.iter().filter(|p| p.owner == c.id).collect();
     let installed: usize = provinces
         .iter()
@@ -2106,6 +2115,7 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
             .with_children(|right| {
                 if tab == 1 {
                     public_services(right, w, c);
+                    crate::play::policy(right, w, c);
                     return;
                 }
                 section(right, "Trade and goods", None);
@@ -2570,6 +2580,7 @@ fn markets(
                 );
             });
         });
+    crate::play::intelligence(parent, w, good);
 }
 fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Game) {
     if w.local_freight.is_some() && !w.provincial_campaign() {
@@ -2683,54 +2694,6 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
             13.,
             MUTED,
         );
-    }
-}
-fn companies(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
-    let c = &w.countries[game.inspected_country().0 as usize];
-    parent
-        .spawn((
-            Node {
-                height: px(70),
-                width: percent(100),
-                ..default()
-            },
-            BackgroundColor(CARD),
-        ))
-        .with_children(|row| {
-            metric(
-                row,
-                "Enterprise cash",
-                number(c.industry_cash),
-                &c.currency,
-                INK,
-            );
-            metric(row, "Wages paid", number(c.report.wages), &c.currency, INK);
-            metric(
-                row,
-                "Dividends",
-                number(c.report.dividends),
-                &c.currency,
-                POS,
-            );
-        });
-    section(parent, "National enterprise sector", None);
-    label(
-        parent,
-        "The current economy pools enterprise cash into one national account. Individual company ownership and company balance sheets are not yet modelled.",
-        14.,
-        INK2,
-    );
-    section(parent, "Installed production", None);
-    for i in Industry::ALL {
-        let count = w
-            .provinces
-            .iter()
-            .filter(|p| p.owner == c.id)
-            .map(|p| u32::from(p.industries[i.index()]))
-            .sum::<u32>();
-        if count > 0 {
-            ledger(parent, i.recipe().name, format!("{count} installed"), INK);
-        }
     }
 }
 fn progress(parent: &mut ChildSpawnerCommands, screen: Screen) {
@@ -3010,58 +2973,6 @@ fn rankings(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons
         MUTED,
     );
 }
-fn abroad(parent: &mut ChildSpawnerCommands, w: &World, screen: Screen, icons: &Icons) {
-    if screen == Screen::Military {
-        section(parent, "National forces", None);
-        label(
-            parent,
-            "Military formations, supplies and disputes are not yet part of the current simulation.",
-            14.,
-            INK2,
-        );
-        return;
-    }
-    section(
-        parent,
-        "Foreign nations",
-        Some(format!("{} countries", w.countries.len().saturating_sub(1))),
-    );
-    for c in w.countries.iter().filter(|c| c.id != w.player()) {
-        parent
-            .spawn((
-                Node {
-                    width: percent(100),
-                    height: px(46),
-                    align_items: AlignItems::Center,
-                    column_gap: px(12),
-                    border: UiRect::bottom(px(1)),
-                    ..default()
-                },
-                BorderColor::all(LINE),
-            ))
-            .with_children(|row| {
-                art(row, icons, &crate::icons::portrait(&c.flag), 32., 40.);
-                flag(row, icons, &c.flag, 28.);
-                row.spawn(Node {
-                    flex_grow: 1.,
-                    ..default()
-                })
-                .with_children(|name| {
-                    bold(name, &c.name, 14., INK);
-                });
-                label(
-                    row,
-                    if c.trade_open {
-                        "Open to trade"
-                    } else {
-                        "Borders closed"
-                    },
-                    13.,
-                    MUTED,
-                );
-            });
-    }
-}
 fn tabs(screen: Screen) -> &'static [&'static str] {
     match screen {
         Screen::Economy | Screen::Trade | Screen::Companies => &[
@@ -3074,17 +2985,11 @@ fn tabs(screen: Screen) -> &'static [&'static str] {
         ],
         Screen::Country => &["Overview", "Budget", "People", "Economy"],
         Screen::Provinces => &["Provinces"],
-        Screen::Diplomacy => &["Relations", "Blocs", "Claims"],
-        Screen::Military => &["Forces", "Supply", "Disputes"],
-        Screen::Technology => &["Research", "Priorities"],
+        Screen::Diplomacy => &["Relations", "News"],
+        Screen::Military => &["Forces"],
+        Screen::Technology => &["Capabilities"],
         Screen::Skills => &["Country upgrades"],
-        Screen::Rankings => &[
-            "Treasury",
-            "Resources",
-            "Exports",
-            "Population",
-            "Not yet tracked",
-        ],
+        Screen::Rankings => &["Treasury", "Resources", "Exports", "Population", "Output"],
     }
 }
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -3137,14 +3042,20 @@ pub fn workspace(
                                 1 => production(parent, w, &icons, &game),
                                 2 => markets(parent, w, &nav, &icons, &game),
                                 3 => trade(parent, w, &icons, &game),
-                                4 => companies(parent, w, &game),
+                                4 => crate::play::companies(parent, w, &game),
                                 _ => logistics(parent, w, &game),
                             },
                             Screen::Country => country(parent, w, nav.tab, &icons, &game),
                             Screen::Provinces => provinces(parent, w, &game),
-                            Screen::Skills | Screen::Technology => progress(parent, screen),
-                            Screen::Diplomacy | Screen::Military => {
-                                abroad(parent, w, screen, &icons)
+                            Screen::Skills => progress(parent, screen),
+                            Screen::Technology => crate::play::technology(parent, w),
+                            Screen::Diplomacy if nav.tab == 1 => crate::play::news(parent, w),
+                            Screen::Diplomacy => {
+                                crate::play::diplomacy(parent, w, &icons, &game.sim)
+                            }
+                            Screen::Military => crate::play::military(parent, w, &game.sim),
+                            Screen::Rankings if nav.tab == 4 => {
+                                crate::play::output_rankings(parent, w)
                             }
                             Screen::Rankings => rankings(parent, w, nav.tab, &icons, &game),
                         }
@@ -4395,14 +4306,11 @@ mod rankings_panel {
             .resource_mut::<Navigation>()
             .open_tab(Screen::Rankings, 4);
         app.update();
+        // Tab 4 ranks GDP from goods production, measured from recorded months.
         let text = texts(&mut app);
-        for (name, need) in UNTRACKED {
-            assert!(text.contains(name) && text.contains(need));
+        assert!(text.contains("GDP"), "{text}");
+        for c in &world.countries {
+            assert!(text.contains(&c.name), "GDP tab is missing {}", c.name);
         }
-        // Explanations only: no ranking table, money amount or share is shown.
-        assert!(
-            !text.contains("World leaderboard") && !text.contains('%'),
-            "{text}"
-        );
     }
 }

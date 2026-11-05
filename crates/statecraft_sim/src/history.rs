@@ -1,0 +1,102 @@
+//! Monthly market snapshots for charts and rankings.
+//!
+//! Every thirty days the world records each country's production and export
+//! tonnes and output value over the month, and the closing world prices. Nothing
+//! here feeds back into rules.
+use crate::*;
+use serde::{Deserialize, Serialize};
+
+pub const MONTH: u64 = 30;
+/// Fifty years of months; older snapshots are dropped first.
+pub const MAX_SNAPSHOTS: usize = 600;
+
+/// Production and exports accumulated over the current month.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tally {
+    pub produced: [u64; GOOD_COUNT],
+    pub exported: [u64; GOOD_COUNT],
+    /// Value of production at the day's world prices, in Crowns.
+    pub output: Money,
+    /// Output value less the recipe inputs it used, at the same prices: GDP from
+    /// goods production (services and construction are not counted).
+    #[serde(default)]
+    pub value_added: Money,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub day: u64,
+    pub prices: [Money; GOOD_COUNT],
+    /// Per country, in country order.
+    pub produced: Vec<[u64; GOOD_COUNT]>,
+    pub exported: Vec<[u64; GOOD_COUNT]>,
+    pub output: Vec<Money>,
+    #[serde(default)]
+    pub value_added: Vec<Money>,
+}
+
+#[allow(clippy::needless_range_loop)] // four arrays share the good index
+pub(crate) fn tally(w: &mut World) {
+    let prices = w.market.prices;
+    for p in &w.provinces {
+        let mut used: Money = 0;
+        for i in Industry::ALL {
+            let r = i.recipe();
+            for (g, q) in r.inputs.iter().enumerate() {
+                used += Money::from(p.last_batches[i.index()] * q) * prices[g];
+            }
+        }
+        w.countries[p.owner.0 as usize].month.value_added -= used;
+    }
+    for c in &mut w.countries {
+        for g in 0..GOOD_COUNT {
+            c.month.produced[g] += u64::from(c.report.produced[g]);
+            c.month.exported[g] += u64::from(c.report.exported[g]);
+            c.month.output += Money::from(c.report.produced[g]) * prices[g];
+            c.month.value_added += Money::from(c.report.produced[g]) * prices[g];
+        }
+    }
+}
+
+pub(crate) fn snapshot(w: &mut World) {
+    let snap = Snapshot {
+        day: w.day,
+        prices: w.market.prices,
+        produced: w.countries.iter().map(|c| c.month.produced).collect(),
+        exported: w.countries.iter().map(|c| c.month.exported).collect(),
+        output: w.countries.iter().map(|c| c.month.output).collect(),
+        value_added: w.countries.iter().map(|c| c.month.value_added).collect(),
+    };
+    for c in &mut w.countries {
+        c.month = Tally::default();
+    }
+    for co in &mut w.companies {
+        co.profit_last = co.profit_month;
+        co.profit_month = 0;
+    }
+    w.history.push(snap);
+    if w.history.len() > MAX_SNAPSHOTS {
+        w.history.remove(0);
+    }
+}
+
+/// Output value per year over the last twelve recorded months (fewer early on).
+pub fn yearly_output(w: &World, c: CountryId) -> Money {
+    let months = w.history.iter().rev().take(12);
+    let (sum, count) = months.fold((0, 0), |(s, n), m| {
+        (s + m.output.get(c.0 as usize).copied().unwrap_or(0), n + 1)
+    });
+    if count == 0 { 0 } else { sum * 12 / count }
+}
+
+/// GDP from goods production per year over the last twelve recorded months.
+pub fn yearly_gdp(w: &World, c: CountryId) -> Money {
+    let months = w.history.iter().rev().take(12);
+    let (sum, count) = months.fold((0, 0), |(s, n), m| {
+        (
+            s + m.value_added.get(c.0 as usize).copied().unwrap_or(0),
+            n + 1,
+        )
+    });
+    if count == 0 { 0 } else { sum * 12 / count }
+}

@@ -16,6 +16,7 @@ mod landscape;
 mod navigation;
 mod ocean;
 mod performance;
+mod play;
 mod props;
 mod region;
 mod runtime;
