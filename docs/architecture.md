@@ -254,3 +254,33 @@ anchors. Ground camera bounds and maximum distance apply to interactive input an
 still captures. Label priority is stable, with retained/new collision margins to
 reduce visibility oscillation. The dismissible World summary card is navigation
 state, independent of camera and economy.
+
+
+## Opt-in playable provincial chain
+
+The [native provincial slice](provincial-playable-slice.md) extends the existing
+local-freight campaign authority with native inventory/recipe/cargo inspection,
+manual dispatch, reversible corridor closure and material-backed paid expansion.
+It launches explicitly with `--provincial-slice --save-dir DIRECTORY` on the
+prototype geography. The default Earth campaign still uses the national daily
+phases above. Local checkpoints use `foundation-local-freight-4`; closed link
+indices persist without deleting routes or changing existing arrival obligations.
+All economic mutation remains in `statecraft_sim`. The native panel reads the
+saved authority and queues validated commands without touching scene/camera state.
+International matching and AI investment remain disabled in the restricted world;
+see the slice document for migration gaps and deliberately limited abstractions.
+
+
+## Inspection and leadership
+
+Selecting a province sets `Game::inspected_country()` to its owner. Country,
+province, production, markets, trade, enterprise and local-logistics inspectors
+read that country's state without calling `World::lead`. The panel subtitle names
+the inspected nation. The account bar and command actor remain the nation led.
+Foreign summaries expose inspection links directly; leading is a separate action.
+Province cycling follows the inspected country.
+Foreign inspectors hide trade policy, construction, dispatch and corridor controls.
+The simulation still validates all commands against the acting country. Inspection
+and opening panels preserve scene and camera; explicit framing/scene controls are
+separate. Native regressions exercise foreign rows, hidden operating controls and
+unchanged leadership, world state and camera.

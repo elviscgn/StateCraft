@@ -6,6 +6,7 @@ mod coast;
 mod construction;
 mod construction_ui;
 mod earth;
+mod earth_acceptance;
 mod ground;
 mod icons;
 mod input;
@@ -35,7 +36,7 @@ use std::time::Duration;
 fn main() {
     let options = Options::parse();
     let mut game = Game::open(&options);
-    if !options.smoke {
+    if !options.smoke || options.provincial_slice || options.earth_economy_smoke {
         game.detail = !options.world_view;
     }
     let mut rig = camera::Rig::for_world(&game.sim.world);
@@ -50,7 +51,9 @@ fn main() {
         rig.distance = distance;
     }
     let measure_run = options.measure;
-    let title = if options.peak_test {
+    let title = if options.provincial_slice {
+        "StateCraft · Experimental provincial chain"
+    } else if options.peak_test {
         "StateCraft · Peak Earth planning"
     } else if options.earth_smoke {
         "StateCraft · Earth validation"
@@ -63,6 +66,36 @@ fn main() {
     let mut navigation = navigation::Navigation::default();
     if options.capture_panel {
         navigation.open(navigation::Screen::Economy);
+    }
+    if options.provincial_slice {
+        navigation.open_tab(navigation::Screen::Economy, 5);
+    }
+    if let Some(screen) = &options.capture_screen {
+        use navigation::Screen;
+        match screen.as_str() {
+            "summary" => navigation.close(),
+            "country" => navigation.open(Screen::Country),
+            "budget" => navigation.open_tab(Screen::Country, 1),
+            "people" => navigation.open_tab(Screen::Country, 2),
+            "country-economy" => navigation.open_tab(Screen::Country, 3),
+            "diplomacy" => navigation.open(Screen::Diplomacy),
+            "military" => navigation.open(Screen::Military),
+            "technology" => navigation.open(Screen::Technology),
+            "skills" => navigation.open(Screen::Skills),
+            "provinces" => navigation.open(Screen::Provinces),
+            name => navigation.open_tab(
+                Screen::Economy,
+                match name {
+                    "economy" => 0,
+                    "production" => 1,
+                    "markets" => 2,
+                    "trade" => 3,
+                    "companies" => 4,
+                    "logistics" => 5,
+                    _ => unreachable!("validated capture screen"),
+                },
+            ),
+        }
     }
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb_u8(32, 32, 29)))
@@ -154,7 +187,7 @@ fn main() {
                 ui::label_buttons,
                 branding::refresh,
                 branding::typography,
-                smoke_test,
+                (smoke_test, provincial_smoke).chain(),
             )
                 .chain(),
         )
@@ -162,6 +195,7 @@ fn main() {
             Update,
             (ui::workspace, ui::scrolling).chain().after(ui::refresh),
         )
+        .add_systems(Update, earth_acceptance::run.after(ui::workspace))
         .add_systems(Update, measure.before(camera::control))
         .add_systems(Update, worldtiles::drift_world_clouds)
         .add_systems(

@@ -121,6 +121,7 @@ impl Layout {
         fs::rename(temp, path).map_err(|e| e.to_string())
     }
     pub fn load(path: &Path, w: &World) -> Self {
+        let checkpoint_path = path;
         let path = layout_path(path);
         for file in [&path, &path.with_extension("previous.json")] {
             let Ok(meta) = fs::metadata(file) else {
@@ -136,7 +137,12 @@ impl Layout {
                 continue;
             };
             if envelope.version == 1
-                && envelope.world_checksum == w.checksum()
+                && (envelope.world_checksum == w.checksum()
+                    || statecraft_sim::persistence::compatible_layout_checksum(
+                        checkpoint_path,
+                        w,
+                        envelope.world_checksum,
+                    ))
                 && envelope.layout.valid(w)
             {
                 return envelope.layout;

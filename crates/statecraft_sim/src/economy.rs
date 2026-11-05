@@ -20,6 +20,8 @@ struct Scratch {
     workers: Vec<u32>,
     population: Vec<u32>,
     local_population: Vec<u32>,
+    provincial_incoming: Vec<Inventory>,
+    provincial_targets: Vec<Inventory>,
     routes: Vec<Option<usize>>,
 }
 
@@ -55,8 +57,65 @@ impl Simulation {
     /// Commands apply between days. Player and AI call this same validated boundary.
     pub fn command(&mut self, command: Command) -> Result<(), String> {
         match command {
+            Command::SetAutoFreight { actor, enabled } => {
+                self.world
+                    .local_freight
+                    .as_mut()
+                    .ok_or("No provincial inventory")?
+                    .set_automatic(actor, enabled)?;
+            }
+
+            Command::SetLocalLink { actor, link, open } => {
+                self.world
+                    .local_freight
+                    .as_mut()
+                    .ok_or("Local logistics is not enabled")?
+                    .set_link_open(actor, link, open)?;
+            }
+            Command::UpgradeLocalLink { actor, link } => {
+                // A small direct-corridor expansion: paid immediately at endpoint A.
+                // No geometry, vehicles or automatic routing is implied.
+                let freight = self
+                    .world
+                    .local_freight
+                    .as_ref()
+                    .ok_or("Local logistics is not enabled")?;
+                let route = freight.owned_link(actor, link)?;
+                if route.capacity > 998 {
+                    return Err("Freight expansion limit reached".into());
+                }
+                let at = route.a;
+                let stock = freight
+                    .warehouses()
+                    .iter()
+                    .find(|w| w.province == at)
+                    .expect("endpoint")
+                    .stock;
+                let country = self
+                    .world
+                    .countries
+                    .get_mut(actor.0 as usize)
+                    .ok_or("Unknown country")?;
+                if country.treasury < 300
+                    || stock[Good::Steel.index()] < 2
+                    || stock[Good::Tools.index()] < 1
+                {
+                    return Err(
+                        "Expansion needs 300 credits, 2 steel and 1 tool at endpoint A".into(),
+                    );
+                }
+                country.treasury -= 300;
+                country.industry_cash += 300;
+                let freight = self.world.local_freight.as_mut().expect("local");
+                for (good, amount) in [(Good::Steel, 2), (Good::Tools, 1)] {
+                    freight.warehouse_mut(at).expect("endpoint").stock[good.index()] -= amount;
+                    self.world.ledger.construction[good.index()] += u64::from(amount);
+                }
+                freight.expand_link(link);
+            }
+
             Command::SetTrade { actor, open } => {
-                if self.world.local_freight.is_some() {
+                if self.world.local_freight.is_some() && !self.world.provincial_campaign() {
                     return Err(
                         "International trade is unavailable in the local logistics scenario".into(),
                     );
@@ -141,6 +200,22 @@ impl Simulation {
         good: Good,
         amount: u32,
     ) -> Result<(), String> {
+        if let Some(f) = &self.world.local_freight {
+            let warehouse = f
+                .warehouses()
+                .iter()
+                .find(|w| w.province == to)
+                .ok_or("Unknown destination")?;
+            if u64::from(warehouse.stock[good.index()])
+                + self.world.province_incoming(to, good)
+                + u64::from(amount)
+                > u64::from(warehouse.capacity)
+            {
+                return Err(
+                    "Destination storage reserved by domestic or international cargo".into(),
+                );
+            }
+        }
         self.world
             .local_freight
             .as_mut()
@@ -170,6 +245,7 @@ impl Simulation {
         if let Some(freight) = &mut self.world.local_freight {
             freight.step().expect("local logistics day limit");
         }
+        self.refresh_provincial_incoming();
         self.construct();
         self.plan_targets();
         self.working_capital();
@@ -183,13 +259,18 @@ impl Simulation {
             self.consume();
         }
         let market = Instant::now();
-        if self.world.local_freight.is_none() {
+        if self.world.local_freight.is_none() || self.world.provincial_campaign() {
+            if self.world.provincial_campaign() {
+                self.replenish_provinces();
+            }
             self.trade();
         }
         self.timings.market = market.elapsed();
         self.dividends();
         self.fiscal_budget();
-        if self.world.local_freight.is_none() && self.world.day.is_multiple_of(7) {
+        if (self.world.local_freight.is_none() || self.world.provincial_campaign())
+            && self.world.day.is_multiple_of(7)
+        {
             self.invest_ai();
         }
         self.timings.total = start.elapsed();
@@ -247,7 +328,17 @@ impl Simulation {
         // retain preserves order; existing contracts still arrive after borders close.
         world.shipments.retain(|s| {
             if s.arrives <= world.day {
-                world.countries[s.to.0 as usize].stock[s.good.index()] += s.amount;
+                if let Some(to) = s.to_province {
+                    world
+                        .local_freight
+                        .as_mut()
+                        .expect("provincial trade")
+                        .warehouse_mut(to)
+                        .expect("validated destination")
+                        .stock[s.good.index()] += s.amount;
+                } else {
+                    world.countries[s.to.0 as usize].stock[s.good.index()] += s.amount;
+                }
                 false
             } else {
                 self.scratch.incoming[s.to.0 as usize][s.good.index()] += s.amount;
@@ -278,6 +369,7 @@ impl Simulation {
 
     fn produce(&mut self) {
         // In local mode, national working targets are shared by every province.
+        let campaign = self.world.provincial_campaign();
         // Cargo is owned by the sender's country and is counted only once.
         self.scratch
             .local_committed
@@ -350,7 +442,11 @@ impl Simulation {
                         .expect("validated warehouse");
                     (
                         warehouse.stock[output]
-                            + f.incoming(p.id, r.output) as u32
+                            + if campaign {
+                                self.scratch.provincial_incoming[index][output]
+                            } else {
+                                f.incoming(p.id, r.output) as u32
+                            }
                             + self.scratch.local_output[index][output],
                         warehouse.capacity,
                     )
@@ -368,11 +464,17 @@ impl Simulation {
                 );
                 // Firms replenish working buffers and observable export orders, rather than
                 // spending their last wages filling a mine's store with unsaleable ore.
-                let operating_target = (self.scratch.targets[owner][output]
-                    + self.world.market.demand[output]
+                let operating_target = (if campaign {
+                    self.scratch.provincial_targets[index][output]
+                        + self.scratch.targets[owner][output]
+                } else {
+                    self.scratch.targets[owner][output]
+                } + self.world.market.demand[output]
                     + r.output_amount * 4)
                     .min(STOCK_CAPACITY);
-                let demand_committed = if freight.is_some() {
+                let demand_committed = if campaign {
+                    u64::from(committed)
+                } else if freight.is_some() {
                     self.scratch.local_committed[owner][output]
                 } else {
                     u64::from(committed)
@@ -562,6 +664,12 @@ impl Simulation {
 
     fn plan_targets(&mut self) {
         // Targets are working buffers, not promises of free imports or generated world demand.
+        self.scratch.provincial_targets = self
+            .world
+            .provinces
+            .iter()
+            .map(|p| self.world.province_target(p.id))
+            .collect();
         for c in &self.world.countries {
             let ci = c.id.0 as usize;
             let pop = self.scratch.population[ci];
@@ -577,28 +685,165 @@ impl Simulation {
         }
     }
 
+    fn refresh_provincial_incoming(&mut self) {
+        let n = self.world.provinces.len();
+        self.scratch.provincial_incoming.resize(n, [0; GOOD_COUNT]);
+        self.scratch.provincial_incoming.fill([0; GOOD_COUNT]);
+        if let Some(f) = &self.world.local_freight {
+            for c in f.cargo() {
+                self.scratch.provincial_incoming[c.to.0 as usize][c.good.index()] += c.quantity;
+            }
+        }
+        for s in &self.world.shipments {
+            if let Some(to) = s.to_province {
+                self.scratch.provincial_incoming[to.0 as usize][s.good.index()] += s.amount;
+            }
+        }
+    }
+    /// Deterministic standing warehouse orders. Buyers cannot consume inbound cargo;
+    /// every movement uses the ordinary path/capacity/reservation validator.
+    fn replenish_provinces(&mut self) {
+        let n = self.world.provinces.len();
+        for go in 0..GOOD_COUNT {
+            let good = Good::ALL[(go + self.world.day as usize) % GOOD_COUNT];
+            let g = good.index();
+            for offset in 0..n {
+                let to = ProvinceId(((offset + self.world.day as usize) % n) as u16);
+                let owner = self.world.provinces[to.0 as usize].owner;
+                if !self
+                    .world
+                    .local_freight
+                    .as_ref()
+                    .expect("campaign")
+                    .automatic(owner)
+                {
+                    continue;
+                }
+                let stock = self.world.province_stock(to)[g];
+                let mut need = self.scratch.provincial_targets[to.0 as usize][g]
+                    .saturating_sub(stock + self.scratch.provincial_incoming[to.0 as usize][g]);
+                if need == 0 {
+                    continue;
+                }
+                for so in 0..n {
+                    let from = ProvinceId(((so + self.world.day as usize) % n) as u16);
+                    if from == to || self.world.provinces[from.0 as usize].owner != owner {
+                        continue;
+                    }
+                    let available = self.world.province_stock(from)[g]
+                        .saturating_sub(self.scratch.provincial_targets[from.0 as usize][g]);
+                    if available == 0 {
+                        continue;
+                    }
+                    let f = self.world.local_freight.as_ref().expect("campaign");
+                    let Some(path) = f.path(owner, from, to) else {
+                        continue;
+                    };
+                    let capacity = path
+                        .iter()
+                        .map(|i| f.links()[*i].capacity - f.links()[*i].used)
+                        .min()
+                        .unwrap_or(0);
+                    let amount = need.min(available).min(capacity);
+                    if amount > 0 && self.dispatch_local(owner, from, to, good, amount).is_ok() {
+                        self.scratch.provincial_incoming[to.0 as usize][g] += amount;
+                        need -= amount;
+                    }
+                    if need == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    fn trade_provinces(
+        &self,
+        seller: usize,
+        buyer: usize,
+        good: usize,
+    ) -> Option<(ProvinceId, ProvinceId, u32, u32, u32)> {
+        let f = self.world.local_freight.as_ref()?;
+        let from = f
+            .warehouses()
+            .iter()
+            .filter(|w| w.owner.0 as usize == seller)
+            .max_by_key(|w| {
+                w.stock[good]
+                    .saturating_sub(self.scratch.provincial_targets[w.province.0 as usize][good])
+            })?;
+        let to = f
+            .warehouses()
+            .iter()
+            .filter(|w| w.owner.0 as usize == buyer)
+            .max_by_key(|w| {
+                self.scratch.provincial_targets[w.province.0 as usize][good].saturating_sub(
+                    w.stock[good] + self.scratch.provincial_incoming[w.province.0 as usize][good],
+                )
+            })?;
+        let available = from.stock[good]
+            .saturating_sub(self.scratch.provincial_targets[from.province.0 as usize][good]);
+        let committed =
+            to.stock[good] + self.scratch.provincial_incoming[to.province.0 as usize][good];
+        Some((
+            from.province,
+            to.province,
+            available,
+            self.scratch.provincial_targets[to.province.0 as usize][good].saturating_sub(committed),
+            to.capacity.saturating_sub(committed),
+        ))
+    }
     fn trade(&mut self) {
+        let campaign = self.world.provincial_campaign();
         let count = self.world.countries.len();
         let market = &mut self.world.market;
         market.supply.fill(0);
         market.demand.fill(0);
         market.traded.fill(0);
-        for (ci, c) in self.world.countries.iter().enumerate() {
-            if !c.trade_open {
-                continue;
+        if campaign {
+            self.scratch.bids.fill([0; GOOD_COUNT]);
+            self.scratch.offers.fill([0; GOOD_COUNT]);
+            for w in self
+                .world
+                .local_freight
+                .as_ref()
+                .expect("campaign")
+                .warehouses()
+            {
+                let ci = w.owner.0 as usize;
+                if !self.world.countries[ci].trade_open {
+                    continue;
+                }
+                for good in Good::ALL {
+                    let g = good.index();
+                    let target = self.scratch.provincial_targets[w.province.0 as usize][g];
+                    let bid = target.saturating_sub(
+                        w.stock[g] + self.scratch.provincial_incoming[w.province.0 as usize][g],
+                    );
+                    let offer = w.stock[g].saturating_sub(target);
+                    self.scratch.bids[ci][g] += bid;
+                    self.scratch.offers[ci][g] += offer;
+                    market.demand[g] += bid;
+                    market.supply[g] += offer;
+                }
             }
-            for g in Good::ALL {
-                let gi = g.index();
-                let target = self.scratch.targets[ci][gi].min(STOCK_CAPACITY / 2);
-                let available = c.stock[gi] + self.scratch.incoming[ci][gi];
-                let bid = target
-                    .saturating_sub(available)
-                    .min((c.industry_cash / market.prices[gi]).min(i64::from(u32::MAX)) as u32);
-                let offer = c.stock[gi].saturating_sub(target);
-                self.scratch.bids[ci][gi] = bid;
-                self.scratch.offers[ci][gi] = offer;
-                market.demand[gi] += bid;
-                market.supply[gi] += offer;
+        } else {
+            for (ci, c) in self.world.countries.iter().enumerate() {
+                if !c.trade_open {
+                    continue;
+                }
+                for g in Good::ALL {
+                    let gi = g.index();
+                    let target = self.scratch.targets[ci][gi].min(STOCK_CAPACITY / 2);
+                    let available = c.stock[gi] + self.scratch.incoming[ci][gi];
+                    let bid = target
+                        .saturating_sub(available)
+                        .min((c.industry_cash / market.prices[gi]).min(i64::from(u32::MAX)) as u32);
+                    let offer = c.stock[gi].saturating_sub(target);
+                    self.scratch.bids[ci][gi] = bid;
+                    self.scratch.offers[ci][gi] = offer;
+                    market.demand[gi] += bid;
+                    market.supply[gi] += offer;
+                }
             }
         }
         // Rotate goods and countries. Capacity is shared across all contracts on each route.
@@ -622,6 +867,32 @@ impl Simulation {
                     if !route.enabled {
                         continue;
                     }
+                    if self.world.shipments.len() >= 32768
+                        || self.world.day + u64::from(route.travel_days)
+                            > u64::from(crate::provincial_freight::MAX_DAY)
+                    {
+                        continue;
+                    }
+                    let provincial = if campaign {
+                        self.trade_provinces(seller, buyer, gi)
+                    } else {
+                        None
+                    };
+                    let (available, needed, space) = if campaign {
+                        let Some((_, _, available, needed, space)) = provincial else {
+                            continue;
+                        };
+                        (available, needed, space)
+                    } else {
+                        (
+                            u32::MAX,
+                            u32::MAX,
+                            STOCK_CAPACITY.saturating_sub(
+                                self.world.countries[buyer].stock[gi]
+                                    + self.scratch.incoming[buyer][gi],
+                            ),
+                        )
+                    };
                     let amount = self.scratch.bids[buyer][gi]
                         .min(self.scratch.offers[seller][gi])
                         .min(route.capacity - route.last_volume)
@@ -629,17 +900,18 @@ impl Simulation {
                             (self.world.countries[buyer].industry_cash / price)
                                 .min(i64::from(u32::MAX)) as u32,
                         )
-                        .min(STOCK_CAPACITY.saturating_sub(
-                            self.world.countries[buyer].stock[gi]
-                                + self.scratch.incoming[buyer][gi],
-                        ));
+                        .min(available)
+                        .min(needed)
+                        .min(space);
                     if amount == 0 {
                         continue;
                     }
                     let paid = Money::from(amount) * price;
                     let tax = paid / TAX_DIVISOR;
                     let seller_country = &mut self.world.countries[seller];
-                    seller_country.stock[gi] -= amount;
+                    if !campaign {
+                        seller_country.stock[gi] -= amount;
+                    }
                     seller_country.industry_cash += paid - tax;
                     seller_country.treasury += tax;
                     seller_country.report.tax += tax;
@@ -648,6 +920,8 @@ impl Simulation {
                     buyer_country.industry_cash -= paid;
                     buyer_country.report.imports += paid;
                     self.world.shipments.push(Shipment {
+                        from_province: provincial.map(|p| p.0),
+                        to_province: provincial.map(|p| p.1),
                         from: CountryId(seller as u16),
                         to: CountryId(buyer as u16),
                         route: route_index as u16,
@@ -656,6 +930,16 @@ impl Simulation {
                         departed: self.world.day,
                         arrives: self.world.day + u64::from(route.travel_days),
                     });
+                    if let Some((from, to, _, _, _)) = provincial {
+                        self.world
+                            .local_freight
+                            .as_mut()
+                            .expect("campaign")
+                            .warehouse_mut(from)
+                            .expect("seller")
+                            .stock[gi] -= amount;
+                        self.scratch.provincial_incoming[to.0 as usize][gi] += amount;
+                    }
                     self.world.routes[route_index].last_volume += amount;
                     self.scratch.incoming[buyer][gi] += amount;
                     self.scratch.bids[buyer][gi] -= amount;
@@ -764,13 +1048,20 @@ impl Simulation {
                             let r = i.recipe();
                             let g = r.output.index();
                             // Invest only into genuine national shortages with input/power access.
-                            let shortage = self.scratch.targets[ci][g]
-                                .saturating_sub(c.stock[g] + self.scratch.incoming[ci][g]);
+                            let stock = self.world.province_stock(p.id);
+                            let shortage = if self.world.provincial_campaign() {
+                                self.scratch.provincial_targets[p.id.0 as usize][g].saturating_sub(
+                                    stock[g] + self.scratch.provincial_incoming[p.id.0 as usize][g],
+                                )
+                            } else {
+                                self.scratch.targets[ci][g]
+                                    .saturating_sub(c.stock[g] + self.scratch.incoming[ci][g])
+                            };
                             let viable = r
                                 .inputs
                                 .iter()
                                 .enumerate()
-                                .all(|(g, input)| *input == 0 || c.stock[g] >= *input * 4);
+                                .all(|(g, input)| *input == 0 || stock[g] >= *input * 4);
                             if viable && p.energy_used + r.energy * 4 <= p.energy {
                                 Money::from(shortage.min(r.output_amount * 4))
                                     * self.world.market.prices[g]

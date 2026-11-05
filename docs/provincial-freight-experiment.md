@@ -1,5 +1,7 @@
 # Provincial freight experiment
 
+**Current native extension:** see [Playable provincial industrial chain](provincial-playable-slice.md) for the opt-in native scenario, corridor controls, ruleset 4 and verification. The sections below record the prerequisites and earlier experiments.
+
 In the restricted campaign integration, national production targets are shared
 across a country's warehouses. They count local stock, in-transit cargo and staged
 output, while each province still respects its own warehouse capacity. The target
@@ -52,7 +54,7 @@ or insolvent facilities pay no wages; internal dispatch does not charge freight.
 Opening balances are isolated scenario inputs, not imported campaign accounts.
 The original unfunded mode and checkpoints remain supported. Neither mode models
 sales, taxes, household purchases, construction or GDP. Dispatch remains an ownership-preserving
-internal transfer. Campaign production still uses national pooling; no live save
+internal transfer. Default campaign production still uses national pooling; no live save
 migration or integration is claimed for that wrapper. Its separate versioned checkpoint validates
 both the wrapped freight world and site owners, operating limits and daily markers.
 
@@ -104,8 +106,7 @@ accounts, and publishes local output after the production phase. Freight arrives
 before production on its scheduled day. `World::total_goods` includes local
 warehouses and cargo, and the existing campaign checkpoint validates them.
 
-This is an opt-in simulation integration, **not yet a playable campaign feature**:
-there is no native UI to activate it or issue local dispatch. To prevent national
+This is an opt-in simulation integration, **not a default campaign feature**. The isolated native slice now exposes local dispatch and paid construction; arbitrary live campaign migration is still unavailable. To prevent national
 stock consumers from bypassing transport, international trade and AI construction
 are disabled in this mode; trade commands and ownership changes are rejected.
 Paid player construction consumes materials physically present at the selected
@@ -118,7 +119,7 @@ and links are direct, scenario-provided and restricted to the freight model's
 limits. No freight charge, import destination policy, automatic
 routing or migration from an in-progress campaign is implemented. Legacy worlds
 omit the optional field, retain their old format and continue using national pools.
-Restricted local saves use the distinct `foundation-local-freight-3` ruleset so
+Restricted local saves now use the distinct `foundation-local-freight-4` ruleset so
 older versions reject them rather than silently dropping local stocks. The local
 scenario stops advancing at day 10,000,000, the freight model's limit.
 

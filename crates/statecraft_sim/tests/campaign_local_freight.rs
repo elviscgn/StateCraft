@@ -276,7 +276,7 @@ fn checkpoints_use_distinct_rulesets_and_stop_at_day_limit() {
     let world = local_world();
     let mut local: serde_json::Value =
         serde_json::from_str(&persistence::encode(&world).unwrap()).unwrap();
-    assert_eq!(local["ruleset"], "foundation-local-freight-3");
+    assert_eq!(local["ruleset"], "foundation-local-freight-4");
     local["ruleset"] = "foundation-local-freight-1".into();
     assert_eq!(persistence::decode(&local.to_string()).unwrap(), world);
     local["ruleset"] = "foundation-local-freight-2".into();

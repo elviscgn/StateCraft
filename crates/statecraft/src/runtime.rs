@@ -8,9 +8,11 @@ use std::{
 #[derive(Resource)]
 pub struct Options {
     pub peak_test: bool,
+    pub provincial_slice: bool,
     pub save: PathBuf,
     pub smoke: bool,
     pub earth_smoke: bool,
+    pub earth_economy_smoke: bool,
     pub capture: Option<PathBuf>,
     pub capture_size: [u32; 2],
     pub focus_country: Option<String>,
@@ -18,6 +20,7 @@ pub struct Options {
     pub light_theme: bool,
     pub capture_menu: bool,
     pub capture_panel: bool,
+    pub capture_screen: Option<String>,
     pub world_view: bool,
     /// Map-view camera for captures: east-west and north-south map units, distance.
     pub capture_view: Option<[f32; 3]>,
@@ -45,8 +48,10 @@ impl Options {
             .join("Library/Application Support/StateCraft/earth-checkpoint.json");
         let mut smoke = false;
         let mut peak_test = false;
+        let mut provincial_slice = false;
         let mut isolated = false;
         let mut earth_smoke = false;
+        let mut earth_economy_smoke = false;
         let mut capture = None;
         let mut capture_size = [1440, 900];
         let mut focus_country = None;
@@ -54,6 +59,7 @@ impl Options {
         let mut light_theme = false;
         let mut capture_menu = false;
         let mut capture_panel = false;
+        let mut capture_screen = None;
         let mut world_view = false;
         let mut capture_view = None;
         let mut capture_town = None;
@@ -68,7 +74,13 @@ impl Options {
                         .join("checkpoint.json")
                 }
                 "--smoke" => smoke = true,
+                "--provincial-slice" => provincial_slice = true,
                 "--peak-test" => peak_test = true,
+                "--earth-economy-smoke" => {
+                    smoke = true;
+                    earth_smoke = true;
+                    earth_economy_smoke = true;
+                }
                 "--earth-smoke" => {
                     smoke = true;
                     earth_smoke = true;
@@ -94,6 +106,32 @@ impl Options {
                     );
                 }
                 "--capture-panel" => capture_panel = true,
+                "--capture-screen" => {
+                    let screen = args.next().expect("--capture-screen needs a screen name");
+                    assert!(
+                        [
+                            "country",
+                            "budget",
+                            "people",
+                            "country-economy",
+                            "provinces",
+                            "economy",
+                            "production",
+                            "markets",
+                            "trade",
+                            "companies",
+                            "logistics",
+                            "summary",
+                            "diplomacy",
+                            "military",
+                            "technology",
+                            "skills"
+                        ]
+                        .contains(&screen.as_str()),
+                        "unknown capture screen"
+                    );
+                    capture_screen = Some(screen);
+                }
                 "--capture-town" => {
                     capture_town =
                         Some(args.next().expect("--capture-town needs a settlement name"))
@@ -124,7 +162,7 @@ impl Options {
                 }
                 "--help" => {
                     println!(
-                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel / two-finger scroll / pinch zoom\nLeft click select | left/right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene.\n--peak-test --save-dir DIRECTORY starts an isolated peak Earth planning fixture.\n--capture-town NAME frames a settlement; --capture-view X,Z,DISTANCE sets zoom."
+                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel / two-finger scroll / pinch zoom\nLeft click select | left/right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-economy-smoke --save-dir DIRECTORY validates Congo freight and Zanzibar imports on normal Earth.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene.\n--capture-screen NAME selects a review panel (country, budget, people, country-economy, provinces, economy, production, markets, trade, companies, logistics, diplomacy, military, technology, skills, summary).\n--provincial-slice --save-dir DIRECTORY opens the experimental physical chain.\n--peak-test --save-dir DIRECTORY starts an isolated peak Earth planning fixture.\n--capture-town NAME frames a settlement; --capture-view X,Z,DISTANCE sets zoom."
                     );
                     std::process::exit(0);
                 }
@@ -138,7 +176,20 @@ impl Options {
             !peak_test || (isolated && !smoke),
             "--peak-test requires --save-dir and cannot be combined with --smoke"
         );
+        assert!(
+            !provincial_slice || (isolated && !peak_test && !earth_smoke),
+            "--provincial-slice requires --save-dir and a separate scenario"
+        );
+        assert!(
+            !earth_economy_smoke || (isolated && !provincial_slice),
+            "Earth acceptance requires --save-dir and the normal Earth campaign"
+        );
+        if earth_economy_smoke && lead.is_none() {
+            lead = Some("Congo".into());
+        }
         Self {
+            earth_economy_smoke,
+            provincial_slice,
             peak_test,
             save,
             smoke,
@@ -148,6 +199,7 @@ impl Options {
             light_theme,
             capture_menu,
             capture_panel,
+            capture_screen,
             world_view,
             capture_view,
             capture_town,
@@ -170,7 +222,20 @@ pub struct Game {
 }
 impl Game {
     pub fn open(options: &Options) -> Self {
-        let (mut sim, notice) = if options.peak_test {
+        let (mut sim, notice) = if options.provincial_slice {
+            let world = if !options.smoke && options.save.exists() {
+                let world =
+                    persistence::load(&options.save).expect("valid isolated slice checkpoint");
+                assert!(
+                    world.local_freight.is_some(),
+                    "Slice directory contains a national campaign"
+                );
+                world
+            } else {
+                statecraft_sim::provincial_slice_world()
+            };
+            (Simulation::new(world), "Experimental provincial chain · Economy → Logistics. Build steel in Greenfold, tools in Westhaven; dispatch steel, then step two days. F5 saves.".into())
+        } else if options.peak_test {
             (Simulation::new(statecraft_sim::peak_earth_world()), "Peak Earth planning fixture · 1,000,000 people per settlement · authored maximum installed capacity. Real costs, shortages and conservation still apply.".into())
         } else if options.smoke {
             (
@@ -258,6 +323,10 @@ impl Game {
             scene_revision: 0,
         }
     }
+    /// Selection is an inspection context, independent of command authority.
+    pub fn inspected_country(&self) -> statecraft_sim::CountryId {
+        self.sim.world.provinces[self.selected.0 as usize].owner
+    }
     pub fn change(&mut self) {
         self.revision += 1;
     }
@@ -334,6 +403,10 @@ pub enum Action {
     FinishRoute,
     CancelTool,
     Trade,
+    LocalDispatch(ProvinceId, ProvinceId, statecraft_sim::Good, u32),
+    LocalLink(usize, bool),
+    ExpandLink(usize),
+    AutoFreight(bool),
     Save,
     Load,
 }
@@ -573,7 +646,7 @@ pub fn apply_intents(
                     .world
                     .provinces
                     .iter()
-                    .filter(|p| p.owner == game.sim.world.player())
+                    .filter(|p| p.owner == game.inspected_country())
                     .map(|p| p.id)
                     .collect();
                 if let Some(index) = provinces.iter().position(|id| *id == game.selected) {
@@ -698,13 +771,59 @@ pub fn apply_intents(
                     Err(error) => game.notice = error,
                 }
             }
+            Action::AutoFreight(enabled) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::SetAutoFreight { actor, enabled }) {
+                    Ok(()) => if enabled {
+                        "Automatic provincial replenishment enabled."
+                    } else {
+                        "Manual provincial dispatch selected. Existing cargo still arrives."
+                    }
+                    .into(),
+                    Err(e) => e,
+                };
+            }
+            Action::LocalDispatch(from, to, good, amount) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.dispatch_local(actor, from, to, good, amount) {
+                    Ok(()) => format!(
+                        "Dispatched {amount} t {}. Arrival is scheduled; stock is reserved.",
+                        good.name()
+                    ),
+                    Err(e) => e,
+                };
+            }
+            Action::LocalLink(link, open) => {
+                let actor = game.sim.world.player();
+                game.notice = match game
+                    .sim
+                    .command(Command::SetLocalLink { actor, link, open })
+                {
+                    Ok(()) => {
+                        "Connection updated. Cargo already dispatched keeps its arrival date."
+                            .into()
+                    }
+                    Err(e) => e,
+                };
+            }
+            Action::ExpandLink(link) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::UpgradeLocalLink { actor, link }) {
+                    Ok(()) => "Paid corridor expansion complete: +2 tonnes/day.".into(),
+                    Err(e) => e,
+                };
+            }
             Action::Trade => {
                 let player = game.sim.world.player();
                 let open = !game.sim.world.countries[player.0 as usize].trade_open;
-                let _ = game.sim.command(Command::SetTrade {
+                if let Err(e) = game.sim.command(Command::SetTrade {
                     actor: player,
                     open,
-                });
+                }) {
+                    game.notice = e;
+                    game.change();
+                    continue;
+                }
                 game.notice = if open {
                     "Borders open. Enterprises can place trade orders."
                 } else {
@@ -812,7 +931,7 @@ pub fn smoke_test(
     mut rig: ResMut<crate::camera::Rig>,
     mut last_stage: Local<Option<(u8, bool, bool)>>,
 ) {
-    if !options.smoke {
+    if !options.smoke || options.provincial_slice || options.earth_economy_smoke {
         return;
     }
     let status = (telemetry.smoke_stage, window.1.focused, game.detail);
@@ -1326,6 +1445,171 @@ pub fn measure(
         }
     }
 }
+/// Native vertical-slice acceptance runs through the same intents as panel buttons.
+#[allow(clippy::too_many_arguments)]
+pub fn provincial_smoke(
+    options: Res<Options>,
+    game: Res<Game>,
+    mut intents: ResMut<Intents>,
+    mut stage: Local<u8>,
+    mut started: Local<Option<Instant>>,
+    mut snapshot: Local<Option<statecraft_sim::World>>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+    mut redraw: MessageWriter<bevy::window::RequestRedraw>,
+) {
+    if !options.smoke || !options.provincial_slice {
+        return;
+    }
+    redraw.write(bevy::window::RequestRedraw);
+    let start = *started.get_or_insert_with(Instant::now);
+    if start.elapsed() < Duration::from_secs(8) {
+        return;
+    }
+    use statecraft_sim::{Good, persistence};
+    match *stage {
+        0 => intents.0.extend([
+            Action::Select(ProvinceId(1)),
+            Action::Build(Build::Industry(Industry::SteelWorks)),
+            Action::Select(ProvinceId(0)),
+            Action::Build(Build::Industry(Industry::ToolWorks)),
+            Action::Step,
+            Action::Step,
+            Action::Step,
+            Action::Step,
+            Action::Step,
+        ]),
+        1 => {
+            assert_eq!(game.sim.world.day, 5);
+            assert_eq!(
+                game.sim.world.provinces[0].last_batches[Industry::ToolWorks.index()],
+                0
+            );
+            intents.0.extend([
+                Action::LocalDispatch(ProvinceId(1), ProvinceId(0), Good::Steel, 2),
+                Action::Step,
+                Action::Save,
+            ]);
+        }
+        2 => {
+            assert_eq!(
+                game.sim.world.provinces[0].last_batches[Industry::ToolWorks.index()],
+                0
+            );
+            assert_eq!(
+                game.sim.world.local_freight.as_ref().unwrap().cargo().len(),
+                1
+            );
+            *snapshot = Some(game.sim.world.clone());
+            intents.0.extend([Action::Step, Action::Load]);
+        }
+        3 => {
+            assert_eq!(&game.sim.world, snapshot.as_ref().unwrap());
+            intents
+                .0
+                .extend([Action::LocalLink(0, false), Action::Step]);
+        }
+        4 => {
+            assert_eq!(
+                game.sim.world.provinces[0].last_batches[Industry::ToolWorks.index()],
+                1
+            );
+            intents.0.push(Action::Step);
+        }
+        5 => {
+            assert_eq!(
+                game.sim.world.provinces[0].last_batches[Industry::ToolWorks.index()],
+                0
+            );
+            intents.0.extend([
+                Action::LocalLink(0, true),
+                Action::ExpandLink(0),
+                Action::LocalDispatch(ProvinceId(1), ProvinceId(0), Good::Steel, 4),
+                Action::Step,
+                Action::Step,
+            ]);
+        }
+        6 => {
+            assert_eq!(
+                game.sim.world.local_freight.as_ref().unwrap().links()[0].capacity,
+                4
+            );
+            assert_eq!(
+                game.sim.world.provinces[0].last_batches[Industry::ToolWorks.index()],
+                2
+            );
+            persistence::validate(&game.sim.world).expect("native local checkpoint");
+            intents.0.extend([
+                Action::Panel(crate::navigation::Screen::Economy),
+                Action::Tab(5),
+                Action::Save,
+            ]);
+        }
+        _ => {
+            if start.elapsed() < Duration::from_secs(14) {
+                return;
+            }
+            if options.capture.is_some() {
+                if *stage == 7 {
+                    *stage = 8;
+                    commands
+                        .spawn(bevy::render::view::screenshot::Screenshot::primary_window())
+                        .observe(finish_provincial_capture);
+                }
+                return;
+            }
+            info!(
+                "STATECRAFT_PROVINCIAL_SMOKE_OK day={} checksum={:016x}",
+                game.sim.world.day,
+                game.sim.world.checksum()
+            );
+            exit.write(AppExit::Success);
+        }
+    }
+    *stage += 1;
+}
+
+fn finish_provincial_capture(
+    captured: On<bevy::render::view::screenshot::ScreenshotCaptured>,
+    options: Res<Options>,
+    game: Res<Game>,
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    mut redraw: MessageWriter<bevy::window::RequestRedraw>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let data = captured.image.data.as_ref().expect("native slice pixels");
+    if data
+        .chunks_exact(4)
+        .filter(|p| p[0] > 100 && p[1] > 100 && p[2] > 100)
+        .count()
+        <= 1000
+    {
+        assert!(
+            time.elapsed_secs() < 180.,
+            "native slice capture timed out without a visible frame"
+        );
+        redraw.write(bevy::window::RequestRedraw);
+        commands
+            .spawn(bevy::render::view::screenshot::Screenshot::primary_window())
+            .observe(finish_provincial_capture);
+        return;
+    }
+    captured
+        .image
+        .clone()
+        .try_into_dynamic()
+        .expect("PNG capture")
+        .save(options.capture.as_ref().expect("capture path"))
+        .expect("write slice capture");
+    info!(
+        "STATECRAFT_PROVINCIAL_SMOKE_OK day={} checksum={:016x}",
+        game.sim.world.day,
+        game.sim.world.checksum()
+    );
+    exit.write(AppExit::Success);
+}
+
 #[cfg(test)]
 mod panel_acceptance {
     use super::*;
@@ -1337,9 +1621,11 @@ mod panel_acceptance {
     fn every_panel_preserves_scene_camera_and_province_in_both_views() {
         let options = Options {
             peak_test: false,
+            provincial_slice: false,
             save: PathBuf::from("/tmp/statecraft-panel-test/checkpoint.json"),
             smoke: true,
             earth_smoke: false,
+            earth_economy_smoke: false,
             capture: None,
             capture_size: [1440, 900],
             focus_country: None,
@@ -1347,6 +1633,7 @@ mod panel_acceptance {
             light_theme: false,
             capture_menu: false,
             capture_panel: false,
+            capture_screen: None,
             world_view: false,
             capture_view: None,
             capture_town: None,
@@ -1406,5 +1693,35 @@ mod panel_acceptance {
             .push(Action::Select(selected));
         app.update();
         assert!(!app.world().resource::<Navigation>().summary_hidden);
+        let world_before = app.world().resource::<Game>().sim.world.clone();
+        let camera_before = *app.world().get::<Transform>(entity).unwrap();
+        let rig_before = app.world().resource::<Rig>().transform();
+        for action in [
+            Action::Select(ProvinceId(2)),
+            Action::Panel(Screen::Country),
+            Action::Panel(Screen::Provinces),
+            Action::Panel(Screen::Economy),
+            Action::Tab(5),
+        ] {
+            app.world_mut().resource_mut::<Intents>().0.push(action);
+            app.update();
+            assert_eq!(
+                app.world().resource::<Game>().inspected_country(),
+                statecraft_sim::CountryId(1)
+            );
+            assert_eq!(app.world().resource::<Game>().sim.world, world_before);
+            assert_eq!(
+                *app.world().get::<Transform>(entity).unwrap(),
+                camera_before
+            );
+            assert_eq!(app.world().resource::<Rig>().transform(), rig_before);
+        }
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::NextProvince(1));
+        app.update();
+        assert_eq!(app.world().resource::<Game>().selected, ProvinceId(3));
+        assert_eq!(app.world().resource::<Game>().sim.world, world_before);
     }
 }

@@ -69,6 +69,8 @@ fn refuses_to_allocate_while_paid_international_cargo_is_unresolved() {
     world.countries[1].stock[Good::Grain.index()] -= 1;
     world.routes[0].last_volume = 1;
     world.shipments.push(Shipment {
+        from_province: None,
+        to_province: None,
         from: CountryId(1),
         to: CountryId(0),
         route: 0,
