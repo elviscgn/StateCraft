@@ -50,7 +50,7 @@ fn plan_bridges(land: &Land) -> Vec<Bridge> {
     out
 }
 /// Fraction of a ring of probe points around `c` that is wet or off land.
-fn spoilage(land: &Land, c: Vec2, reach: f32) -> f32 {
+fn spoilage(land: &Land, c: Vec2, reach: f32, owner: statecraft_sim::CountryId) -> f32 {
     let mut bad = 0;
     let mut total = 0;
     for ring in [0.4_f32, 0.8, 1.2] {
@@ -58,7 +58,7 @@ fn spoilage(land: &Land, c: Vec2, reach: f32) -> f32 {
             let a = k as f32 / 12. * std::f32::consts::TAU;
             let p = c + Vec2::new(a.cos(), a.sin()) * reach * ring;
             total += 1;
-            if !dry(land, p) {
+            if !dry(land, p) || !land.belongs(p, owner) {
                 bad += 1;
             }
         }
@@ -71,7 +71,7 @@ fn relocate(land: &mut Land) {
     for i in 0..land.towns.len() {
         let t = land.towns[i];
         let reach = t.reach();
-        let mut best = (spoilage(land, t.centre, reach), 0., t.centre);
+        let mut best = (spoilage(land, t.centre, reach, t.owner), 0., t.centre);
         for step in 1..=10 {
             let r = step as f32 * 0.14;
             for k in 0..16 {
@@ -80,9 +80,9 @@ fn relocate(land: &mut Land) {
                 if land.land_at(c) != Some(t.province) || !dry(land, c) {
                     continue;
                 }
-                let score = spoilage(land, c, reach) + r * 0.08;
+                let score = spoilage(land, c, reach, t.owner) + r * 0.08;
                 if score < best.0 + best.1 {
-                    best = (spoilage(land, c, reach), r * 0.08, c);
+                    best = (spoilage(land, c, reach, t.owner), r * 0.08, c);
                 }
             }
             if best.0 + best.1 < 0.04 {
@@ -182,7 +182,10 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
             Vec2::new(-0.5, 0.5),
         ]
         .into_iter()
-        .all(|q| dry(land, at + (dir * q.x + dir.perp() * q.y) * CELL))
+        .all(|q| {
+            let p = at + (dir * q.x + dir.perp() * q.y) * CELL;
+            dry(land, p) && land.belongs(p, town.owner)
+        })
     };
     let mut candidates = BTreeSet::new();
     for z in -r..=r {
@@ -273,7 +276,10 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
             Vec2::new(0.038, 0.038),
         ]
         .map(|q| at + front * q.x + front.perp() * q.y);
-        if footprint.iter().any(|p| !dry(land, *p)) {
+        if footprint
+            .iter()
+            .any(|p| !dry(land, *p) || !land.belongs(*p, town.owner))
+        {
             continue;
         }
         let base = footprint

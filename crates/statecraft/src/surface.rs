@@ -192,13 +192,14 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
         );
     }
     // Snow follows real elevation and latitude, never the decorative hills.
-    let snow = smooth(2900., 4300., b.height + 400. * (noise(p * 9.) - 0.5))
-        .max(smooth(64., 76., lat.abs() as f32) * 0.8);
+    let snow = (smooth(2900., 4300., b.height + 400. * (noise(p * 9.) - 0.5))
+        * smooth(0.25, 0.45, rise))
+    .max(smooth(64., 76., lat.abs() as f32) * 0.8);
     color = mix(color, [0.93, 0.95, 0.98], snow);
     // Built-up ground under towns, so villages read as places from far away.
     for t in &land.towns {
         let d = p.distance(t.centre) / t.reach();
-        if d < 1. {
+        if d < 1. && land.belongs(p, t.owner) {
             let n = 0.85 + 0.3 * noise(p * 30.);
             color = mix(color, [0.58 * n, 0.52 * n, 0.40 * n], (1. - d * d) * 0.65);
         }

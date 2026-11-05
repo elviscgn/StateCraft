@@ -855,6 +855,9 @@ pub fn visuals(
                         for y in 0..4 {
                             for x in 0..4 {
                                 let p = at + Vec2::new(x as f32 - 1.5, y as f32 - 1.5) * 0.09;
+                                if !land.belongs(p, w.player()) || land.wet(p) {
+                                    continue;
+                                }
                                 models.get("wheat").spawn(
                                     root,
                                     Transform::from_xyz(p.x, land.height(p) + 0.01, p.y)
