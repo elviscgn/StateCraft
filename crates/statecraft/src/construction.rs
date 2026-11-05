@@ -397,6 +397,11 @@ pub fn setup(mut commands: Commands, game: Res<Game>, options: Res<Options>) {
 #[allow(clippy::too_many_arguments)]
 pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Construction>) {
     let w = &game.sim.world;
+    // Layout reconciliation uses the player's national coordinate frame.
+    // Inspecting a foreign country must never relocate the player's facilities.
+    if game.ground_country != w.player() || land.viewed != Some(w.player()) {
+        return;
+    }
     let signature: Vec<_> = w
         .provinces
         .iter()
@@ -493,7 +498,7 @@ pub fn pointer(
     mut state: ResMut<Construction>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
 ) {
-    if options.still() || !game.detail {
+    if options.still() || !game.detail || game.ground_country != game.sim.world.player() {
         return;
     }
     let Some(screen) = window.cursor_position() else {
