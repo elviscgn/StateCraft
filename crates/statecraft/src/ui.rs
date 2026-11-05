@@ -3445,7 +3445,7 @@ fn world_summary(
         None,
         None,
     );
-    if c.id != w.player() {
+    if c.id != w.player() && !w.nation_chosen {
         control(
             parent,
             "Lead this nation",
@@ -3454,6 +3454,16 @@ fn world_summary(
             Style::Ghost,
             None,
             None,
+        );
+    } else if c.id != w.player() {
+        label(
+            parent,
+            format!(
+                "You lead {} for this game.",
+                w.countries[w.player().0 as usize].name
+            ),
+            12.,
+            MUTED,
         );
     } else {
         control(

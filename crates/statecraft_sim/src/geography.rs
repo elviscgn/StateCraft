@@ -238,6 +238,19 @@ impl World {
         }
         Ok(())
     }
+    /// The player's nation choice: allowed once per game, then locked. `lead` stays the
+    /// unrestricted data operation for tools, tests and scenario setup.
+    pub fn choose_nation(&mut self, country: CountryId) -> Result<(), String> {
+        if self.nation_chosen && country != self.player() {
+            return Err(format!(
+                "You lead {} for this whole game; a nation is chosen once.",
+                self.countries[self.player().0 as usize].name
+            ));
+        }
+        self.lead(country)?;
+        self.nation_chosen = true;
+        Ok(())
+    }
     /// Ownership changes never replace geography, capital, population or inventory.
     /// Diplomatic/war validation belongs in future commands, not this data operation.
     pub fn assign_owner(&mut self, province: ProvinceId, owner: CountryId) -> Result<(), String> {

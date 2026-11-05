@@ -35,6 +35,14 @@ pub struct Town {
 pub fn lots_for(people: u64) -> usize {
     ((people as f32 / 1000.).sqrt() * 2.2).clamp(8., 320.) as usize
 }
+/// The nation the player leads, when it starts undeveloped (tier 0): its Ground shows
+/// only a small capital town and villages, with no harbour, rail or bases, so the
+/// player builds the country up from near nothing. People and accounts are unchanged.
+pub fn frontier(w: &statecraft_sim::World, country: CountryId) -> bool {
+    country == w.player()
+        && statecraft_sim::development::profile(&w.countries[country.0 as usize].name)
+            .is_some_and(|p| p.tier() == 0)
+}
 /// Villages a rural settlement is drawn as, and each village's lots.
 pub fn villages_for(people: u64) -> (usize, usize) {
     let villages = (1 + people / 1_000_000).min(3) as usize;
@@ -342,7 +350,10 @@ impl Land {
                 arid: crate::towns::arid(s.position[0] as f32 / 25., -(s.position[1] as f32) / 25.),
                 lat: -(s.position[1] as f32) / 25.,
             };
-            if !s.rural {
+            if frontier(w, owner) && base.capital {
+                // An undeveloped player nation's capital is a small market town.
+                towns.push(Town { count: 12, ..base });
+            } else if !s.rural && !frontier(w, owner) {
                 towns.push(base);
             } else if s.population > 0 {
                 rural.push((s, base));

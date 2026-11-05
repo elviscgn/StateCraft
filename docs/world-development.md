@@ -83,6 +83,11 @@ The rules run once while the Earth world is built, and they use integers only:
 **Zanzibar**, the default player, starts as a near-blank slate: 2.2 million people,
 one farm and one food works level for subsistence, no mines, factories or grid, and
 the original 8,000 Crown treasury. It imports tools by sea at high prices.
+While the player leads an undeveloped (tier 0) nation, its Ground is drawn as a
+small capital market town and villages, with no decorative harbour, rail, mines or
+bases (`ground::frontier`). Only what the player commissions appears. A nation is
+chosen once per game (`World::choose_nation`, saved as `nation_chosen`); later
+attempts to lead another nation are refused.
 
 ### Calibration result
 
