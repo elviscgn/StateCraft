@@ -69,6 +69,88 @@ pub fn resource_name(kind: ResourceType) -> &'static str {
     }
 }
 
+/// Add up the visible deposits for each commodity within a province. We exclude
+/// undiscovered occurrences so a map does not reveal hidden information.
+pub fn province_resource_totals(world: &World, province: ProvinceId) -> Vec<(ResourceType, u64)> {
+    let mut totals: Vec<(ResourceType, u64)> = Vec::new();
+    for deposit in world.deposits.iter().filter(|d| {
+        d.province == province
+            && d.quantity > 0
+            && d.discovery != statecraft_sim::natural::DiscoveryState::Undiscovered
+    }) {
+        if let Some((_, amount)) = totals
+            .iter_mut()
+            .find(|(kind, _)| *kind == deposit.resource_type)
+        {
+            *amount = amount.saturating_add(deposit.quantity);
+        } else {
+            totals.push((deposit.resource_type, deposit.quantity));
+        }
+    }
+    totals.sort_by(|a, b| b.1.cmp(&a.1).then(resource_name(a.0).cmp(resource_name(b.0))));
+    totals
+}
+
+/// Convert physical deposit locations to a *thematic* province coverage map.
+/// Strength is relative to the richest province for the same commodity, so
+/// differently measured resources (oil, gold, copper, etc.) are not compared
+/// as though their raw tonnages had a common strategic value.
+pub fn resource_coverage(
+    world: &World,
+    filter: Option<ResourceType>,
+) -> Vec<Option<(ResourceType, f32)>> {
+    let grouped: Vec<_> = world
+        .provinces
+        .iter()
+        .map(|p| province_resource_totals(world, p.id))
+        .collect();
+    let mut maxima: Vec<(ResourceType, u64)> = Vec::new();
+    for deposits in &grouped {
+        for (kind, amount) in deposits {
+            if let Some((_, highest)) = maxima.iter_mut().find(|(k, _)| k == kind) {
+                *highest = (*highest).max(*amount);
+            } else {
+                maxima.push((*kind, *amount));
+            }
+        }
+    }
+    grouped
+        .iter()
+        .map(|deposits| {
+            let mut strongest: Option<(ResourceType, f32, u64)> = None;
+            for (kind, amount) in deposits {
+                if filter.is_some_and(|f| f != *kind) {
+                    continue;
+                }
+                let max = maxima.iter().find(|(k, _)| k == kind).map_or(1, |(_, n)| *n);
+                let strength = (*amount as f64 / max.max(1) as f64) as f32;
+                if strongest.is_none_or(|(_, score, total)| {
+                    strength > score || (strength == score && *amount > total)
+                }) {
+                    strongest = Some((*kind, strength, *amount));
+                }
+            }
+            strongest.map(|(kind, strength, _)| (kind, strength))
+        })
+        .collect()
+}
+
+fn resource_province_color(coverage: Option<(ResourceType, f32)>) -> Color {
+    match coverage {
+        None => Color::srgba(0.16, 0.19, 0.21, 0.78),
+        Some((kind, relative)) => {
+            let source = resource_color(kind).to_srgba();
+            let intensity = 0.24 + 0.76 * relative.clamp(0., 1.).sqrt();
+            Color::srgba(
+                0.16 * (1. - intensity) + source.red * intensity,
+                0.19 * (1. - intensity) + source.green * intensity,
+                0.21 * (1. - intensity) + source.blue * intensity,
+                0.86,
+            )
+        }
+    }
+}
+
 /// Find the closest visible marker under a World-map click. The site is selected
 /// using a screen-relative hit radius, independent of the currently led nation.
 pub fn pick_resource(
