@@ -217,6 +217,8 @@ pub struct Game {
     pub selected: ProvinceId,
     /// Country currently shown on the physical ground; does not grant command authority.
     pub ground_country: statecraft_sim::CountryId,
+    /// Resource marker selected for map inspection, never an economic command.
+    pub selected_deposit: Option<usize>,
     pub detail: bool,
     pub notice: String,
     pub revision: u64,
@@ -321,6 +323,7 @@ impl Game {
             sim,
             selected,
             ground_country,
+            selected_deposit: None,
             detail: false,
             notice,
             revision: 0,
@@ -377,6 +380,8 @@ pub enum Action {
     DismissCountry,
     GroundBuild(u8),
     MapMode(u8),
+    ResourceFilter(Option<statecraft_sim::natural::ResourceType>),
+    SelectDeposit(usize),
     Zoom(i8),
     WorldOverview,
     Activity,
@@ -604,6 +609,18 @@ pub fn apply_intents(
             }
             Action::MapMode(mode) => {
                 style.mode = mode;
+                game.selected_deposit = None;
+            }
+            Action::ResourceFilter(filter) => {
+                style.resource_filter = filter;
+                game.selected_deposit = None;
+            }
+            Action::SelectDeposit(index) => {
+                if let Some(deposit) = game.sim.world.deposits.get(index) {
+                    game.selected = deposit.province;
+                    game.selected_deposit = Some(index);
+                    navigation.summary_hidden = false;
+                }
             }
             Action::WorldOverview => {
                 game.detail = false;
@@ -725,6 +742,7 @@ pub fn apply_intents(
             }
             Action::Select(id) => {
                 navigation.summary_hidden = false;
+                game.selected_deposit = None;
                 if (id.0 as usize) < game.sim.world.provinces.len() {
                     game.selected = id;
                 }
@@ -908,6 +926,7 @@ pub fn apply_intents(
                             game.selected = ProvinceId(0);
                         }
                         game.ground_country = game.sim.world.player();
+                        game.selected_deposit = None;
                         game.scene_revision += 1;
                         if game.detail {
                             rig.focus(&game);
