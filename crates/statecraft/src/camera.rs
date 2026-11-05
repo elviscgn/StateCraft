@@ -381,6 +381,7 @@ pub fn control(
     land: Res<crate::ground::Land>,
     mut rig: ResMut<Rig>,
     game: Res<Game>,
+    style: Res<crate::landscape::MapStyle>,
     mut intents: ResMut<Intents>,
     mut pacing: ResMut<WinitSettings>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
@@ -674,7 +675,23 @@ pub fn control(
                     })
                     .map(|p| p.id)
             };
-            if let Some(id) = selected {
+            let deposit = if !game.detail
+                && crate::earth::enabled(&game.sim.world)
+                && style.mode == 5
+            {
+                crate::earth::pick_resource(
+                    &game.sim.world,
+                    Vec2::new(hit.x, hit.z),
+                    rig.shown.max(0.1),
+                    style.resource_filter,
+                )
+            } else {
+                None
+            };
+            if let Some(index) = deposit {
+                intents.0.push(Action::SelectDeposit(index));
+                redraw.write(bevy::window::RequestRedraw);
+            } else if let Some(id) = selected {
                 intents.0.push(Action::Select(id));
                 redraw.write(bevy::window::RequestRedraw);
             }
