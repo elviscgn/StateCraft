@@ -1053,7 +1053,9 @@ pub fn visuals(
         cache.draft_kind = state.tool;
     }
     for (_, _, mut visible) in &mut roots {
-        visible.set_if_neq(if game.detail {
+        // Private construction layouts are defined in the led nation's frame.
+        // Never display them over a foreign country being inspected.
+        visible.set_if_neq(if game.detail && game.ground_country == w.player() {
             Visibility::Inherited
         } else {
             Visibility::Hidden
