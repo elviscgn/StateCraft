@@ -398,6 +398,8 @@ fn damaged_saves_reject_versions_references_negative_money_and_overbooked_cargo(
     let mut broken = sim.world.clone();
     broken.countries[0].stock[3] = STOCK_CAPACITY;
     broken.shipments.push(Shipment {
+        from_province: None,
+        to_province: None,
         from: CountryId(1),
         to: PLAYER,
         route: 0,

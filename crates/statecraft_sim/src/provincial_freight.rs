@@ -37,6 +37,8 @@ pub struct Cargo {
     pub quantity: u32,
     pub departed: u32,
     pub arrival: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<usize>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -46,6 +48,12 @@ pub struct FreightWorld {
     warehouses: Vec<Warehouse>,
     links: Vec<Link>,
     cargo: Vec<Cargo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    closed_links: Vec<usize>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    campaign: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    manual_countries: Vec<CountryId>,
 }
 
 impl FreightWorld {
@@ -57,6 +65,9 @@ impl FreightWorld {
             warehouses,
             links,
             cargo: vec![],
+            closed_links: vec![],
+            campaign: false,
+            manual_countries: vec![],
         };
         world.validate()?;
         Ok(world)
@@ -73,15 +84,216 @@ impl FreightWorld {
     pub fn cargo(&self) -> &[Cargo] {
         &self.cargo
     }
+    pub fn link_open(&self, index: usize) -> bool {
+        index < self.links.len() && !self.closed_links.contains(&index)
+    }
+    pub(crate) fn owned_link(&self, actor: CountryId, index: usize) -> Result<&Link, String> {
+        let link = self.links.get(index).ok_or("Unknown freight link")?;
+        if [link.a, link.b].iter().any(|p| {
+            self.warehouses[self.warehouse(*p).expect("validated endpoint")].owner != actor
+        }) {
+            return Err("Both link endpoints must belong to actor".into());
+        }
+        Ok(link)
+    }
+    /// Closing stops new departures; existing contracts retain their arrival dates.
+    pub fn set_link_open(
+        &mut self,
+        actor: CountryId,
+        index: usize,
+        open: bool,
+    ) -> Result<(), String> {
+        self.owned_link(actor, index)?;
+        self.closed_links.retain(|i| *i != index);
+        if !open {
+            self.closed_links.push(index);
+            self.closed_links.sort_unstable();
+        }
+        Ok(())
+    }
+    pub(crate) fn expand_link(&mut self, index: usize) {
+        self.links[index].capacity += 2;
+    }
     fn warehouse(&self, id: ProvinceId) -> Option<usize> {
-        self.warehouses.iter().position(|w| w.province == id)
+        if self
+            .warehouses
+            .get(id.0 as usize)
+            .is_some_and(|w| w.province == id)
+        {
+            Some(id.0 as usize)
+        } else {
+            self.warehouses.iter().position(|w| w.province == id)
+        }
+    }
+    pub fn campaign(&self) -> bool {
+        self.campaign
+    }
+    pub(crate) fn activate_campaign(&mut self, day: u32) {
+        self.campaign = true;
+        self.day = day;
+    }
+    pub fn automatic(&self, actor: CountryId) -> bool {
+        !self.manual_countries.contains(&actor)
+    }
+    pub(crate) fn set_automatic(&mut self, actor: CountryId, enabled: bool) -> Result<(), String> {
+        if !self.campaign || !self.warehouses.iter().any(|w| w.owner == actor) {
+            return Err("No provincial economy for actor".into());
+        }
+        self.manual_countries.retain(|c| *c != actor);
+        if !enabled {
+            self.manual_countries.push(actor);
+            self.manual_countries.sort_by_key(|c| c.0);
+        }
+        Ok(())
+    }
+    pub(crate) fn change_owner(
+        &mut self,
+        province: ProvinceId,
+        owner: CountryId,
+    ) -> Result<(), String> {
+        if !self.campaign
+            || self.cargo.iter().any(|c| {
+                c.from == province
+                    || c.to == province
+                    || c.path
+                        .iter()
+                        .any(|i| self.links[*i].a == province || self.links[*i].b == province)
+            })
+        {
+            return Err("Ownership change has outstanding freight obligations".into());
+        }
+        self.warehouse_mut(province)
+            .ok_or("Unknown warehouse")?
+            .owner = owner;
+        for (i, link) in self.links.iter().enumerate() {
+            if (link.a == province || link.b == province) && !self.closed_links.contains(&i) {
+                self.closed_links.push(i);
+            }
+        }
+        self.closed_links.sort_unstable();
+        self.manual_countries
+            .retain(|c| self.warehouses.iter().any(|w| w.owner == *c));
+        Ok(())
+    }
+    /// Stable breadth-first corridors. All edge throughput is reserved at departure;
+    /// delivery takes the sum of edge travel days. No individual vehicles are simulated.
+    pub fn path(&self, actor: CountryId, from: ProvinceId, to: ProvinceId) -> Option<Vec<usize>> {
+        let src = self.warehouse(from)?;
+        let dst = self.warehouse(to)?;
+        if src == dst || self.warehouses[src].owner != actor || self.warehouses[dst].owner != actor
+        {
+            return None;
+        }
+        let mut edges = vec![Vec::new(); self.warehouses.len()];
+        for (i, l) in self.links.iter().enumerate() {
+            if !self.link_open(i) || l.used >= l.capacity {
+                continue;
+            }
+            let a = self.warehouse(l.a)?;
+            let b = self.warehouse(l.b)?;
+            if self.warehouses[a].owner == actor && self.warehouses[b].owner == actor {
+                edges[a].push((b, i));
+                edges[b].push((a, i));
+            }
+        }
+        let mut previous = vec![None; edges.len()];
+        let mut queue = std::collections::VecDeque::from([src]);
+        previous[src] = Some((src, usize::MAX));
+        while let Some(at) = queue.pop_front() {
+            if at == dst {
+                break;
+            }
+            for &(next, link) in &edges[at] {
+                if previous[next].is_none() {
+                    previous[next] = Some((at, link));
+                    queue.push_back(next);
+                }
+            }
+        }
+        previous[dst]?;
+        let mut path = vec![];
+        let mut at = dst;
+        while at != src {
+            let (prev, link) = previous[at]?;
+            path.push(link);
+            at = prev;
+        }
+        path.reverse();
+        Some(path)
+    }
+    pub(crate) fn dispatch_path(
+        &mut self,
+        actor: CountryId,
+        from: ProvinceId,
+        to: ProvinceId,
+        good: Good,
+        quantity: u32,
+        path: Vec<usize>,
+    ) -> Result<(), String> {
+        let src = self.warehouse(from).ok_or("Unknown source")?;
+        let dst = self.warehouse(to).ok_or("Unknown destination")?;
+        if path.is_empty() || path.len() > self.links.len() || from == to {
+            return Err("Invalid freight path".into());
+        }
+        let mut at = from;
+        let mut days = 0;
+        for (position, &index) in path.iter().enumerate() {
+            let l = self.owned_link(actor, index)?;
+            if path[..position].contains(&index)
+                || !self.link_open(index)
+                || quantity > l.capacity - l.used
+            {
+                return Err("Closed or congested corridor".into());
+            }
+            at = if l.a == at {
+                l.b
+            } else if l.b == at {
+                l.a
+            } else {
+                return Err("Disconnected path".into());
+            };
+            days += l.travel_days;
+        }
+        let arrival = self
+            .day
+            .checked_add(days)
+            .filter(|d| *d <= MAX_DAY)
+            .ok_or("Day limit")?;
+        if at != to
+            || self.warehouses[src].owner != actor
+            || self.warehouses[dst].owner != actor
+            || quantity == 0
+            || quantity > self.warehouses[src].stock[good.index()]
+            || self.cargo.len() >= 32768
+            || u64::from(self.warehouses[dst].stock[good.index()])
+                + self.incoming(to, good)
+                + u64::from(quantity)
+                > u64::from(self.warehouses[dst].capacity)
+        {
+            return Err("Stock, owner or destination reservation".into());
+        }
+        self.warehouses[src].stock[good.index()] -= quantity;
+        for i in &path {
+            self.links[*i].used += quantity;
+        }
+        self.cargo.push(Cargo {
+            from,
+            to,
+            owner: actor,
+            good,
+            quantity,
+            departed: self.day,
+            arrival,
+            path,
+        });
+        Ok(())
     }
     fn link(&self, a: ProvinceId, b: ProvinceId) -> Option<usize> {
         self.links
             .iter()
             .position(|l| (l.a == a && l.b == b) || (l.a == b && l.b == a))
     }
-    pub(crate) fn incoming(&self, to: ProvinceId, good: Good) -> u64 {
+    pub fn incoming(&self, to: ProvinceId, good: Good) -> u64 {
         self.cargo
             .iter()
             .filter(|c| c.to == to && c.good == good)
@@ -102,40 +314,12 @@ impl FreightWorld {
         good: Good,
         quantity: u32,
     ) -> Result<(), String> {
-        let src = self.warehouse(from).ok_or("unknown source")?;
-        let dst = self.warehouse(to).ok_or("unknown destination")?;
-        let route = self.link(from, to).ok_or("no direct link")?;
-        let l = &self.links[route];
-        let arrival = self
-            .day
-            .checked_add(l.travel_days)
-            .filter(|x| *x <= MAX_DAY)
-            .ok_or("day limit")?;
-        let (a, b) = (&self.warehouses[src], &self.warehouses[dst]);
-        if actor != a.owner || actor != b.owner {
-            return Err("both warehouses must belong to actor".into());
-        }
-        if quantity == 0
-            || self.cargo.len() >= 4096
-            || quantity > a.stock[good.index()]
-            || quantity > l.capacity - l.used
-            || u64::from(b.stock[good.index()]) + self.incoming(to, good) + u64::from(quantity)
-                > u64::from(b.capacity)
-        {
-            return Err("stock, route, destination capacity or quantity".into());
-        }
-        self.warehouses[src].stock[good.index()] -= quantity;
-        self.links[route].used += quantity;
-        self.cargo.push(Cargo {
-            from,
-            to,
-            owner: actor,
-            good,
-            quantity,
-            departed: self.day,
-            arrival,
-        });
-        Ok(())
+        let path = if self.campaign {
+            self.path(actor, from, to).ok_or("No open freight path")?
+        } else {
+            vec![self.link(from, to).ok_or("no direct link")?]
+        };
+        self.dispatch_path(actor, from, to, good, quantity, path)
     }
     /// Advance one day and deliver all due cargo in stable dispatch order.
     pub fn step(&mut self) -> Result<(), String> {
@@ -233,11 +417,19 @@ impl FreightWorld {
         if self.version != VERSION
             || self.day > MAX_DAY
             || self.warehouses.is_empty()
-            || self.warehouses.len() > 256
-            || self.links.len() > 1024
-            || self.cargo.len() > 4096
+            || self.warehouses.len() > 4096
+            || self.links.len() > 8192
+            || self.cargo.len() > 32768
         {
             return Err("freight version, day or size".into());
+        }
+        if self
+            .closed_links
+            .iter()
+            .enumerate()
+            .any(|(i, link)| *link >= self.links.len() || self.closed_links[..i].contains(link))
+        {
+            return Err("invalid closed link".into());
         }
         for (i, w) in self.warehouses.iter().enumerate() {
             if w.capacity == 0
@@ -270,26 +462,53 @@ impl FreightWorld {
         for c in &self.cargo {
             let src = self.warehouse(c.from).ok_or("cargo source")?;
             let dst = self.warehouse(c.to).ok_or("cargo destination")?;
-            let li = self.link(c.from, c.to).ok_or("cargo link")?;
-            let l = &self.links[li];
-            if c.quantity == 0
-                || c.quantity > l.capacity
+            let legacy;
+            let path = if c.path.is_empty() {
+                legacy = vec![self.link(c.from, c.to).ok_or("cargo link")?];
+                &legacy
+            } else {
+                &c.path
+            };
+            if path.len() > self.links.len() {
+                return Err("cargo path size".into());
+            }
+            let mut at = c.from;
+            let mut days = 0_u32;
+            for (position, &li) in path.iter().enumerate() {
+                let l = self.links.get(li).ok_or("cargo path link")?;
+                if path[..position].contains(&li) || c.quantity > l.capacity {
+                    return Err("cargo path capacity".into());
+                }
+                at = if l.a == at {
+                    l.b
+                } else if l.b == at {
+                    l.a
+                } else {
+                    return Err("cargo disconnected path".into());
+                };
+                if self.warehouses[self.warehouse(at).ok_or("path endpoint")?].owner != c.owner {
+                    return Err("cargo path owner".into());
+                }
+                days += l.travel_days;
+                let aggregate = departures.entry((li, c.departed)).or_insert(0_u64);
+                *aggregate += u64::from(c.quantity);
+                if *aggregate > u64::from(l.capacity) {
+                    return Err("daily link capacity".into());
+                }
+                if c.departed == self.day {
+                    used[li] += u64::from(c.quantity);
+                }
+            }
+            if at != c.to
+                || c.quantity == 0
                 || c.owner != self.warehouses[src].owner
                 || c.owner != self.warehouses[dst].owner
                 || c.departed > self.day
                 || c.arrival <= self.day
-                || c.departed.checked_add(l.travel_days) != Some(c.arrival)
+                || c.departed.checked_add(days) != Some(c.arrival)
                 || c.arrival > MAX_DAY
             {
                 return Err("cargo".into());
-            }
-            let aggregate = departures.entry((li, c.departed)).or_insert(0_u64);
-            *aggregate += u64::from(c.quantity);
-            if *aggregate > u64::from(l.capacity) {
-                return Err("daily link capacity".into());
-            }
-            if c.departed == self.day {
-                used[li] += u64::from(c.quantity);
             }
         }
         if self
@@ -300,10 +519,19 @@ impl FreightWorld {
         {
             return Err("daily link usage".into());
         }
-        for w in &self.warehouses {
+        if self.manual_countries.iter().enumerate().any(|(i, c)| {
+            self.manual_countries[..i].contains(c) || !self.warehouses.iter().any(|w| w.owner == *c)
+        }) {
+            return Err("automatic freight owner".into());
+        }
+        let mut incoming = vec![[0_u64; GOOD_COUNT]; self.warehouses.len()];
+        for c in &self.cargo {
+            incoming[self.warehouse(c.to).expect("validated")][c.good.index()] +=
+                u64::from(c.quantity);
+        }
+        for (w, inbound) in self.warehouses.iter().zip(incoming) {
             for good in Good::ALL {
-                if u64::from(w.stock[good.index()]) + self.incoming(w.province, good)
-                    > u64::from(w.capacity)
+                if u64::from(w.stock[good.index()]) + inbound[good.index()] > u64::from(w.capacity)
                 {
                     return Err("destination reservation".into());
                 }

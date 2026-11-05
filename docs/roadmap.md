@@ -18,6 +18,17 @@ Ports and drawn roads still do not provide physical transport gameplay.
 
 ## Simulation and production priorities
 
+Foreign country/economy inspection now follows the selected province independently
+of leadership; operating controls remain ownership-gated.
+
+The [opt-in native provincial chain](provincial-playable-slice.md) now supplies
+local production, funded construction, manual delayed freight, corridor closure
+and paid capacity expansion on the prototype map. This remains experimental.
+The next logistics slice is local replenishment targets and funded standing orders,
+then provincial destinations for international trade and AI compatibility before
+migration of the default Earth campaign.
+
+
 1. **Province logistics and production control.** Replace national instant pooling
    with provincial inventories, local freight links and shared edge capacities.
    Add a producer's enable/disable control and a supply-chain inspector that uses

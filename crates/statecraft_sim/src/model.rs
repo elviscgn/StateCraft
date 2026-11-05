@@ -280,6 +280,10 @@ pub struct TradeRoute {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shipment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_province: Option<ProvinceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_province: Option<ProvinceId>,
     pub from: CountryId,
     pub to: CountryId,
     pub route: u16,
@@ -332,6 +336,65 @@ pub struct World {
     pub ledger: Ledger,
 }
 impl World {
+    pub fn provincial_campaign(&self) -> bool {
+        self.local_freight.as_ref().is_some_and(|f| f.campaign())
+    }
+    pub fn province_stock(&self, id: ProvinceId) -> Inventory {
+        self.local_freight
+            .as_ref()
+            .and_then(|f| f.warehouses().iter().find(|w| w.province == id))
+            .map_or(
+                self.countries[self.provinces[id.0 as usize].owner.0 as usize].stock,
+                |w| w.stock,
+            )
+    }
+    pub fn province_incoming(&self, id: ProvinceId, good: Good) -> u64 {
+        self.local_freight
+            .as_ref()
+            .map_or(0, |f| f.incoming(id, good))
+            + self
+                .shipments
+                .iter()
+                .filter(|s| s.to_province == Some(id) && s.good == good)
+                .map(|s| u64::from(s.amount))
+                .sum::<u64>()
+    }
+    pub fn country_stock(&self, owner: CountryId) -> [u64; GOOD_COUNT] {
+        let mut stocks = self.countries[owner.0 as usize].stock.map(u64::from);
+        if let Some(f) = &self.local_freight {
+            for w in f.warehouses().iter().filter(|w| w.owner == owner) {
+                for (total, stock) in stocks.iter_mut().zip(w.stock) {
+                    *total += u64::from(stock);
+                }
+            }
+        }
+        stocks
+    }
+    /// Three days of recipe inputs, four of household purchases and a small
+    /// construction reserve. These targets are not stock or guaranteed demand.
+    pub fn province_target(&self, id: ProvinceId) -> Inventory {
+        let p = &self.provinces[id.0 as usize];
+        let population: u32 = self
+            .settlements
+            .iter()
+            .filter(|s| s.province == id)
+            .map(|s| s.population)
+            .sum();
+        let mut target = [
+            0,
+            population.div_ceil(100) * 4,
+            0,
+            6,
+            6 + population.div_ceil(500) * 4,
+        ];
+        for i in Industry::ALL {
+            for (g, quantity) in i.recipe().inputs.iter().enumerate() {
+                target[g] += quantity * u32::from(p.industries[i.index()]) * 4 * 3;
+            }
+        }
+        target.map(|n| n.min(STOCK_CAPACITY / 2))
+    }
+
     pub fn population(&self, country: CountryId) -> u32 {
         self.settlements
             .iter()
@@ -452,6 +515,20 @@ impl World {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
+    SetAutoFreight {
+        actor: CountryId,
+        enabled: bool,
+    },
+    SetLocalLink {
+        actor: CountryId,
+        link: usize,
+        open: bool,
+    },
+    UpgradeLocalLink {
+        actor: CountryId,
+        link: usize,
+    },
+
     Build {
         actor: CountryId,
         province: ProvinceId,

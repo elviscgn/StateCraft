@@ -12,9 +12,13 @@ const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const VERSION: u16 = 1;
 const FORMAT: &str = "statecraft-world";
 const RULESET: &str = "foundation-1";
-const LOCAL_RULESET: &str = "foundation-local-freight-3";
-const PREVIOUS_LOCAL_RULESETS: [&str; 2] =
-    ["foundation-local-freight-1", "foundation-local-freight-2"];
+const EARTH_RULESET: &str = "earth-provincial-1";
+const LOCAL_RULESET: &str = "foundation-local-freight-4";
+const PREVIOUS_LOCAL_RULESETS: [&str; 3] = [
+    "foundation-local-freight-1",
+    "foundation-local-freight-2",
+    "foundation-local-freight-3",
+];
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,7 +92,7 @@ pub fn validate(world: &World) -> Result<(), String> {
     if let Some(freight) = &world.local_freight {
         freight.validate()?;
         if u64::from(freight.day()) != world.day
-            || !world.shipments.is_empty()
+            || (!world.provincial_campaign() && !world.shipments.is_empty())
             || world.countries.iter().any(|c| c.stock != [0; GOOD_COUNT])
             || freight.warehouses().len() != world.provinces.len()
             || freight.warehouses().iter().any(|w| {
@@ -218,6 +222,7 @@ pub fn validate(world: &World) -> Result<(), String> {
             return fail("route endpoints, duplicate route or capacity");
         }
     }
+    let mut local_incoming = vec![[0_u64; GOOD_COUNT]; world.provinces.len()];
     let mut incoming = vec![[0_u64; GOOD_COUNT]; world.countries.len()];
     let mut departed = vec![0_u32; world.routes.len()];
     for s in &world.shipments {
@@ -233,12 +238,49 @@ pub fn validate(world: &World) -> Result<(), String> {
         {
             return fail("shipment endpoints, quantity or dates");
         }
+        if world.provincial_campaign() {
+            let from = s.from_province.ok_or("Trade source province missing")?;
+            let to = s.to_province.ok_or("Trade destination province missing")?;
+            if world
+                .provinces
+                .get(from.0 as usize)
+                .is_none_or(|p| p.owner != s.from)
+                || world
+                    .provinces
+                    .get(to.0 as usize)
+                    .is_none_or(|p| p.owner != s.to)
+            {
+                return fail("trade province ownership");
+            }
+            local_incoming[to.0 as usize][s.good.index()] += u64::from(s.amount);
+        } else if s.from_province.is_some() || s.to_province.is_some() {
+            return fail("provincial cargo in national ruleset");
+        }
         incoming[s.to.0 as usize][s.good.index()] += u64::from(s.amount);
         if s.departed == world.day {
             departed[s.route as usize] += s.amount;
         }
     }
-    for (ci, stock) in incoming.iter().enumerate() {
+    if world.provincial_campaign() {
+        let freight = world.local_freight.as_ref().expect("campaign");
+        for c in freight.cargo() {
+            local_incoming[c.to.0 as usize][c.good.index()] += u64::from(c.quantity);
+        }
+        for warehouse in freight.warehouses() {
+            for (g, stock) in warehouse.stock.iter().enumerate() {
+                if u64::from(*stock) + local_incoming[warehouse.province.0 as usize][g]
+                    > u64::from(warehouse.capacity)
+                {
+                    return fail("combined domestic/international reservation");
+                }
+            }
+        }
+    }
+    for (ci, stock) in incoming
+        .iter()
+        .enumerate()
+        .filter(|_| !world.provincial_campaign())
+    {
         if stock
             .iter()
             .zip(world.countries[ci].stock)
@@ -296,7 +338,9 @@ pub fn encode(world: &World) -> Result<String, String> {
     serde_json::to_string(&Borrowed {
         format: FORMAT,
         version: VERSION,
-        ruleset: if world.local_freight.is_some() {
+        ruleset: if world.provincial_campaign() {
+            EARTH_RULESET
+        } else if world.local_freight.is_some() {
             LOCAL_RULESET
         } else {
             RULESET
@@ -310,14 +354,17 @@ pub fn decode(raw: &str) -> Result<World, String> {
     if raw.len() as u64 > MAX_BYTES {
         return Err("Checkpoint exceeds 8 MiB".into());
     }
-    let save: Checkpoint =
+    let mut save: Checkpoint =
         serde_json::from_str(raw).map_err(|e| format!("Cannot read checkpoint: {e}"))?;
-    let expected_ruleset = if save.world.local_freight.is_some() {
+    let expected_ruleset = if save.world.provincial_campaign() {
+        EARTH_RULESET
+    } else if save.world.local_freight.is_some() {
         LOCAL_RULESET
     } else {
         RULESET
     };
     let prior_local = save.world.local_freight.is_some()
+        && !save.world.provincial_campaign()
         && PREVIOUS_LOCAL_RULESETS.contains(&save.ruleset.as_str());
     if save.format != FORMAT
         || save.version != VERSION
@@ -325,16 +372,19 @@ pub fn decode(raw: &str) -> Result<World, String> {
     {
         return Err("Unsupported checkpoint format or version".into());
     }
-    if prior_local
-        && save
-            .world
-            .provinces
-            .iter()
-            .any(|p| p.construction.is_some())
+    if matches!(
+        save.ruleset.as_str(),
+        "foundation-local-freight-1" | "foundation-local-freight-2"
+    ) && save
+        .world
+        .provinces
+        .iter()
+        .any(|p| p.construction.is_some())
     {
         return Err("Older local rulesets do not allow construction".into());
     }
     validate(&save.world)?;
+    crate::campaign_logistics::migrate_earth(&mut save.world)?;
     Ok(save.world)
 }
 
@@ -395,4 +445,33 @@ pub fn save_atomic(path: &Path, world: &World) -> Result<(), String> {
         atomic_write(&previous_path(path), encode(&previous)?.as_bytes())?;
     }
     atomic_write(path, raw.as_bytes())
+}
+
+/// Presentation sidecars can retain their old checksum only when the actual old
+/// checkpoint migrates to exactly the current authoritative world.
+pub fn compatible_layout_checksum(path: &Path, world: &World, checksum: u64) -> bool {
+    if !world.provincial_campaign() {
+        return false;
+    }
+    [path.to_path_buf(), previous_path(path)]
+        .iter()
+        .any(|file| {
+            let Ok(file) = fs::File::open(file) else {
+                return false;
+            };
+            if !file.metadata().is_ok_and(|m| m.len() <= MAX_BYTES) {
+                return false;
+            }
+            let mut raw = String::new();
+            if file.take(MAX_BYTES + 1).read_to_string(&mut raw).is_err() {
+                return false;
+            }
+            let Ok(old) = serde_json::from_str::<Checkpoint>(&raw) else {
+                return false;
+            };
+            old.ruleset == RULESET
+                && old.world.map == MapKind::Earth
+                && old.world.checksum() == checksum
+                && decode(&raw).is_ok_and(|migrated| migrated == *world)
+        })
 }

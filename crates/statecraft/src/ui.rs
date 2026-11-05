@@ -1201,7 +1201,11 @@ pub fn refresh(
             }
             Field::AllCountry => format!("All {}", c.name),
             Field::PanelTitle => nav.screen.map_or("", Screen::title).into(),
-            Field::PanelSubtitle => nav.screen.map_or("", Screen::subtitle).into(),
+            Field::PanelSubtitle => format!(
+                "Inspecting {} · {}",
+                w.countries[game.inspected_country().0 as usize].name,
+                nav.screen.map_or("", Screen::subtitle)
+            ),
         };
         if text.0 != value {
             text.0 = value;
@@ -1223,10 +1227,10 @@ pub fn number(n: i64) -> String {
     }
     out
 }
-fn attention(w: &World) -> usize {
+fn attention(w: &World, country: statecraft_sim::CountryId) -> usize {
     w.provinces
         .iter()
-        .filter(|p| p.owner == w.player())
+        .filter(|p| p.owner == country)
         .filter(|p| {
             p.status.iter().any(|s| {
                 !matches!(
@@ -1455,7 +1459,11 @@ fn card(
         });
 }
 fn province_rows(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
-    for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+    for p in w
+        .provinces
+        .iter()
+        .filter(|p| p.owner == game.inspected_country())
+    {
         parent
             .spawn(Node {
                 height: px(52),
@@ -1519,7 +1527,7 @@ fn province_rows(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
     }
 }
 fn today(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
-    let c = &w.countries[w.player().0 as usize];
+    let c = &w.countries[game.inspected_country().0 as usize];
     let provinces: Vec<_> = w.provinces.iter().filter(|p| p.owner == c.id).collect();
     let installed: usize = provinces
         .iter()
@@ -1598,11 +1606,15 @@ fn today(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     ..default()
                 })
                 .with_children(|left| {
-                    section(left, "Needs your attention", Some(attention(w).to_string()));
+                    section(
+                        left,
+                        "Production constraints",
+                        Some(attention(w, game.inspected_country()).to_string()),
+                    );
                     if w.day == 0 {
                         card(
                             left,
-                            "Your economy is ready",
+                            "Economy is ready",
                             "Advance a day to see production, wages and household demand.",
                             Some(("Advance one day", Action::Step)),
                         );
@@ -1667,50 +1679,56 @@ fn today(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     ..default()
                 })
                 .with_children(|right| {
+                    section(right, "Provinces", Some("Select one to inspect".into()));
+                    province_rows(right, w, game);
+                    if c.id == w.player() {
+                        section(right, "You could", None);
+                        right
+                            .spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: px(4),
+                                ..default()
+                            })
+                            .with_children(|p| {
+                                bold(p, "Develop your industry", 14., INK);
+                                label(
+                                    p,
+                                    "Place facilities on valid land in your provinces.",
+                                    13.,
+                                    MUTED,
+                                );
+                                control(
+                                    p,
+                                    "Build on the ground",
+                                    Action::GroundBuild(0),
+                                    Val::Auto,
+                                    Style::Button,
+                                    None,
+                                    None,
+                                );
+                            });
+                    }
                     section(
                         right,
-                        "Your provinces",
-                        Some("Select one to inspect".into()),
+                        if w.local_freight.is_some() {
+                            "Provincial stocks · on hand total"
+                        } else {
+                            "National stockpiles"
+                        },
+                        None,
                     );
-                    province_rows(right, w, game);
-                    section(right, "You could", None);
-                    right
-                        .spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(4),
-                            ..default()
-                        })
-                        .with_children(|p| {
-                            bold(p, "Develop your industry", 14., INK);
-                            label(
-                                p,
-                                "Place facilities on valid land in your provinces.",
-                                13.,
-                                MUTED,
-                            );
-                            control(
-                                p,
-                                "Build on the ground",
-                                Action::GroundBuild(0),
-                                Val::Auto,
-                                Style::Button,
-                                None,
-                                None,
-                            );
-                        });
-                    section(right, "National stockpiles", None);
                     for good in Good::ALL {
                         ledger(
                             right,
                             good.name(),
-                            format!("{} t", number(i64::from(c.stock[good.index()]))),
+                            format!("{} t", number(w.country_stock(c.id)[good.index()] as i64)),
                             INK,
                         );
                     }
                 });
         });
 }
-fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
+fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Game) {
     section(
         parent,
         "Installed works",
@@ -1743,7 +1761,11 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
                 });
             }
         });
-    for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+    for p in w
+        .provinces
+        .iter()
+        .filter(|p| p.owner == game.inspected_country())
+    {
         for industry in Industry::ALL {
             let level = p.industries[industry.index()];
             if level == 0 {
@@ -1811,8 +1833,8 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
         }
     }
 }
-fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons) {
-    let c = &w.countries[w.player().0 as usize];
+fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons, game: &Game) {
+    let c = &w.countries[game.inspected_country().0 as usize];
     let unit = &c.currency;
     parent
         .spawn(Node {
@@ -1946,7 +1968,7 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons)
                     ledger(
                         right,
                         g.name(),
-                        format!("{} t", number(i64::from(c.stock[g.index()]))),
+                        format!("{} t", number(w.country_stock(c.id)[g.index()] as i64)),
                         INK,
                     );
                 }
@@ -1993,8 +2015,12 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 BorderColor::all(LINE),
             ))
             .with_children(|list| {
-                section(list, "Your provinces", None);
-                for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+                section(list, "Provinces", None);
+                for p in w
+                    .provinces
+                    .iter()
+                    .filter(|p| p.owner == game.inspected_country())
+                {
                     control(
                         list,
                         &p.name,
@@ -2101,8 +2127,17 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             });
         });
 }
-fn markets(parent: &mut ChildSpawnerCommands, w: &World, nav: &Navigation) {
-    let c = &w.countries[w.player().0 as usize];
+fn markets(parent: &mut ChildSpawnerCommands, w: &World, nav: &Navigation, game: &Game) {
+    if w.local_freight.is_some() && !w.provincial_campaign() {
+        label(
+            parent,
+            "International order matching is disabled in this experiment. Household purchases use the saved quotes. Open Logistics to inspect available provincial stock and cargo reservations.",
+            14.,
+            MUTED,
+        );
+        return;
+    }
+    let c = &w.countries[game.inspected_country().0 as usize];
     let good = nav.good.unwrap_or(Good::Grain);
     let i = good.index();
     parent
@@ -2188,8 +2223,21 @@ fn markets(parent: &mut ChildSpawnerCommands, w: &World, nav: &Navigation) {
                     format!("{} t", w.market.traded[i]),
                     POS,
                 );
-                section(detail, "Your stock", None);
-                ledger(detail, "Available", format!("{} t", c.stock[i]), INK);
+                section(
+                    detail,
+                    if w.local_freight.is_some() {
+                        "Provincial stocks · on hand total"
+                    } else {
+                        "National stock"
+                    },
+                    None,
+                );
+                ledger(
+                    detail,
+                    "Available",
+                    format!("{} t", w.country_stock(c.id)[i]),
+                    INK,
+                );
                 ledger(
                     detail,
                     "Produced today",
@@ -2214,8 +2262,17 @@ fn markets(parent: &mut ChildSpawnerCommands, w: &World, nav: &Navigation) {
             });
         });
 }
-fn trade(parent: &mut ChildSpawnerCommands, w: &World) {
-    let c = &w.countries[w.player().0 as usize];
+fn trade(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
+    if w.local_freight.is_some() && !w.provincial_campaign() {
+        label(
+            parent,
+            "International trade is disabled in this experiment. Open Logistics for domestic physical cargo.",
+            14.,
+            MUTED,
+        );
+        return;
+    }
+    let c = &w.countries[game.inspected_country().0 as usize];
     let incoming = w.shipments.iter().filter(|s| s.to == c.id).count();
     let outgoing = w.shipments.iter().filter(|s| s.from == c.id).count();
     parent
@@ -2251,19 +2308,21 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World) {
                 14.,
                 INK2,
             );
-            control(
-                row,
-                if c.trade_open {
-                    "Close borders"
-                } else {
-                    "Open borders"
-                },
-                Action::Trade,
-                Val::Auto,
-                Style::Button,
-                None,
-                None,
-            );
+            if c.id == w.player() {
+                control(
+                    row,
+                    if c.trade_open {
+                        "Close borders"
+                    } else {
+                        "Open borders"
+                    },
+                    Action::Trade,
+                    Val::Auto,
+                    Style::Button,
+                    None,
+                    None,
+                );
+            }
         });
     section(parent, "Connected markets", None);
     for route in w.routes.iter().filter(|r| r.a == c.id || r.b == c.id) {
@@ -2291,7 +2350,19 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World) {
         ledger(
             parent,
             s.good.name(),
-            format!("{} t · arrives day {}", s.amount, s.arrives),
+            format!(
+                "{} t · {} → {} · arrives day {}",
+                s.amount,
+                s.from_province.map_or_else(
+                    || w.countries[s.from.0 as usize].name.as_str(),
+                    |p| w.provinces[p.0 as usize].name.as_str()
+                ),
+                s.to_province.map_or_else(
+                    || w.countries[s.to.0 as usize].name.as_str(),
+                    |p| w.provinces[p.0 as usize].name.as_str()
+                ),
+                s.arrives
+            ),
             INK,
         );
     }
@@ -2304,8 +2375,8 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World) {
         );
     }
 }
-fn companies(parent: &mut ChildSpawnerCommands, w: &World) {
-    let c = &w.countries[w.player().0 as usize];
+fn companies(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
+    let c = &w.countries[game.inspected_country().0 as usize];
     parent
         .spawn((
             Node {
@@ -2462,9 +2533,14 @@ fn abroad(parent: &mut ChildSpawnerCommands, w: &World, screen: Screen, icons: &
 }
 fn tabs(screen: Screen) -> &'static [&'static str] {
     match screen {
-        Screen::Economy | Screen::Trade | Screen::Companies => {
-            &["Today", "Production", "Markets", "Trade", "Companies"]
-        }
+        Screen::Economy | Screen::Trade | Screen::Companies => &[
+            "Today",
+            "Production",
+            "Markets",
+            "Trade",
+            "Companies",
+            "Logistics",
+        ],
         Screen::Country => &["Overview", "Budget", "People", "Economy"],
         Screen::Provinces => &["Provinces"],
         Screen::Diplomacy => &["Relations", "Blocs", "Claims"],
@@ -2512,12 +2588,13 @@ pub fn workspace(
                         match screen {
                             Screen::Economy | Screen::Trade | Screen::Companies => match nav.tab {
                                 0 => today(parent, w, &game),
-                                1 => production(parent, w, &icons),
-                                2 => markets(parent, w, &nav),
-                                3 => trade(parent, w),
-                                _ => companies(parent, w),
+                                1 => production(parent, w, &icons, &game),
+                                2 => markets(parent, w, &nav, &game),
+                                3 => trade(parent, w, &game),
+                                4 => companies(parent, w, &game),
+                                _ => logistics(parent, w, &game),
                             },
-                            Screen::Country => country(parent, w, nav.tab, &icons),
+                            Screen::Country => country(parent, w, nav.tab, &icons, &game),
                             Screen::Provinces => provinces(parent, w, &game),
                             Screen::Skills | Screen::Technology => progress(parent, screen),
                             Screen::Diplomacy | Screen::Military => {
@@ -2560,7 +2637,11 @@ pub fn workspace(
                 .entity(entity)
                 .despawn_children()
                 .with_children(|parent| {
-                    section(parent, "Activity", Some(attention(w).to_string()));
+                    section(
+                        parent,
+                        "Activity",
+                        Some(attention(w, w.player()).to_string()),
+                    );
                     let mut count = 0;
                     for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
                         if let Some(project) = &p.construction {
@@ -2791,59 +2872,70 @@ fn world_summary(
         },
     );
     label(parent, format!("Inspecting {}", p.name), 12., INK2);
-    if c.id == w.player() {
-        parent
-            .spawn(Node {
-                column_gap: px(12),
-                ..default()
-            })
-            .with_children(|row| {
-                control(
-                    row,
-                    "Country",
-                    Action::Panel(Screen::Country),
-                    Val::Auto,
-                    Style::Ghost,
-                    None,
-                    None,
-                );
-                control(
-                    row,
-                    "Provinces",
-                    Action::Panel(Screen::Provinces),
-                    Val::Auto,
-                    Style::Ghost,
-                    None,
-                    None,
-                );
-                control(
-                    row,
-                    "Trade",
-                    Action::Panel(Screen::Trade),
-                    Val::Auto,
-                    Style::Ghost,
-                    None,
-                    None,
-                );
-            });
-    }
+    parent
+        .spawn(Node {
+            column_gap: px(12),
+            ..default()
+        })
+        .with_children(|row| {
+            control(
+                row,
+                "Country",
+                Action::Panel(Screen::Country),
+                Val::Auto,
+                Style::Ghost,
+                None,
+                None,
+            );
+            control(
+                row,
+                "Provinces",
+                Action::Panel(Screen::Provinces),
+                Val::Auto,
+                Style::Ghost,
+                None,
+                None,
+            );
+            control(
+                row,
+                "Trade",
+                Action::Panel(Screen::Trade),
+                Val::Auto,
+                Style::Ghost,
+                None,
+                None,
+            );
+        });
     control(
         parent,
-        if c.id == w.player() {
-            "Go to the ground"
-        } else {
-            "Lead this nation"
-        },
-        if c.id == w.player() {
-            Action::Scene(true)
-        } else {
-            Action::Lead
-        },
+        "Inspect economy",
+        Action::Panel(Screen::Economy),
         percent(100),
         Style::Primary,
         None,
         None,
     );
+    if c.id != w.player() {
+        control(
+            parent,
+            "Lead this nation",
+            Action::Lead,
+            percent(100),
+            Style::Ghost,
+            None,
+            None,
+        );
+    } else {
+        control(
+            parent,
+            "Go to the ground",
+            Action::Scene(true),
+            percent(100),
+            Style::Ghost,
+            None,
+            None,
+        );
+    }
 }
 #[derive(Component)]
 pub struct SceneLabel {
@@ -3139,6 +3231,7 @@ pub fn responsive(
     window: Single<&Window, With<PrimaryWindow>>,
     options: Res<Options>,
     nav: Res<Navigation>,
+    game: Res<Game>,
     mut nodes: Query<(
         &mut Node,
         Option<&Style>,
@@ -3159,7 +3252,11 @@ pub fn responsive(
             set_display(&mut node, visible);
         }
         if panel_build {
-            set_display(&mut node, nav.panel_width(size) >= 700.);
+            set_display(
+                &mut node,
+                nav.panel_width(size) >= 700.
+                    && game.inspected_country() == game.sim.world.player(),
+            );
         }
         if style == Some(&Style::Nav) {
             let h = px(if compact { 34. } else { 40. });
@@ -3184,9 +3281,408 @@ fn label_overlap(rect: Rect, occupied: &[Rect], retained: bool) -> bool {
             && r.max.y > collision.min.y
     })
 }
+/// The physical inspector reads the same stocks and decisions as daily production.
+fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
+    section(
+        parent,
+        "Provincial logistics",
+        Some(format!("Day {}", w.day)),
+    );
+    let Some(f) = &w.local_freight else {
+        label(
+            parent,
+            "National campaign uses pooled stock. Launch --provincial-slice --save-dir DIRECTORY for the isolated experimental chain.",
+            14.,
+            MUTED,
+        );
+        return;
+    };
+    label(
+        parent,
+        if w.provincial_campaign() {
+            "Earth campaign · paid international trade and AI investment active. Strategic corridors carry goods; ground route drawings remain plans."
+        } else {
+            "Experimental · trade and AI building unavailable. Drawn roads remain plans. Corridors below carry actual cargo."
+        },
+        13.,
+        MUTED,
+    );
+    if !w.provincial_campaign() && game.inspected_country() == w.player() {
+        label(
+            parent,
+            "Build steel works in Greenfold and tool works in Westhaven (5 days). Starter steel pays construction. Send steel to Westhaven; step two days for arrival. Expand the corridor to lift its bottleneck.",
+            14.,
+            INK,
+        );
+    }
+    button(parent, "Advance one day", Action::Step, Val::Auto, None);
+    if w.provincial_campaign() {
+        label(
+            parent,
+            "Select a province below. Stocks and incoming reservations are separate; only delivered goods can be used. Corridor capacity is shared across goods and both directions.",
+            13.,
+            MUTED,
+        );
+        parent
+            .spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px(6),
+                row_gap: px(4),
+                ..default()
+            })
+            .with_children(|row| {
+                for p in w
+                    .provinces
+                    .iter()
+                    .filter(|p| p.owner == game.inspected_country())
+                {
+                    button(row, &p.name, Action::Select(p.id), Val::Auto, None);
+                }
+            });
+        if game.inspected_country() == w.player() {
+            button(
+                parent,
+                if f.automatic(w.player()) {
+                    "Automatic freight ON · switch to manual"
+                } else {
+                    "Automatic freight OFF · enable replenishment"
+                },
+                Action::AutoFreight(!f.automatic(w.player())),
+                Val::Auto,
+                None,
+            );
+        }
+    }
+    for warehouse in f.warehouses().iter().filter(|a| {
+        a.owner == game.inspected_country()
+            && (!w.provincial_campaign() || a.province == game.selected)
+    }) {
+        let p = &w.provinces[warehouse.province.0 as usize];
+        section(
+            parent,
+            &p.name,
+            Some(format!(
+                "{} workers used / {} available · {} / {} MWh",
+                p.workers_used,
+                w.workers(p.id),
+                p.energy_used,
+                p.energy
+            )),
+        );
+        button(
+            parent,
+            &format!("Inspect {}", p.name),
+            Action::Select(p.id),
+            Val::Auto,
+            None,
+        );
+        label(
+            parent,
+            format!(
+                "Capacity {} t PER GOOD · on hand / reserved inbound",
+                warehouse.capacity
+            ),
+            12.,
+            MUTED,
+        );
+        label(
+            parent,
+            Good::ALL
+                .iter()
+                .map(|g| {
+                    format!(
+                        "{}: {} / {}",
+                        g.name(),
+                        warehouse.stock[g.index()],
+                        w.province_incoming(p.id, *g)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" · "),
+            13.,
+            INK,
+        );
+        if let Some(job) = &p.construction {
+            label(
+                parent,
+                format!("{}: {} days remaining", job.build.name(), job.days_left),
+                13.,
+                INK,
+            );
+        }
+        for industry in Industry::ALL {
+            let i = industry.index();
+            if p.industries[i] == 0 {
+                continue;
+            }
+            let r = industry.recipe();
+            label(
+                parent,
+                format!(
+                    "{} ×{}: {} batches · {} · {} workers + {} MWh/batch",
+                    r.name, p.industries[i], p.last_batches[i], p.status[i], r.workers, r.energy
+                ),
+                13.,
+                INK,
+            );
+            for good in Good::ALL {
+                if r.inputs[good.index()] > 0 {
+                    label(
+                        parent,
+                        format!(
+                            "Requires {} t {} per batch; {} t arriving",
+                            r.inputs[good.index()],
+                            good.name(),
+                            w.province_incoming(p.id, good)
+                        ),
+                        12.,
+                        MUTED,
+                    );
+                }
+            }
+        }
+        // Uses the existing paid command and province construction timer.
+        if p.id == game.selected && p.owner == w.player() {
+            for build in Build::ALL {
+                let quote = w.build_quote(w.player(), p.id, build);
+                let text = match quote {
+                    Ok(cost) => format!(
+                        "Build {} · {} credits · {} steel + {} tools",
+                        build.name(),
+                        cost,
+                        build.materials()[Good::Steel.index()],
+                        build.materials()[Good::Tools.index()]
+                    ),
+                    Err(e) => format!("{} · {}", build.name(), e),
+                };
+                button(parent, &text, Action::Build(build), Val::Auto, None);
+            }
+        }
+    }
+    for (index, link) in f.links().iter().enumerate() {
+        if w.provinces[link.a.0 as usize].owner != game.inspected_country()
+            || w.provinces[link.b.0 as usize].owner != game.inspected_country()
+        {
+            continue;
+        }
+        if w.provincial_campaign() && link.a != game.selected && link.b != game.selected {
+            continue;
+        }
+        section(
+            parent,
+            &format!(
+                "{} ↔ {}",
+                w.provinces[link.a.0 as usize].name, w.provinces[link.b.0 as usize].name
+            ),
+            None,
+        );
+        label(
+            parent,
+            format!(
+                "{} · {} / {} t used today · {} days transit · shared by both directions and all goods",
+                if f.link_open(index) {
+                    "Open"
+                } else {
+                    "Disconnected"
+                },
+                link.used,
+                link.capacity,
+                link.travel_days
+            ),
+            13.,
+            INK,
+        );
+        if game.inspected_country() != w.player() {
+            continue;
+        }
+        button(
+            parent,
+            if f.link_open(index) {
+                "Disconnect"
+            } else {
+                "Reconnect"
+            },
+            Action::LocalLink(index, !f.link_open(index)),
+            Val::Auto,
+            None,
+        );
+        button(
+            parent,
+            "Expand +2 t/day · 300 credits, 2 steel + 1 tool at first endpoint",
+            Action::ExpandLink(index),
+            Val::Auto,
+            None,
+        );
+        for (from, to) in [(link.a, link.b), (link.b, link.a)] {
+            label(
+                parent,
+                format!(
+                    "Send from {} to {}:",
+                    w.provinces[from.0 as usize].name, w.provinces[to.0 as usize].name
+                ),
+                12.,
+                MUTED,
+            );
+            parent
+                .spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: px(6),
+                    row_gap: px(4),
+                    ..default()
+                })
+                .with_children(|row| {
+                    for good in Good::ALL {
+                        button(
+                            row,
+                            &format!("2 t {}", good.name()),
+                            Action::LocalDispatch(from, to, good, 2),
+                            Val::Auto,
+                            None,
+                        );
+                    }
+                });
+        }
+    }
+    section(parent, "Shipments / destination reservations", None);
+    for cargo in f
+        .cargo()
+        .iter()
+        .filter(|c| c.owner == game.inspected_country())
+    {
+        label(
+            parent,
+            format!(
+                "{} t {} · {} → {} · departed {} · arrives {} ({} days)",
+                cargo.quantity,
+                cargo.good.name(),
+                w.provinces[cargo.from.0 as usize].name,
+                w.provinces[cargo.to.0 as usize].name,
+                cargo.departed,
+                cargo.arrival,
+                u64::from(cargo.arrival) - w.day
+            ),
+            13.,
+            INK,
+        );
+    }
+    for cargo in w
+        .shipments
+        .iter()
+        .filter(|s| s.to == game.inspected_country() || s.from == game.inspected_country())
+    {
+        let from = cargo.from_province.map_or_else(
+            || w.countries[cargo.from.0 as usize].name.clone(),
+            |p| w.provinces[p.0 as usize].name.clone(),
+        );
+        let to = cargo.to_province.map_or_else(
+            || w.countries[cargo.to.0 as usize].name.clone(),
+            |p| w.provinces[p.0 as usize].name.clone(),
+        );
+        label(
+            parent,
+            format!(
+                "International: {} t {} · {} → {} · arrives day {} · paid at departure",
+                cargo.amount,
+                cargo.good.name(),
+                from,
+                to,
+                cargo.arrives
+            ),
+            13.,
+            INK,
+        );
+    }
+    if !f
+        .cargo()
+        .iter()
+        .any(|c| c.owner == game.inspected_country())
+        && !w
+            .shipments
+            .iter()
+            .any(|s| s.to == game.inspected_country() || s.from == game.inspected_country())
+    {
+        label(parent, "No cargo in transit", 13., MUTED);
+    }
+}
+
 #[cfg(test)]
 mod label_stability {
     use super::*;
+    #[test]
+    fn foreign_inspectors_read_selection_without_changing_authority() {
+        let world = statecraft_sim::provincial_slice_world();
+        let mut app = App::new();
+        app.insert_resource(Game {
+            sim: statecraft_sim::Simulation::new(world.clone()),
+            selected: statecraft_sim::ProvinceId(2),
+            detail: true,
+            notice: String::new(),
+            revision: 0,
+            scene_revision: 0,
+        })
+        .insert_resource(Icons(Default::default()))
+        .insert_resource(MapFonts {
+            capitals: default(),
+            places: default(),
+        })
+        .init_resource::<Navigation>()
+        .init_resource::<Intents>()
+        .add_systems(Update, workspace);
+        app.world_mut().spawn((Node::default(), Workspace));
+        for (screen, tab, expected) in [
+            (Screen::Country, 0, "Marov"),
+            (Screen::Provinces, 0, "Ironreach"),
+            (Screen::Economy, 0, "Redridge"),
+            (Screen::Economy, 1, "Ironreach"),
+            (Screen::Economy, 3, "Trade policy"),
+            (Screen::Economy, 4, "Iron mine"),
+            (Screen::Economy, 5, "Iron ore: 90 / 0"),
+        ] {
+            app.world_mut()
+                .resource_mut::<Navigation>()
+                .open_tab(screen, tab);
+            // National trade has its own inspector; local worlds deliberately disable it.
+            if tab == 3 {
+                app.world_mut()
+                    .resource_mut::<Game>()
+                    .sim
+                    .world
+                    .local_freight = None;
+            }
+            app.update();
+            let texts = app
+                .world_mut()
+                .query::<&Text>()
+                .iter(app.world())
+                .map(|t| t.0.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(texts.contains(expected), "{screen:?}/{tab}: {texts}");
+            assert!(
+                !texts.contains("Westhaven"),
+                "foreign inspector leaked player province rows"
+            );
+            for action in app.world_mut().query::<&ClickAction>().iter(app.world()) {
+                assert!(
+                    !matches!(
+                        action.0,
+                        Action::Trade
+                            | Action::Build(_)
+                            | Action::LocalDispatch(..)
+                            | Action::LocalLink(..)
+                            | Action::ExpandLink(_)
+                    ),
+                    "foreign inspector exposed an operating control"
+                );
+            }
+            let game = app.world().resource::<Game>();
+            assert_eq!(game.inspected_country(), statecraft_sim::CountryId(1));
+            assert_eq!(game.sim.world.player(), statecraft_sim::CountryId(0));
+            assert!(game.detail);
+            app.world_mut().resource_mut::<Game>().sim.world = world.clone();
+        }
+        assert_eq!(app.world().resource::<Game>().sim.world, world);
+    }
     #[test]
     fn subpixel_gaps_do_not_toggle_visibility() {
         let occupied = [Rect::from_corners(Vec2::ZERO, Vec2::splat(100.))];

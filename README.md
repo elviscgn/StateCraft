@@ -4,6 +4,8 @@ A native, offline economic strategy foundation for Apple Silicon macOS. The
 current campaign uses real Earth geography with **34 fictional starting nations**,
 609 provisional provinces and five working economic goods. Select and lead any
 nation, including independent Zanzibar and Madagascar; southern Africa is Azania.
+Inspect any selected country without leading it: panels follow the selected
+province owner while the top account bar and command authority stay with your nation.
 Countries share the same production, account, AI and paid-trade rules.
 
 The map combines global relief with a higher-resolution East African terrain and
@@ -46,6 +48,11 @@ buttons or **G** to change scene. **J** focuses the selected nation and **B** le
 it without resetting its assets. Management panels overlay the scene and preserve
 the camera. The World country card has an **×** close button; selecting again
 reopens it.
+
+An isolated physical industrial chain is available with
+`--provincial-slice --save-dir /tmp/statecraft-my-chain`. It has provincial stocks,
+paid construction, delayed manual freight, link closure and paid expansion.
+See [play instructions and experimental limits](docs/provincial-playable-slice.md).
 
 Construction tools place facilities on the ground; confirmation spends real
 materials and treasury cash through the simulation validator. Projects take five

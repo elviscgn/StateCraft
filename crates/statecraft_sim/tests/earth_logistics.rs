@@ -1,0 +1,291 @@
+use statecraft_sim::*;
+
+fn country(w: &World, name: &str) -> CountryId {
+    w.countries.iter().find(|c| c.name == name).unwrap().id
+}
+fn reconcile(w: &World, initial: [u64; GOOD_COUNT], money: Money) {
+    persistence::validate(w).unwrap();
+    assert_eq!(w.total_money(), money);
+    for (g, quantity) in initial.iter().enumerate() {
+        assert_eq!(
+            *quantity + w.ledger.produced[g],
+            w.total_goods()[g]
+                + w.ledger.recipe_inputs[g]
+                + w.ledger.consumed[g]
+                + w.ledger.construction[g],
+            "good {g}"
+        );
+    }
+}
+#[test]
+fn default_earth_has_paid_imports_domestic_freight_and_ai_investment() {
+    let world = earth_world();
+    let congo = country(&world, "Congo");
+    let zanzibar = country(&world, "Zanzibar");
+    assert!(world.provincial_campaign());
+    assert_eq!(
+        world.provinces.len(),
+        world.local_freight.as_ref().unwrap().warehouses().len()
+    );
+    assert!(world.countries.iter().all(|c| c.stock == [0; GOOD_COUNT]));
+    let goods = world.total_goods();
+    let money = world.total_money();
+    let mut sim = Simulation::new(world);
+    let mut domestic = false;
+    let mut imports = false;
+    let mut delivered = false;
+    let mut investment = false;
+    let mut due = vec![];
+    for _ in 0..90 {
+        sim.step();
+        reconcile(&sim.world, goods, money);
+        domestic |= sim
+            .world
+            .local_freight
+            .as_ref()
+            .unwrap()
+            .cargo()
+            .iter()
+            .any(|c| c.owner == congo);
+        for s in sim.world.shipments.iter().filter(|s| s.to == zanzibar) {
+            assert_eq!(s.to_province, Some(ProvinceId(0)));
+            assert!(s.from_province.is_some());
+            imports = true;
+            due.push(s.arrives);
+        }
+        delivered |= due.contains(&sim.world.day);
+        investment |= sim
+            .world
+            .provinces
+            .iter()
+            .any(|p| sim.world.countries[p.owner.0 as usize].ai && p.construction.is_some());
+    }
+    assert!(domestic, "normal Congo must move physical goods");
+    assert!(
+        imports && delivered,
+        "normal Zanzibar must buy and receive provincial imports"
+    );
+    assert!(investment, "normal AI must commission funded projects");
+    assert!(sim.world.ledger.construction.iter().sum::<u64>() > 0);
+    let mut restored =
+        Simulation::new(persistence::decode(&persistence::encode(&sim.world).unwrap()).unwrap());
+    for _ in 0..30 {
+        sim.step();
+        restored.step();
+        assert_eq!(sim.world, restored.world);
+        reconcile(&sim.world, goods, money);
+    }
+}
+#[test]
+fn legacy_earth_migration_preserves_paid_cargo_jobs_goods_and_accounts() {
+    let mut legacy = earth_world();
+    for i in 0..legacy.countries.len() {
+        legacy.countries[i].stock = legacy.country_stock(CountryId(i as u16)).map(|n| n as u32);
+    }
+    legacy.local_freight = None;
+    let mut sim = Simulation::new(legacy);
+    sim.command(Command::Build {
+        actor: CountryId(0),
+        province: ProvinceId(0),
+        build: Build::Industry(Industry::Farm),
+    })
+    .unwrap();
+    sim.step();
+    assert!(!sim.world.shipments.is_empty());
+    assert!(sim.world.provinces[0].construction.is_some());
+    let money = sim.world.total_money();
+    let goods = sim.world.total_goods();
+    let old = sim.world.clone();
+    let raw = persistence::encode(&old).unwrap();
+    assert!(raw.contains("foundation-1"));
+    let migrated = persistence::decode(&raw).unwrap();
+    assert!(migrated.provincial_campaign());
+    assert_eq!(migrated.total_goods(), goods);
+    assert_eq!(migrated.total_money(), money);
+    assert_eq!(migrated.ledger, old.ledger);
+    assert_eq!(migrated.provinces, old.provinces);
+    for (a, b) in migrated.shipments.iter().zip(&old.shipments) {
+        assert_eq!(
+            (a.from, a.to, a.amount, a.departed, a.arrives),
+            (b.from, b.to, b.amount, b.departed, b.arrives)
+        );
+        assert!(a.to_province.is_some());
+    }
+    let encoded = persistence::encode(&migrated).unwrap();
+    assert!(encoded.contains("earth-provincial-1"));
+    assert_eq!(persistence::decode(&encoded).unwrap(), migrated);
+}
+#[test]
+fn normal_congo_commands_are_local_paid_and_capacity_limited() {
+    let mut sim = Simulation::new(earth_world());
+    let actor = country(&sim.world, "Congo");
+    sim.world.lead(actor).unwrap();
+    sim.command(Command::SetAutoFreight {
+        actor,
+        enabled: false,
+    })
+    .unwrap();
+    let link = sim
+        .world
+        .local_freight
+        .as_ref()
+        .unwrap()
+        .links()
+        .iter()
+        .position(|l| sim.world.provinces[l.a.0 as usize].owner == actor)
+        .unwrap();
+    let route = sim.world.local_freight.as_ref().unwrap().links()[link].clone();
+    let goods = sim.world.total_goods();
+    let money = sim.world.total_money();
+    let destination = route.b;
+    let build = Build::Industry(Industry::ToolWorks);
+    assert!(
+        sim.command(Command::Build {
+            actor,
+            province: destination,
+            build
+        })
+        .is_err(),
+        "national reserves cannot fund remote materials"
+    );
+    sim.dispatch_local(actor, route.a, route.b, Good::Steel, 6)
+        .unwrap();
+    sim.dispatch_local(actor, route.a, route.b, Good::Tools, 2 + route.travel_days)
+        .unwrap();
+    assert_eq!(
+        sim.world.province_stock(destination)[Good::Steel.index()],
+        0
+    );
+    sim.command(Command::SetLocalLink {
+        actor,
+        link,
+        open: false,
+    })
+    .unwrap();
+    let unchanged = sim.world.clone();
+    assert!(
+        sim.dispatch_local(actor, route.a, route.b, Good::Steel, 1)
+            .is_err()
+    );
+    assert_eq!(unchanged, sim.world);
+    for _ in 0..route.travel_days {
+        sim.step();
+        reconcile(&sim.world, goods, money);
+    }
+    // Existing steel works can immediately use delivered steel only in their own recipe
+    // chains; reserve imports may also arrive. The construction validator is authoritative.
+    sim.command(Command::SetLocalLink {
+        actor,
+        link,
+        open: true,
+    })
+    .unwrap();
+    let before = sim.world.clone();
+    sim.command(Command::Build {
+        actor,
+        province: destination,
+        build,
+    })
+    .unwrap();
+    assert_eq!(
+        sim.world.ledger.construction[Good::Steel.index()],
+        before.ledger.construction[Good::Steel.index()] + 6
+    );
+    reconcile(&sim.world, goods, money);
+}
+
+#[test]
+fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection() {
+    // No edited quantities, disabled factories or replacement world. These are
+    // player commands on the exact world returned by normal campaign startup.
+    let mut sim = Simulation::new(earth_world());
+    let actor = country(&sim.world, "Congo");
+    sim.world.lead(actor).unwrap();
+    sim.command(Command::SetTrade { actor, open: false })
+        .unwrap();
+    sim.command(Command::SetAutoFreight {
+        actor,
+        enabled: false,
+    })
+    .unwrap();
+    let link = sim
+        .world
+        .local_freight
+        .as_ref()
+        .unwrap()
+        .links()
+        .iter()
+        .position(|l| sim.world.provinces[l.a.0 as usize].owner == actor)
+        .unwrap();
+    let route = sim.world.local_freight.as_ref().unwrap().links()[link].clone();
+    let (tools, steel) = (route.a, route.b);
+    let money = sim.world.total_money();
+    let initial = sim.world.total_goods();
+    sim.command(Command::Build {
+        actor,
+        province: tools,
+        build: Build::Industry(Industry::ToolWorks),
+    })
+    .unwrap();
+    sim.dispatch_local(actor, tools, steel, Good::Steel, 6)
+        .unwrap();
+    sim.dispatch_local(actor, tools, steel, Good::Tools, 2 + route.travel_days)
+        .unwrap();
+    sim.advance(route.travel_days);
+    sim.command(Command::Build {
+        actor,
+        province: steel,
+        build: Build::Industry(Industry::SteelWorks),
+    })
+    .unwrap();
+    sim.advance(8);
+    assert_eq!(
+        sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
+        0
+    );
+    assert!(sim.world.provinces[steel.0 as usize].industries[Industry::SteelWorks.index()] > 1);
+    sim.dispatch_local(actor, steel, tools, Good::Steel, 2)
+        .unwrap();
+    sim.command(Command::SetLocalLink {
+        actor,
+        link,
+        open: false,
+    })
+    .unwrap();
+    let mut restored =
+        Simulation::new(persistence::decode(&persistence::encode(&sim.world).unwrap()).unwrap());
+    for day in 1..=route.travel_days {
+        sim.step();
+        restored.step();
+        assert_eq!(sim.world, restored.world);
+        assert_eq!(
+            sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
+            u32::from(day == route.travel_days)
+        );
+    }
+    sim.step();
+    assert_eq!(
+        sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
+        0
+    );
+    sim.command(Command::SetLocalLink {
+        actor,
+        link,
+        open: true,
+    })
+    .unwrap();
+    sim.dispatch_local(actor, steel, tools, Good::Steel, 10)
+        .unwrap();
+    sim.advance(route.travel_days);
+    assert_eq!(
+        sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
+        4
+    );
+    sim.command(Command::UpgradeLocalLink { actor, link })
+        .unwrap();
+    assert_eq!(
+        sim.world.local_freight.as_ref().unwrap().links()[link].capacity,
+        route.capacity + 2
+    );
+    reconcile(&sim.world, initial, money);
+}

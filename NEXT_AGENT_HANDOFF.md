@@ -1,3 +1,33 @@
+# Current review handoff — 5 November 2026
+
+Review the provincial industrial slice and selection-based foreign inspection.
+Start with `docs/provincial-playable-slice.md`, `docs/architecture.md`,
+`docs/verification.md` and the four new simulation regressions in
+`crates/statecraft_sim/tests/playable_provincial_slice.rs`. Native inspector
+regressions live in `ui.rs` and `runtime.rs`.
+
+The opt-in `--provincial-slice --save-dir DIRECTORY` uses the existing local freight
+campaign authority, with funded construction, physical production, manual delayed
+shipments, link closure and paid capacity expansion. Default Earth remains national.
+International trade and AI construction remain disabled in the slice. Accounts and
+working-buffer targets remain national; power is a fixed local daily budget.
+
+Inspecting foreign nations does not require leading them: selected province owner
+is the context for Country/Provinces/Economy panels. The top bar and command actor
+remain the nation led. Foreign operating controls are hidden and commands retain
+simulation ownership validation. Review this distinction throughout navigation.
+
+A review ZIP is produced under `artifacts/local/`, with complete buildable source
+and assets, diff, fixture checkpoints, native PNGs, capture manifest, check logs
+and a separate `README-REVIEW.md`. It excludes `.git`, target caches and the binary
+bundle. The foreign-freight fixture adds an explicitly authored Marov corridor
+and dispatches actual Marov stock; it is review data, not player-built routing.
+
+Prior handoff notes follow for historical context; the docs and actual Rust state
+are authoritative for current behavior.
+
+---
+
 # StateCraft continuation handoff
 
 Updated 5 November 2026 after `8f5c2e0` (settlement ownership and elevation seams),

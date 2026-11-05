@@ -20,12 +20,14 @@ pub fn peak_earth_world() -> World {
         p.grid_level = MAX_LEVEL;
         p.energy = 32 + u32::from(MAX_LEVEL) * 24;
     }
+    w.local_freight = None;
     for c in &mut w.countries {
         c.treasury = 100_000_000;
         c.industry_cash = 100_000_000;
         c.household_cash = 100_000_000;
         c.stock = [STOCK_CAPACITY; GOOD_COUNT];
     }
+    crate::campaign_logistics::migrate_earth(&mut w).expect("authored peak Earth migration");
     w
 }
 use serde::{Deserialize, Serialize};
@@ -207,6 +209,7 @@ pub fn earth_world() -> World {
             });
         }
     }
+    crate::campaign_logistics::migrate_earth(&mut w).expect("authored Earth provincial economy");
     w
 }
 impl World {
@@ -228,11 +231,21 @@ impl World {
     /// Ownership changes never replace geography, capital, population or inventory.
     /// Diplomatic/war validation belongs in future commands, not this data operation.
     pub fn assign_owner(&mut self, province: ProvinceId, owner: CountryId) -> Result<(), String> {
-        if self.local_freight.is_some() {
+        if self.local_freight.is_some() && !self.provincial_campaign() {
             return Err("Ownership changes are unavailable in the local logistics scenario".into());
         }
         if owner.0 as usize >= self.countries.len() {
             return Err("Unknown country".into());
+        }
+        if self
+            .shipments
+            .iter()
+            .any(|s| s.from_province == Some(province) || s.to_province == Some(province))
+        {
+            return Err("Ownership change has outstanding trade obligations".into());
+        }
+        if let Some(f) = &mut self.local_freight {
+            f.change_owner(province, owner)?;
         }
         self.provinces
             .get_mut(province.0 as usize)

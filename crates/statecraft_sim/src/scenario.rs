@@ -271,3 +271,48 @@ pub fn stress_world(copies: u16) -> Result<World, String> {
     }
     Ok(result)
 }
+
+/// Isolated native logistics tutorial on the existing prototype geography.
+/// Starting endowments are authored; every subsequent unit is accounted for.
+pub fn provincial_slice_world() -> World {
+    use crate::inventory_migration::{StockAllocation, activate_local_freight};
+    use crate::provincial_freight::Link;
+    let mut world = small_world();
+    world.provinces[0].industries = [0; 5];
+    world.provinces[1].industries = [0, 1, 0, 0, 0];
+    world.provinces[1].iron_deposit = 1_000_000;
+    world.provinces[1].energy = 48;
+    world.countries[0].stock = [60, 80, 0, 12, 24];
+    let mut allocations: Vec<_> = world
+        .provinces
+        .iter()
+        .map(|p| StockAllocation {
+            province: p.id,
+            owner: p.owner,
+            capacity: STOCK_CAPACITY,
+            stock: [0; 5],
+        })
+        .collect();
+    for country in &world.countries {
+        allocations
+            .iter_mut()
+            .find(|a| a.owner == country.id)
+            .expect("territory")
+            .stock = country.stock;
+    }
+    allocations[0].stock = [30, 40, 0, 6, 12];
+    allocations[1].stock = [30, 40, 0, 6, 12];
+    activate_local_freight(
+        &mut world,
+        &allocations,
+        vec![Link {
+            a: ProvinceId(1),
+            b: ProvinceId(0),
+            capacity: 2,
+            travel_days: 2,
+            used: 0,
+        }],
+    )
+    .expect("authored local scenario");
+    world
+}

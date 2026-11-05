@@ -207,3 +207,72 @@ throughput and must not be treated as rendering FPS improvements. The measuremen
 now requires a focused window, samples rendered-frame advancement, resets when
 focus is lost, and rejects phases without actual rendered frames. The reported
 45 FPS zoom complaint therefore has no valid before/after result yet.
+
+## Native provincial chain — 5 November 2026
+
+The opt-in [playable provincial slice](provincial-playable-slice.md) passed:
+
+- `cargo fmt --all --check`.
+- `cargo test --workspace --locked`: 92 tests passed, including four new slice
+  regressions. No failing/ignored tests.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`.
+- `./scripts/bundle-macos.sh --debug`: signed local debug arm64 bundle built.
+- Native provincial acceptance on Apple M1 / Metal:
+  `STATECRAFT_PROVINCIAL_SMOKE_OK day=10 checksum=c17cdc57016aed88`.
+  The real native intent queue constructed both factories, checked missing steel,
+  dispatched delayed cargo, saved/loaded in transit, closed/reopened the corridor,
+  paid for expansion and checked tool batch counts 0 → 1 → 0 → 2.
+  Log: `/tmp/statecraft-provincial-final.log`; visually inspected capture:
+  `/tmp/statecraft-provincial-final/chain.png`. The capture shows Ground behind
+  Logistics, local inventories, resource use and the recovered two-batch toolworks.
+- Existing national native smoke also passed:
+  `STATECRAFT_SMOKE_OK day=5 checksum=2973f3017bd2ced7`
+  (`/tmp/statecraft-default-native.log`).
+
+An intermediate screenshot showed Markets instead of Logistics; the smoke now
+explicitly selects the intended panel before capture. A subsequent first GPU
+readback was blank; the bounded retry now waits for a visible native frame before
+saving and accepting it. The final capture passed that check. Computer Use app
+inspection timed out, so no manual clicking/scrolling acceptance is claimed.
+The native scripted acceptance and rendered screenshot are the verified coverage.
+No sustained performance, energy, thermal or long-session claim follows from these
+short checks. Remaining campaign and transport limitations are in the slice document.
+
+## Foreign inspection and complete review captures — 5 November 2026
+
+Selection-based inspection now covers Country and its four tabs, Provinces, all
+Economy tabs, enterprise accounts, trade and provincial logistics. The panel names
+the selected province owner's country while the account bar and command authority
+remain the nation led. Foreign summaries expose inspection directly; foreign
+operating controls are hidden. Province cycling follows the inspected country.
+
+Final checks passed: formatting, **93 workspace tests**, Clippy with warnings
+rejected, and the debug arm64 macOS bundle build. The additional native UI regression
+checks foreign rows and hidden controls; the navigation acceptance checks that
+foreign inspection preserves the authoritative world, leadership and camera.
+A final provincial native command smoke passed again at day 10 with checksum
+`c17cdc57016aed88` after the inspection changes.
+
+The review directory `artifacts/local/statecraft-review-2026-11-05/` contains
+**37 native PNGs**: 15 panels/tabs/summary views for Aster and Marov, four local
+freight states (starved, transit, disconnected and recovered), a foreign-cargo
+inspector, Ground logistics and the menu. All report `STATECRAFT_STILL_OK`.
+Tall captures include complete inspector contents. The foreign-cargo fixture adds
+an explicitly authored Marov link and dispatches real starting ore; it does not
+claim player-built route geometry. The capture manifest records fixtures and CLI
+arguments; the offline gallery links original-resolution PNGs.
+
+Representative foreign summary/production/cargo and local transit/Ground recovery
+captures were visually inspected. This is rendered panel coverage, not exhaustive
+manual clicking, scrolling, accessibility or trackpad acceptance. A further national
+foreground smoke attempt lost focus during the parallel capture run and remained
+incomplete; its log is explicitly labelled and is not counted as a new pass. The
+previous successful national native smoke remains the verified national command
+check. Computer Use inspection had timed out as recorded above.
+
+`artifacts/local/StateCraft-review-2026-11-05.zip` packages full buildable source and
+embedded assets/licences, the base commit and complete patch, updated docs, fixture
+checkpoints, screenshots/gallery, reproduction scripts, check logs and a review
+brief for another agent. It excludes build caches, the executable bundle, Git
+history and unrelated `.DS_Store` data. Each delivered file has a SHA256 entry;
+ZIP integrity is checked after writing. No performance claims are inferred.
