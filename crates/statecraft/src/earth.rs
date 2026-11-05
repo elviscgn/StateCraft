@@ -1,7 +1,7 @@
 //! Bounded, offline Earth presentation. Province ownership remains in the simulation.
 use crate::{camera::Rig, runtime::Game};
 use bevy::{asset::RenderAssetUsages, prelude::*, render::render_resource::PrimitiveTopology};
-use statecraft_sim::{MapKind, ProvinceId, World};
+use statecraft_sim::{MapKind, ProvinceId, World, natural::ResourceType};
 use std::collections::BTreeMap;
 #[derive(Component)]
 pub struct EarthPatch(pub usize);
@@ -14,6 +14,83 @@ pub struct SeaLanes;
 pub struct EarthSelection;
 #[derive(Component)]
 pub struct EarthMarker(pub usize);
+/// World-only geological markers, one visual instance per wrapped map copy.
+#[derive(Component)]
+pub struct EarthResource(pub usize);
+
+/// Coloured resource markers correspond to geographically fixed deposit sites.
+pub fn resource_color(kind: ResourceType) -> Color {
+    match kind {
+        ResourceType::IronOre => Color::srgb_u8(186, 95, 64),
+        ResourceType::Copper => Color::srgb_u8(234, 139, 69),
+        ResourceType::Coal => Color::srgb_u8(85, 91, 106),
+        ResourceType::CrudeOil => Color::srgb_u8(171, 92, 183),
+        ResourceType::NaturalGas => Color::srgb_u8(85, 171, 224),
+        ResourceType::Bauxite => Color::srgb_u8(209, 123, 99),
+        ResourceType::Lithium => Color::srgb_u8(124, 206, 170),
+        ResourceType::Nickel => Color::srgb_u8(141, 186, 112),
+        ResourceType::Cobalt => Color::srgb_u8(82, 116, 211),
+        ResourceType::RareEarths => Color::srgb_u8(229, 168, 90),
+        ResourceType::Uranium | ResourceType::Thorium => Color::srgb_u8(190, 220, 80),
+        ResourceType::Phosphate => Color::srgb_u8(181, 166, 99),
+        ResourceType::Silica => Color::srgb_u8(209, 214, 207),
+        ResourceType::Graphite => Color::srgb_u8(122, 126, 143),
+        ResourceType::Gold => Color::srgb_u8(235, 187, 61),
+        _ => Color::srgb_u8(184, 152, 205),
+    }
+}
+pub fn resource_name(kind: ResourceType) -> &'static str {
+    match kind {
+        ResourceType::IronOre => "Iron ore",
+        ResourceType::Copper => "Copper",
+        ResourceType::Coal => "Coal",
+        ResourceType::CrudeOil => "Crude oil",
+        ResourceType::NaturalGas => "Natural gas",
+        ResourceType::Bauxite => "Bauxite",
+        ResourceType::Lithium => "Lithium",
+        ResourceType::Nickel => "Nickel",
+        ResourceType::Cobalt => "Cobalt",
+        ResourceType::RareEarths => "Rare earths",
+        ResourceType::Uranium => "Uranium",
+        ResourceType::Phosphate => "Phosphate",
+        ResourceType::Silica => "Silica",
+        ResourceType::Graphite => "Graphite",
+        ResourceType::Gold => "Gold",
+        ResourceType::Manganese => "Manganese",
+        ResourceType::Magnesium => "Magnesium",
+        ResourceType::Lead => "Lead",
+        ResourceType::Silver => "Silver",
+        ResourceType::Zinc => "Zinc",
+        ResourceType::Niobium => "Niobium",
+        ResourceType::Thorium => "Thorium",
+        ResourceType::Titanium => "Titanium",
+        ResourceType::Vanadium => "Vanadium",
+        ResourceType::Gemstones => "Gemstones",
+    }
+}
+
+/// Find the closest visible marker under a World-map click. The site is selected
+/// using a screen-relative hit radius, independent of the currently led nation.
+pub fn pick_resource(
+    world: &World,
+    hit: Vec2,
+    view_height: f32,
+    filter: Option<ResourceType>,
+) -> Option<usize> {
+    world
+        .deposits
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| d.quantity > 0 && filter.is_none_or(|f| f == d.resource_type))
+        .filter_map(|(index, deposit)| {
+            let mut q = geo(deposit.position);
+            q.x = crate::camera::nearest_copy(q.x, hit.x);
+            let dist = q.distance(hit);
+            (dist <= (view_height * 0.012).max(0.07)).then_some((index, dist))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
+        .map(|(index, _)| index)
+}
 #[derive(Resource)]
 pub struct WorldSurface {
     material: Handle<StandardMaterial>,
@@ -509,6 +586,18 @@ pub fn spawn(
         ..default()
     });
     let disc = meshes.add(Cylinder::new(0.06, 0.015));
+    let resource_disc = meshes.add(Cylinder::new(0.095, 0.028));
+    let resource_materials: Vec<_> = w
+        .deposits
+        .iter()
+        .map(|d| {
+            materials.add(StandardMaterial {
+                base_color: resource_color(d.resource_type),
+                unlit: true,
+                ..default()
+            })
+        })
+        .collect();
     let marker_material = materials.add(StandardMaterial {
         base_color: Color::srgb_u8(221, 166, 63),
         unlit: true,
@@ -546,6 +635,16 @@ pub fn spawn(
                 MeshMaterial3d(lane_material.clone()),
                 SeaLanes,
             ));
+            for (index, deposit) in w.deposits.iter().enumerate() {
+                let point = geo(deposit.position);
+                root.spawn((
+                    Mesh3d(resource_disc.clone()),
+                    MeshMaterial3d(resource_materials[index].clone()),
+                    Transform::from_xyz(point.x, height(point) + 0.19, point.y),
+                    Visibility::Hidden,
+                    EarthResource(index),
+                ));
+            }
             for country in &w.countries {
                 if let Some(p) = w.provinces.iter().find(|p| p.owner == country.id) {
                     let pt = Vec2::new(p.center[0] as f32 / 100., p.center[1] as f32 / 100.);
@@ -586,8 +685,12 @@ pub fn update(
     mut meshes: ResMut<Assets<Mesh>>,
     mut edges: Query<&mut Mesh3d, With<EarthBorders>>,
     mut selected_edges: Query<&mut Mesh3d, (With<EarthSelection>, Without<EarthBorders>)>,
-    mut markers: Query<(&EarthMarker, &mut Transform, &mut Visibility), Without<EarthPatch>>,
-    mut lanes: Query<&mut Visibility, (With<SeaLanes>, Without<EarthMarker>, Without<EarthPatch>)>,
+    mut markers: Query<(&EarthMarker, &mut Transform, &mut Visibility), (Without<EarthPatch>, Without<EarthResource>)>,
+    mut resources: Query<
+        (&EarthResource, &mut Transform, &mut Visibility),
+        (Without<EarthPatch>, Without<EarthMarker>, Without<SeaLanes>),
+    >,
+    mut lanes: Query<&mut Visibility, (With<SeaLanes>, Without<EarthMarker>, Without<EarthPatch>, Without<EarthResource>)>,
 ) {
     if !enabled(&game.sim.world) {
         return;
@@ -617,6 +720,7 @@ pub fn update(
     }
     let blend = match style.mode {
         4 => 1.,
+        5 => 0.08,
         // Political: a translucent country colour over the painted terrain.
         1 => 0.6,
         2 => 0.02,
@@ -762,6 +866,22 @@ pub fn update(
                 )
             }));
         }
+    }
+    for (site, mut transform, mut visibility) in &mut resources {
+        let deposit = &w.deposits[site.0];
+        let selected = game.selected_deposit == Some(site.0);
+        let scale = (rig.shown * 0.08).clamp(0.25, 6.0) * if selected { 1.6 } else { 1.0 };
+        let wanted = Vec3::new(scale, 1.0, scale);
+        if transform.scale != wanted {
+            transform.scale = wanted;
+        }
+        let show = !game.detail
+            && style.mode == 5
+            && deposit.quantity > 0
+            && style
+                .resource_filter
+                .is_none_or(|kind| kind == deposit.resource_type);
+        visibility.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
     }
     for (marker, mut t, mut v) in &mut markers {
         let scale = (rig.distance * 0.06).clamp(0.2, 6.);
