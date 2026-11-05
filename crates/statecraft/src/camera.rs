@@ -228,6 +228,11 @@ impl Rig {
         } else {
             let unlimited = self.unlimited;
             *self = Self::for_world(&game.sim.world);
+            // Returning from a foreign Ground visit should frame that country
+            // rather than unexpectedly jumping back to the led nation's capital.
+            if game.inspected_country() != game.sim.world.player() {
+                self.focus_selected(game);
+            }
             self.unlimited = unlimited;
         }
     }
@@ -422,7 +427,7 @@ pub fn control(
         let aspect = (window.width() - 176.).max(1.) / (window.height() - 56.).max(1.);
         rig.advance_zoom(time.delta_secs(), aspect);
     }
-    if game.detail && land.viewed == game.ground_country {
+    if game.detail && land.viewed == Some(game.ground_country) {
         let mut lo = Vec2::splat(f32::MAX);
         let mut hi = Vec2::splat(f32::MIN);
         for island in &land.islands {
@@ -451,7 +456,7 @@ pub fn control(
         return;
     }
     if !window.focused {
-        if game.detail && land.viewed == game.ground_country {
+        if game.detail && land.viewed == Some(game.ground_country) {
             let mut lo = Vec2::splat(f32::MAX);
             let mut hi = Vec2::splat(f32::MIN);
             for island in &land.islands {
