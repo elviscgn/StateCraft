@@ -92,7 +92,8 @@ def export():
  manifest=read(ART/'manifest.json');portrait_assets=[a for a in manifest['assets'] if a['kind']=='portrait']
  with zipfile.ZipFile(archive,'w',allowZip64=True) as z:
   for a in portrait_assets:
-   for key in ['source','runtime']:z.write(ART/a[key],'assets/art/'+a[key],compress_type=zipfile.ZIP_STORED)
+   for revision in [*a.get('previous_revisions',[]),a]:
+    for key in ['source','runtime']:z.write(ART/revision[key],'assets/art/'+revision[key],compress_type=zipfile.ZIP_STORED)
   z.writestr('assets/art/manifest.json',json.dumps({'assets':portrait_assets},indent=2),compress_type=zipfile.ZIP_DEFLATED)
   for relative in ['assets/art/portrait-scope.json','assets/art/portrait-subjects.json','assets/art/portrait-coverage.json','assets/art/portrait-generation-queue.json','assets/art/portrait-qa.json','scripts/portrait-studies.py','scripts/art-requirements.txt','artifacts/art-review/portraits.html','artifacts/art-review/StateCraft-portrait-studies.png','docs/portrait-studies.md','assets/fonts/work-sans-variable.ttf','assets/fonts/worksans-OFL.txt','assets/fonts/work-sans-provenance.json']:
    p=ROOT/relative;z.write(p,relative,compress_type=zipfile.ZIP_STORED if p.suffix=='.png' else zipfile.ZIP_DEFLATED)

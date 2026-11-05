@@ -310,5 +310,13 @@
       ],
       "source_sha256": "be58e190b141a46dbee3232a0ba663a57e5dd796684f8f1827f406f6733afff8"
     }
+  ],
+  "revisions": [
+    {
+      "asset_id": "portrait/zanzibar",
+      "revision": 2,
+      "gender": "man",
+      "review": "Generated image reviewed for full head framing, facial structure and consistency with the painted atlas style; previous v1 preserved."
+    }
   ]
 }

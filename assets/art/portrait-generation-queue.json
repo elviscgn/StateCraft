@@ -510,5 +510,23 @@
     "gender": "woman",
     "subject": "An original fictional Pacific Islander woman, age 57, rich warm-brown skin, a broad softly round face, deep-set kind brown eyes, a broad nose and thick dark hair streaked with grey in a low loose bun. Wears a refined muted deep-blue linen civilian jacket over an ivory blouse, a modest contemporary mother-of-pearl brooch. Calm experienced expression. No ceremonial costume, flowers, tattoos or decorative tropical scenery.",
     "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Pacific Islander woman, age 57, rich warm-brown skin, a broad softly round face, deep-set kind brown eyes, a broad nose and thick dark hair streaked with grey in a low loose bun. Wears a refined muted deep-blue linen civilian jacket over an ivory blouse, a modest contemporary mother-of-pearl brooch. Calm experienced expression. No ceremonial costume, flowers, tattoos or decorative tropical scenery."
+  },
+  {
+    "id": "zanzibar",
+    "country_name": "Zanzibar",
+    "country_flag": "zanzibar",
+    "region": "Africa",
+    "map_label": [
+      39.369999999999976,
+      -6.1200000000000045
+    ],
+    "asset_id": "portrait/zanzibar",
+    "canonical_officeholder": false,
+    "age": 54,
+    "gender": "man",
+    "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for Zanzibar in StateCraft, a geopolitical strategy game on a fictional political Earth. Industrial atlas art direction matching the existing country portraits: refined restrained editorial oil/gouache portrait, believable anatomy, subtle visible brushwork, natural skin texture and age lines. Soft warm upper-left window light, muted graphite and umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair inside frame with comfortable headroom, eye-level view and gaze near the viewer. Subject: an original fictional Black East African man from coastal Zanzibar, age 54, deep warm brown skin, a broad angular face, strong rounded nose, close-cropped natural black hair with grey at the temples, a neatly trimmed short salt-and-pepper beard, warm dark brown eyes and a restrained confident half-smile. Wears a refined dark navy linen civilian jacket over an ivory open-collar shirt. A believable individual with modest facial asymmetry and a composed presidential presence. No resemblance to any real politician or public figure. No flags, insignia, medals, logos, text, watermark, props, elaborate costume, glamour retouching or scenery.",
+    "current_revision": 2,
+    "revision": 2,
+    "request": "Owner-requested male Zanzibar revision"
   }
 ]

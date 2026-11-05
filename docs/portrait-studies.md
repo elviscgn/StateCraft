@@ -72,3 +72,10 @@ features should not be treated as proof of someone's country or ancestry.
 The studies are not registered in the native country inspector because there is
 no authored canonical leader roster. No Rust compilation, 3D changes, runtime
 networking, simulation modification or performance claim is part of this task.
+
+## Zanzibar revision 2
+
+The owner requested a Black male Zanzibar portrait. The current manifest binding
+now selects `portraits/zanzibar-v2.png`, with an original fictional 54-year-old man.
+The female v1 study remains unchanged in source/display files and in the manifest
+record’s `previous_revisions`. The portrait archive includes both revisions.
