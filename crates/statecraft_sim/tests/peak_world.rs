@@ -25,6 +25,7 @@ fn developed_earth_keeps_money_goods_and_checkpoint_continuation_exact() {
                     + sim.world.ledger.recipe_inputs[i]
                     + sim.world.ledger.consumed[i]
                     + sim.world.ledger.construction[i]
+                    + sim.world.ledger.spoiled[i]
             );
         }
     }

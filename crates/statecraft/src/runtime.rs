@@ -430,6 +430,13 @@ pub enum Action {
     AutoFreight(bool),
     /// Move public service `0` education, `1` healthcare, `2` governance by permille.
     Services(u8, i16),
+    /// Move a policy lever: `0` tax, `1` spending pace, `2` tariff (by permille or
+    /// days), `3` toggles foreign investment, `4` cycles the priority industry.
+    Policy(u8, i16),
+    Diplomacy(u16, statecraft_sim::Act),
+    OpenLane(u16),
+    ExpandLane(u16),
+    Recruit(i16),
     Save,
     Load,
 }
@@ -940,6 +947,80 @@ pub fn apply_intents(
                         shares[1] / 10,
                         shares[2] / 10
                     ),
+                    Err(e) => e,
+                };
+            }
+            Action::Policy(lever, delta) => {
+                let actor = game.sim.world.player();
+                let p = game.sim.world.countries[actor.0 as usize].policy.clone();
+                let step = |v: u16, (lo, hi): (u16, u16)| {
+                    (i32::from(v) + i32::from(delta)).clamp(i32::from(lo), i32::from(hi)) as u16
+                };
+                let mut next = (
+                    p.tax,
+                    p.spending_days,
+                    p.tariff,
+                    p.foreign_investment,
+                    p.priority,
+                );
+                match lever {
+                    0 => next.0 = step(p.tax, statecraft_sim::policy::TAX_RANGE),
+                    1 => next.1 = step(p.spending_days, statecraft_sim::policy::SPENDING_RANGE),
+                    2 => next.2 = step(p.tariff, (0, statecraft_sim::policy::TARIFF_MAX)),
+                    3 => next.3 = !p.foreign_investment,
+                    _ => {
+                        let all = statecraft_sim::Industry::ALL;
+                        next.4 = match p.priority {
+                            None => Some(all[0]),
+                            Some(i) => all.get(i.index() + 1).copied(),
+                        };
+                    }
+                }
+                game.notice = match game.sim.command(Command::SetPolicy {
+                    actor,
+                    tax: next.0,
+                    spending_days: next.1,
+                    tariff: next.2,
+                    foreign_investment: next.3,
+                    priority: next.4,
+                }) {
+                    Ok(()) => "Policy updated.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::Diplomacy(target, act) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::Diplomacy {
+                    actor,
+                    target: statecraft_sim::CountryId(target),
+                    act,
+                }) {
+                    Ok(()) => "Done.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::OpenLane(partner) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::OpenLane {
+                    actor,
+                    partner: statecraft_sim::CountryId(partner),
+                }) {
+                    Ok(()) => "Shipping lane opened.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::ExpandLane(route) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::ExpandLane { actor, route }) {
+                    Ok(()) => "Lane expanded by 22 t a day.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::Recruit(divisions) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::Recruit { actor, divisions }) {
+                    Ok(()) if divisions > 0 => format!("Raised {divisions} divisions."),
+                    Ok(()) => "Divisions stood down.".into(),
                     Err(e) => e,
                 };
             }

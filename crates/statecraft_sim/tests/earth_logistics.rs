@@ -12,7 +12,8 @@ fn reconcile(w: &World, initial: [u64; GOOD_COUNT], money: Money) {
             w.total_goods()[g]
                 + w.ledger.recipe_inputs[g]
                 + w.ledger.consumed[g]
-                + w.ledger.construction[g],
+                + w.ledger.construction[g]
+                + w.ledger.spoiled[g],
             "good {g}"
         );
     }
@@ -120,6 +121,9 @@ fn normal_congo_commands_are_local_paid_and_capacity_limited() {
     let mut sim = Simulation::new(earth_world());
     let actor = country(&sim.world, "Congo");
     sim.world.lead(actor).unwrap();
+    // These are logistics checks: a trained workforce lets Congo build tool works,
+    // which otherwise need 45% national skills.
+    sim.world.countries[actor.0 as usize].society.skills = 500_000;
     sim.command(Command::SetAutoFreight {
         actor,
         enabled: false,
@@ -201,6 +205,9 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     let mut sim = Simulation::new(earth_world());
     let actor = country(&sim.world, "Congo");
     sim.world.lead(actor).unwrap();
+    // These are logistics checks: a trained workforce lets Congo build tool works,
+    // which otherwise need 45% national skills.
+    sim.world.countries[actor.0 as usize].society.skills = 500_000;
     sim.command(Command::SetTrade { actor, open: false })
         .unwrap();
     sim.command(Command::SetAutoFreight {

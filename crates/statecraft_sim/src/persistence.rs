@@ -339,6 +339,62 @@ pub fn validate(world: &World) -> Result<(), String> {
             return fail("ledger bounds");
         }
     }
+    validate_statecraft(world).map_err(|e| format!("Invalid checkpoint: {e}"))
+}
+
+/// Policy, companies, relations, armies, wars, news and history.
+fn validate_statecraft(w: &World) -> Result<(), String> {
+    let n = w.countries.len();
+    let country = |c: CountryId| (c.0 as usize) < n;
+    for c in &w.countries {
+        c.policy.validate(n)?;
+        if !(crate::economy::WAGE_RANGE.0..=crate::economy::WAGE_RANGE.1).contains(&c.wage)
+            || c.army.divisions > 10_000_000
+            || c.army.readiness > 1_000_000
+        {
+            return Err("army bounds".into());
+        }
+    }
+    if !(w.relations.is_empty() || w.relations.len() == n * n)
+        || w.relations.iter().any(|r| !(-100..=100).contains(r))
+    {
+        return Err("relations".into());
+    }
+    if w.companies.len() > 65_536 {
+        return Err("too many companies".into());
+    }
+    for co in &w.companies {
+        let Some(p) = w.provinces.get(co.province.0 as usize) else {
+            return Err("company province".into());
+        };
+        if !country(co.home)
+            || crate::enterprise::private_levels(w, co.province, co.industry)
+                > p.industries[co.industry.index()]
+            || co.invested < 0
+        {
+            return Err("company ownership".into());
+        }
+    }
+    if w.wars.len() > 1_024
+        || w.wars.iter().any(|war| {
+            !country(war.attacker)
+                || !country(war.defender)
+                || war.attacker == war.defender
+                || war.taken.len() > 4_096
+        })
+    {
+        return Err("wars".into());
+    }
+    if w.news.len() > 64 || w.news.iter().any(|e| e.text.len() > 300) {
+        return Err("news".into());
+    }
+    if w.history.len() > crate::history::MAX_SNAPSHOTS
+        || w.history
+            .iter()
+            .any(|h| h.produced.len() != n || h.exported.len() != n || h.output.len() != n)
+    {
+        return Err("history".into());
+    }
     Ok(())
 }
 

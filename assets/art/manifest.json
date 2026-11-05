@@ -2205,6 +2205,17 @@
       "study_age": 57,
       "study_gender": "woman",
       "canonical_officeholder": false
+    },
+    {
+      "id": "adviser/zanzibar-economy",
+      "kind": "portrait",
+      "source": "supplied by the project owner in chat (1122x1402 WebP), not kept in the repository",
+      "runtime": "portraits/zanzibar-economy-v1.png",
+      "method": "Resized to 384x480 PNG with macOS sips",
+      "created": "2026-11-06",
+      "status": "Shown as Zanzibar's economy adviser; unnamed, no biography",
+      "rights": "Supplied by the project owner for use in StateCraft",
+      "runtime_sha256": "8f033b5ccc003c9a2fa47066f78e87932b4c9e2c082b68c9ab03b87fc736a46a"
     }
   ]
 }

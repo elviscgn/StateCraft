@@ -88,6 +88,17 @@ impl Industry {
     pub const fn index(self) -> usize {
         self as usize
     }
+    /// National skills (ppm) a country needs before it can build more of this
+    /// industry. Domestic builders need the full level; foreign companies bring
+    /// managers and methods, so they need [`crate::geopolitics::KNOW_HOW`] less.
+    /// Existing plants keep running whatever the skills.
+    pub const fn skill_required(self) -> u32 {
+        match self {
+            Self::SteelWorks => 300_000,
+            Self::ToolWorks => 450_000,
+            _ => 0,
+        }
+    }
     pub const fn recipe(self) -> Recipe {
         match self {
             Self::Farm => Recipe {
@@ -179,6 +190,8 @@ pub enum Bottleneck {
     Cash,
     Deposit,
     Demand,
+    /// Output would sell for less than its wages and inputs at world prices.
+    Unprofitable,
 }
 impl fmt::Display for Bottleneck {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -192,6 +205,7 @@ impl fmt::Display for Bottleneck {
             Self::Cash => f.write_str("Wage funds"),
             Self::Deposit => f.write_str("Deposit exhausted"),
             Self::Demand => f.write_str("Working buffer stocked"),
+            Self::Unprofitable => f.write_str("Unprofitable at world prices"),
         }
     }
 }
@@ -216,6 +230,28 @@ pub struct CountryReport {
     /// Of `public_services`, the share diverted as rents by corruption.
     #[serde(default)]
     pub diverted: Money,
+    /// Tonnes sold abroad and bought from abroad today.
+    #[serde(default)]
+    pub exported: Inventory,
+    #[serde(default)]
+    pub imported: Inventory,
+    /// Import tariffs paid by this country's buyers into its own treasury.
+    #[serde(default)]
+    pub tariffs: Money,
+    /// Profits of foreign-owned companies sent home, and profits received from
+    /// this country's companies abroad.
+    #[serde(default)]
+    pub repatriated: Money,
+    #[serde(default)]
+    pub foreign_income: Money,
+    /// Private (domestic and foreign) construction paid today, and soldiers' pay.
+    #[serde(default)]
+    pub private_investment: Money,
+    #[serde(default)]
+    pub military: Money,
+    /// Warehouse pay for stock held above twice the working buffer.
+    #[serde(default)]
+    pub storage_costs: Money,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -239,12 +275,27 @@ pub struct Country {
     /// neutral and inactive, so their rules are unchanged.
     #[serde(default)]
     pub society: crate::Society,
+    /// Tax, spending, trade and investment policy. Legacy saves load the old rules.
+    #[serde(default)]
+    pub policy: crate::Policy,
+    #[serde(default)]
+    pub army: crate::Army,
+    /// National wage level, permille of the 2-Crown prototype wage. It falls when
+    /// firms cannot pay their workers and rises when labour is short.
+    #[serde(default = "full_wage")]
+    pub wage: u32,
+    /// Production and exports accumulated since the last monthly snapshot.
+    #[serde(default)]
+    pub month: crate::history::Tally,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Construction {
     pub build: Build,
     pub days_left: u8,
+    /// A private investor's home country; `None` is a state project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub investor: Option<CountryId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,6 +318,9 @@ pub struct Province {
     pub last_batches: [u32; INDUSTRY_COUNT],
     pub energy_used: u32,
     pub workers_used: u32,
+    /// Consecutive maintenance rounds each industry's idle levels have missed.
+    #[serde(default)]
+    pub neglected: [u8; INDUSTRY_COUNT],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -322,6 +376,9 @@ pub struct Ledger {
     pub consumed: [u64; GOOD_COUNT],
     pub construction: [u64; GOOD_COUNT],
     pub traded: [u64; GOOD_COUNT],
+    /// Food and grain spoiled in storage above twice the working buffer (Earth only).
+    #[serde(default)]
+    pub spoiled: [u64; GOOD_COUNT],
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -355,6 +412,20 @@ pub struct World {
     /// Set once the player picks a nation; that choice holds for the whole game.
     #[serde(default)]
     pub nation_chosen: bool,
+    /// Privately owned installed levels. Levels not covered here are state-owned.
+    #[serde(default)]
+    pub companies: Vec<crate::Company>,
+    /// Symmetric relations, -100 to 100, `relations[a * n + b]`. Empty in legacy saves.
+    #[serde(default)]
+    pub relations: Vec<i8>,
+    #[serde(default)]
+    pub wars: Vec<crate::War>,
+    /// Monthly market snapshots, oldest first.
+    #[serde(default)]
+    pub history: Vec<crate::history::Snapshot>,
+    /// Recent events for the player, newest last.
+    #[serde(default)]
+    pub news: Vec<crate::geopolitics::News>,
 }
 impl World {
     pub fn provincial_campaign(&self) -> bool {
@@ -412,6 +483,10 @@ impl World {
             for (g, quantity) in i.recipe().inputs.iter().enumerate() {
                 target[g] += quantity * u32::from(p.industries[i.index()]) * 4 * 3;
             }
+        }
+        if self.map == MapKind::Earth {
+            // Tools for the next maintenance round of the province's plants.
+            target[Good::Tools.index()] += p.industries.iter().map(|l| u32::from(*l)).sum::<u32>();
         }
         target.map(|n| n.min(STOCK_CAPACITY / 2))
     }
@@ -476,15 +551,30 @@ impl World {
         province: ProvinceId,
         build: Build,
     ) -> Result<Money, String> {
+        let price = self.build_check(actor, province, build, 0)?;
+        let c = &self.countries[actor.0 as usize];
+        if c.treasury < price {
+            return Err(format!("Requires {price} {} in the treasury", c.currency));
+        }
+        Ok(price)
+    }
+    /// Everything about a project except who pays: site, capacity, skills (less
+    /// `know_how` for foreign companies) and materials in the province's warehouse.
+    pub fn build_check(
+        &self,
+        actor: CountryId,
+        province: ProvinceId,
+        build: Build,
+        know_how: u32,
+    ) -> Result<Money, String> {
         let p = self
             .provinces
             .get(province.0 as usize)
             .ok_or("Unknown province")?;
-        let c = self
-            .countries
-            .get(actor.0 as usize)
-            .ok_or("Unknown country")?;
-        if p.owner != actor {
+        if actor.0 as usize >= self.countries.len() {
+            return Err("Unknown country".into());
+        }
+        if p.owner != actor && know_how == 0 {
             return Err("You can build only in your own territory".into());
         }
         if p.construction.is_some() {
@@ -497,6 +587,14 @@ impl World {
                 }
                 if i == Industry::Mine && p.iron_deposit == 0 {
                     return Err("This province has no iron deposit".into());
+                }
+                let skills = &self.countries[p.owner.0 as usize].society;
+                if skills.active && skills.skills + know_how < i.skill_required() {
+                    return Err(format!(
+                        "{} needs {}% national skills (education)",
+                        i.recipe().name,
+                        i.skill_required() / 10_000
+                    ));
                 }
                 (i.recipe().cost, p.industries[i.index()])
             }
@@ -511,19 +609,16 @@ impl World {
             return Err("Maximum installed capacity reached (10 units)".into());
         }
         let price = cost * (1 + i64::from(level));
-        if c.treasury < price {
-            return Err(format!("Requires {price} {} in the treasury", c.currency));
-        }
         let stock = match &self.local_freight {
             Some(freight) => {
                 &freight
                     .warehouses()
                     .iter()
-                    .find(|w| w.province == province && w.owner == actor)
+                    .find(|w| w.province == province && w.owner == p.owner)
                     .ok_or("No owned warehouse in province")?
                     .stock
             }
-            None => &c.stock,
+            None => &self.countries[p.owner.0 as usize].stock,
         };
         for g in Good::ALL {
             if stock[g.index()] < build.materials()[g.index()] {
@@ -568,6 +663,35 @@ pub enum Command {
         actor: CountryId,
         open: bool,
     },
+    /// Sales tax, spending pace, import tariff, openness to foreign companies and an
+    /// optional priority industry whose private projects the treasury co-funds.
+    SetPolicy {
+        actor: CountryId,
+        tax: u16,
+        spending_days: u16,
+        tariff: u16,
+        foreign_investment: bool,
+        priority: Option<Industry>,
+    },
+    /// Open a paid shipping lane to a country without one, or expand an existing lane.
+    OpenLane {
+        actor: CountryId,
+        partner: CountryId,
+    },
+    ExpandLane {
+        actor: CountryId,
+        route: u16,
+    },
+    Diplomacy {
+        actor: CountryId,
+        target: CountryId,
+        act: crate::geopolitics::Act,
+    },
+    /// Raise (positive) or stand down (negative) army divisions.
+    Recruit {
+        actor: CountryId,
+        divisions: i16,
+    },
     /// Permille shares of the daily public disbursement for each service.
     SetPublicServices {
         actor: CountryId,
@@ -577,6 +701,9 @@ pub enum Command {
     },
 }
 
+pub fn full_wage() -> u32 {
+    1_000
+}
 /// Legacy saves did not carry a denomination. Do not infer one from a country name.
 fn one_person() -> u32 {
     1

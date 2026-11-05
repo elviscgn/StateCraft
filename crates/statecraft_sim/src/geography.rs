@@ -29,6 +29,9 @@ pub fn peak_earth_world() -> World {
         c.household_cash = 100_000_000;
         c.stock = [STOCK_CAPACITY; GOOD_COUNT];
     }
+    for r in w.routes.clone() {
+        crate::geopolitics::adjust(&mut w, r.a, r.b, 10);
+    }
     crate::campaign_logistics::migrate_earth(&mut w).expect("authored peak Earth migration");
     w
 }
@@ -118,6 +121,10 @@ pub fn earth_world() -> World {
             ai: i != 0,
             report: CountryReport::default(),
             society: Society::default(),
+            policy: Policy::default(),
+            army: Army::default(),
+            wage: 1_000,
+            month: Default::default(),
         })
         .collect();
     w.provinces = catalog
@@ -154,6 +161,7 @@ pub fn earth_world() -> World {
             last_batches: [0; 5],
             energy_used: 0,
             workers_used: 0,
+            neglected: [0; INDUSTRY_COUNT],
         })
         .collect();
     w.settlements = crate::development::settlements();
@@ -178,6 +186,14 @@ pub fn earth_world() -> World {
         let tier = crate::development::profile(&c.name).map_or(2, |p| p.tier());
         c.society = Society::for_tier(tier);
     }
+    // Standing forces follow the authored military posture; neighbours with a lane
+    // start on mildly friendly terms. Both then change only through play.
+    for i in 0..w.countries.len() {
+        let posture = crate::development::profile(&w.countries[i].name).map_or(1, |p| p.military);
+        let residents = w.population(CountryId(i as u16));
+        w.countries[i].army.divisions = residents * u32::from(posture.min(3)) / 1_500;
+    }
+    w.relations = vec![0; w.countries.len() * w.countries.len()];
     w.routes.clear();
     // A bounded initial corridor graph; this is still the existing paid trade model,
     // not a port network or an entitlement to international trade.
@@ -222,6 +238,9 @@ pub fn earth_world() -> World {
                 last_volume: 0,
             });
         }
+    }
+    for r in w.routes.clone() {
+        crate::geopolitics::adjust(&mut w, r.a, r.b, 10);
     }
     crate::campaign_logistics::migrate_earth(&mut w).expect("authored Earth provincial economy");
     crate::development::equip_links(&mut w);
