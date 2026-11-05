@@ -158,3 +158,17 @@ overall timeout, rather than assuming a single-frame event path.
 Remaining water limits: finite analytic wave model, coast-distance depth proxy,
 procedural sky reflection, and no refracted scene or simulated breaking surf.
 No sustained FPS, power, thermal or long-session claim follows from these captures.
+
+Final validation for the travelling-wave/card/label changes passed:
+cargo fmt --all --check; cargo test --workspace --locked;
+cargo clippy --workspace --all-targets --locked -- -D warnings; debug macOS bundle.
+The traced native Earth smoke completed all stages and printed
+STATECRAFT_SMOKE_OK day=5 checksum=3943df352b24701f. This supersedes the earlier
+failed/interrupted smoke attempts; the progress trace records focus transitions
+and the completed keyboard, save/load and scene checks.
+
+Final wide water capture: ocean-final-wide.png. Fine water:
+waves-close-v4.png. Sahelia: waves-sahelia-v4.png. Country card with its larger
+close control: country-close-final.png. All are in artifacts/local/close-fix/.
+The app must be restarted to load rebuilt embedded shaders; an already running
+instance retains its previous executable and materials.
