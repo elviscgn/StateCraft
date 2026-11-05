@@ -1233,7 +1233,8 @@ pub fn refresh(
     let w = &game.sim.world;
     let c = &w.countries[w.player().0 as usize];
     let unit = &c.currency;
-    for (mut node, panel, pager, bar, summary, tools, resources, activity, catalogue) in &mut nodes {
+    for (mut node, panel, pager, bar, summary, tools, resources, activity, catalogue) in &mut nodes
+    {
         if panel {
             set_display(&mut node, nav.screen.is_some() && !nav.peek);
             node.width = px(nav.panel_width(options.ui_size(&window)));
@@ -3003,7 +3004,12 @@ fn world_summary(
     let resources = crate::earth::province_resource_totals(w, p.id);
     section(parent, "Mapped resources", None);
     if resources.is_empty() {
-        label(parent, "No geological sites mapped in this province yet.", 12., MUTED);
+        label(
+            parent,
+            "No geological sites mapped in this province yet.",
+            12.,
+            MUTED,
+        );
     } else {
         for (kind, amount) in resources.iter().take(5) {
             ledger(
@@ -3021,9 +3027,17 @@ fn world_summary(
                 MUTED,
             );
         }
-        label(parent, "Gameplay estimates, not verified reserves.", 11., MUTED);
+        label(
+            parent,
+            "Gameplay estimates, not verified reserves.",
+            11.,
+            MUTED,
+        );
     }
-    if let Some(site) = game.selected_deposit.and_then(|index| w.deposits.get(index)) {
+    if let Some(site) = game
+        .selected_deposit
+        .and_then(|index| w.deposits.get(index))
+    {
         section(parent, "Geological site", None);
         bold(parent, &site.name, 15., ACCENT);
         ledger(

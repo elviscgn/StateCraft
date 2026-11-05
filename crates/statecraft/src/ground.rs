@@ -91,6 +91,8 @@ fn inside_coast_window(p: &statecraft_sim::Province) -> bool {
         .all(|q| (9. ..=10.25).contains(&q.x) && (0.75..=2.25).contains(&q.y))
 }
 impl Land {
+    /// Ground for the led nation. Runtime code always names the viewed country.
+    #[cfg(test)]
     pub fn from_world(w: &World) -> Self {
         Self::from_world_for(w, w.player())
     }
@@ -2077,10 +2079,11 @@ mod tests {
         assert_ne!(congo, led);
         let land = Land::from_world_for(&world, congo);
         assert_eq!(land.viewed, Some(congo));
-        assert!(land
-            .islands
-            .iter()
-            .any(|i| world.provinces[i.province.0 as usize].owner == congo));
+        assert!(
+            land.islands
+                .iter()
+                .any(|i| world.provinces[i.province.0 as usize].owner == congo)
+        );
         assert!(land.towns.iter().any(|town| town.owner == congo));
         assert_eq!(world.player(), led, "inspection must not change government");
     }

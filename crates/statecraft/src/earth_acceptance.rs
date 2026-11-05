@@ -74,7 +74,13 @@ pub fn run(
     let link = f
         .links()
         .iter()
-        .position(|l| w.provinces[l.a.0 as usize].owner == congo)
+        .position(|l| {
+            // The national hub supplies a spoke that already mines iron and makes steel.
+            let spoke = &w.provinces[l.b.0 as usize];
+            w.provinces[l.a.0 as usize].owner == congo
+                && spoke.industries[Industry::Mine.index()] > 0
+                && spoke.industries[Industry::SteelWorks.index()] > 0
+        })
         .expect("Congo corridor");
     let route = &f.links()[link];
     let (tools, steel) = (route.a, route.b);

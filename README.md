@@ -2,7 +2,8 @@
 
 A native, offline economic strategy foundation for Apple Silicon macOS. The
 current campaign uses real Earth geography with **34 fictional starting nations**,
-609 provisional provinces and five working economic goods. Select and lead any
+1,418 provinces drawn from real state/province borders and five working
+economic goods. Select and lead any
 nation, including independent Zanzibar and Madagascar; southern Africa is Azania.
 Inspect any selected country without leading it: panels follow the selected
 province owner while the top account bar and command authority stay with your nation.
