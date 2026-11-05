@@ -125,7 +125,10 @@ impl Options {
                             "diplomacy",
                             "military",
                             "technology",
-                            "skills"
+                            "skills",
+                            "rankings",
+                            "rankings-resources",
+                            "rankings-untracked"
                         ]
                         .contains(&screen.as_str()),
                         "unknown capture screen"
@@ -279,19 +282,20 @@ impl Game {
         };
         if sim.world.map == statecraft_sim::MapKind::Earth {
             for country in &mut sim.world.countries {
-                if let Some(author) = statecraft_sim::earth_catalog()
-                    .countries
-                    .iter()
-                    .find(|c| c.name == country.name)
+                if country.flag.is_empty()
+                    && let Some(author) = statecraft_sim::earth_catalog()
+                        .countries
+                        .iter()
+                        .find(|c| c.name == country.name)
                 {
-                    if country.flag.is_empty() {
-                        country.flag = author.flag.clone();
-                    }
-                    if country.currency == "units" && author.currency != "units" {
-                        country.currency = author.currency.clone();
-                    }
+                    country.flag = author.flag.clone();
                 }
             }
+        }
+        // Saves from before the Crown carry national labels ("ZSh", "credits", "units")
+        // for what was always one shared money. The label is display-only.
+        for country in &mut sim.world.countries {
+            country.currency = statecraft_sim::CURRENCY.into();
         }
         if let Some(name) = &options.lead
             && let Some(id) = sim
