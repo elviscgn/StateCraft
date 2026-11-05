@@ -966,7 +966,7 @@ fn terrain(
             Vec2::new(160., 160.),
             Vec2::new(40., 160.),
         ],
-        -0.12,
+        -0.3,
         Color::srgb_u8(14, 48, 82),
     );
     // A bounded vertex-colour bathymetry grid, interpolated continuously by the GPU.
@@ -1022,6 +1022,7 @@ fn terrain(
         Mesh3d(meshes.add(ocean_mesh)),
         MeshMaterial3d(ocean.0.clone()),
         crate::ocean::Water,
+        bevy::light::NotShadowCaster,
     ));
     // Land: the smooth coastline polygons textured from one baked surface image.
     if !land.islands.is_empty() {
