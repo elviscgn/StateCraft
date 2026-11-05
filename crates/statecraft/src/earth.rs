@@ -187,6 +187,10 @@ pub struct EarthCache {
     detail: bool,
     revision: u64,
     paints: Vec<Handle<StandardMaterial>>,
+    /// Resources mode requires one tint per province, unlike national Political paint.
+    resource_paints: Vec<Handle<StandardMaterial>>,
+    resource_filter: Option<ResourceType>,
+    resource_day: Option<u64>,
     border_job: Option<bevy::tasks::Task<(Mesh, Mesh)>>,
     border_request: Option<(i32, bool, u64, u16)>,
     border_ready: Option<(i32, bool, u64, u16)>,
@@ -779,7 +783,7 @@ pub fn update(
     }
     let w = &game.sim.world;
     for mut v in &mut lanes {
-        v.set_if_neq(if rig.shown > 11. {
+        v.set_if_neq(if rig.shown > 11. && style.mode != 5 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -844,12 +848,43 @@ pub fn update(
             })
             .collect();
     }
+    let new_resource_paints = cache.resource_paints.len() != w.provinces.len();
+    if new_resource_paints {
+        cache.resource_paints = w
+            .provinces
+            .iter()
+            .map(|_| {
+                materials.add(StandardMaterial {
+                    unlit: true,
+                    alpha_mode: AlphaMode::Blend,
+                    ..default()
+                })
+            })
+            .collect();
+    }
+    // Only rescore the atlas when the filter or simulated day changes.
+    // All three horizontally wrapped map copies reuse the same province material.
+    let resource_changed = style.mode == 5
+        && (new_resource_paints
+            || cache.resource_filter != style.resource_filter
+            || cache.resource_day != Some(w.day));
+    if resource_changed {
+        let coverage = resource_coverage(w, style.resource_filter);
+        for (index, site) in coverage.into_iter().enumerate() {
+            if let Some(material) = materials.get_mut(&cache.resource_paints[index]) {
+                material.base_color = resource_province_color(site);
+            }
+        }
+        cache.resource_filter = style.resource_filter;
+        cache.resource_day = Some(w.day);
+    }
     if changed
         || border_changed
         || cache.mode != mode
         || cache.selected != game.selected.0
         || cache.detail != game.detail
         || cache.revision != game.scene_revision
+        || resource_changed
     {
         let selected = w.provinces[game.selected.0 as usize].owner;
         for c in &w.countries {
@@ -889,7 +924,11 @@ pub fn update(
         }
         for (patch, mut material, mut visibility) in &mut patches {
             visibility.set_if_neq(Visibility::Inherited);
-            let handle = &cache.paints[w.provinces[patch.0].owner.0 as usize];
+            let handle = if style.mode == 5 {
+                &cache.resource_paints[patch.0]
+            } else {
+                &cache.paints[w.provinces[patch.0].owner.0 as usize]
+            };
             if material.0 != *handle {
                 material.0 = handle.clone();
             }
@@ -960,6 +999,7 @@ pub fn update(
         let show = !game.detail
             && style.mode == 5
             && deposit.quantity > 0
+            && (rig.shown < 9. || selected)
             && style
                 .resource_filter
                 .is_none_or(|kind| kind == deposit.resource_type);
@@ -971,6 +1011,7 @@ pub fn update(
             t.scale = Vec3::new(scale, 1., scale);
         }
         let visible = if game.detail
+            || style.mode == 5
             || (marker.0 != w.player().0 as usize
                 && marker.0 != w.provinces[game.selected.0 as usize].owner.0 as usize)
         {
