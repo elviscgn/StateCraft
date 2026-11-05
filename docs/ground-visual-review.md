@@ -178,3 +178,15 @@ sample instead of the visible-camera sample. Panning/zooming cannot recompute
 their geographic anchor. They move on screen with the land and leave the viewport
 with it. The previous viewport-relative approach caused the unwanted sliding.
 Formatting, workspace tests, clippy and the debug bundle passed for this change.
+
+Capital/harbour revision: domestic road planning is now partitioned by settlement
+owner, and paths stop at foreign territory and water gaps. Nearby coastal capitals
+have a cosmetic quay, timber pier and small shore building; these grant no
+production, route capacity, stock or income. The oversized civic obelisk is removed.
+Capital house counts now grow from the existing population-derived visual count
+instead of a fixed 420-lot plan, and low-population capitals keep low-rise houses.
+The generated city remains a stylised, bounded street-plan abstraction.
+
+The neighbouring country names/flags now have fixed national-frame anchors, as
+requested, so scrolling cannot shift the anchor to a different visible land patch.
+Formatting, workspace tests, clippy and the debug bundle passed.
