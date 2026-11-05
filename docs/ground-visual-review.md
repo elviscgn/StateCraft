@@ -118,3 +118,11 @@ The native shader compiled and rendered in Zanzibar and Sahelia captures. Rust
 workspace tests, formatting and clippy passed. The live shader window was inspected,
 but focus/desktop-window availability prevented a reliable final live motion check;
 still captures establish appearance, not sustained animation performance.
+
+Final shader smoke limitation: the foreground run reached the keyboard-driven
+Ground switch but failed the game.detail assertion at runtime.rs:873. A fresh
+retry then stalled without focus and was stopped. These runs are not passing
+final native smoke results. The last passing smoke checksum, before the custom
+material replacement, was 3943df352b24701f. The final shader has passing Rust
+checks and successful native still captures; the native UI smoke failure remains
+unresolved.
