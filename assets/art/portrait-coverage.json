@@ -1,0 +1,313 @@
+{
+  "countries": 34,
+  "generated": 34,
+  "missing": 0,
+  "items": [
+    {
+      "country_name": "Zanzibar",
+      "id": "zanzibar",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/zanzibar",
+      "runtime": "portraits/zanzibar-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Swahilia",
+      "id": "swahilia",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/swahilia",
+      "runtime": "portraits/swahilia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Nubia",
+      "id": "nubia",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/nubia",
+      "runtime": "portraits/nubia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Congo",
+      "id": "congo",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/congo",
+      "runtime": "portraits/congo-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Sahelia",
+      "id": "sahelia",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/sahelia",
+      "runtime": "portraits/sahelia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Zambezia",
+      "id": "zambezia",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/zambezia",
+      "runtime": "portraits/zambezia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Angola",
+      "id": "angola",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/angola",
+      "runtime": "portraits/angola-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Kalaharia",
+      "id": "kalaharia",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/kalaharia",
+      "runtime": "portraits/kalaharia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Azania",
+      "id": "azania",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/azania",
+      "runtime": "portraits/azania-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Madagascar",
+      "id": "madagascar",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/madagascar",
+      "runtime": "portraits/madagascar-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Maghreb",
+      "id": "maghreb",
+      "region": "Africa",
+      "art_status": "generated",
+      "asset_id": "portrait/maghreb",
+      "runtime": "portraits/maghreb-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Anatolia",
+      "id": "anatolia",
+      "region": "Asia",
+      "art_status": "generated",
+      "asset_id": "portrait/anatolia",
+      "runtime": "portraits/anatolia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Arabia",
+      "id": "arabia",
+      "region": "Asia",
+      "art_status": "generated",
+      "asset_id": "portrait/arabia",
+      "runtime": "portraits/arabia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Persiara",
+      "id": "persiara",
+      "region": "Asia",
+      "art_status": "generated",
+      "asset_id": "portrait/persiara",
+      "runtime": "portraits/persiara-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Hindustan",
+      "id": "hindustan",
+      "region": "Asia",
+      "art_status": "generated",
+      "asset_id": "portrait/hindustan",
+      "runtime": "portraits/hindustan-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Turkestan",
+      "id": "turkestan",
+      "region": "Asia",
+      "art_status": "generated",
+      "asset_id": "portrait/turkestan",
+      "runtime": "portraits/turkestan-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Siberia",
+      "id": "siberia",
+      "region": "Asia",
+      "art_status": "generated",
+      "asset_id": "portrait/siberia",
+      "runtime": "portraits/siberia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Eastasia",
+      "id": "eastasia",
+      "region": "Asia",
+      "art_status": "generated",
+      "asset_id": "portrait/eastasia",
+      "runtime": "portraits/eastasia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Mekong",
+      "id": "mekong",
+      "region": "Asia",
+      "art_status": "generated",
+      "asset_id": "portrait/mekong",
+      "runtime": "portraits/mekong-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Nusantara",
+      "id": "nusantara",
+      "region": "Asia",
+      "art_status": "generated",
+      "asset_id": "portrait/nusantara",
+      "runtime": "portraits/nusantara-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Albiora",
+      "id": "albiora",
+      "region": "Europe",
+      "art_status": "generated",
+      "asset_id": "portrait/albiora",
+      "runtime": "portraits/albiora-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Iberonne",
+      "id": "iberonne",
+      "region": "Europe",
+      "art_status": "generated",
+      "asset_id": "portrait/iberonne",
+      "runtime": "portraits/iberonne-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Rhenmark",
+      "id": "rhenmark",
+      "region": "Europe",
+      "art_status": "generated",
+      "asset_id": "portrait/rhenmark",
+      "runtime": "portraits/rhenmark-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Nordmark",
+      "id": "nordmark",
+      "region": "Europe",
+      "art_status": "generated",
+      "asset_id": "portrait/nordmark",
+      "runtime": "portraits/nordmark-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Danubria",
+      "id": "danubria",
+      "region": "Europe",
+      "art_status": "generated",
+      "asset_id": "portrait/danubria",
+      "runtime": "portraits/danubria-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Borealia",
+      "id": "borealia",
+      "region": "North America",
+      "art_status": "generated",
+      "asset_id": "portrait/borealia",
+      "runtime": "portraits/borealia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Cascadia",
+      "id": "cascadia",
+      "region": "North America",
+      "art_status": "generated",
+      "asset_id": "portrait/cascadia",
+      "runtime": "portraits/cascadia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Laurentia",
+      "id": "laurentia",
+      "region": "North America",
+      "art_status": "generated",
+      "asset_id": "portrait/laurentia",
+      "runtime": "portraits/laurentia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Meso-Cariba",
+      "id": "meso-cariba",
+      "region": "North America",
+      "art_status": "generated",
+      "asset_id": "portrait/meso-cariba",
+      "runtime": "portraits/meso-cariba-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Andesia",
+      "id": "andesia",
+      "region": "South America",
+      "art_status": "generated",
+      "asset_id": "portrait/andesia",
+      "runtime": "portraits/andesia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Amazonia",
+      "id": "amazonia",
+      "region": "South America",
+      "art_status": "generated",
+      "asset_id": "portrait/amazonia",
+      "runtime": "portraits/amazonia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Pampasia",
+      "id": "pampasia",
+      "region": "South America",
+      "art_status": "generated",
+      "asset_id": "portrait/pampasia",
+      "runtime": "portraits/pampasia-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Australis",
+      "id": "australis",
+      "region": "Oceania",
+      "art_status": "generated",
+      "asset_id": "portrait/australis",
+      "runtime": "portraits/australis-v1.png",
+      "canonical_officeholder": false
+    },
+    {
+      "country_name": "Moanara",
+      "id": "moanara",
+      "region": "Oceania",
+      "art_status": "generated",
+      "asset_id": "portrait/moanara",
+      "runtime": "portraits/moanara-v1.png",
+      "canonical_officeholder": false
+    }
+  ]
+}

@@ -1,0 +1,579 @@
+{
+  "reviewed_on": "2026-11-05",
+  "method": "Complete 40px contact sheet; larger sector sheets for military, electronics, machinery, civilian vehicles and consumer/healthcare",
+  "items": [
+    {
+      "catalogue_id": "iron-ore",
+      "asset_id": "good/iron-ore",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "copper-ore",
+      "asset_id": "catalogue/copper-ore",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "bauxite",
+      "asset_id": "catalogue/bauxite",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "coal",
+      "asset_id": "catalogue/coal",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "crude-oil",
+      "asset_id": "catalogue/crude-oil",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "natural-gas",
+      "asset_id": "catalogue/natural-gas",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "limestone",
+      "asset_id": "catalogue/limestone",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "sand",
+      "asset_id": "catalogue/sand",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "silica-quartz",
+      "asset_id": "catalogue/silica-quartz",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "timber-logs",
+      "asset_id": "catalogue/timber-logs",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "phosphate-rock",
+      "asset_id": "catalogue/phosphate-rock",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "lithium-ore",
+      "asset_id": "catalogue/lithium-ore",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "nickel-ore",
+      "asset_id": "catalogue/nickel-ore",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "cobalt-ore",
+      "asset_id": "catalogue/cobalt-ore",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "rare-earth-ore",
+      "asset_id": "catalogue/rare-earth-ore",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "uranium-ore",
+      "asset_id": "catalogue/uranium-ore",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "wheat",
+      "asset_id": "good/grain",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "maize",
+      "asset_id": "catalogue/maize",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "vegetables",
+      "asset_id": "catalogue/vegetables",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "fruit",
+      "asset_id": "catalogue/fruit",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "soybeans",
+      "asset_id": "catalogue/soybeans",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "cotton",
+      "asset_id": "catalogue/cotton",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "livestock",
+      "asset_id": "catalogue/livestock",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "fish",
+      "asset_id": "catalogue/fish",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "flour",
+      "asset_id": "catalogue/flour",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "bread",
+      "asset_id": "catalogue/bread",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "cooked-fish",
+      "asset_id": "catalogue/cooked-fish",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "processed-meat",
+      "asset_id": "catalogue/processed-meat",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "cooking-oil",
+      "asset_id": "catalogue/cooking-oil",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "animal-feed",
+      "asset_id": "catalogue/animal-feed",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "packaged-meals",
+      "asset_id": "catalogue/packaged-meals",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "crude-iron",
+      "asset_id": "catalogue/crude-iron",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "steel",
+      "asset_id": "good/steel",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "refined-copper",
+      "asset_id": "catalogue/refined-copper",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "aluminium",
+      "asset_id": "catalogue/aluminium",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "refined-nickel",
+      "asset_id": "catalogue/refined-nickel",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "lithium-salts",
+      "asset_id": "catalogue/lithium-salts",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "rare-earth-oxides",
+      "asset_id": "catalogue/rare-earth-oxides",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "aerospace-alloys",
+      "asset_id": "catalogue/aerospace-alloys",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "cement",
+      "asset_id": "catalogue/cement",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "concrete",
+      "asset_id": "catalogue/concrete",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "bricks",
+      "asset_id": "catalogue/bricks",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "glass",
+      "asset_id": "catalogue/glass",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "lumber",
+      "asset_id": "catalogue/lumber",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "petrol",
+      "asset_id": "catalogue/petrol",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "diesel",
+      "asset_id": "catalogue/diesel",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "jet-fuel",
+      "asset_id": "catalogue/jet-fuel",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "lpg",
+      "asset_id": "catalogue/lpg",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "nuclear-fuel",
+      "asset_id": "catalogue/nuclear-fuel",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "lubricants",
+      "asset_id": "catalogue/lubricants",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "fertiliser",
+      "asset_id": "catalogue/fertiliser",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "industrial-acids",
+      "asset_id": "catalogue/industrial-acids",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "industrial-chemicals",
+      "asset_id": "catalogue/industrial-chemicals",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "plastics",
+      "asset_id": "catalogue/plastics",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "mining-explosives",
+      "asset_id": "catalogue/mining-explosives",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "machine-tools",
+      "asset_id": "catalogue/machine-tools",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "mechanical-components",
+      "asset_id": "catalogue/mechanical-components",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "engines",
+      "asset_id": "catalogue/engines",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "transmissions",
+      "asset_id": "catalogue/transmissions",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "pumps",
+      "asset_id": "catalogue/pumps",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "electric-motors",
+      "asset_id": "catalogue/electric-motors",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "industrial-robots",
+      "asset_id": "catalogue/industrial-robots",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "agricultural-machinery",
+      "asset_id": "catalogue/agricultural-machinery",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "compressors",
+      "asset_id": "catalogue/compressors",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "industrial-spare-parts",
+      "asset_id": "catalogue/industrial-spare-parts",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "silicon-wafers",
+      "asset_id": "catalogue/silicon-wafers",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "semiconductors",
+      "asset_id": "catalogue/semiconductors",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "circuit-boards",
+      "asset_id": "catalogue/circuit-boards",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "batteries",
+      "asset_id": "catalogue/batteries",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "sensors",
+      "asset_id": "catalogue/sensors",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "radio-equipment",
+      "asset_id": "catalogue/radio-equipment",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "computing-modules",
+      "asset_id": "catalogue/computing-modules",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "power-electronics",
+      "asset_id": "catalogue/power-electronics",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "telecom-equipment",
+      "asset_id": "catalogue/telecom-equipment",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "avionics",
+      "asset_id": "catalogue/avionics",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "textiles",
+      "asset_id": "catalogue/textiles",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "clothing",
+      "asset_id": "catalogue/clothing",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "furniture",
+      "asset_id": "catalogue/furniture",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "household-appliances",
+      "asset_id": "catalogue/household-appliances",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "computers",
+      "asset_id": "catalogue/computers",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "smartphones",
+      "asset_id": "catalogue/smartphones",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "pharmaceuticals",
+      "asset_id": "catalogue/pharmaceuticals",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "medical-supplies",
+      "asset_id": "catalogue/medical-supplies",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "electrical-cables",
+      "asset_id": "catalogue/electrical-cables",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "transformers",
+      "asset_id": "catalogue/transformers",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "generators",
+      "asset_id": "catalogue/generators",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "solar-panels",
+      "asset_id": "catalogue/solar-panels",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "wind-turbines",
+      "asset_id": "catalogue/wind-turbines",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "railway-tracks",
+      "asset_id": "catalogue/railway-tracks",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "industrial-pipes",
+      "asset_id": "catalogue/industrial-pipes",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "bicycles",
+      "asset_id": "catalogue/bicycles",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "cars",
+      "asset_id": "catalogue/cars",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "buses",
+      "asset_id": "catalogue/buses",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "freight-trucks",
+      "asset_id": "catalogue/freight-trucks",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "locomotives",
+      "asset_id": "catalogue/locomotives",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "freight-wagons",
+      "asset_id": "catalogue/freight-wagons",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "cargo-ships",
+      "asset_id": "catalogue/cargo-ships",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "cargo-aircraft",
+      "asset_id": "catalogue/cargo-aircraft",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "infantry-weapons",
+      "asset_id": "catalogue/infantry-weapons",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "ammunition",
+      "asset_id": "catalogue/ammunition",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "military-trucks",
+      "asset_id": "catalogue/military-trucks",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "armoured-cars",
+      "asset_id": "catalogue/armoured-cars",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "artillery",
+      "asset_id": "catalogue/artillery",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "tanks",
+      "asset_id": "catalogue/tanks",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "military-drones",
+      "asset_id": "catalogue/military-drones",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "fighter-jets",
+      "asset_id": "catalogue/fighter-jets",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "ferrous-scrap",
+      "asset_id": "catalogue/ferrous-scrap",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "non-ferrous-scrap",
+      "asset_id": "catalogue/non-ferrous-scrap",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "electronic-scrap",
+      "asset_id": "catalogue/electronic-scrap",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "jet-engines",
+      "asset_id": "catalogue/jet-engines",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "missiles",
+      "asset_id": "catalogue/missiles",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    },
+    {
+      "catalogue_id": "air-defence-systems",
+      "asset_id": "catalogue/air-defence-systems",
+      "observation": "Silhouette reviewed at 40px; no severe clipping observed; labels remain necessary for similar materials."
+    }
+  ],
+  "rejections": [
+    {
+      "id": "wind-turbines",
+      "issue": "Original backdrop had minimum alpha 14, rather than 0",
+      "resolution": "Regenerated; accepted source passes true-alpha preflight"
+    },
+    {
+      "id": "mining-explosives",
+      "issue": "Image service rejected original brief",
+      "resolution": "Closed industrial shipping-case symbol generated and recorded with exact replacement prompt"
+    }
+  ],
+  "limits": "Visual studies and game illustrations, not engineering diagrams. No native build, gameplay/content migration or sustained performance validation."
+}

@@ -1,0 +1,314 @@
+{
+  "scope": "34 fictional country studies, including 32 new originals and two preserved studies",
+  "review": "Complete named contact sheet at 192\u00d7240 per portrait; framing, eye/face structure, distinct faces, clothing, overall paint/light consistency and obvious public-figure likeness checked",
+  "result": "No severe clipping, duplicate face or obvious named-real-person substitution identified in this visual review",
+  "limits": "Art review is subjective; characters are visual studies, not assigned leaders or claims about country demographics. No native rendering or sustained performance check.",
+  "portraits": [
+    {
+      "asset_id": "portrait/zanzibar",
+      "country": "Zanzibar",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "e0a254b72b06e0ebaaeb29d7c0e9a6a559014b583416876ae390e6a4ed07a96b"
+    },
+    {
+      "asset_id": "portrait/nordmark",
+      "country": "Nordmark",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "93520c90d006edfaf2186f2e48d1fb493160fa19a93a49681f0bc46e5c4bcf34"
+    },
+    {
+      "asset_id": "portrait/swahilia",
+      "country": "Swahilia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "59f63168bbd4fc151e36033e8ba72f31a43b27e627cfb3a0b2f8f9a62ee043cd"
+    },
+    {
+      "asset_id": "portrait/congo",
+      "country": "Congo",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "e6c6f37e30cdbc3363d24b042bb665d49a83cda1f686499f821b0b5f713d1e95"
+    },
+    {
+      "asset_id": "portrait/nubia",
+      "country": "Nubia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "ffb1d744a75fb98fe0db9769b19d79930acdeae7d019abcfbb440cde350c7bf9"
+    },
+    {
+      "asset_id": "portrait/sahelia",
+      "country": "Sahelia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "758056dee536477ababf466fa1ca4400057d9d28f7511a09235be7d01f9fc4ea"
+    },
+    {
+      "asset_id": "portrait/angola",
+      "country": "Angola",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "c9be04fc799b6a7d34e9d39eb4eb302f49c02b468c5807f4411f28fef28ba2e1"
+    },
+    {
+      "asset_id": "portrait/zambezia",
+      "country": "Zambezia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "2ff2b622f0f305b15c6dc18f68eff33b593ad8a225287bf53a42d1b2e1dd006c"
+    },
+    {
+      "asset_id": "portrait/kalaharia",
+      "country": "Kalaharia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "c80055c611e289ca97a3be77725cba092faf098772addafb5cc19ebcec4b7b94"
+    },
+    {
+      "asset_id": "portrait/azania",
+      "country": "Azania",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "306518440d1b806bea019b148961a3fabd75e76b55daaf4f99d64dc1b90e291d"
+    },
+    {
+      "asset_id": "portrait/madagascar",
+      "country": "Madagascar",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "4b385b5ac9f37631f52c8d0dc6d8ba7d4d09ca59408bc236bff6d0ad19f348a2"
+    },
+    {
+      "asset_id": "portrait/maghreb",
+      "country": "Maghreb",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "01047b51c19ebd0516c1564b92e2987ab3abcb38e2a5edf1a21005ad763f0712"
+    },
+    {
+      "asset_id": "portrait/anatolia",
+      "country": "Anatolia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "8dbc5e49b4b213c268a21949fdf80f2d10492dcc6413dc5eb0c8d1e70a962148"
+    },
+    {
+      "asset_id": "portrait/arabia",
+      "country": "Arabia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "52e327087e1e57304337141203fa29aaeaaf84295230ccaf8d5aeb86cf7ccf53"
+    },
+    {
+      "asset_id": "portrait/persiara",
+      "country": "Persiara",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "d6f6596b4fed73edc07dbd72ff8693234f15c972905d9735414ecd04d684faee"
+    },
+    {
+      "asset_id": "portrait/hindustan",
+      "country": "Hindustan",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "3be4f8089a3e2656387001767c70242b49e85ec60d3f9b8b91c05cf670a66882"
+    },
+    {
+      "asset_id": "portrait/turkestan",
+      "country": "Turkestan",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "674ba3d4957d6b18562a0c444fa0cbba0be5e742857da9717aae2dc0c9559628"
+    },
+    {
+      "asset_id": "portrait/siberia",
+      "country": "Siberia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "8e5a7cc45453fe9cad0d41e0ca3df443207f95bf5c6f4f3c112f7aa47aaad0ad"
+    },
+    {
+      "asset_id": "portrait/eastasia",
+      "country": "Eastasia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "131a0eb0c7da97b59a2d86efd4ac30b19e4fe2559208dc894ba81e788ca2e8e8"
+    },
+    {
+      "asset_id": "portrait/mekong",
+      "country": "Mekong",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "b754b5fc0d4ed699ddca8cc9c20d7156878bcc7b517374d489297939a685bae1"
+    },
+    {
+      "asset_id": "portrait/nusantara",
+      "country": "Nusantara",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "5c5606959b69084d5be4cb99bd2a878ffe0e5749a3bf3cb2bab1c1a529f31406"
+    },
+    {
+      "asset_id": "portrait/albiora",
+      "country": "Albiora",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "c27db6e15e24c5b3cbfd51cd43a850f043f9d6889402dfec5329e099d175a53b"
+    },
+    {
+      "asset_id": "portrait/iberonne",
+      "country": "Iberonne",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "03b715027b49676b82049b4e31007b8da2f2be52973f694f41c3b86f4576d63b"
+    },
+    {
+      "asset_id": "portrait/rhenmark",
+      "country": "Rhenmark",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "39edac3460d5d5ad50ad0e385a8baef87b2a287517b60a210d8bebe479131d4d"
+    },
+    {
+      "asset_id": "portrait/danubria",
+      "country": "Danubria",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "6c398b9fad8e55368094bfd9ab336f03716951eebb430e2d5f464890e09ed495"
+    },
+    {
+      "asset_id": "portrait/borealia",
+      "country": "Borealia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "9e14381f8d58e23c056cca50e23016778d3d729d02d68681b16a850bb623f0d0"
+    },
+    {
+      "asset_id": "portrait/cascadia",
+      "country": "Cascadia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "aed8d2b778b76936ffed0f685a14de110e13f0f80af6497e279d4ac380334523"
+    },
+    {
+      "asset_id": "portrait/meso-cariba",
+      "country": "Meso-Cariba",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "b460bd64624b8c854f41d4eb27ce9bc5585434afc7938a90a6c7d3d91249e62b"
+    },
+    {
+      "asset_id": "portrait/laurentia",
+      "country": "Laurentia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "6b5642544976974d91696737629a685714d9ff7fa42bd9bdfdbd5c315f039b8d"
+    },
+    {
+      "asset_id": "portrait/andesia",
+      "country": "Andesia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "cb8c0db816d427490b4556d65dee88dc28fffab991b7e7157b464496e71645b9"
+    },
+    {
+      "asset_id": "portrait/amazonia",
+      "country": "Amazonia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "8a68be9f35ef6777dde962de2a8ba7584dd28f2f54152ea603b8991581240785"
+    },
+    {
+      "asset_id": "portrait/pampasia",
+      "country": "Pampasia",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "a984480f931c1c9494dedf9669e247e5cf4368e17bbd2908f6ff269b28d1d797"
+    },
+    {
+      "asset_id": "portrait/australis",
+      "country": "Australis",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "75f1a2bb4073096c363f9d5a4da9455b01653c8bcccab7ca47b7d0988939f4ca"
+    },
+    {
+      "asset_id": "portrait/moanara",
+      "country": "Moanara",
+      "display_size": [
+        384,
+        480
+      ],
+      "source_sha256": "be58e190b141a46dbee3232a0ba663a57e5dd796684f8f1827f406f6733afff8"
+    }
+  ]
+}

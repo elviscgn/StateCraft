@@ -1,0 +1,110 @@
+copper-ore|A few rough copper-bearing rock fragments, dark brown rock with muted green malachite veins, one restrained native copper patch. Ore, not refined ingots.
+bauxite|Three earthy reddish ochre bauxite nodules, distinctive coarse pisolitic surface and broken pale interior, no crystals.
+coal|Three angular black bituminous coal lumps, restrained oily charcoal highlights and clearly layered fracture, no orange metal.
+crude-oil|A squat unbranded dark steel oil drum, closed bung top, small thick black oil puddle beside base. No markings.
+natural-gas|One industrial blue-grey upright compressed-gas cylinder with a protective collar and brass valve, discreet cool-blue gas flame nearby as a semantic cue. No symbols or text.
+limestone|Three pale warm-grey limestone chunks, matte chalky broken surfaces and subtle sedimentary layers.
+sand|A compact mound of clean warm beige sand with a few grains scattered at base, simple clear granular silhouette, no beach scenery.
+silica-quartz|Three milky translucent quartz pieces with restrained fractured crystalline faces, no fantasy glow.
+timber-logs|Three cut timber logs stacked, bark intact, warm end-grain rings clearly visible.
+phosphate-rock|Three dull buff-grey phosphate rock pieces, chalky granular surface and distinct flat facets.
+lithium-ore|Two rough pale pink-grey spodumene-bearing ore specimens, muted narrow pale crystals in coarse rock, not glowing lithium metal.
+nickel-ore|Three dark greenish-grey nickel-bearing ore fragments with rusty brown surface and restrained dull metallic fracture.
+cobalt-ore|Three charcoal-grey cobalt-bearing ore pieces with a small restrained dusty cobalt-blue mineral trace. Natural rock, no blue crystals.
+rare-earth-ore|Two dense dark umber monazite-bearing ore fragments on a little pale sandy mineral concentrate. No fantasy neon.
+uranium-ore|Two rough dark brown-black uranium-bearing ore rocks with modest yellow mineral staining, no glowing radioactivity, no hazard symbol.
+wheat|A linen sack of golden wheat grain with three wheat ears resting against its side.
+maize|Two golden ripe maize cobs, one partly inside muted green dried husk, strong recognisable kernels.
+vegetables|A compact small grouping of carrots, cabbage and two tomatoes, clear agricultural produce shapes.
+fruit|A compact grouping of two apples, one pear and a small bunch of purple grapes, muted natural colours.
+soybeans|A small linen sack of round pale tan soybeans with two ripe dry soybean pods beside it.
+cotton|Three cotton bolls on a short dry branch, clean ivory fibres, warm brown stems.
+livestock|One healthy adult brown-and-ivory cattle animal, full body three-quarter view with all four legs, believable proportions. No people, no field.
+fish|Two fresh whole silver-grey fish side by side, one slightly overlapping, distinct tails and fins, no plate or water.
+flour|A small open pale linen sack filled with soft ivory flour, a modest mound of flour beside it. No grain ears or bread.
+bread|A single round brown bread loaf with a clean scored crust and one thick slice leaning against it. No flour bowl or grain.
+cooked-fish|One simply grilled whole fish with modest browned skin and a small lemon wedge on a plain shallow stoneware plate.
+processed-meat|A short cured sausage with two slices and one plain wrapped cut of processed meat, no branding.
+cooking-oil|A plain clear-glass bottle of golden vegetable cooking oil with a dark cap, no label, one small soybean sprig beside it.
+animal-feed|An open coarse sack of brown animal-feed pellets and a small spill beside it, clearly pellets not grain.
+packaged-meals|Two plain rectangular sealed meal trays, one partly open showing bread, cooked vegetables and a small portion of meat. No text or brands.
+crude-iron|Two rough dark charcoal pig-iron ingots, cast trapezoid shape, irregular dull casting texture, distinct from polished steel beams.
+refined-copper|Three stacked reddish copper ingots, flat-topped cast bars with warm restrained metallic edges, no ore.
+aluminium|Three lightweight bright silver-grey aluminium billets, smooth satin metal and clean rectangular shapes.
+refined-nickel|A small stack of dull pale warm silver nickel cathode plates, simple rectangular metal sheets with subdued sheen.
+lithium-salts|A plain squat laboratory jar of fine white lithium salt powder, unlabelled with grey screw lid, small mound of powder beside it.
+rare-earth-oxides|Three small plain ceramic laboratory crucibles holding pale cream, faint pink and muted brown oxide powders. No neon colours, no labels.
+aerospace-alloys|Two precision-machined titanium-grey alloy billets and a small turbine blade blank, satin finish with subdued cool highlights.
+cement|A plain kraft cement sack with folded top and a small grey powder mound beside it, no markings.
+concrete|Two cast concrete blocks with slightly rough aggregate surfaces, warm grey material, one block showing an orderly hollow core.
+bricks|A small orderly stack of red fired clay bricks, warm terracotta, clearly finished masonry bricks.
+glass|Three stacked clear pale blue glass panes, offset corners, thick visible polished edges, restrained reflections.
+lumber|Four sawn timber planks stacked neatly, warm pale wood, squared cut ends and modest grain.
+petrol|A plain muted rust-red petrol jerrycan, short spout and closed cap, no marking. Small amber droplet beside it as a material cue.
+diesel|A plain olive-grey heavy rectangular diesel fuel can with stout handle and closed cap, no marking. Distinct square utilitarian silhouette.
+jet-fuel|One plain tall blue-grey aviation-fuel drum beside a compact silver aircraft fuel nozzle, no text or logos.
+lpg|One squat rounded muted rust-red LPG bottle with a protective circular handle and brass valve, no markings.
+nuclear-fuel|A short cluster of slender dark silver nuclear fuel rods with small ceramic pellets beside it, sober industrial material, no glow, no hazard symbol.
+lubricants|A small metal oil can with a long narrow spout and a plain sealed steel lubricant tin, subtle amber drop beside it.
+fertiliser|An open plain ivory woven fertiliser sack with a compact spill of small pale beige granules, no symbols.
+industrial-acids|Two plain amber glass chemical bottles with dark screw caps on a small sober secondary-containment tray, no labels or hazard icons.
+industrial-chemicals|Two plain blue-grey chemical drums and a small clear flask of pale amber liquid. No markings, tubes or fantasy bubbles.
+plastics|A short roll of matte ivory plastic film with a compact pile of off-white polymer pellets beside it.
+mining-explosives|A closed plain stout ochre metal explosives storage case beside one coiled capped industrial cable spool. No active device, diagram, labels or instructions.
+machine-tools|One compact industrial metalworking lathe, slate-grey cast body, visible spindle housing, bed and cross-slide, no operator or workshop.
+mechanical-components|A coherent small assembly of a large steel spur gear, a bearing, a short shaft and a compact hydraulic actuator. Readable functional parts, no clutter.
+engines|One compact complete four-cylinder industrial combustion engine block, slate-grey metal and warm dark steel, clear cylinders and crankcase.
+transmissions|One complete compact industrial transmission gearbox, ribbed cast metal housing with a short output shaft, no vehicle.
+pumps|One compact centrifugal industrial pump, cast blue-grey volute housing with two pipe flanges and a modest attached motor.
+electric-motors|One industrial electric motor, dark grey ribbed cylindrical housing, foot mounts and a short steel shaft, no wires spilling out.
+industrial-robots|One compact ochre industrial articulated robot arm, clear three joint segments and a simple two-finger gripper, fixed base, no factory scenery.
+agricultural-machinery|One sturdy muted olive-green agricultural tractor, full three-quarter view, believable rear and front wheel sizes, no operator, no brands.
+compressors|One compact industrial air compressor with a horizontal steel pressure tank and twin piston head, blue-grey and charcoal.
+industrial-spare-parts|A small organised grouping of a steel replacement pulley, rubber drive belt, bearing and bolts, clear spare-parts identity.
+jet-engines|One complete civil turbofan jet engine, three-quarter front view showing concentric fan blades and a short metallic nacelle, no aircraft.
+silicon-wafers|Two thin circular silicon wafers, one upright tilted, muted violet-grey iridescent surface with fine regular die grid, no magical rainbow.
+semiconductors|One dark square microchip package with short gold pins along its sides, a small bare silicon die beside it, no writing.
+circuit-boards|One forest-green printed circuit board, orderly copper traces and a few credible dark chips and capacitors, no text or logos.
+batteries|Three industrial cylindrical battery cells beside a compact rectangular battery pack, muted graphite and slate, restrained brass contacts, no labels.
+sensors|A small group of an industrial optical sensor, a compact pressure sensor and a brass temperature probe, clear functional silhouettes, no labels.
+radio-equipment|One compact charcoal industrial radio transceiver with ribbed speaker grille, two knobs and a short antenna, no labels or screen text.
+computing-modules|A compact modular embedded-computing board with one prominent dark processor and two silver connector banks, forest green and graphite, no text.
+power-electronics|One industrial power-converter module with a prominent aluminium heat sink, dark capacitors and two insulated copper terminals, no text.
+telecom-equipment|A compact pair of grey telecommunications rack modules with orderly ports and one short antenna, no text or blinking neon.
+avionics|One compact aircraft avionics instrument module with a dark square screen, restrained simple blue/ochre instrument lines and robust silver housing, no text or numbers.
+textiles|Three rolls of natural woven cloth, muted ivory, indigo and warm flax, visible subtle weave and clean folded edges.
+clothing|One neatly folded ivory shirt, a muted indigo jacket and folded brown trousers, plain everyday civilian clothing, no person or logo.
+furniture|One well-crafted walnut wooden chair beside a compact matching side table, restrained functional design, three-quarter view, no room.
+household-appliances|A compact ivory refrigerator next to a small front-loading washing machine, plain unbranded design, warm grey metal and dark glass.
+computers|One plain desktop computer tower, dark flat-screen monitor and simple keyboard, screen neutral graphite with no interface or text.
+smartphones|Two plain unbranded smartphones at a modest angle, one showing dark glass front and one muted graphite rear with a small camera, no UI or text.
+pharmaceuticals|One plain amber medicine bottle, an orderly small blister pack of ivory tablets and a single capsule. No labels, branding or markings.
+medical-supplies|One clean folded gauze bandage roll, a plain sealed dressing packet and a stainless medical tray, no blood, no text or logo.
+electrical-cables|A neat coil of heavy dark insulated electrical cable with one clean cut end revealing copper conductor strands.
+transformers|One industrial electrical transformer, blue-grey rectangular finned housing with three ceramic bushings on top, no power station scenery.
+generators|One compact industrial diesel generator on a steel skid, enclosed muted blue-grey housing with a dark ventilation grille, no scenery or logos.
+solar-panels|Two dark blue solar photovoltaic panels propped at a modest angle, clear orderly cell grid and restrained silver frames, no field or supports scenery.
+wind-turbines|One complete slender white industrial three-blade wind turbine with nacelle, tower and small base, entire silhouette visible, no landscape.
+railway-tracks|A short section of two steel railway rails on five dark timber sleepers, clear repeated spacing, isolated with no ground or train.
+industrial-pipes|Three large steel pipe lengths with visible circular openings and one bent elbow fitting, subdued blue-grey metal.
+bicycles|One plain city bicycle, thin charcoal frame, two believable wheels, saddle, handlebars and chain, three-quarter side view, no rider.
+cars|One plain unbranded graphite civilian compact sedan, full three-quarter front view, realistic wheel placement, no background.
+buses|One unbranded cream-and-muted-blue city bus, full three-quarter front view, orderly windows and believable wheelbase, no destination text or people.
+freight-trucks|One unbranded blue-grey civilian box freight truck, full three-quarter front view, enclosed cargo body, no driver or markings.
+locomotives|One muted indigo-and-charcoal diesel freight locomotive, full three-quarter view, clear steel bogies and cab, no track scenery, no branding.
+freight-wagons|One rusty umber open-top freight railway wagon, full three-quarter view, clear steel wheels and ribbed metal body, no cargo or scenery.
+cargo-ships|One modern small container cargo ship, full three-quarter elevated view, graphite hull and muted ochre blue-grey containers, no sea or flags or text.
+cargo-aircraft|One unbranded high-wing twin-turboprop civilian cargo aircraft, full three-quarter view, ivory fuselage, muted slate tail, all wings and tail visible, no flags.
+infantry-weapons|One generic modern infantry rifle with dark walnut-brown and graphite furniture and a detached box magazine beside it, side three-quarter inventory view. No person, insignia or technical diagram.
+ammunition|A compact closed plain olive ammunition storage box beside three generic brass cartridge rounds, no labels, no markings or diagrams.
+military-trucks|One unbranded olive-drab six-wheel military logistics cargo truck with a canvas cargo cover, full three-quarter view, no weapons or insignia.
+armoured-cars|One generic olive-drab four-wheel armoured reconnaissance vehicle, full three-quarter view, compact protected cabin and a small closed roof hatch, no flags or crew.
+artillery|One generic olive-drab towed field-artillery piece, full three-quarter view, two wheels and a long plain barrel, folded trail, no crew or firing, no diagrams.
+tanks|One generic olive-drab tracked main battle tank, full three-quarter view, simple angular turret and a single main gun, no flags, crew or action.
+military-drones|One generic unarmed fixed-wing military reconnaissance drone, full three-quarter view, muted grey airframe and small sensor pod, no external weapons, no insignia.
+fighter-jets|One generic modern twin-tail fighter jet, complete three-quarter view, muted grey finish, no external missiles, flags or markings, no action or scenery.
+missiles|One generic fictional guided missile in inert inventory presentation, slender grey body with small fins, all parts intact and visible, no markings, diagrams or action.
+air-defence-systems|One generic olive-drab truck-mounted air-defence launcher with four closed rectangular launch canisters angled upward, complete three-quarter view, no crew, radar waves or action.
+ferrous-scrap|A compact grouping of rusty bent iron offcuts, a broken steel beam end and a small dark gear, distinct scrap silhouette, no rubbish scenery.
+non-ferrous-scrap|A compact grouping of reddish copper wire offcuts, a dented silver aluminium sheet and a dull brass fitting, clear separated materials.
+electronic-scrap|A small broken green circuit board, a cut grey cable and a cracked dark computer module, readable discarded electronics, no logos.
