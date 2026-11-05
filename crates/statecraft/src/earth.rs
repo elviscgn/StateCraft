@@ -959,6 +959,36 @@ mod tests {
         }
     }
     #[test]
+    fn resources_are_pickable_in_the_world_and_respect_filters() {
+        let w = statecraft_sim::earth_world();
+        let copper = w
+            .deposits
+            .iter()
+            .position(|d| d.resource_type == ResourceType::Copper)
+            .expect("Congo and other copper districts");
+        let at = geo(w.deposits[copper].position);
+        let found = pick_resource(&w, at, 0.6, Some(ResourceType::Copper)).unwrap();
+        assert_eq!(w.deposits[found].resource_type, ResourceType::Copper);
+        assert_eq!(pick_resource(&w, at, 0.6, Some(ResourceType::Uranium)), None);
+        let owner = w.provinces[w.deposits[found].province.0 as usize].owner;
+        assert_ne!(owner, w.player());
+    }
+    #[test]
+    fn resources_persist_in_wilderness_and_do_not_modify_the_economy() {
+        let world = statecraft_sim::earth_world();
+        let deposits = world.deposits.clone();
+        let goods = world.total_goods();
+        let player = world.player();
+        assert!(deposits.len() >= 72);
+        assert_eq!(world.total_goods(), goods);
+        assert_eq!(world.player(), player);
+        let saved = statecraft_sim::persistence::decode(
+            &statecraft_sim::persistence::encode(&world).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved.deposits, deposits);
+    }
+    #[test]
     fn territory_and_marker_visibility_queries_run_together() {
         let world = statecraft_sim::earth_world();
         let rig = Rig::for_world(&world);
@@ -966,6 +996,8 @@ mod tests {
         app.insert_resource(Game {
             sim: statecraft_sim::Simulation::new(world),
             selected: ProvinceId(0),
+            ground_country: statecraft_sim::CountryId(0),
+            selected_deposit: None,
             detail: false,
             notice: String::new(),
             revision: 0,
