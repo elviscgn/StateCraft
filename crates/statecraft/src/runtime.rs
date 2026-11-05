@@ -1765,5 +1765,25 @@ mod panel_acceptance {
         app.update();
         assert_eq!(app.world().resource::<Game>().selected, ProvinceId(3));
         assert_eq!(app.world().resource::<Game>().sim.world, world_before);
+
+        // "Go to the ground" on a foreign inspector visits that nation,
+        // without silently transferring control or spending any resources.
+        let foreign = app.world().resource::<Game>().inspected_country();
+        let led = app.world().resource::<Game>().sim.world.player();
+        assert_ne!(foreign, led);
+        app.world_mut().resource_mut::<Intents>().0.push(Action::Scene(true));
+        app.update();
+        let visit = app.world().resource::<Game>();
+        assert!(visit.detail);
+        assert_eq!(visit.ground_country, foreign);
+        assert_eq!(visit.sim.world.player(), led);
+        assert_eq!(visit.sim.world, world_before);
+        app.world_mut().resource_mut::<Intents>().0.push(Action::Scene(false));
+        app.update();
+        let back = app.world().resource::<Game>();
+        assert!(!back.detail);
+        assert_eq!(back.ground_country, foreign);
+        assert_eq!(back.sim.world.player(), led);
+        assert_eq!(back.sim.world, world_before);
     }
 }
