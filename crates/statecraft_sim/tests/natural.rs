@@ -154,6 +154,10 @@ fn resource_sites_lie_in_their_provinces_and_follow_real_endowment() {
     assert_eq!(leader(ResourceType::Phosphate), "Maghreb");
     assert_eq!(leader(ResourceType::Bauxite), "Sahelia");
     assert_eq!(leader(ResourceType::Manganese), "Azania");
+    // Platinum (Bushveld), chromium (Great Dyke) and tantalum (Kivu coltan) are African.
+    assert_eq!(leader(ResourceType::Platinum), "Azania");
+    assert_eq!(leader(ResourceType::Chromium), "Zambezia");
+    assert_eq!(leader(ResourceType::Tantalum), "Congo");
     // Hand-checked African deposits place endowment that MRDS barely maps.
     let handchecked: Vec<_> = sites
         .iter()

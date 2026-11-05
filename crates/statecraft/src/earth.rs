@@ -43,11 +43,19 @@ impl ResourceFamily {
         use ResourceType as R;
         match kind {
             R::Coal | R::CrudeOil | R::NaturalGas | R::Uranium | R::Thorium => Self::Energy,
-            R::IronOre | R::Manganese | R::Vanadium | R::Titanium => Self::IronSteel,
-            R::Copper | R::Lead | R::Zinc | R::Nickel | R::Cobalt => Self::BaseMetals,
-            R::Lithium | R::Graphite | R::RareEarths | R::Niobium => Self::Battery,
-            R::Gold | R::Silver | R::Gemstones => Self::Precious,
-            R::Bauxite | R::Phosphate | R::Silica | R::Magnesium => Self::Industrial,
+            R::IronOre | R::Manganese | R::Vanadium | R::Titanium | R::Chromium | R::Tungsten => {
+                Self::IronSteel
+            }
+            R::Copper | R::Lead | R::Zinc | R::Nickel | R::Cobalt | R::Tin => Self::BaseMetals,
+            R::Lithium | R::Graphite | R::RareEarths | R::Niobium | R::Tantalum => Self::Battery,
+            R::Gold | R::Silver | R::Gemstones | R::Platinum => Self::Precious,
+            R::Bauxite
+            | R::Phosphate
+            | R::Silica
+            | R::Magnesium
+            | R::Zirconium
+            | R::Fluorspar
+            | R::Potash => Self::Industrial,
         }
     }
     pub fn name(self) -> &'static str {
@@ -91,6 +99,14 @@ pub fn resource_name(kind: ResourceType) -> &'static str {
         ResourceType::Silica => "Silica",
         ResourceType::Graphite => "Graphite",
         ResourceType::Gold => "Gold",
+        ResourceType::Platinum => "Platinum metals",
+        ResourceType::Chromium => "Chromium",
+        ResourceType::Tantalum => "Tantalum",
+        ResourceType::Tin => "Tin",
+        ResourceType::Tungsten => "Tungsten",
+        ResourceType::Zirconium => "Zirconium",
+        ResourceType::Fluorspar => "Fluorspar",
+        ResourceType::Potash => "Potash",
         ResourceType::Manganese => "Manganese",
         ResourceType::Magnesium => "Magnesium",
         ResourceType::Lead => "Lead",

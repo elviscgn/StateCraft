@@ -1,5 +1,21 @@
 # Verification record
 
+## Eight minerals added — 5 November 2026
+
+- New resource types, appended to the enum so saved names are unchanged: Platinum,
+  Chromium, Tantalum, Tin, Tungsten, Zirconium, Fluorspar and Potash. They are
+  mapped to the six legend families.
+- 32 new hand-checked African sites, for example the Bushveld and the Great Dyke
+  for platinum and chromium, Kivu and Rwanda coltan, Bisie tin, Danakil potash and
+  Vergenoeg fluorspar. The catalogue now has 2,698 sites.
+- Commodities without an MCS world reserve total (silica, tantalum) are sized by
+  output. Without this, tantalum appeared 57% Asian.
+- Continent averages across all 32 resources: Asia 33%, Africa 21%, Oceania 15%,
+  South America 14%, North America 10%, Europe 8%. Excluding fuels: Asia 30%,
+  Africa 22%.
+- fmt, clippy and workspace tests passed. `--earth-smoke` gave `c30502d7fc5688d4`,
+  and `--earth-economy-smoke` gave `0ad3c2cb1e231653` with the Congo corridor intact.
+
 ## Reserve-based endowment for all resources — 5 November 2026
 
 - All MCS commodities are now sized by country reserves, or 20 years of output where

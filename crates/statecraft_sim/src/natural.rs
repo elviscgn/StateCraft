@@ -29,6 +29,15 @@ pub enum ResourceType {
     Lithium,
     Uranium,
     Gold,
+    // Minerals where Africa holds much of the world's endowment (November 2026).
+    Platinum,
+    Chromium,
+    Tantalum,
+    Tin,
+    Tungsten,
+    Zirconium,
+    Fluorspar,
+    Potash,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiscoveryState {

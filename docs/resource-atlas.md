@@ -1,7 +1,7 @@
 # Earth resource catalogue
 
 `assets/world/resource-sites.json`, built offline by `scripts/import-resources.py`,
-is the only resource catalogue on the Earth map (2,283 sites). It replaced the
+is the only resource catalogue on the Earth map (2,698 sites). It replaced the
 72-site curated atlas and the 38 East African point records in November 2026.
 
 ## Where and how much
@@ -10,8 +10,10 @@ is the only resource catalogue on the Earth map (2,283 sites). It replaced the
   has a world pool of 1,000,000,000 gameplay units, split between real countries by
   their 2024 reserves in *USGS Mineral Commodity Summaries 2025* (CC0,
   doi:10.5066/P13XCP3R). Where a country has no published reserve, or its 20 years
-  of current output would be larger, that figure is used instead. Silica has no
-  reserve data and stays on output. Iron and vanadium reserves are converted from
+  of current output would be larger, that figure is used instead. Silica and
+  tantalum have no world reserve total in MCS, so they stay on output. (USGS lists
+  tantalum reserves only for China, Australia and Brazil, while Congo, Rwanda and
+  Nigeria mine 77% of it.) Iron and vanadium reserves are converted from
   their larger MCS units. Unmined endowment now counts: Guinea's bauxite, Morocco's
   phosphate, South Africa's manganese and Brazil's rare earths.
 - **Oil, gas, coal and uranium** are not in MCS, and MRDS barely covers fuels.
@@ -27,7 +29,7 @@ is the only resource catalogue on the Earth map (2,283 sites). It replaced the
   commodity counts half.
 - **Africa is hand-checked.** 88% of MRDS records are in the United States, so
   African shares used to pile onto one or two provinces. `assets/world/african-deposits.json`
-  lists 111 major mines and districts, such as Kamoa-Kakula, Simandou, Boké, Khouribga,
+  lists 143 major mines and districts, such as Kamoa-Kakula, Simandou, Boké, Khouribga,
   Obuasi, Jwaneng, Moma and Balama. Each has an approximate position and a weight
   (major 300, large 120, notable 40). These sites only decide *where* a country's
   endowment lies, never *how much*. Each position is checked against Natural Earth
@@ -38,11 +40,18 @@ is the only resource catalogue on the Earth map (2,283 sites). It replaced the
   (16 cases). The "other countries" share goes to sites in unlisted countries.
   Sites below 1/2000 of the pool are dropped.
 
+Eight minerals were added in November 2026 because Africa holds much of their
+endowment: platinum metals, chromium, tantalum, tin, tungsten, zirconium,
+fluorspar and potash. The game now has 32 resources.
+
 The result is deliberately unequal, as real geology is:
 
 | Commodity | Africa's share | Leaders |
 |---|---|---|
+| Tantalum | 82% | Congo 42% |
 | Phosphate | 81% | Maghreb 75% |
+| Platinum metals | 79% | Azania 78% (Bushveld) |
+| Chromium | 59% | Zambezia 33% (Great Dyke), Azania 26% |
 | Cobalt | 60% | Congo 57% |
 | Manganese | 38% | Azania 31% |
 | Gemstones | 38% | Siberia 44%, Kalaharia 18% |
@@ -122,8 +131,10 @@ from the primary technical reports.
   approximations written by hand.
   They should be replaced by a sourced dataset (for example EIA international data
   or the Global Energy Monitor trackers) when one is available.
-- Thorium has no production data and no sites. Tungsten, chromium, tin, platinum and
-  other commodities without a game type are not imported.
+- Thorium has no production data and no sites. Commodities without a game type
+  (vermiculite, cobalt-free industrial diamonds, beryllium and others) are not
+  imported. Platinum metals use the MCS palladium row, which carries the combined
+  platinum-group reserves.
 - Only iron ore is mined by the economy. Provinces with an iron site start with a
   mine and an `iron_deposit` equal to their iron sites, as before.
 - The Resources map colours each province by its strongest commodity relative to the
