@@ -216,6 +216,9 @@ impl Options {
 pub struct Game {
     pub sim: Simulation,
     pub selected: ProvinceId,
+    /// False while the World map has only a country chosen; a second click in it picks
+    /// `selected` itself. Province lists, Tab and Ground always pick a province.
+    pub province_picked: bool,
     /// Country currently shown on the physical ground; does not grant command authority.
     pub ground_country: statecraft_sim::CountryId,
     /// Resource marker selected for map inspection, never an economic command.
@@ -323,6 +326,7 @@ impl Game {
         Self {
             sim,
             selected,
+            province_picked: false,
             ground_country,
             selected_deposit: None,
             detail: false,
@@ -381,7 +385,7 @@ pub enum Action {
     DismissCountry,
     GroundBuild(u8),
     MapMode(u8),
-    ResourceFilter(Option<statecraft_sim::natural::ResourceType>),
+    ResourceFilter(Option<crate::earth::ResourceFamily>),
     SelectDeposit(usize),
     Zoom(i8),
     WorldOverview,
@@ -391,6 +395,9 @@ pub enum Action {
     Peek,
     Catalogue(u8),
     NextProvince(i8),
+    /// A map click: on the World map the first click in a country chooses the country,
+    /// a second click in the chosen country chooses the province under the cursor.
+    MapPick(ProvinceId),
     Pause,
     Speed(u8),
     Step,
@@ -620,6 +627,7 @@ pub fn apply_intents(
                 if let Some(province) = game.sim.world.deposits.get(index).map(|d| d.province) {
                     game.selected = province;
                     game.selected_deposit = Some(index);
+                    game.province_picked = true;
                     navigation.summary_hidden = false;
                 }
             }
@@ -708,6 +716,7 @@ pub fn apply_intents(
                         .rem_euclid(provinces.len() as isize)
                         as usize];
                     game.selected_deposit = None;
+                    game.province_picked = true;
                     rig.focus_province(&game);
                 }
             }
@@ -746,6 +755,16 @@ pub fn apply_intents(
                 navigation.summary_hidden = false;
                 game.selected_deposit = None;
                 if (id.0 as usize) < game.sim.world.provinces.len() {
+                    game.selected = id;
+                    game.province_picked = true;
+                }
+            }
+            Action::MapPick(id) => {
+                navigation.summary_hidden = false;
+                game.selected_deposit = None;
+                if let Some(p) = game.sim.world.provinces.get(id.0 as usize) {
+                    let same_country = p.owner == game.inspected_country();
+                    game.province_picked = game.detail || same_country;
                     game.selected = id;
                 }
             }

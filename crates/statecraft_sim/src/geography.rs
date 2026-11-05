@@ -164,8 +164,7 @@ pub fn earth_world() -> World {
             position: p.center,
         })
         .collect();
-    w.deposits = crate::natural::east_african_deposits();
-    w.deposits.extend(crate::natural::global_deposits(catalog));
+    w.deposits = crate::natural::resource_sites();
     for p in &mut w.provinces {
         let iron: Vec<_> = w
             .deposits

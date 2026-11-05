@@ -70,7 +70,8 @@ manifest. Source cache files aren't runtime assets.
 | NOAA ETOPO1 | 721×361 signed 16-bit metres, half-degree spacing | Lightweight global height sampling |
 | Copernicus DEM GLO-90 | East Africa signed 16-bit height grid | Regional surface relief |
 | ESA WorldCover 2021 v200 | Categorical 8-bit grid, mode resampling | Regional cover, forest/cropland/coast inputs |
-| USGS MRDS | Source occurrence subset + 38 commodity records | Geographic mineral baseline |
+| USGS MRDS | Global occurrence CSV (2022); East Africa subset | Mineral site locations |
+| USGS MCS 2025 | World reserves and production by country (CC0) | Country endowment sizing resource sites |
 
 The regional window is 36–41°E, 9–3°S, covering Zanzibar and surrounding mainland,
 including Kilimanjaro. At 256 samples/degree (~430 m), its 1280×1536 height,
@@ -94,10 +95,12 @@ work. Dataset resolution and source polygons do not establish local survey accur
 `statecraft_sim::natural` defines deposits independently of Bevy and political
 ownership: stable source ID, microdegree position, commodity, remaining integer
 tonnes, quality, extraction difficulty, discovery state and geographical province.
-USGS points/commodities are retained; processing plants are excluded. One occurrence
-may have several commodity entries. The 38 records cover 27 source occurrences.
+The Earth map loads the global catalogue described in
+[resource-atlas.md](resource-atlas.md): MRDS and hand-checked African locations, sized
+by country reserves (geological endowment) rather than output. The East Africa `deposits.json` (38 records) remains regional source data and
+is no longer loaded into the Earth world.
 
-**Quantities, quality and difficulty are seeded gameplay estimates**, not USGS
+**Quantities, quality and difficulty are gameplay estimates**, not USGS
 reserves or assay values. All records currently start Reported; survey gameplay
 isn't implemented. Zanzibar receives no invented mineral bonus. The existing iron
 recipe drains matching geographic iron deposits in stable order and keeps province

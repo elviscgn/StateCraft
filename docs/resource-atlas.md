@@ -1,69 +1,142 @@
-# Global resource atlas (first playable-world foundation)
+# Earth resource catalogue
 
-StateCraft now loads `assets/world/global-deposits.json` alongside the existing
-38 USGS MRDS East African occurrences. The global file currently contains
-**72 curated geological districts** distributed across 25 of the 34 fictional
-countries. Every point is in fixed-point longitude/latitude and is resolved
-against the **real Earth province polygons** during world creation.
+`assets/world/resource-sites.json`, built offline by `scripts/import-resources.py`,
+is the only resource catalogue on the Earth map (2,283 sites). It replaced the
+72-site curated atlas and the 38 East African point records in November 2026.
 
-## What it means
+## Where and how much
 
-- Resource locations are geographical, not awarded to national owners.
-- Conquest changes the owner of a province, not the resource's position.
-- Sites have a persistent resource type, game-reserve quantity, quality,
-  extraction difficulty, and discovery state; all survive save/load.
-- The Provinces inspector shows known sites under *Geological sites
-  (estimated)* without claiming they are operating mines.
-- The new site positions correspond to approximate well-known mineral and
-  petroleum districts, but **their quantities, grades and difficulty are
-  invented gameplay estimates, not verified geological reserve estimates**.
-  The `gameplay-atlas-v1` source marker intentionally distinguishes them
-  from records imported from USGS MRDS. Blank source URLs are intentional.
-- This is a **selective initial atlas**, not a claim of exhaustive resources
-  or equal geographical coverage. Nations absent from the global seed are
-  not necessarily resource-free.
-- No compensatory mineral deposits were added to Zanzibar.
+- **Quantities follow geological endowment, not today's output.** Each commodity
+  has a world pool of 1,000,000,000 gameplay units, split between real countries by
+  their 2024 reserves in *USGS Mineral Commodity Summaries 2025* (CC0,
+  doi:10.5066/P13XCP3R). Where a country has no published reserve, or its 20 years
+  of current output would be larger, that figure is used instead. Silica has no
+  reserve data and stays on output. Iron and vanadium reserves are converted from
+  their larger MCS units. Unmined endowment now counts: Guinea's bauxite, Morocco's
+  phosphate, South Africa's manganese and Brazil's rare earths.
+- **Oil, gas, coal and uranium** are not in MCS, and MRDS barely covers fuels.
+  `assets/world/energy-shares.json` holds **authored, approximate** shares of world
+  proven reserves (oil, gas, coal) and of identified recoverable uranium resources
+  (Red Book, under USD 130/kgU), with approximate basin locations. Offshore fields
+  sit on the nearest coast.
+- **Mineral locations** come from the USGS Mineral Resources Data System (MRDS,
+  public domain). Each record is assigned to the Earth province that contains it,
+  and records merge into one site per province and commodity. Within a country, the
+  share goes to its sites by a development-weighted record count: producer 6, past
+  producer 3, prospect 2, occurrence 1; large deposits ×4 and medium ×2; a minor
+  commodity counts half.
+- **Africa is hand-checked.** 88% of MRDS records are in the United States, so
+  African shares used to pile onto one or two provinces. `assets/world/african-deposits.json`
+  lists 111 major mines and districts, such as Kamoa-Kakula, Simandou, Boké, Khouribga,
+  Obuasi, Jwaneng, Moma and Balama. Each has an approximate position and a weight
+  (major 300, large 120, notable 40). These sites only decide *where* a country's
+  endowment lies, never *how much*. Each position is checked against Natural Earth
+  borders. Hand-checked sites and basins are never dropped as too small.
+- **Named African rare-earth deposits** are sized by their published resources
+  (see below).
+- A listed country with no site gets one at a representative point inside it
+  (16 cases). The "other countries" share goes to sites in unlisted countries.
+  Sites below 1/2000 of the pool are dropped.
 
-## What this milestone does *not* do
+The result is deliberately unequal, as real geology is:
 
-- The working economic goods are still Grain, Food, Iron ore, Steel and Tools.
-- Only Iron ore is integrated with extractive production and depletion; the
-  global atlas includes future item resources (coal, copper, oil, gas, etc.)
-  but **does not yet make those goods mineable or tradable**.
-- Legacy `assets/world/earth.json` still contains provisional province
-  `iron_deposit` amounts in many places. Those are an older economy
-  placeholder, *not* authenticated by the new atlas. Removing the old
-  placeholder and reconciling starting factories will be a separate
-  economy migration, after Earth-wide provincial freight integration.
-- Ocean fields, fisheries, crop suitability and recoverable underground
-  mineral geometry are not implemented here. Sites are approximate
-  geographical anchors, not literal mine footprints.
-- No claims are made about the true economic viability or extraction
-  tonnage of any named deposit.
+| Commodity | Africa's share | Leaders |
+|---|---|---|
+| Phosphate | 81% | Maghreb 75% |
+| Cobalt | 60% | Congo 57% |
+| Manganese | 38% | Azania 31% |
+| Gemstones | 38% | Siberia 44%, Kalaharia 18% |
+| Bauxite | 27% | Sahelia 26% |
+| Graphite | 25% | Eastasia 33% |
+| Uranium | 21% | Australis 29% |
+| Titanium | 19% | Australis 37% |
+| Rare earths | 17% | Eastasia 41%, Amazonia 19% |
+| Gold | 15% | Australis and Siberia, 15% each |
+| Copper | 13% | Andesia 34% |
+| Oil | 7% | Arabia 39%, Amazonia 19% |
+| Iron | 3% | Australis 33% |
+| Coal | 1% | Laurentia 24% |
 
-## Updating the catalogue
+Africa really is poor in iron, coal, lead, zinc, nickel and vanadium reserves, and
+the data keeps that. Congo (DRC, the Republic of Congo, the Central African
+Republic and Gabon) has sites in 23 of its 44 provinces: Katanga copper and cobalt, Kivu
+and Maniema coltan and gold, Kasai and CAR diamonds, Lueshe and Mabounié niobium, and
+Zanaga iron. The empty ones (Équateur, Likouala, Cuvette, northern CAR) have no
+well-documented deposits. Nubia has 14 of 63. Zanzibar has no sites.
 
-Each global record has an ID, name, integer `position` in microdegrees,
-resource type, gameplay quantity, quality and extraction difficulty.
+## African rare earths
 
-A new site must use a unique ID; lie inside an existing Earth province;
-represent a geographically plausible mineral district; and fit the
-checkpoint bounds. `natural::global_deposits` resolves and checks the
-location at startup, failing conspicuously on an invalid or off-map point
-rather than silently changing national ownership.
+The production basis left Africa with two rare-earth sites (Nigeria, Madagascar) and
+none of the well-known deposits. Each deposit below is now its own site, sized by
+the contained oxide in its latest published resource found in November 2026. Its
+discovery state separates the categories: **Proven** means an ore reserve has been
+declared, **Surveyed** means a resource is defined but no reserve, and **Reported**
+means an occurrence only. Quality follows grade on a log scale. Extraction difficulty
+follows deposit style, from reprocessed gypsum stacks (easiest) through ionic clays,
+weathered and hard-rock carbonatites and xenotime dykes, to narrow underground veins.
 
-## Verification
+| Deposit | Country | Resource, contained TREO | Reserve | State |
+|---|---|---|---|---|
+| Kangankunde | Malawi | 261 Mt at 2.14% → 5.59 Mt | 0.69 Mt | Proven |
+| Ngualla | Tanzania | 214 Mt at 2.15% → 4.60 Mt | 0.89 Mt | Proven |
+| Longonjo | Angola | 313 Mt at 1.43% → 4.47 Mt | 0.67 Mt | Proven |
+| Zandkopsdrift | South Africa | 43 Mt at 2.2% → 0.95 Mt | 0.79 Mt | Proven |
+| Songwe Hill | Malawi | 48.5 Mt at 1.37% → 0.66 Mt | 0.21 Mt | Proven |
+| Ampasindava (Tantalus) | Madagascar | 868 ppm → 0.61 Mt | none | Surveyed |
+| Makuutu | Uganda | 532 Mt at 640 ppm → 0.34 Mt | 0.15 Mt | Proven |
+| Monte Muambe | Mozambique | 13.6 Mt at 2.42% → 0.33 Mt | none | Surveyed |
+| Glenover | South Africa | 19.5 Mt at about 1.5% → 0.30 Mt | none | Surveyed |
+| Nkombwa Hill | Zambia | 21.8 Mt at 1.17% → 0.26 Mt | none | Surveyed |
+| Phalaborwa stacks | South Africa | 35 Mt at 0.44% → 0.15 Mt | none | Surveyed |
+| Lofdal (heavy REE) | Namibia | M+I only → 0.094 Mt | none | Surveyed |
+| Steenkampskraal | South Africa | 605 kt at 14.4% → 0.087 Mt | 0.069 Mt | Proven |
+| Wigu Hill | Tanzania | 3.3 Mt at 2.6% → 0.086 Mt | none | Surveyed |
+| Gakara | Burundi | 12.5 kt at 55% → 0.007 Mt | none | Surveyed |
+| Mrima Hill | Kenya | no compliant estimate | none | Reported, smallest size |
+
+Each entry cites its source URL. The importer checks every position against Natural
+Earth country borders and against the province mesh. Positions are approximate, to
+about 10–30 km. Several deposits share a province (Kangankunde and Songwe Hill, for
+example), and each keeps its own site rather than being merged.
+
+The result: Africa holds about 17% of the world rare-earth pool, and Eastasia still
+holds about 40%. Amazonia (Brazil's reserves) has about 19%, Zambezia about 6%,
+Swahilia about 5% and Angola about 4%.
+
+**Bias to know about:** named African deposits use full geological resources,
+including Inferred. Every other country uses MCS *reserves*, which are a subset of
+its resources. China's and Brazil's true endowment is therefore understated relative
+to Africa's. Giving the largest non-African deposits (Bayan Obo, Mountain Pass, Mount
+Weld, Araxá, Tomtor, Kvanefjeld and Tanbreez) the same treatment would remove the
+asymmetry. All figures come from company releases as reported by trade press, not
+from the primary technical reports.
+
+## Limits
+
+- Quantities are gameplay units that compare only within one commodity. They follow
+  reserves but are not tonnages or grades. Quality and difficulty are seeded per site ID.
+- MRDS was last updated in 2022 and is heavily weighted to the United States (88% of
+  records). Reserve shares correct the *amounts*, and Africa has hand-checked locations, but other
+  sparse regions (central Asia, the Middle East outside oil) can still have too few *locations*, putting a country's whole share on one province.
+- Fuel and uranium reserve shares, basin positions and the African deposit list are
+  approximations written by hand.
+  They should be replaced by a sourced dataset (for example EIA international data
+  or the Global Energy Monitor trackers) when one is available.
+- Thorium has no production data and no sites. Tungsten, chromium, tin, platinum and
+  other commodities without a game type are not imported.
+- Only iron ore is mined by the economy. Provinces with an iron site start with a
+  mine and an `iron_deposit` equal to their iron sites, as before.
+- The Resources map colours each province by its strongest commodity relative to the
+  richest province for that commodity, grouped into six families (energy, iron and
+  steel, base metals, battery, precious, industrial).
+
+## Rebuilding
 
 ```sh
-cargo fmt --all --check
-cargo test -p statecraft_sim --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo run --locked
+.venv-geography/bin/python scripts/import-resources.py --fetch
 ```
 
-Select a province containing one of the named districts (for example the
-Copperbelt, Pilbara, or Shanxi). In the **Provinces** inspector, the
-*Geological sites (estimated)* section should show the resource. Start
-as Zanzibar to verify the global seed doesn't grant it arbitrary minerals.
-
-These commands still need to be run on a machine with Rust installed.
+`MCS2025_World_Data.csv` must be placed in `.cache/geography/mcs/` by hand: its
+ScienceBase page is behind a browser check. The script verifies both source hashes.
+Regenerating the catalogue changes starting worlds; old checkpoints keep their own
+saved deposits.

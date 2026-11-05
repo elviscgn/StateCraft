@@ -416,7 +416,11 @@ impl Land {
         (ground - Vec2::splat(100.)) / 18. * self.frame.1 + self.frame.0
     }
     pub fn anchor(&self, id: ProvinceId) -> Vec2 {
-        *self.anchors.get(&id.0).unwrap_or(&Vec2::splat(100.))
+        self.try_anchor(id).unwrap_or(Vec2::splat(100.))
+    }
+    /// Ground position of a province, or `None` when it is outside this ground frame.
+    pub fn try_anchor(&self, id: ProvinceId) -> Option<Vec2> {
+        self.anchors.get(&id.0).copied()
     }
     pub fn province(&self, p: Vec2) -> Option<ProvinceId> {
         self.islands

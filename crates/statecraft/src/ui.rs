@@ -1041,7 +1041,15 @@ pub fn setup(
         ))
         .with_children(|panel| {
             bold(panel, "WORLD RESOURCES", 15., INK);
-            label(panel, "Tint provinces by mapped geology", 12., MUTED);
+            control(
+                panel,
+                "All resources",
+                Action::ResourceFilter(None),
+                percent(100),
+                Style::Ghost,
+                None,
+                None,
+            );
             panel
                 .spawn(Node {
                     width: percent(100),
@@ -1051,56 +1059,24 @@ pub fn setup(
                     ..default()
                 })
                 .with_children(|filters| {
-                    use statecraft_sim::natural::ResourceType as R;
-                    for (title, kind) in [
-                        ("All sites", None),
-                        ("Iron", Some(R::IronOre)),
-                        ("Copper", Some(R::Copper)),
-                        ("Coal", Some(R::Coal)),
-                        ("Oil", Some(R::CrudeOil)),
-                        ("Gas", Some(R::NaturalGas)),
-                        ("Bauxite", Some(R::Bauxite)),
-                        ("Lithium", Some(R::Lithium)),
-                        ("Nickel", Some(R::Nickel)),
-                        ("Cobalt", Some(R::Cobalt)),
-                        ("Rare earths", Some(R::RareEarths)),
-                        ("Uranium", Some(R::Uranium)),
-                        ("Phosphate", Some(R::Phosphate)),
-                        ("Silica", Some(R::Silica)),
-                        ("Graphite", Some(R::Graphite)),
-                        ("Gold", Some(R::Gold)),
-                    ] {
+                    for family in crate::earth::ResourceFamily::ALL {
                         let button = control(
                             filters,
-                            title,
-                            Action::ResourceFilter(kind),
+                            family.name(),
+                            Action::ResourceFilter(Some(family)),
                             px(106),
                             Style::Ghost,
                             None,
                             None,
                         );
-                        if let Some(resource) = kind {
-                            filters.commands().entity(button).with_children(|p| {
-                                dot(p, crate::earth::resource_color(resource));
-                            });
-                        }
+                        filters.commands().entity(button).with_children(|p| {
+                            dot(p, family.color());
+                        });
                     }
                 });
             label(
                 panel,
-                "Click a coloured province for its resources. Zoom in to see individual deposit markers.",
-                12.,
-                INK2,
-            );
-            label(
-                panel,
-                "Stronger colour = more estimated material relative to other provinces with the same resource.",
-                11.,
-                MUTED,
-            );
-            label(
-                panel,
-                "Uncoloured areas have no mapped sites, not necessarily zero minerals. Reserves are gameplay estimates.",
+                "Brighter = richer for that mineral. Click a country, then one of its provinces.",
                 11.,
                 MUTED,
             );
@@ -2693,13 +2669,21 @@ pub fn workspace(
         Has<Activity>,
         Has<Catalogue>,
     )>,
-    mut last: Local<Option<(u64, Option<crate::navigation::Page>, Option<u8>, u16, bool)>>,
+    mut last: Local<
+        Option<(
+            u64,
+            Option<crate::navigation::Page>,
+            Option<u8>,
+            (u16, bool),
+            bool,
+        )>,
+    >,
 ) {
     let key = (
         game.revision,
         nav.page(),
         nav.catalogue,
-        game.selected.0,
+        (game.selected.0, game.province_picked),
         nav.activity,
     );
     if last.as_ref() == Some(&key) {
@@ -3000,13 +2984,28 @@ fn world_summary(
             WARM
         },
     );
-    label(parent, format!("Inspecting {}", p.name), 12., INK2);
-    let resources = crate::earth::province_resource_totals(w, p.id);
+    // Until a province is picked the card describes the whole country.
+    let resources = if game.province_picked {
+        label(parent, format!("Inspecting {}", p.name), 12., INK2);
+        crate::earth::province_resource_totals(w, p.id)
+    } else {
+        label(
+            parent,
+            "Click again on a province to inspect it",
+            12.,
+            MUTED,
+        );
+        crate::earth::country_resource_totals(w, c.id)
+    };
     section(parent, "Mapped resources", None);
     if resources.is_empty() {
         label(
             parent,
-            "No geological sites mapped in this province yet.",
+            if game.province_picked {
+                "No geological sites mapped in this province yet."
+            } else {
+                "No geological sites mapped in this country yet."
+            },
             12.,
             MUTED,
         );
@@ -3048,13 +3047,20 @@ fn world_summary(
         );
         ledger(
             parent,
-            "Estimated reserve",
-            format!("{} gameplay tonnes", number(site.quantity as i64)),
+            "Size",
+            format!("{} units", number(site.quantity as i64)),
             INK,
         );
+        use statecraft_sim::natural::DiscoveryState;
+        let status = match site.discovery {
+            DiscoveryState::Proven => "Ore reserve declared",
+            DiscoveryState::Surveyed => "Resource defined, no reserve",
+            DiscoveryState::Reported | DiscoveryState::Undiscovered => "Reported estimate",
+        };
+        ledger(parent, "Status", status.to_string(), INK);
         label(
             parent,
-            "Estimated district, not an operating mine or verified reserves.",
+            "Size compares sites of one resource. It is not tonnes mined.",
             11.,
             MUTED,
         );
@@ -3291,7 +3297,7 @@ pub fn refresh_labels(
         };
         let foreign_ground = game.detail && label.world && p.owner != w.player();
         if (label.world == game.detail && !foreign_ground)
-            || (!label.world && p.owner != w.player())
+            || (!label.world && p.owner != game.ground_country)
         {
             node.display = Display::None;
             continue;
@@ -3342,7 +3348,12 @@ pub fn refresh_labels(
                 q.y,
             )
         } else {
-            let near = land.anchor(p.id);
+            // Province names belong to the ground frame being shown; a province
+            // outside it has no position there and must not fall back to its centre.
+            let Some(near) = land.try_anchor(p.id) else {
+                node.display = Display::None;
+                continue;
+            };
             Vec3::new(near.x, 0.25, near.y + 0.5)
         };
         if let Ok(mut screen) = camera.0.world_to_viewport(camera.1, at) {
@@ -3802,6 +3813,7 @@ mod label_stability {
         app.insert_resource(Game {
             sim: statecraft_sim::Simulation::new(world.clone()),
             selected: statecraft_sim::ProvinceId(2),
+            province_picked: false,
             ground_country: world.player(),
             selected_deposit: None,
             detail: true,

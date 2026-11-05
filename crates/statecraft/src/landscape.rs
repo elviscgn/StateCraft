@@ -6,7 +6,7 @@ use statecraft_sim::World;
 #[derive(Resource)]
 pub struct MapStyle {
     pub(crate) mode: u8,
-    pub(crate) resource_filter: Option<statecraft_sim::natural::ResourceType>,
+    pub(crate) resource_filter: Option<crate::earth::ResourceFamily>,
     bucket: i32,
     selected: u16,
     owners: Vec<u16>,
