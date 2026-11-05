@@ -219,3 +219,39 @@ Formatting, locked workspace tests/clippy, debug bundle and native launch passed
 The initial concurrent smoke failed the construction-button assertion; rerunning
 alone with the app focused passed `STATECRAFT_SMOKE_OK day=5 checksum=3943df352b24701f`.
 No performance claim is inferred from these short captures.
+
+### Settlement ownership and elevation seams (5 November, `8f5c2e0`)
+
+User screenshots exposed a needle-like East African peak, a district extending
+across the Swahilia–Nubia border and torn relief at an elevation coverage edge.
+Earlier reviews did not cover those views. District relocation, road-cell/lot
+footprints, capital paving and built-up texture now check the actual country owner.
+Nearest-site searches avoid rivers; farm scenery skips water/foreign centres.
+Original simulation settlement positions, ownership and economic rules are unchanged.
+
+Ground now filters source heights once onto a cached lattice at mesh resolution,
+blends detailed/global elevation across the East Africa coverage perimeter, compresses
+exaggerated peaks and reduces decorative hill amplitude. Snow tint is restricted to
+raised relief. This is a presentation filter, not a correction of authoritative
+geographical data. A full-grid shoreline experiment produced sawtooth edges in
+captures and was reverted; the existing coastal mesh is retained.
+
+Regression checks cover plot samples/road centres for Swahilia, Zanzibar and Nordmark,
+Swahilia national-border height continuity, DEM longitude seams and unchanged world
+state during presentation generation. Fmt, locked workspace tests, strict clippy and
+debug bundle passed. Final native views inspected: `gen-swahilia-final.png`,
+`gen-swahilia-border-close.png`, `gen-swahilia-hills-final.png`, and
+`gen-nordmark-final.png` in `artifacts/local/world-fix/`. Before:
+`before-swahilia-border.png`; the user's supplied screenshots also document the hill
+and torn-geometry failures. `world-generation-fixes.zip` packages these local captures.
+A Hindustan intermediate was inspected but is not final evidence: it included the
+rejected shoreline experiment. A close capture requesting Zambezia 01 failed because
+that settlement is outside Swahilia's loaded region; the final border capture uses
+an explicit camera position instead.
+
+Remaining weaknesses: coarse coast shapes, schematic grids and river mouths still
+look artificial. Broader boundary/LOD/placement review remains necessary; these
+specific fixes do not establish that all geography is correct or performance stable.
+
+Final isolated Earth smoke passed `STATECRAFT_SMOKE_OK day=5 checksum=3943df352b24701f`
+(`/tmp/sc-gen-smoke-final.log`), after focusing the test process.

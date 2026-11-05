@@ -56,7 +56,9 @@ Foreign territory has a darker/cooler tint, national borders are emphasized, and
 internal province boundaries are subdued. Relief combines offline source heights
 with presentation variation. Ground height queries interpolate the rendered
 triangles so streets and foundations agree with the visible surface. Source
-coastlines and drainage remain coarse, particularly at close zoom.
+coastlines and drainage remain coarse, particularly at close zoom. Source elevation
+is filtered onto a shared cached height lattice; regional/global DEM coverage blends
+over its perimeter to prevent abrupt height jumps. Peak exaggeration is compressed.
 
 `ocean.rs` registers two embedded materials:
 
@@ -78,7 +80,9 @@ presentation overlays and do not model weather or affect production.
 ## Settlements, roads and harbours
 
 `towns.rs` and `ground.rs` share road plans between coarse and detailed settlements.
-Road-facing houses vary in size; foundations and footprint checks keep them on dry,
+Road-facing houses vary in size; district/plot footprint checks constrain scenery
+to its owner, including the built-up texture and capital paving. Foundations and
+footprint checks keep houses on dry,
 reasonably graded ground. Town-wide flat green pads and textured street lattices
 were removed. Near districts instantiate bounded shared Kenney models; distant
 ones use batched geometry. Street grids remain visibly schematic and LOD transitions
