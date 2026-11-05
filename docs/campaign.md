@@ -126,3 +126,30 @@ output, not GDP.
 - Company profit is a share of national profit, not an individual balance sheet.
 - War is abstract: there are no fronts, units on the map or naval combat.
 - AI does not yet change its tax, tariffs or service budgets.
+
+## Measured results (2026-11-06, debug build)
+
+`campaign 20 passive` (player Zanzibar idle). Money is conserved and the save
+validator passes at every year end. GDP is value added from goods, yearly rate.
+
+| Country | GDP, year 1 | Year 6 | Year 10 | Year 20 | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| World | 74.7M | 42.3M | 45.4M | 38.1M | Most of the fall is year 2, when prices drop from their starting levels to the glut floor. |
+| Arabia | 1.47M | 1.48M | 1.51M | 1.51M | Stable; 51–59% employed; levels 86 → 117. |
+| Rhenmark | 4.41M | 1.29M | 2.43M | 1.85M | Stable firms and households; levels 96 → 259, 171 of them private. |
+| Eastasia | 24.3M | 8.9M | 9.3M | 0.59M | **Collapses between years 10 and 15**: firm cash goes to 0 and skills fall from 71% to 12%. Not yet diagnosed. |
+| Congo | 165k | 120k | 8.6k | 46k | **Poverty trap**: firms have no cash, wages are at the reservation floor and skills decay to 0%. |
+| Zanzibar (passive) | 36k | 35k | 19k | 17k | Stagnant: 8 levels, skills 32% → 3%. |
+
+A scripted "active" Zanzibar did no better over six years. Its treasury spending
+left as import payments, and by day 730 its firms could not pay wages.
+
+Open problems, in order:
+
+1. Under one shared currency, a trade deficit drains a country's money with no
+   adjustment.
+2. Service funding scales with money per resident, so skills decay in poor
+   countries.
+3. The Eastasia collapse after year 10.
+4. Company records fragment into thousands of small entries.
+5. No AI war broke out in twenty years.
