@@ -583,12 +583,15 @@ pub fn apply_intents(
             }
             Action::GroundBuild(tab) => {
                 // Construction belongs to the led country, even after foreign inspection.
-                if game.ground_country != game.sim.world.player() {
+                let returning = game.ground_country != game.sim.world.player();
+                if returning {
                     game.ground_country = game.sim.world.player();
                     game.scene_revision += 1;
                 }
                 if !game.detail {
                     game.detail = true;
+                }
+                if returning || game.detail {
                     rig.focus(&game);
                 }
                 navigation.catalogue = Some(tab);
@@ -609,12 +612,15 @@ pub fn apply_intents(
             }
             Action::Activity => navigation.activity = !navigation.activity,
             Action::Tool(tool) => {
-                if game.ground_country != game.sim.world.player() {
+                let returning = game.ground_country != game.sim.world.player();
+                if returning {
                     game.ground_country = game.sim.world.player();
                     game.scene_revision += 1;
                 }
                 if !game.detail {
                     game.detail = true;
+                }
+                if returning || game.detail {
                     rig.focus(&game);
                 }
                 navigation.catalogue = None;
