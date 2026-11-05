@@ -48,6 +48,8 @@ impl Island {
 }
 #[derive(Resource, Clone, Default)]
 pub struct Land {
+    /// Nation whose territory is currently framed, independent of player control.
+    pub viewed: CountryId,
     /// Map-space centre and span of the national frame (inverse of the ground projection).
     frame: (Vec2, f32),
     /// Every province in the ground region, any owner: terrain is one continuous surface.
@@ -90,9 +92,14 @@ fn inside_coast_window(p: &statecraft_sim::Province) -> bool {
 }
 impl Land {
     pub fn from_world(w: &World) -> Self {
+        Self::from_world_for(w, w.player())
+    }
+
+    /// Build ground terrain for a country being inspected, without changing ownership.
+    pub fn from_world_for(w: &World, viewed: CountryId) -> Self {
         // Region: the player's country plus neighbouring land, so the ground has no cut-out edge.
         let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
-        for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
+        for p in w.provinces.iter().filter(|p| p.owner == viewed) {
             for q in camera::ground_rings(p).iter().flatten() {
                 lo = lo.min(*q);
                 hi = hi.max(*q);
@@ -109,7 +116,7 @@ impl Land {
                     .iter()
                     .flatten()
                     .any(|q| q.x >= lo.x && q.x <= hi.x && q.y >= lo.y && q.y <= hi.y)
-                    || p.owner == w.player()
+                    || p.owner == viewed
             })
             .map(|p| p.id.0)
             .collect();
@@ -207,6 +214,7 @@ impl Land {
             .sqrt()
             .clamp(0.1, 0.3);
         let mut land = Self {
+            viewed,
             frame,
             relief_low,
             relief_cell,
@@ -230,12 +238,12 @@ impl Land {
             foreign: w
                 .provinces
                 .iter()
-                .filter(|p| p.owner != w.player())
+                .filter(|p| p.owner != viewed)
                 .map(|p| p.id.0)
                 .collect(),
         };
-        for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
-            let at = camera::ground_position(w, p.id);
+        for p in w.provinces.iter().filter(|p| p.owner == viewed) {
+            let at = camera::ground_position_for(w, viewed, p.id);
             let anchor = land.nearest(Vec2::new(at.x, at.z), p.id, 0.3);
             land.anchors.insert(p.id.0, anchor);
         }
@@ -264,8 +272,9 @@ impl Land {
             .iter()
             .filter(|s| in_region.contains(&s.province.0))
             .map(|s| {
-                let at = camera::ground_projection(
+                let at = camera::ground_projection_for(
                     w,
+                    viewed,
                     Vec2::from_array(s.position.map(|v| v as f32 / 100.)),
                 );
                 Town {
@@ -1460,7 +1469,7 @@ pub fn stream_towns(
     mut coarse: Query<(&CoarseDistrict, &mut Visibility), Without<DetailedDistrict>>,
     mut cache: Local<TownStream>,
 ) {
-    let key = (game.sim.world.player(), game.scene_revision);
+    let key = (game.ground_country, game.scene_revision);
     if cache.key != Some(key) {
         for (entity, _) in &detailed {
             commands.entity(entity).despawn();
@@ -1854,7 +1863,7 @@ pub fn setup(
     mut images: ResMut<Assets<Image>>,
 ) {
     let started = std::time::Instant::now();
-    let land = Land::from_world(&game.sim.world);
+    let land = Land::from_world_for(&game.sim.world, game.ground_country);
     info!(
         ms = started.elapsed().as_millis() as u64,
         islands = land.islands.len(),
@@ -1907,10 +1916,11 @@ pub fn sync(
     mut tinted: Local<BTreeSet<bevy::asset::AssetId<StandardMaterial>>>,
 ) {
     let w = &game.sim.world;
+    let viewed = game.ground_country;
     let signature: Vec<_> = w
         .provinces
         .iter()
-        .filter(|p| p.owner == w.player())
+        .filter(|p| p.owner == viewed)
         .map(|p| {
             (
                 p.industries,
@@ -1920,12 +1930,12 @@ pub fn sync(
         })
         .collect();
     let rebuild = cache.owner.is_some()
-        && (cache.owner != Some(w.player()) || cache.revision != game.scene_revision);
+        && (cache.owner != Some(viewed) || cache.revision != game.scene_revision);
     if rebuild {
         for (entity, _, _) in &mut roots {
             commands.entity(entity).despawn();
         }
-        let next = Land::from_world(w);
+        let next = Land::from_world_for(w, viewed);
         let material = materials.add(StandardMaterial {
             unlit: true,
             ..default()
@@ -1958,7 +1968,7 @@ pub fn sync(
             Visibility::Hidden
         });
     }
-    cache.owner = Some(w.player());
+    cache.owner = Some(viewed);
     cache.revision = game.scene_revision;
     cache.signature = signature;
     // Recolour only presentation materials; the original CC0 files remain unchanged.
