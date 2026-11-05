@@ -1892,7 +1892,14 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game:
                         ..default()
                     })
                     .with_children(|p| {
-                        icon(p, icons, "industry", 18., MUTED);
+                        let key = match recipe.output {
+                            Good::Grain => "goods/grain",
+                            Good::Food => "goods/food",
+                            Good::IronOre => "goods/iron-ore",
+                            Good::Steel => "goods/steel",
+                            Good::Tools => "goods/tools",
+                        };
+                        icon(p, icons, key, 40., Color::WHITE);
                         bold(p, format!("{} ×{}", recipe.name, level), 14., INK);
                     });
                     row.spawn(Node {
