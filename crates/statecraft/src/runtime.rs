@@ -616,8 +616,8 @@ pub fn apply_intents(
                 game.selected_deposit = None;
             }
             Action::SelectDeposit(index) => {
-                if let Some(deposit) = game.sim.world.deposits.get(index) {
-                    game.selected = deposit.province;
+                if let Some(province) = game.sim.world.deposits.get(index).map(|d| d.province) {
+                    game.selected = province;
                     game.selected_deposit = Some(index);
                     navigation.summary_hidden = false;
                 }
