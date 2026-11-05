@@ -81,10 +81,15 @@ physical maritime routing and paid port mechanics remain future work.
 | O | Open/close the player's borders to new trade |
 | F5 / F9 | Save / load checkpoint |
 
-Ground movement stays within the player's national bounds plus a small margin,
-with a maximum camera distance of 24. Neighbouring terrain remains visible, darker
-than the player's land, with borders and geographically anchored country names and
-flags. This is camera framing, not a fog-of-war or diplomatic-access rule.
+Ground movement stays within the **country being viewed** plus a small margin,
+with a maximum camera distance of 24. Select another country's province in World
+view and click **Go to the ground** in Provinces to visit its physical terrain.
+Foreign Ground visits are inspection only: the top bar, construction authority and
+simulation commands remain with the led nation. Neighbouring terrain remains visible,
+darker than the visited country, with borders and geographically anchored country
+names and flags. Switching back to World frames the inspected nation rather than
+automatically snapping to the led nation's capital. This is camera framing, not
+a fog-of-war or diplomatic-access rule.
 
 When a UI button has keyboard focus, Enter/Space activate that button; clicking
 the map restores the global shortcuts.
