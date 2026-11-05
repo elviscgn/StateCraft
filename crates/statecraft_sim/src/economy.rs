@@ -101,7 +101,7 @@ impl Simulation {
                     || stock[Good::Tools.index()] < 1
                 {
                     return Err(
-                        "Expansion needs 300 credits, 2 steel and 1 tool at endpoint A".into(),
+                        "Expansion needs 300 Crowns, 2 steel and 1 tool at endpoint A".into(),
                     );
                 }
                 country.treasury -= 300;

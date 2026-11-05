@@ -78,6 +78,10 @@ impl FreightWorld {
     pub fn warehouses(&self) -> &[Warehouse] {
         &self.warehouses
     }
+    /// World construction only: starting infrastructure is authored, never earned here.
+    pub(crate) fn links_mut(&mut self) -> &mut [Link] {
+        &mut self.links
+    }
     pub fn links(&self) -> &[Link] {
         &self.links
     }

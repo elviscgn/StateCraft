@@ -4,7 +4,12 @@ use statecraft_sim::{GOOD_COUNT, Simulation, peak_earth_world, persistence};
 fn developed_earth_keeps_money_goods_and_checkpoint_continuation_exact() {
     let world = peak_earth_world();
     persistence::validate(&world).unwrap();
-    assert!(world.settlements.iter().all(|s| s.population == 1_000_000));
+    assert!(
+        world
+            .settlements
+            .iter()
+            .all(|s| s.population == statecraft_sim::geography::PEAK_RESIDENTS)
+    );
     let money = world.total_money();
     let goods = world.total_goods();
     let mut sim = Simulation::new(world);

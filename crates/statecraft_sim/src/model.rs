@@ -8,7 +8,7 @@ pub const MAX_LEVEL: u16 = 10;
 pub const BUILD_DAYS: u8 = 5;
 pub const PLAYER: CountryId = CountryId(0);
 pub type Inventory = [u32; GOOD_COUNT];
-pub type Money = i64; // indivisible credits; every payment has a counterparty
+pub type Money = i64; // indivisible Crowns, the one world currency; every payment has a counterparty
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CountryId(pub u16);
@@ -216,7 +216,7 @@ pub struct CountryReport {
 pub struct Country {
     #[serde(default)]
     pub flag: String,
-    /// Display denomination only; exchange and conversion rules are not modelled.
+    /// Display name of the shared world currency ([`CURRENCY`]); no exchange is modelled.
     #[serde(default = "default_currency")]
     pub currency: String,
     pub id: CountryId,
@@ -264,8 +264,12 @@ pub struct Settlement {
     pub id: SettlementId,
     pub province: ProvinceId,
     pub name: String,
+    /// Simulated residents. Each stands for `World::people_per_resident` people.
     pub population: u32,
     pub position: [i32; 2],
+    /// Dispersed villages and farms of the province rather than one built-up place.
+    #[serde(default)]
+    pub rural: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -326,6 +330,10 @@ pub struct World {
     pub deposits: Vec<crate::natural::Deposit>,
     #[serde(default)]
     pub map: MapKind,
+    /// How many real people one simulated resident represents. Presentation and
+    /// calibration only: rules count residents. Saves from before scaling load as 1.
+    #[serde(default = "one_person")]
+    pub people_per_resident: u32,
     pub day: u64,
     pub countries: Vec<Country>,
     pub provinces: Vec<Province>,
@@ -395,6 +403,10 @@ impl World {
         target.map(|n| n.min(STOCK_CAPACITY / 2))
     }
 
+    /// Real people represented by a country's residents.
+    pub fn people(&self, country: CountryId) -> u64 {
+        u64::from(self.population(country)) * u64::from(self.people_per_resident)
+    }
     pub fn population(&self, country: CountryId) -> u32 {
         self.settlements
             .iter()
@@ -546,6 +558,11 @@ pub enum Command {
 }
 
 /// Legacy saves did not carry a denomination. Do not infer one from a country name.
+fn one_person() -> u32 {
+    1
+}
+/// The one currency every account is kept in. Countries have no money of their own yet.
+pub const CURRENCY: &str = "Crowns";
 pub fn default_currency() -> String {
-    "units".into()
+    CURRENCY.into()
 }

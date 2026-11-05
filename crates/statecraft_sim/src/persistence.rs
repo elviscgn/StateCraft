@@ -193,6 +193,9 @@ pub fn validate(world: &World) -> Result<(), String> {
             return fail("geological iron reserve reconciliation");
         }
     }
+    if !(1..=100_000).contains(&world.people_per_resident) {
+        return fail("people per resident");
+    }
     let mut population = 0_u64;
     for (index, s) in world.settlements.iter().enumerate() {
         if s.id.0 as usize != index

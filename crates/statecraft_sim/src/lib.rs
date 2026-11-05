@@ -22,3 +22,7 @@ pub mod provincial_production;
 pub mod inventory_migration;
 
 pub mod campaign_logistics;
+
+pub mod rankings;
+
+pub mod development;
