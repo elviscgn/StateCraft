@@ -49,7 +49,7 @@ impl Island {
 #[derive(Resource, Clone, Default)]
 pub struct Land {
     /// Nation whose territory is currently framed, independent of player control.
-    pub viewed: CountryId,
+    pub viewed: Option<CountryId>,
     /// Map-space centre and span of the national frame (inverse of the ground projection).
     frame: (Vec2, f32),
     /// Every province in the ground region, any owner: terrain is one continuous surface.
@@ -214,7 +214,7 @@ impl Land {
             .sqrt()
             .clamp(0.1, 0.3);
         let mut land = Self {
-            viewed,
+            viewed: Some(viewed),
             frame,
             relief_low,
             relief_cell,
