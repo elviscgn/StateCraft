@@ -1106,6 +1106,30 @@ mod tests {
         assert_ne!(owner, w.player());
     }
     #[test]
+    fn resources_use_flat_opaque_province_colours() {
+        for tint in [
+            resource_province_color(None),
+            resource_province_color(Some((ResourceType::IronOre, 0.0))),
+            resource_province_color(Some((ResourceType::Copper, 0.35))),
+            resource_province_color(Some((ResourceType::CrudeOil, 1.0))),
+        ] {
+            assert_eq!(
+                tint.to_srgba().alpha,
+                1.0,
+                "the plain Resources map must fully hide terrain imagery"
+            );
+        }
+        assert_ne!(
+            resource_province_color(None),
+            resource_province_color(Some((ResourceType::Copper, 1.0))),
+        );
+        assert_ne!(
+            resource_province_color(Some((ResourceType::Copper, 0.1))),
+            resource_province_color(Some((ResourceType::Copper, 1.0))),
+        );
+    }
+
+    #[test]
     fn provinces_are_coloured_from_actual_sites_not_fictional_national_bonuses() {
         let mut w = statecraft_sim::earth_world();
         let copper_site = w
