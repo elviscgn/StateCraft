@@ -269,11 +269,17 @@ impl Construction {
                 return Err("Keep the whole footprint on dry land".into());
             }
         }
-        for settlement in w.settlements.iter().filter(|s| s.province == province) {
-            let q = land.anchor(settlement.province);
-            if q.distance(at) < 0.65 {
-                return Err("A settlement is here".into());
-            }
+        // The footprint may not cover any town's blocks or streets.
+        if [Vec2::ZERO, extent, -extent, extent.perp(), -extent.perp()]
+            .into_iter()
+            .any(|offset| {
+                let p = at + offset;
+                land.towns
+                    .iter()
+                    .any(|t| p.distance(t.centre) < t.reach() * 1.05)
+            })
+        {
+            return Err("A town is here: build on open ground".into());
         }
         if self
             .layout
@@ -423,6 +429,19 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
     }
     // Reconcile legacy aggregate capacities without changing any simulated account or stock.
     let sites = crate::ground::facility_sites(w, &land);
+    // Older layouts could put works on a town's blocks; move them to open ground.
+    // Facility points are presentation layout only, so no simulated state changes.
+    for f in state
+        .layout
+        .facilities
+        .iter_mut()
+        .filter(|f| w.provinces[f.province.0 as usize].owner == w.player())
+    {
+        let at = f.point.ground(w);
+        if crate::towns::built(&land, at) {
+            f.point = Point::from_ground(w, land.nearest_open(at, f.province, 0.21));
+        }
+    }
     for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
         for build in Industry::ALL
             .into_iter()
@@ -469,7 +488,7 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
                 .iter()
                 .any(|f| f.province == p.id && f.ready_day > w.day)
         {
-            let at = land.nearest(land.anchor(p.id) + Vec2::new(0.8, 1.8), p.id, 0.23);
+            let at = land.nearest_open(land.anchor(p.id) + Vec2::new(0.8, 1.8), p.id, 0.23);
             let id = state.layout.id();
             state.layout.facilities.push(Facility {
                 id,
@@ -866,13 +885,17 @@ pub fn visuals(
                         for y in 0..4 {
                             for x in 0..4 {
                                 let p = at + Vec2::new(x as f32 - 1.5, y as f32 - 1.5) * 0.09;
-                                if !land.belongs(p, w.player()) || land.wet(p) {
+                                // Crops stay out of streets and blocks, at crop height.
+                                if !land.belongs(p, w.player())
+                                    || land.wet(p)
+                                    || crate::towns::built(&land, p)
+                                {
                                     continue;
                                 }
                                 models.get("wheat").spawn(
                                     root,
                                     Transform::from_xyz(p.x, land.height(p) + 0.01, p.y)
-                                        .with_scale(Vec3::splat(0.15)),
+                                        .with_scale(Vec3::splat(0.05)),
                                 );
                             }
                         }

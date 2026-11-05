@@ -177,7 +177,9 @@ impl Rig {
             self.distance = 12.8;
             self.pitch = 0.70;
             self.yaw = std::f32::consts::FRAC_PI_4;
-            let land = crate::ground::Land::from_world_for(&game.sim.world, game.ground_country);
+            // Framing needs island outlines only, not relief, rivers or town plans.
+            let (islands, _, _) =
+                crate::ground::Land::islands_for(&game.sim.world, game.ground_country);
             let right = Vec3::new(self.yaw.cos(), 0., -self.yaw.sin());
             let up = Vec3::new(
                 -self.yaw.sin() * self.pitch.sin(),
@@ -191,8 +193,7 @@ impl Rig {
             };
             // Frame the main cluster: islands near the country's largest landmass, so a
             // distant outlying province does not leave the view mostly empty sea.
-            let anchor = land
-                .islands
+            let anchor = islands
                 .iter()
                 .filter(owned)
                 .max_by(|a, b| {
@@ -206,7 +207,7 @@ impl Rig {
                     let (l, h) = i.bounds();
                     (l + h) * 0.5
                 });
-            for island in land.islands.iter().filter(owned).filter(|i| {
+            for island in islands.iter().filter(owned).filter(|i| {
                 anchor.is_none_or(|a| {
                     let (l, h) = i.bounds();
                     ((l + h) * 0.5).distance(a) < 9.
@@ -761,8 +762,11 @@ pub fn control(
     if let Projection::Orthographic(projection) = &mut *camera.3 {
         projection.scale = rig.shown;
     }
-    let cadence = if rig.unlimited || time.elapsed_secs_f64() < rig.active_until {
+    // Interaction renders at 60 FPS (vsync on top); only F10/--measure is uncapped.
+    let cadence = if rig.unlimited {
         255
+    } else if time.elapsed_secs_f64() < rig.active_until {
+        60
     } else if clock.paused && !game.detail {
         1
     } else {

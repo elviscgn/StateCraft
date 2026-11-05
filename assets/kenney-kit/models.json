@@ -1,0 +1,1057 @@
+{
+  "about": "Unchanged Kenney models (CC0) copied from the read-only Industrialise reference packs on 2026-11-05. Each pack keeps its License.txt and colormap. Upstream archives are listed in assets/kenney/source-archives.json. Watercraft models (2.1) come from the Kenney download listed in assets/kenney/source-archives.json, retrieved 2026-11-05. Further train, car, commercial, suburban and industrial models were added on 2026-11-05: train models from the user-downloaded Train Kit 1.1 archive (sha256 matching assets/kenney/source-archives.json), the rest copied from the Industrialise reference packs.",
+  "models": [
+    {
+      "pack": "commercial",
+      "model": "building-e",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/building-e.glb",
+      "sha256": "edbe5b49858a3c83e72d3cf496129c06082ef3a3d6005769f8883138e275b456",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "building-g",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/building-g.glb",
+      "sha256": "9a28fa2fdfac07492ee95589882213cfd6eb32d6752cb3b2f5404604c676d27a",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "building-i",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/building-i.glb",
+      "sha256": "3e572277d3eead30e24668a653ec6a11a488228a219d4902f08638cbca7c3dfe",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "building-k",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/building-k.glb",
+      "sha256": "afd36f573b9d6a6a890675aa0fbe762b29efb6258f322990752d79d9f0da42c6",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "building-m",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/building-m.glb",
+      "sha256": "1cdc717ac86a0479043ff0d0146142f5dfc2622c0e3aaac484fad5807f94d580",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "building-skyscraper-b",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/building-skyscraper-b.glb",
+      "sha256": "3a383e8a0a8819023d30b2aee1c6f40fa6bc28990227a306a86e531f36c6b8d5",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "building-skyscraper-d",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/building-skyscraper-d.glb",
+      "sha256": "5c524ec13be53fff85ace8b328bc2587cba4e93962230e4a0ba98998e53d30b5",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "building-skyscraper-e",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/building-skyscraper-e.glb",
+      "sha256": "21b58a2f2b18d6a7cf8915e8b947bdb6a6a0706da6cffb5a01677c29f03b5935",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-a",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-a.glb",
+      "sha256": "c3986108805f0aa7e27e566f5052cb5e8d478417e267779e55ade583ea809a0a",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-b",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-b.glb",
+      "sha256": "ef2ab63731c38a469df7f993c26b0e8137746f90ac20ed9485d61f48aa50fbdb",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-c",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-c.glb",
+      "sha256": "91ea91b2399cbb94e9b2209e12823dc5b720affc7163f74e0cb8ee07faf62d85",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-d",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-d.glb",
+      "sha256": "cca2c05bba22e1e33c5aeb3c4746843b61235cc75cb2c0269e9e0755b276f121",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-e",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-e.glb",
+      "sha256": "48c9554b54c6a6089ebf7d8acd0186fe5936dfc1711cabebdd97ad918b340fba",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-f",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-f.glb",
+      "sha256": "adc5b93981bb86aca9c7459e35920647039aa217d51705e445d4e699d2c54967",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-g",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-g.glb",
+      "sha256": "f9bc2fe27ffc93689a317959542ad6d1c24aeeaa1efcfed59f7ba67423f65702",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-h",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-h.glb",
+      "sha256": "6de95299129118224b739845202a6d6a688e3ca6f9f61c4b0fd04dba99a61e23",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-i",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-i.glb",
+      "sha256": "e277aad27d3e98f5880ac65acee0ec1f68cc20e7fb28eed0a688afe48f6564ae",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-j",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-j.glb",
+      "sha256": "a1291d4e277c45ee53fa5dc610490c54c302ab1cdc677b6b6b2ce31670f0423c",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-k",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-k.glb",
+      "sha256": "36215b34b01de7a48a78b9cc344a577ed436e13596b59d2bcb01bab9f50aab5c",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-l",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-l.glb",
+      "sha256": "6cc75bfa0e821db2997dca8a14d9f63c675de5987781c2ff0977b8a644d25fd5",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-m",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-m.glb",
+      "sha256": "597d8c18ac63de895de66fc4fe0695bd9958d76ccb9b340ad0dfd1589666a22e",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-n",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-n.glb",
+      "sha256": "8ab4dc2ed40e3f0c2d82eb9010b6e50a946dc07a3125e28568f0dfd12eae00bd",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-wide-a",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-wide-a.glb",
+      "sha256": "4687e3200e1aba16d333a169ca5f7e5489c05ffcaeb06b7159a82c77ea42b42b",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "low-detail-building-wide-b",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/low-detail-building-wide-b.glb",
+      "sha256": "c082149c94ce9f6ae06969a7dbf4b3e92009cda8be90f1bcd5b89b9adcb1ce23",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "building-type-j",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/building-type-j.glb",
+      "sha256": "fbdce9cb6bb6cf60a861bab36a896403aff604afbf2cb2b86676ae6f49fa2de3",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "building-type-l",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/building-type-l.glb",
+      "sha256": "5f03bf2e65a3a795afc18f7e56a5da891908d59d937e660be8478b66905d2cee",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "building-type-n",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/building-type-n.glb",
+      "sha256": "f2a29ececcca4a27bbef187caba0e7bb0e35de7a0de9742a8b8440ce6874c48c",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "building-type-o",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/building-type-o.glb",
+      "sha256": "aa256fa55613bb4c5fbdf379123454e4f98cde4d07a68bc826bb143d287ae0c1",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "building-type-p",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/building-type-p.glb",
+      "sha256": "561b2eff15bd2bfe2799a8a049cafc70a1c7bfb6e35f3b2a4d95c8f4f376458c",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "building-type-q",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/building-type-q.glb",
+      "sha256": "9b56037cab0de804e308766cc5e69b95b3576ffb444084c9016a0748cbcaca04",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "building-type-r",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/building-type-r.glb",
+      "sha256": "9b76ee3b9061b680ca14fd8cc838d1d5ca91b959e02833254f15d9236b8b20b7",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "building-type-s",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/building-type-s.glb",
+      "sha256": "56dfd278f10bea2546cb0946f48659dde5876bc9ce100ea1fbe37c0cc94bf9e6",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "building-type-t",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/building-type-t.glb",
+      "sha256": "3b729b473fc995a632ebc4d96cc8f18ef9d43bdc1a6c26010a02ec0b298c34e7",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "building-type-u",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/building-type-u.glb",
+      "sha256": "fb259246fc73bdce626eed8b7167d5e97bd63651890551661ec4507311eba279",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "tree-large",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/tree-large.glb",
+      "sha256": "16d1f95c149bc727a953a473cf20bf21de9bf1a88747c4f9d2eeb4ac7d43e291",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "tree-small",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/tree-small.glb",
+      "sha256": "5f63359e5f392609d7617cc98070855ca1ffd4f4b4bc3978a5ff56ece88a58d6",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "fence-2x3",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/fence-2x3.glb",
+      "sha256": "1a8270c40f650c9a2e58785945aad457fd58d42cc979b862b347e05a5f0a2f6f",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "driveway-short",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/driveway-short.glb",
+      "sha256": "7c7e81602cd6b1024fc98f3f32803db2e21222a3e30cfc838fb7f2282f593823",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-e",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-e.glb",
+      "sha256": "d61fed5e9502af9c698367ab69d5bc50b673375929e51c22af247dfb1db6cd16",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-f",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-f.glb",
+      "sha256": "05a91ab02f424ca4f4819c1749e014bc4404cdf2a75242190c066bb24b59cde7",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-g",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-g.glb",
+      "sha256": "d09d0d53e85989870f39087435f3c8fc788fe68e87589439fa6bf227c2e4a611",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-h",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-h.glb",
+      "sha256": "5a6a6c6824467972ba00b5a3c3cbb19da6e96673bc4e42daf1f09cfd4d2ed0e1",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-i",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-i.glb",
+      "sha256": "12d9be598becf2b6d3758d23aba6c573ca2701fca5e77870d2ee5645647765ca",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-j",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-j.glb",
+      "sha256": "58f135e706662a201bc0c660c2c680ec6bf2997233dd61fe03c28d4965b45bc9",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-k",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-k.glb",
+      "sha256": "ae0692f7a9fa20bb4ae6cc4deb56d5e1919b1ba2188a1f282295ab2be5e9645d",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-l",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-l.glb",
+      "sha256": "86f03eb0b0c5882c59de79b505ffba4377a9b4591588215aa880ab6362087066",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-m",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-m.glb",
+      "sha256": "526881cb1851120a60195f76bd4d8c1963653cdda66e4d1d53f085b3395fb8a9",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-n",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-n.glb",
+      "sha256": "56b895860fb841ecee3e4d13d0745c6cd838da231af79cd90fb8dc0e32a97a96",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-o",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-o.glb",
+      "sha256": "eec5728a268e122da91fa2cc4ed571a0b12e2cdd5c200828ab0d4f31ab1c8765",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-p",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-p.glb",
+      "sha256": "d3e701ba7bf548519731d9c68d5a47d09654bccef6f93be759eaafb55cdb2f78",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-q",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-q.glb",
+      "sha256": "19e65a2547db017af11dedc00a772e0421e580eb31815d8788ab11db232f89d2",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-r",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-r.glb",
+      "sha256": "3bf50032b629c97e249a9219851fd385347608bcb896c5bed06870e3957de5fe",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-s",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-s.glb",
+      "sha256": "065fbcbeb5e79ab21d8cd71b69b925a41d842e6f61296078619e6682d4487a82",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "building-t",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/building-t.glb",
+      "sha256": "865f92dc0ca0ce147c2b784bfda0773698e80896c372146e2b53811f1758607f",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "chimney-large",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/chimney-large.glb",
+      "sha256": "fd88d6c971ffb27f5ee5b0df9f7c23ac82f9b6d32e85d3e2066f90a62f92f59f",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "chimney-medium",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/chimney-medium.glb",
+      "sha256": "ef1605601d85b5fff97d6596b6552d936a1d6be06ec0609242f6bcfb640d91f6",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "chimney-small",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/chimney-small.glb",
+      "sha256": "22b09845e3df85102278eb440a1cbf9751790d5133a847469e112c55f8b44ff2",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "detail-tank",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/detail-tank.glb",
+      "sha256": "9e955732e4ef9ccff4a4d6967d29d8a7d2f9ed16c903923f2568216d9f0b50d2",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "detail-tank-large",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/detail-tank-large.glb",
+      "sha256": "2fbf65dfbae114235dec65cc8730a870cf7d29dd76f9473218e96ee83e9f5f43",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "shipping-container-a",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/shipping-container-a.glb",
+      "sha256": "7b2d5ca874c8e659ee6cfd1614f0470b70410b2ddc7620ac83b8954dedeb861d",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "shipping-container-b",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/shipping-container-b.glb",
+      "sha256": "290b3808149f8a9456ee96ff682fcf6a99f76adeac8e3b7b38234be434ea455c",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "shipping-container-c",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/shipping-container-c.glb",
+      "sha256": "6a272420c37ccf4b354565d75c5d1fd889cd568297c215c681fcf11ef8c8ae13",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "solar-panel-landscape-group",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/solar-panel-landscape-group.glb",
+      "sha256": "451623ce9feedbcc99bf0d9e4b372c34e1704acbb847ef8574994867b30b085c",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "windmill-low",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/windmill-low.glb",
+      "sha256": "2e3da40d2f41454bf5af3b07cdad841abd5e06ca77560dc460633bc1f195a528",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "truck",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/truck.glb",
+      "sha256": "5e1bc66c343501dd7d5734b57e672dd949bf95d7abdce680c6508cef99d374f8",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "truck-flat",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/truck-flat.glb",
+      "sha256": "4279862f2442e96c6603c514edf50bfb932707545695d8c4747611cd3796cf3b",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "tractor",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/tractor.glb",
+      "sha256": "48b30b3e4bb0adb48378c473dc27ee5ae4d9296ec758c85816f17121a3ce8371",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "tractor-shovel",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/tractor-shovel.glb",
+      "sha256": "1bc67bcc36dc563baf7b5060e2a790f67a5a0b42fbdf17c18ab933fcc8a4aa53",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "sedan",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/sedan.glb",
+      "sha256": "b532ea7d2c59f7f6b22b138cf1955218a2c1898f1cea932af4d3fd563c3959b7",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "suv",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/suv.glb",
+      "sha256": "9df31f6e89e927a8176fc792aa125f0b19dc1ba29d2025bfef7c4f4d6ab1778a",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "van",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/van.glb",
+      "sha256": "ed4ed56e8e5ed98db050af09ed2062b3b6bb7b93eab1e563cb6774b387b233a1",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "delivery",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/delivery.glb",
+      "sha256": "426a3e3a2c242c05c889b1445ba02ef95b2c8b7cd6f597e1275ef736a826014b",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "garbage-truck",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/garbage-truck.glb",
+      "sha256": "6f2943e0ba4c6d86eb69a9243224259d6e0f169f474228439cda0579d49d3509",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-coal",
+      "source": "../Industrialise/assets/sources/train/Models/GLB format/train-carriage-coal.glb",
+      "sha256": "95c6282a6b13317640ac48bd75d7aeec10faa9bfc035ba21977bb0296df7199a",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-tank",
+      "source": "../Industrialise/assets/sources/train/Models/GLB format/train-carriage-tank.glb",
+      "sha256": "0de1d92587c0b4d79e6dd1dad7d4d2e8ef849330af07e2f1701b98b9e0cf4e6a",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-container-red",
+      "source": "../Industrialise/assets/sources/train/Models/GLB format/train-carriage-container-red.glb",
+      "sha256": "c210aff0fc5d4ee92446b1fdc24ad502df4eabda639c29cc88dd6e64b5abe111",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-container-blue",
+      "source": "../Industrialise/assets/sources/train/Models/GLB format/train-carriage-container-blue.glb",
+      "sha256": "3e76c5367080f8b82efc4ab8ecf50af15c01e5b41e96576515ede0a76a6257e2",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-dirt",
+      "source": "../Industrialise/assets/sources/train/Models/GLB format/train-carriage-dirt.glb",
+      "sha256": "cced086b987896d9f57b92aaccb4c6495e22f9f83596b5f9c122311af021f535",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-diesel-a",
+      "source": "../Industrialise/assets/sources/train/Models/GLB format/train-diesel-a.glb",
+      "sha256": "20c6c7c23c005e8cda1c1e922473c0fc9c93fc7c1d1bc5a637d640424f811cc3",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-locomotive-a",
+      "source": "../Industrialise/assets/sources/train/Models/GLB format/train-locomotive-a.glb",
+      "sha256": "8dfe9d20667c1534652286149fb0e1639ff48975a4187d3ad2fd956add0bba2a",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "railroad-straight",
+      "source": "../Industrialise/assets/sources/train/Models/GLB format/railroad-straight.glb",
+      "sha256": "bcbd501f74b754b61f2ddb5cba2d45d5d694bfd25c497fa72af65202a53930d9",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "watercraft",
+      "model": "boat-fishing-small",
+      "source": "kenney_watercraft-kit.zip: Models/GLB format/boat-fishing-small.glb",
+      "sha256": "f6a03c86e7147764de6aac135433a428ee503d42852ecd101c1795a278480742",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "watercraft",
+      "model": "boat-tug-a",
+      "source": "kenney_watercraft-kit.zip: Models/GLB format/boat-tug-a.glb",
+      "sha256": "02bae14474daa601658692fb7737fc7b7547a869412590243e08e883b8ba3985",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "watercraft",
+      "model": "boat-tug-b",
+      "source": "kenney_watercraft-kit.zip: Models/GLB format/boat-tug-b.glb",
+      "sha256": "cc9d64359eb1d3a68747d173f16a2ab4de8fd24b82742740c2634ab51b0c6a4b",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "watercraft",
+      "model": "buoy",
+      "source": "kenney_watercraft-kit.zip: Models/GLB format/buoy.glb",
+      "sha256": "25cde68fddeaf8a43bb5c7d844817680f0ad9598b0df34a3b4ab79aafa55e14e",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "watercraft",
+      "model": "cargo-pile-a",
+      "source": "kenney_watercraft-kit.zip: Models/GLB format/cargo-pile-a.glb",
+      "sha256": "679a2eede164da5bcd48c848984cf11a43287d9c17a1caa3723a39057d887f6e",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "watercraft",
+      "model": "cargo-pile-b",
+      "source": "kenney_watercraft-kit.zip: Models/GLB format/cargo-pile-b.glb",
+      "sha256": "4f80a12ba506f6b0a15eec819cbe6843b5b7078192021c8aba945029fcd62fd8",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "watercraft",
+      "model": "ship-cargo-a",
+      "source": "kenney_watercraft-kit.zip: Models/GLB format/ship-cargo-a.glb",
+      "sha256": "db3bbb076894cee821ec9b24951e5537ebbdc5ab5413d6c17ffb7d4e649c14fb",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "watercraft",
+      "model": "ship-cargo-b",
+      "source": "kenney_watercraft-kit.zip: Models/GLB format/ship-cargo-b.glb",
+      "sha256": "ba6dbd398a5dc114993e9912004b43b4bee138afde2040a4d113c2bf7196c582",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "watercraft",
+      "model": "ship-cargo-c",
+      "source": "kenney_watercraft-kit.zip: Models/GLB format/ship-cargo-c.glb",
+      "sha256": "dafbf1e0543e65585af2846932f66e2ac6561dab303174aa71b7fc61807f8677",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "watercraft",
+      "model": "ship-large",
+      "source": "kenney_watercraft-kit.zip: Models/GLB format/ship-large.glb",
+      "sha256": "df6960d351c803d2f0ad0dac2874de02633a2cfb72c14b4bb6c9fc46abc817f9",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-box",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-carriage-box.glb",
+      "sha256": "6b594f3f7ef779879043219e2ee79eb37523427e2100855296a0c9662b36689c",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-lumber",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-carriage-lumber.glb",
+      "sha256": "c205eff406b60d1c3df668c688ec5841a476568aaccc970a195287aa863b9bf6",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-flatbed",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-carriage-flatbed.glb",
+      "sha256": "2dc5ebc40ec9e550f0c06f59622a44b42024b593194a207a7f66ad30c44f4ff8",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-flatbed-wood",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-carriage-flatbed-wood.glb",
+      "sha256": "a8e0e3d5c8c86414aa8531b0c728e0481f04df4e820edd554f3ac82292f4c18b",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-wood",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-carriage-wood.glb",
+      "sha256": "14dc6c4bb62143d1213d60f503a005165c3cdf864cbe2a14e41e9f41b43facf7",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-tank-large",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-carriage-tank-large.glb",
+      "sha256": "12ef83eea173dcceb180b4fa1909276d094477ea06235e27c4bcfd9257fa45fe",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-carriage-container-green",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-carriage-container-green.glb",
+      "sha256": "0c3b0ab9f64f3dba22e9d97f9d36b8df20e3b6cfaab8e4c484e75ef820919f27",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-diesel-b",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-diesel-b.glb",
+      "sha256": "d2cec12f8a237b22ebf52d8c7131587d5c1199a43714e01c0d33fb881d9ea8e8",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-diesel-c",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-diesel-c.glb",
+      "sha256": "dd33696ee0cc61e621259a706e52a3f7689f08e367966189b187233c02affdb2",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-diesel-box-a",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-diesel-box-a.glb",
+      "sha256": "396a7d723d748efb249f16083e9ec5bf9a017a4eab3ed16a30facd3faea8d4b1",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-diesel-box-b",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-diesel-box-b.glb",
+      "sha256": "5e4adfffe4274921addb04d8ce463edac001de63cbd8e77e92b00d29d9f2b81a",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-diesel-box-c",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-diesel-box-c.glb",
+      "sha256": "d003eb3ffe340141cc9f3e9843a8d5170050c0d612b0760f477faa63fb70cb00",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-locomotive-b",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-locomotive-b.glb",
+      "sha256": "ed82b635fa1dedd8017e40442a88cc8e2f05362f696a7c8b6e516db9037f8450",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-locomotive-c",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-locomotive-c.glb",
+      "sha256": "f446d90590a85e94f4e00559e6fd6d34ef8646c7acd32ff21bd1d7e1774e1399",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-locomotive-passenger-a",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-locomotive-passenger-a.glb",
+      "sha256": "fc4eddc8056dd838747fa5cc4a2aae7f94379c00d202d2048461573887e371f3",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-locomotive-passenger-b",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-locomotive-passenger-b.glb",
+      "sha256": "874203faec1a078fdf88ee202ecdf9bc007867dc5f432e840329fae1d769e779",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-bullet-a",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-bullet-a.glb",
+      "sha256": "523bba3b09d7e6c30d4040316f3f8ecaf8441943cbca82855769438c40c3b2c0",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-bullet-b",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-bullet-b.glb",
+      "sha256": "471759f93fe13e2abe27dba78e23adadea3d73a83bc7641b27154baf6a5eb4bf",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-bullet-c",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-bullet-c.glb",
+      "sha256": "3aab1660dd38abd8c8f846f6d1874f79ede21a9f9f12e25068315dc7a31c3c91",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-city-a",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-city-a.glb",
+      "sha256": "9f63a93e65e530982bf5ac3ad15b3c9f3b2608561b3773164d970c67bd2272bd",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-city-b",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-city-b.glb",
+      "sha256": "b22ab193904eb78868ffdf1cca12a938ec63f30c1c573f22f030537bc4615361",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-city-c",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-city-c.glb",
+      "sha256": "16b3d6817e5e3fed42aa780b59f336322252d4b88b06a3003082b7f338320a76",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-double-a",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-double-a.glb",
+      "sha256": "1086113a2fb6d805959bdf2ffbeea1a3c48e8a8b9b0542f514ee07debe30a17b",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-double-b",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-double-b.glb",
+      "sha256": "a384ee9825c97972f2a2692fa5e1157acab4dd4bf297f9a0ee18aa63f84e3106",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-double-c",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-double-c.glb",
+      "sha256": "df75b5ae2956c8283d2249a01d36717c190ca20ab7769a0524593c18541f0512",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-subway-a",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-subway-a.glb",
+      "sha256": "394f305ad8f27ec3af59080bdbc362961946541dca8925301979e75696787f7e",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-subway-b",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-subway-b.glb",
+      "sha256": "07bc007707ff8da1bcba0f536930d72e1a5b0fe6bc6b41509ac75eb024c8a4c5",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-electric-subway-c",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-electric-subway-c.glb",
+      "sha256": "155052faeb23becec3578864d5b1618b73a95b15d6fb7f4d175836b1a04b6950",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-tram-classic",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-tram-classic.glb",
+      "sha256": "2f64db140f523985f29714c6b4e5844b15a0c789b2d486963d7eba3f9b1ac194",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-tram-modern",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-tram-modern.glb",
+      "sha256": "a4c82a34554adfc27a2847832d82d1cb75f3e1ff98ad2cbaf7aad35bb292aecc",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "train-tram-round",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/train-tram-round.glb",
+      "sha256": "fcbc9739d0f76e116519775cfd984f6c68ff23bd9bcc7eeda2cc026db7625648",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "train",
+      "model": "railroad-rail-straight",
+      "source": "kenney_train-kit.zip (user download, sha256 cf50d77e\u2026): Models/GLB format/railroad-rail-straight.glb",
+      "sha256": "1942036b3f5ecdc0a2be7e245a3ce81df0e953cd0929ac345b4c0e008d65a146",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "ambulance",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/ambulance.glb",
+      "sha256": "9e429e2b6202c0d78d0c38b2adbaae6b77716bb2a0f6fbb2811556e1fb31edba",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "firetruck",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/firetruck.glb",
+      "sha256": "c0c0a22809316536468da7e9c7f57b8ec1a8e387ec3a1cde032976c6d8a6c7a4",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "police",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/police.glb",
+      "sha256": "a617b880594f56239b7ac4cf6fd4d74ebdae3ba6c5d842e77c76a5906eff352a",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "taxi",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/taxi.glb",
+      "sha256": "3803539718ffd3b84b515dbce8ed6b489f1ff5be58edb1903d2c5db5c584bdc7",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "sedan-sports",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/sedan-sports.glb",
+      "sha256": "2889c428ca1dd9c975c3ff760eb8757883490410555ab60b818f712f583826d6",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "suv-luxury",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/suv-luxury.glb",
+      "sha256": "9e2a79dc050189d4555a88d2e9da0f30ff946ba74f1d43b5b3bda3c193d1f7d7",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "hatchback-sports",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/hatchback-sports.glb",
+      "sha256": "bd5c9d4c3b4bdd254a66b8426563a68b1487ae7a5076df3a2488e6ffed7be64f",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "delivery-flat",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/delivery-flat.glb",
+      "sha256": "2973152df7699767692ce890b3a0845a11333a52a23aa74b86a12ed443254c1b",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "cone",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/cone.glb",
+      "sha256": "d6659fc365de47c5d056b14f3d3fb3e191d3a5b869c43171753621dcf14b76bd",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "car",
+      "model": "box",
+      "source": "../Industrialise/assets/sources/car/Models/GLB format/box.glb",
+      "sha256": "b773815c791d2708a2a70f1a9bb6d197d7211269ad96e273f9e364ea536c1b18",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "detail-awning",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/detail-awning.glb",
+      "sha256": "386978daf81dc11ac601638f19a41918a391ff882a8c518ae5a3215a1bed4d8a",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "detail-awning-wide",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/detail-awning-wide.glb",
+      "sha256": "d37ba34be414cef84db966e548e2c558088aec3fdf68763565b9caf95c11ac5f",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "detail-parasol-a",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/detail-parasol-a.glb",
+      "sha256": "70e636bea8dc67c3bfd19b163333e824356118458c8c401017322ec43c10a7f7",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "detail-parasol-b",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/detail-parasol-b.glb",
+      "sha256": "2d58c1d16df16f618afd9f7fd9f13e82791c50cd7cd77edaa493fbdd09e708d2",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "commercial",
+      "model": "detail-overhang",
+      "source": "../Industrialise/assets/sources/commercial/Models/GLB format/detail-overhang.glb",
+      "sha256": "291b00c1f698296b50cf25c393777eee9547a4aa0f912efe73cb9789d104ba2b",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "fence-1x3",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/fence-1x3.glb",
+      "sha256": "b4f1b79a844381c29199df417dc4fe17c2eaa1b8aa719aaaa24a7f61687a3ca9",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "fence-low",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/fence-low.glb",
+      "sha256": "fe0272d73820bb4c8db3bed408a28cbd5c042da1373142bd13122a1ac9d1a168",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "planter",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/planter.glb",
+      "sha256": "a876e87d908f0397dcaf94b7705835447825c4c5b39195319535415386542c17",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "path-stones-short",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/path-stones-short.glb",
+      "sha256": "63148e02c35d4ad249ee1dcbb0c5ee921cd719f501b25eb8b66bc0e1b20ce28c",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "suburban",
+      "model": "driveway-long",
+      "source": "../Industrialise/assets/sources/suburban/Models/GLB format/driveway-long.glb",
+      "sha256": "d6fc46e8a5363c87b616eaa65c5dbcffa9026b8af47f979dc6c38cfa91f53459",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "chimney-basic",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/chimney-basic.glb",
+      "sha256": "e677e15aa89365aaeca4809ed3b48ab113a169191f6cc77fa7bb0d3195597674",
+      "license": "CC0-1.0"
+    },
+    {
+      "pack": "industrial",
+      "model": "solar-panel-portrait-group",
+      "source": "../Industrialise/assets/sources/industrial/Models/GLB format/solar-panel-portrait-group.glb",
+      "sha256": "06121f9b5cc36e6dea0dc5c6a22a3e0882d2a5cce1d434b9137dff61445dd21f",
+      "license": "CC0-1.0"
+    }
+  ],
+  "derived": [
+    {
+      "file": "suburban/Textures/colormap-terracotta.png",
+      "from": "suburban/Textures/colormap.png",
+      "change": "every green roof texel (g > r+40 and g > b+10) recoloured to (196, 98, 63) scaled by its luminance relative to #61CB8B, 2026-11-05",
+      "sha256": "ec510633e0264582c5ab44dedcba72778d61ec672e5e1e157bcabaa02808e21a",
+      "license": "CC0-1.0 derivative"
+    },
+    {
+      "file": "suburban/Textures/colormap-clay.png",
+      "from": "suburban/Textures/colormap.png",
+      "change": "every green roof texel (g > r+40 and g > b+10) recoloured to (181, 82, 63) scaled by its luminance relative to #61CB8B, 2026-11-05",
+      "sha256": "b0aa190be2dc6890c2c8118365049c506723942c66704ffe5aaa2609ebc6b7bf",
+      "license": "CC0-1.0 derivative"
+    },
+    {
+      "file": "suburban/Textures/colormap-slate.png",
+      "from": "suburban/Textures/colormap.png",
+      "change": "every green roof texel (g > r+40 and g > b+10) recoloured to (91, 96, 107) scaled by its luminance relative to #61CB8B, 2026-11-05",
+      "sha256": "812413e8b53bfc47a9a0c0f08ea76fad03c9036ffa3d12c1b982ba4cc26c2427",
+      "license": "CC0-1.0 derivative"
+    },
+    {
+      "file": "suburban/Textures/colormap-brown.png",
+      "from": "suburban/Textures/colormap.png",
+      "change": "every green roof texel (g > r+40 and g > b+10) recoloured to (138, 100, 72) scaled by its luminance relative to #61CB8B, 2026-11-05",
+      "sha256": "14960fb21ac17af72fb418d9572b00f45835517190c8656cab3e46e2f1af1d14",
+      "license": "CC0-1.0 derivative"
+    },
+    {
+      "file": "suburban/Textures/colormap-sand.png",
+      "from": "suburban/Textures/colormap.png",
+      "change": "every green roof texel (g > r+40 and g > b+10) recoloured to (210, 165, 116) scaled by its luminance relative to #61CB8B, 2026-11-05",
+      "sha256": "4b962e4becc851976dd1b96f10034626e3f8e40e7c86714bd86e90919ee93e30",
+      "license": "CC0-1.0 derivative"
+    }
+  ]
+}
