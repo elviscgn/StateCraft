@@ -3643,6 +3643,7 @@ mod label_stability {
         app.insert_resource(Game {
             sim: statecraft_sim::Simulation::new(world.clone()),
             selected: statecraft_sim::ProvinceId(2),
+            ground_country: world.player(),
             detail: true,
             notice: String::new(),
             revision: 0,
