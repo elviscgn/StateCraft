@@ -35,6 +35,10 @@ with zipfile.ZipFile(archive,'w',allowZip64=True) as z:
   z.write(p,str(p.relative_to(ROOT)),compress_type=zipfile.ZIP_STORED if p.suffix=='.png' else zipfile.ZIP_DEFLATED)
  for relative in ['docs/asset-pipeline.md','docs/catalogue-decisions.md','scripts/art-catalogue.py','scripts/art-gallery.py','scripts/export-art.py','scripts/build-art.py','scripts/check-art.py','scripts/art-requirements.txt','artifacts/art-review/gallery.html','artifacts/art-review/StateCraft-item-atlas.png','artifacts/art-review/qa-40px.png']:
   p=ROOT/relative;z.write(p,relative,compress_type=zipfile.ZIP_STORED if p.suffix=='.png' else zipfile.ZIP_DEFLATED)
+ # Include the expanded portrait tools/review when that collection exists.
+ for relative in ['docs/portrait-studies.md','scripts/portrait-studies.py','artifacts/art-review/portraits.html','artifacts/art-review/StateCraft-portrait-studies.png']:
+  p=ROOT/relative
+  if p.exists():z.write(p,relative,compress_type=zipfile.ZIP_STORED if p.suffix=='.png' else zipfile.ZIP_DEFLATED)
  # Include font used by the offline review/export scripts with its licence/provenance.
  for relative in ['assets/fonts/work-sans-variable.ttf','assets/fonts/worksans-OFL.txt','assets/fonts/work-sans-provenance.json']:
   z.write(ROOT/relative,relative,compress_type=zipfile.ZIP_DEFLATED)

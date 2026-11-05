@@ -1,0 +1,549 @@
+{
+  "schema": 1,
+  "country_count": 34,
+  "authority": "assets/world/earth.json; matched against main and Opus newer worktree on 2026-11-05",
+  "policy": "Original fictional visual studies. Character ages, ancestry, gender and wardrobe are art choices, not country demographics or assigned political leaders. No world-state changes.",
+  "countries": [
+    {
+      "id": "zanzibar",
+      "country_name": "Zanzibar",
+      "country_flag": "zanzibar",
+      "region": "Africa",
+      "map_label": [
+        39.369999999999976,
+        -6.1200000000000045
+      ],
+      "asset_id": "portrait/zanzibar",
+      "canonical_officeholder": false,
+      "age": 54,
+      "gender": "woman"
+    },
+    {
+      "id": "swahilia",
+      "country_name": "Swahilia",
+      "country_flag": "swahilia",
+      "region": "Africa",
+      "map_label": [
+        35.0,
+        -3.200000000000003
+      ],
+      "asset_id": "portrait/swahilia",
+      "canonical_officeholder": false,
+      "age": 48,
+      "gender": "man",
+      "subject": "An original fictional East African man, age 48, medium-dark brown skin, long oval face, broad slightly asymmetric nose, close cropped natural black hair with a little grey at the temples, clean shaven, alert kind eyes. Wears a dark indigo civilian jacket with an understated stand collar and ivory shirt. A thoughtful half smile, shoulders angled a little to the left.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional East African man, age 48, medium-dark brown skin, long oval face, broad slightly asymmetric nose, close cropped natural black hair with a little grey at the temples, clean shaven, alert kind eyes. Wears a dark indigo civilian jacket with an understated stand collar and ivory shirt. A thoughtful half smile, shoulders angled a little to the left."
+    },
+    {
+      "id": "nubia",
+      "country_name": "Nubia",
+      "country_flag": "nubia",
+      "region": "Africa",
+      "map_label": [
+        29.0,
+        16.0
+      ],
+      "asset_id": "portrait/nubia",
+      "canonical_officeholder": false,
+      "age": 62,
+      "gender": "woman",
+      "subject": "An original fictional northeastern African woman, age 62, deep warm brown skin, high cheekbones, a broad angular face, strong natural brows and visible smile lines. Her silver-streaked natural hair is pinned into a low bun. Wears an elegant sand-coloured tailored civilian jacket over a muted navy blouse, small plain gold stud earrings. A steady direct gaze, shoulders angled slightly right.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional northeastern African woman, age 62, deep warm brown skin, high cheekbones, a broad angular face, strong natural brows and visible smile lines. Her silver-streaked natural hair is pinned into a low bun. Wears an elegant sand-coloured tailored civilian jacket over a muted navy blouse, small plain gold stud earrings. A steady direct gaze, shoulders angled slightly right."
+    },
+    {
+      "id": "congo",
+      "country_name": "Congo",
+      "country_flag": "congo",
+      "region": "Africa",
+      "map_label": [
+        22.0,
+        -3.0
+      ],
+      "asset_id": "portrait/congo",
+      "canonical_officeholder": false,
+      "age": 57,
+      "gender": "man",
+      "subject": "An original fictional central African man, age 57, deep brown skin, a broad round face, close curly salt-and-pepper hair, a neat short moustache, slightly hooded eyes. Wears a charcoal civilian suit, pale blue shirt and a muted copper tie. A reserved expression, relaxed shoulders and a broad recognisable facial silhouette.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional central African man, age 57, deep brown skin, a broad round face, close curly salt-and-pepper hair, a neat short moustache, slightly hooded eyes. Wears a charcoal civilian suit, pale blue shirt and a muted copper tie. A reserved expression, relaxed shoulders and a broad recognisable facial silhouette."
+    },
+    {
+      "id": "sahelia",
+      "country_name": "Sahelia",
+      "country_flag": "sahelia",
+      "region": "Africa",
+      "map_label": [
+        -2.0,
+        13.0
+      ],
+      "asset_id": "portrait/sahelia",
+      "canonical_officeholder": false,
+      "age": 70,
+      "gender": "woman",
+      "subject": "An original fictional Sahelian West African woman, age 70, dark brown skin with natural mature facial lines, a long narrow face, pronounced cheekbones, dark eyes and a slightly raised left eyebrow. Short natural silver curls. Wears a refined deep olive civilian jacket over an ivory blouse, one simple bronze geometric brooch. Quietly confident, mouth relaxed, shoulders at a slight three-quarter angle.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Sahelian West African woman, age 70, dark brown skin with natural mature facial lines, a long narrow face, pronounced cheekbones, dark eyes and a slightly raised left eyebrow. Short natural silver curls. Wears a refined deep olive civilian jacket over an ivory blouse, one simple bronze geometric brooch. Quietly confident, mouth relaxed, shoulders at a slight three-quarter angle."
+    },
+    {
+      "id": "zambezia",
+      "country_name": "Zambezia",
+      "country_flag": "zambezia",
+      "region": "Africa",
+      "map_label": [
+        31.19999999999999,
+        -17.599999999999994
+      ],
+      "asset_id": "portrait/zambezia",
+      "canonical_officeholder": false,
+      "age": 43,
+      "gender": "woman",
+      "subject": "An original fictional southeastern African woman, age 43, medium-dark brown skin, a softly square face, short natural twists swept back, a broad nose and slightly close-set thoughtful eyes. Wears a muted plum tailored civilian jacket over a warm ivory shirt, small plain silver earrings. An intent calm gaze, no smile, shoulders turned slightly left.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional southeastern African woman, age 43, medium-dark brown skin, a softly square face, short natural twists swept back, a broad nose and slightly close-set thoughtful eyes. Wears a muted plum tailored civilian jacket over a warm ivory shirt, small plain silver earrings. An intent calm gaze, no smile, shoulders turned slightly left."
+    },
+    {
+      "id": "angola",
+      "country_name": "Angola",
+      "country_flag": "angola",
+      "region": "Africa",
+      "map_label": [
+        16.0,
+        -11.799999999999997
+      ],
+      "asset_id": "portrait/angola",
+      "canonical_officeholder": false,
+      "age": 65,
+      "gender": "man",
+      "subject": "An original fictional southwestern African man, age 65, deep warm brown skin, a broad forehead, a receding hairline with short silver-grey hair and a neatly trimmed grey beard. Distinctive full cheeks, a small natural facial asymmetry and patient eyes. Wears a midnight-blue civilian suit with an open-collared pale linen shirt, no tie. Restrained friendly expression.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional southwestern African man, age 65, deep warm brown skin, a broad forehead, a receding hairline with short silver-grey hair and a neatly trimmed grey beard. Distinctive full cheeks, a small natural facial asymmetry and patient eyes. Wears a midnight-blue civilian suit with an open-collared pale linen shirt, no tie. Restrained friendly expression."
+    },
+    {
+      "id": "kalaharia",
+      "country_name": "Kalaharia",
+      "country_flag": "kalaharia",
+      "region": "Africa",
+      "map_label": [
+        20.19999999999999,
+        -22.0
+      ],
+      "asset_id": "portrait/kalaharia",
+      "canonical_officeholder": false,
+      "age": 52,
+      "gender": "woman",
+      "subject": "An original fictional southern African woman, age 52, warm medium-brown skin, a rounded face with gently pronounced cheekbones, fine lines at the eyes, dark tightly curled hair in a short practical style with a narrow grey streak. Wears a restrained russet civilian jacket over a cream blouse, no jewellery apart from tiny gold studs. A composed analytical expression and slightly angled shoulders.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional southern African woman, age 52, warm medium-brown skin, a rounded face with gently pronounced cheekbones, fine lines at the eyes, dark tightly curled hair in a short practical style with a narrow grey streak. Wears a restrained russet civilian jacket over a cream blouse, no jewellery apart from tiny gold studs. A composed analytical expression and slightly angled shoulders."
+    },
+    {
+      "id": "azania",
+      "country_name": "Azania",
+      "country_flag": "azania",
+      "region": "Africa",
+      "map_label": [
+        26.80000000000001,
+        -31.400000000000006
+      ],
+      "asset_id": "portrait/azania",
+      "canonical_officeholder": false,
+      "age": 60,
+      "gender": "man",
+      "subject": "An original fictional southern African man, age 60, deep brown skin, bald crown with close grey hair at the sides, broad nose and a strong rounded chin, neatly trimmed salt-and-pepper goatee. Wears a slate-blue civilian suit, ivory shirt and a dark muted burgundy tie. Kind, tired eyes and a subtle asymmetric smile. No resemblance to any real leader.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional southern African man, age 60, deep brown skin, bald crown with close grey hair at the sides, broad nose and a strong rounded chin, neatly trimmed salt-and-pepper goatee. Wears a slate-blue civilian suit, ivory shirt and a dark muted burgundy tie. Kind, tired eyes and a subtle asymmetric smile. No resemblance to any real leader."
+    },
+    {
+      "id": "madagascar",
+      "country_name": "Madagascar",
+      "country_flag": "madagascar",
+      "region": "Africa",
+      "map_label": [
+        46.400000000000006,
+        -19.0
+      ],
+      "asset_id": "portrait/madagascar",
+      "canonical_officeholder": false,
+      "age": 46,
+      "gender": "woman",
+      "subject": "An original fictional Malagasy woman, age 46, medium warm-brown skin, a broad softly oval face, almond-shaped dark eyes, shoulder-length straight dark hair with a soft side part and a few silver strands. Wears a plain muted teal civilian jacket over an ivory blouse, a small understated silver pin. Friendly but self-possessed, shoulders slightly turned right.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Malagasy woman, age 46, medium warm-brown skin, a broad softly oval face, almond-shaped dark eyes, shoulder-length straight dark hair with a soft side part and a few silver strands. Wears a plain muted teal civilian jacket over an ivory blouse, a small understated silver pin. Friendly but self-possessed, shoulders slightly turned right."
+    },
+    {
+      "id": "maghreb",
+      "country_name": "Maghreb",
+      "country_flag": "maghreb",
+      "region": "Africa",
+      "map_label": [
+        2.0,
+        29.0
+      ],
+      "asset_id": "portrait/maghreb",
+      "canonical_officeholder": false,
+      "age": 68,
+      "gender": "man",
+      "subject": "An original fictional North African Maghrebi man, age 68, warm olive-brown skin, a long face, strong aquiline nose, receding wavy silver hair and a short tidy grey beard, clear deep-set brown eyes. Wears a charcoal civilian jacket with a modest stand collar and a pale linen shirt. A thoughtful reserved expression, no headwear or ceremonial accessories.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional North African Maghrebi man, age 68, warm olive-brown skin, a long face, strong aquiline nose, receding wavy silver hair and a short tidy grey beard, clear deep-set brown eyes. Wears a charcoal civilian jacket with a modest stand collar and a pale linen shirt. A thoughtful reserved expression, no headwear or ceremonial accessories."
+    },
+    {
+      "id": "anatolia",
+      "country_name": "Anatolia",
+      "country_flag": "anatolia",
+      "region": "Asia",
+      "map_label": [
+        33.0,
+        38.0
+      ],
+      "asset_id": "portrait/anatolia",
+      "canonical_officeholder": false,
+      "age": 51,
+      "gender": "woman",
+      "subject": "An original fictional Anatolian woman, age 51, light olive skin, a broad square face, dark hazel eyes, a softly hooked nose and a short wavy dark bob with subtle grey at the temples. Wears a dark rust-brown civilian blazer over a charcoal blouse, simple small gold earrings. Serious, measured expression, shoulders gently turned left.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Anatolian woman, age 51, light olive skin, a broad square face, dark hazel eyes, a softly hooked nose and a short wavy dark bob with subtle grey at the temples. Wears a dark rust-brown civilian blazer over a charcoal blouse, simple small gold earrings. Serious, measured expression, shoulders gently turned left."
+    },
+    {
+      "id": "arabia",
+      "country_name": "Arabia",
+      "country_flag": "arabia",
+      "region": "Asia",
+      "map_label": [
+        47.0,
+        24.0
+      ],
+      "asset_id": "portrait/arabia",
+      "canonical_officeholder": false,
+      "age": 58,
+      "gender": "man",
+      "subject": "An original fictional Arabian Peninsula man, age 58, medium warm-brown skin, a long oval face, a prominent curved nose, thick greying eyebrows, short neatly cut salt-and-pepper hair and a close trimmed dark beard. Wears a sand-grey contemporary civilian suit over a pale open-collar shirt. Calm direct gaze, restrained and professional. No headwear, regalia or real-person resemblance.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Arabian Peninsula man, age 58, medium warm-brown skin, a long oval face, a prominent curved nose, thick greying eyebrows, short neatly cut salt-and-pepper hair and a close trimmed dark beard. Wears a sand-grey contemporary civilian suit over a pale open-collar shirt. Calm direct gaze, restrained and professional. No headwear, regalia or real-person resemblance."
+    },
+    {
+      "id": "persiara",
+      "country_name": "Persiara",
+      "country_flag": "persiara",
+      "region": "Asia",
+      "map_label": [
+        57.0,
+        31.0
+      ],
+      "asset_id": "portrait/persiara",
+      "canonical_officeholder": false,
+      "age": 64,
+      "gender": "woman",
+      "subject": "An original fictional Iranian-plateau woman, age 64, warm light-olive skin, a long face, a strong nose, fine mature smile lines, grey wavy hair loosely pinned back. Wears a refined muted aubergine civilian jacket and an understated dark silk scarf around the neck, a pale blouse beneath. A thoughtful warm expression, slightly angled shoulders.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Iranian-plateau woman, age 64, warm light-olive skin, a long face, a strong nose, fine mature smile lines, grey wavy hair loosely pinned back. Wears a refined muted aubergine civilian jacket and an understated dark silk scarf around the neck, a pale blouse beneath. A thoughtful warm expression, slightly angled shoulders."
+    },
+    {
+      "id": "hindustan",
+      "country_name": "Hindustan",
+      "country_flag": "hindustan",
+      "region": "Asia",
+      "map_label": [
+        77.0,
+        21.0
+      ],
+      "asset_id": "portrait/hindustan",
+      "canonical_officeholder": false,
+      "age": 55,
+      "gender": "woman",
+      "subject": "An original fictional South Asian woman, age 55, medium deep-brown skin, a softly round face, strong dark eyebrows, dark eyes, dark hair lightly streaked with silver and gathered into a low bun. Wears a restrained ivory woven sari with a narrow muted indigo border and a plain indigo blouse, modest small gold stud earrings. A contemporary civilian stateswoman, calm and attentive, no religious marks, jewellery display or costume exaggeration.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional South Asian woman, age 55, medium deep-brown skin, a softly round face, strong dark eyebrows, dark eyes, dark hair lightly streaked with silver and gathered into a low bun. Wears a restrained ivory woven sari with a narrow muted indigo border and a plain indigo blouse, modest small gold stud earrings. A contemporary civilian stateswoman, calm and attentive, no religious marks, jewellery display or costume exaggeration."
+    },
+    {
+      "id": "turkestan",
+      "country_name": "Turkestan",
+      "country_flag": "turkestan",
+      "region": "Asia",
+      "map_label": [
+        69.0,
+        46.0
+      ],
+      "asset_id": "portrait/turkestan",
+      "canonical_officeholder": false,
+      "age": 47,
+      "gender": "man",
+      "subject": "An original fictional Central Asian man, age 47, medium warm skin, broad cheekbones, dark slightly narrow eyes, short straight dark hair and a neatly trimmed short moustache. A broad rectangular face and a visible slight scar at one eyebrow. Wears a deep slate civilian suit, cream shirt and a muted ochre tie. A quietly determined expression, shoulders slightly turned right.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Central Asian man, age 47, medium warm skin, broad cheekbones, dark slightly narrow eyes, short straight dark hair and a neatly trimmed short moustache. A broad rectangular face and a visible slight scar at one eyebrow. Wears a deep slate civilian suit, cream shirt and a muted ochre tie. A quietly determined expression, shoulders slightly turned right."
+    },
+    {
+      "id": "siberia",
+      "country_name": "Siberia",
+      "country_flag": "siberia",
+      "region": "Asia",
+      "map_label": [
+        108.0,
+        62.0
+      ],
+      "asset_id": "portrait/siberia",
+      "canonical_officeholder": false,
+      "age": 59,
+      "gender": "woman",
+      "subject": "An original fictional northern Asian woman, age 59, warm light-medium skin, a broad oval face, high cheekbones, gently hooded dark eyes and straight dark hair cut into a practical chin-length bob with natural silver at the temples. Wears a deep forest-green wool civilian jacket and a pale grey blouse. Calm, experienced expression and natural mature facial lines. No fur, costume or exotic accessories.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional northern Asian woman, age 59, warm light-medium skin, a broad oval face, high cheekbones, gently hooded dark eyes and straight dark hair cut into a practical chin-length bob with natural silver at the temples. Wears a deep forest-green wool civilian jacket and a pale grey blouse. Calm, experienced expression and natural mature facial lines. No fur, costume or exotic accessories."
+    },
+    {
+      "id": "eastasia",
+      "country_name": "Eastasia",
+      "country_flag": "eastasia",
+      "region": "Asia",
+      "map_label": [
+        116.0,
+        35.0
+      ],
+      "asset_id": "portrait/eastasia",
+      "canonical_officeholder": false,
+      "age": 71,
+      "gender": "man",
+      "subject": "An original fictional East Asian man, age 71, medium-light warm skin, a long face, thinning silver hair combed loosely to one side, subtle age spots, dark eyes and a broad nose. Clean shaven, thin metal spectacles. Wears a charcoal civilian suit, warm ivory shirt and a muted indigo tie. An attentive slightly tired expression, shoulders turned a little left.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional East Asian man, age 71, medium-light warm skin, a long face, thinning silver hair combed loosely to one side, subtle age spots, dark eyes and a broad nose. Clean shaven, thin metal spectacles. Wears a charcoal civilian suit, warm ivory shirt and a muted indigo tie. An attentive slightly tired expression, shoulders turned a little left."
+    },
+    {
+      "id": "mekong",
+      "country_name": "Mekong",
+      "country_flag": "mekong",
+      "region": "Asia",
+      "map_label": [
+        103.0,
+        17.0
+      ],
+      "asset_id": "portrait/mekong",
+      "canonical_officeholder": false,
+      "age": 44,
+      "gender": "woman",
+      "subject": "An original fictional mainland Southeast Asian woman, age 44, medium warm-brown skin, a softly triangular face, high forehead, almond-shaped dark eyes, straight dark hair gathered in a low practical knot. Wears an understated deep jade civilian jacket over a pale linen blouse, tiny simple silver earrings. A restrained confident half smile and slightly angled shoulders.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional mainland Southeast Asian woman, age 44, medium warm-brown skin, a softly triangular face, high forehead, almond-shaped dark eyes, straight dark hair gathered in a low practical knot. Wears an understated deep jade civilian jacket over a pale linen blouse, tiny simple silver earrings. A restrained confident half smile and slightly angled shoulders."
+    },
+    {
+      "id": "nusantara",
+      "country_name": "Nusantara",
+      "country_flag": "nusantara",
+      "region": "Asia",
+      "map_label": [
+        116.0,
+        -3.0
+      ],
+      "asset_id": "portrait/nusantara",
+      "canonical_officeholder": false,
+      "age": 61,
+      "gender": "man",
+      "subject": "An original fictional maritime Southeast Asian man, age 61, medium rich-brown skin, a round face, broad nose, a neat greying moustache and short salt-and-pepper hair. Wears a dark ink-blue contemporary civilian jacket over an ivory shirt, with a very subtle woven texture. Friendly observant eyes, a small relaxed smile. No ceremonial costume or national symbols.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional maritime Southeast Asian man, age 61, medium rich-brown skin, a round face, broad nose, a neat greying moustache and short salt-and-pepper hair. Wears a dark ink-blue contemporary civilian jacket over an ivory shirt, with a very subtle woven texture. Friendly observant eyes, a small relaxed smile. No ceremonial costume or national symbols."
+    },
+    {
+      "id": "albiora",
+      "country_name": "Albiora",
+      "country_flag": "albiora",
+      "region": "Europe",
+      "map_label": [
+        -5.0,
+        55.0
+      ],
+      "asset_id": "portrait/albiora",
+      "canonical_officeholder": false,
+      "age": 56,
+      "gender": "woman",
+      "subject": "An original fictional northwestern European woman, age 56, pale lightly freckled skin, a long narrow face, hazel eyes, a slightly crooked nose and short dark auburn hair with natural silver streaks. Wears a charcoal-blue wool civilian blazer over a cream blouse, a modest plain amber brooch. A sharp, quietly amused expression, no glamour styling.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional northwestern European woman, age 56, pale lightly freckled skin, a long narrow face, hazel eyes, a slightly crooked nose and short dark auburn hair with natural silver streaks. Wears a charcoal-blue wool civilian blazer over a cream blouse, a modest plain amber brooch. A sharp, quietly amused expression, no glamour styling."
+    },
+    {
+      "id": "iberonne",
+      "country_name": "Iberonne",
+      "country_flag": "iberonne",
+      "region": "Europe",
+      "map_label": [
+        -2.0,
+        46.0
+      ],
+      "asset_id": "portrait/iberonne",
+      "canonical_officeholder": false,
+      "age": 49,
+      "gender": "man",
+      "subject": "An original fictional southwestern European man, age 49, warm olive skin, dark wavy hair with light grey at the temples, a long oval face, a strong rounded nose and a short dark beard. Wears a plain muted brown civilian suit over an ivory open-collar shirt. Thoughtful dark eyes, a small asymmetric smile and relaxed shoulders.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional southwestern European man, age 49, warm olive skin, dark wavy hair with light grey at the temples, a long oval face, a strong rounded nose and a short dark beard. Wears a plain muted brown civilian suit over an ivory open-collar shirt. Thoughtful dark eyes, a small asymmetric smile and relaxed shoulders."
+    },
+    {
+      "id": "rhenmark",
+      "country_name": "Rhenmark",
+      "country_flag": "rhenmark",
+      "region": "Europe",
+      "map_label": [
+        11.0,
+        50.0
+      ],
+      "asset_id": "portrait/rhenmark",
+      "canonical_officeholder": false,
+      "age": 66,
+      "gender": "woman",
+      "subject": "An original fictional central European woman, age 66, light weathered skin, a broad angular face, deep-set grey-blue eyes, short straight silver hair and a slightly heavy brow. Wears a restrained dark burgundy civilian blazer over an ivory high-neck blouse, plain small silver earrings. A serious steady gaze and visible natural age lines, no glamour retouching.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional central European woman, age 66, light weathered skin, a broad angular face, deep-set grey-blue eyes, short straight silver hair and a slightly heavy brow. Wears a restrained dark burgundy civilian blazer over an ivory high-neck blouse, plain small silver earrings. A serious steady gaze and visible natural age lines, no glamour retouching."
+    },
+    {
+      "id": "nordmark",
+      "country_name": "Nordmark",
+      "country_flag": "nordmark",
+      "region": "Europe",
+      "map_label": [
+        18.0,
+        63.0
+      ],
+      "asset_id": "portrait/nordmark",
+      "canonical_officeholder": false,
+      "age": 67,
+      "gender": "man"
+    },
+    {
+      "id": "danubria",
+      "country_name": "Danubria",
+      "country_flag": "danubria",
+      "region": "Europe",
+      "map_label": [
+        26.0,
+        44.0
+      ],
+      "asset_id": "portrait/danubria",
+      "canonical_officeholder": false,
+      "age": 53,
+      "gender": "man",
+      "subject": "An original fictional southeastern European man, age 53, light olive skin, thick dark eyebrows, deep-set brown eyes, a square jaw and short curly dark hair visibly greying at the temples. Clean shaven. Wears a dark olive civilian suit, ivory shirt and a muted slate tie. A thoughtful slightly sceptical expression and shoulders turned gently right.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional southeastern European man, age 53, light olive skin, thick dark eyebrows, deep-set brown eyes, a square jaw and short curly dark hair visibly greying at the temples. Clean shaven. Wears a dark olive civilian suit, ivory shirt and a muted slate tie. A thoughtful slightly sceptical expression and shoulders turned gently right."
+    },
+    {
+      "id": "borealia",
+      "country_name": "Borealia",
+      "country_flag": "borealia",
+      "region": "North America",
+      "map_label": [
+        -101.0,
+        66.0
+      ],
+      "asset_id": "portrait/borealia",
+      "canonical_officeholder": false,
+      "age": 63,
+      "gender": "woman",
+      "subject": "An original fictional northern North American woman of Indigenous ancestry, age 63, medium warm-brown skin, a broad rounded face, high cheekbones, dark brown eyes, long straight silver-and-dark hair gathered into a low practical bun. Wears a navy civilian blazer over a pale woven blouse and a modest contemporary silver pendant. A calm knowing smile, visible mature facial lines. No ceremonial clothing or pan-Indigenous motifs.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional northern North American woman of Indigenous ancestry, age 63, medium warm-brown skin, a broad rounded face, high cheekbones, dark brown eyes, long straight silver-and-dark hair gathered into a low practical bun. Wears a navy civilian blazer over a pale woven blouse and a modest contemporary silver pendant. A calm knowing smile, visible mature facial lines. No ceremonial clothing or pan-Indigenous motifs."
+    },
+    {
+      "id": "cascadia",
+      "country_name": "Cascadia",
+      "country_flag": "cascadia",
+      "region": "North America",
+      "map_label": [
+        -119.0,
+        39.0
+      ],
+      "asset_id": "portrait/cascadia",
+      "canonical_officeholder": false,
+      "age": 45,
+      "gender": "woman",
+      "subject": "An original fictional western North American woman of mixed Black and European ancestry, age 45, medium-brown skin, an angular oval face, hazel eyes, short natural dark curls with a little silver at the temples and a prominent slightly asymmetric smile. Wears a dark teal civilian blazer over a cream shirt. A relaxed but focused expression, plain small silver earrings.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional western North American woman of mixed Black and European ancestry, age 45, medium-brown skin, an angular oval face, hazel eyes, short natural dark curls with a little silver at the temples and a prominent slightly asymmetric smile. Wears a dark teal civilian blazer over a cream shirt. A relaxed but focused expression, plain small silver earrings."
+    },
+    {
+      "id": "laurentia",
+      "country_name": "Laurentia",
+      "country_flag": "laurentia",
+      "region": "North America",
+      "map_label": [
+        -83.0,
+        40.0
+      ],
+      "asset_id": "portrait/laurentia",
+      "canonical_officeholder": false,
+      "age": 58,
+      "gender": "man",
+      "subject": "An original fictional eastern North American man of South Asian family background, age 58, medium-brown skin, a broad forehead, a square jaw, short wavy salt-and-pepper hair, clean shaven and wearing understated thin dark spectacles. Wears a charcoal civilian suit, pale blue shirt and a muted plum tie. A thoughtful patient expression, slight smile, no real-person resemblance.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional eastern North American man of South Asian family background, age 58, medium-brown skin, a broad forehead, a square jaw, short wavy salt-and-pepper hair, clean shaven and wearing understated thin dark spectacles. Wears a charcoal civilian suit, pale blue shirt and a muted plum tie. A thoughtful patient expression, slight smile, no real-person resemblance."
+    },
+    {
+      "id": "meso-cariba",
+      "country_name": "Meso-Cariba",
+      "country_flag": "meso_cariba",
+      "region": "North America",
+      "map_label": [
+        -99.0,
+        23.0
+      ],
+      "asset_id": "portrait/meso-cariba",
+      "canonical_officeholder": false,
+      "age": 50,
+      "gender": "woman",
+      "subject": "An original fictional Mesoamerican and Caribbean woman, age 50, medium warm-brown skin, a broad face, dark brown eyes, pronounced cheekbones and thick dark wavy hair in a short practical bob with a few silver strands. Wears a warm ivory civilian jacket over a muted terracotta blouse, tiny gold stud earrings. An open but serious expression. No folk costume or props.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Mesoamerican and Caribbean woman, age 50, medium warm-brown skin, a broad face, dark brown eyes, pronounced cheekbones and thick dark wavy hair in a short practical bob with a few silver strands. Wears a warm ivory civilian jacket over a muted terracotta blouse, tiny gold stud earrings. An open but serious expression. No folk costume or props."
+    },
+    {
+      "id": "andesia",
+      "country_name": "Andesia",
+      "country_flag": "andesia",
+      "region": "South America",
+      "map_label": [
+        -73.0,
+        -18.0
+      ],
+      "asset_id": "portrait/andesia",
+      "canonical_officeholder": false,
+      "age": 62,
+      "gender": "man",
+      "subject": "An original fictional Andean South American man of Indigenous ancestry, age 62, medium-brown weathered skin, a broad face, high cheekbones, a strong straight nose, deep-set dark eyes and short straight salt-and-pepper hair. Clean shaven. Wears a muted charcoal civilian suit over an ivory open-collar shirt. A thoughtful reserved expression. No costume, headwear or decorative motifs.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Andean South American man of Indigenous ancestry, age 62, medium-brown weathered skin, a broad face, high cheekbones, a strong straight nose, deep-set dark eyes and short straight salt-and-pepper hair. Clean shaven. Wears a muted charcoal civilian suit over an ivory open-collar shirt. A thoughtful reserved expression. No costume, headwear or decorative motifs."
+    },
+    {
+      "id": "amazonia",
+      "country_name": "Amazonia",
+      "country_flag": "amazonia",
+      "region": "South America",
+      "map_label": [
+        -58.0,
+        -8.0
+      ],
+      "asset_id": "portrait/amazonia",
+      "canonical_officeholder": false,
+      "age": 54,
+      "gender": "woman",
+      "subject": "An original fictional tropical South American woman of Afro-Brazilian family background, age 54, deep medium-brown skin, a softly square face, wide-set warm brown eyes and short natural dark curls with visible silver at the forehead. Wears a sober ochre-brown civilian blazer over an ivory blouse and one small green stone brooch. A composed friendly expression and relaxed shoulders.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional tropical South American woman of Afro-Brazilian family background, age 54, deep medium-brown skin, a softly square face, wide-set warm brown eyes and short natural dark curls with visible silver at the forehead. Wears a sober ochre-brown civilian blazer over an ivory blouse and one small green stone brooch. A composed friendly expression and relaxed shoulders."
+    },
+    {
+      "id": "pampasia",
+      "country_name": "Pampasia",
+      "country_flag": "pampasia",
+      "region": "South America",
+      "map_label": [
+        -62.0,
+        -39.0
+      ],
+      "asset_id": "portrait/pampasia",
+      "canonical_officeholder": false,
+      "age": 69,
+      "gender": "man",
+      "subject": "An original fictional southern South American man of mixed southern European and South American ancestry, age 69, warm light-olive skin, a long face, full grey eyebrows, wavy thinning silver hair and a neatly kept grey moustache. Wears a dark navy civilian suit, pale linen shirt and a muted rust tie. A patient slightly wry expression, natural age lines.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional southern South American man of mixed southern European and South American ancestry, age 69, warm light-olive skin, a long face, full grey eyebrows, wavy thinning silver hair and a neatly kept grey moustache. Wears a dark navy civilian suit, pale linen shirt and a muted rust tie. A patient slightly wry expression, natural age lines."
+    },
+    {
+      "id": "australis",
+      "country_name": "Australis",
+      "country_flag": "australis",
+      "region": "Oceania",
+      "map_label": [
+        134.0,
+        -25.0
+      ],
+      "asset_id": "portrait/australis",
+      "canonical_officeholder": false,
+      "age": 42,
+      "gender": "man",
+      "subject": "An original fictional Australasian man of mixed Pacific and European ancestry, age 42, warm medium tan skin, a broad freckled face, dark brown eyes, short slightly wavy dark hair and a close cropped dark beard. Wears a charcoal-blue civilian blazer over a pale open-collar shirt. Alert, quietly confident expression, slightly uneven smile and relaxed shoulders.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Australasian man of mixed Pacific and European ancestry, age 42, warm medium tan skin, a broad freckled face, dark brown eyes, short slightly wavy dark hair and a close cropped dark beard. Wears a charcoal-blue civilian blazer over a pale open-collar shirt. Alert, quietly confident expression, slightly uneven smile and relaxed shoulders."
+    },
+    {
+      "id": "moanara",
+      "country_name": "Moanara",
+      "country_flag": "moanara",
+      "region": "Oceania",
+      "map_label": [
+        174.0,
+        -22.0
+      ],
+      "asset_id": "portrait/moanara",
+      "canonical_officeholder": false,
+      "age": 57,
+      "gender": "woman",
+      "subject": "An original fictional Pacific Islander woman, age 57, rich warm-brown skin, a broad softly round face, deep-set kind brown eyes, a broad nose and thick dark hair streaked with grey in a low loose bun. Wears a refined muted deep-blue linen civilian jacket over an ivory blouse, a modest contemporary mother-of-pearl brooch. Calm experienced expression. No ceremonial costume, flowers, tattoos or decorative tropical scenery.",
+      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Pacific Islander woman, age 57, rich warm-brown skin, a broad softly round face, deep-set kind brown eyes, a broad nose and thick dark hair streaked with grey in a low loose bun. Wears a refined muted deep-blue linen civilian jacket over an ivory blouse, a modest contemporary mother-of-pearl brooch. Calm experienced expression. No ceremonial costume, flowers, tattoos or decorative tropical scenery."
+    }
+  ],
+  "source_sha256": "67025cb0b7a11e5d3570f7e8c05da227fa999db5730f8be49bfc390284150e81"
+}

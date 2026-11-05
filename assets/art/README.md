@@ -7,7 +7,8 @@ No 3D model pipeline or Rust compilation is required.
 Start with `coverage.json` for current completeness and `catalogue.json` for the
 historical reference reconciliation. `goods/` contains game-size transparent PNGs;
 `source/` retains full-resolution accepted originals. `portraits/` contains display
-versions of the two fictional portrait studies. `manifest.json` records prompts,
+versions of the fictional country portrait studies. See `portrait-coverage.json` and
+`artifacts/art-review/portraits.html` for the complete collection. `manifest.json` records prompts,
 source/runtime SHA-256s, generation method and review status.
 
 The supplied 119-item production atlas is preserved in `reference/`. Owner-approved

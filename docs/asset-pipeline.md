@@ -117,3 +117,11 @@ use 28 MiB of base GPU texels before mipmaps/overhead; the current loader also r
 a CPU copy. Keep full-resolution sources out of the executable. Prefer screen-based
 loading or a bounded shared atlas as the larger UI ships; measure the chosen approach
 on Apple Silicon. Do not claim sustained FPS, thermals or energy use from stills.
+
+## Country-wide portrait expansion
+
+The separate portrait workflow now covers the full 34-country scope. See
+[portrait studies](portrait-studies.md), `assets/art/portrait-scope.json` and
+`assets/art/portrait-coverage.json` for briefs, country bindings and review status.
+The original two studies remain featured in the item gallery; the dedicated
+portrait gallery contains the country-wide collection. No officeholders are assigned.

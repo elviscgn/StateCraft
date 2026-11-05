@@ -40,7 +40,7 @@ for sector,rows in sectors.items():
    for offset,line in enumerate(lines):draw.text((x+5,y+145+offset*17),line,font=font,fill=(233,227,213))
   key=sector.lower().replace(' & ','-').replace(' ','-');sheet.save(OUT/f'qa-{key}.png',optimize=True)
 parts.append('</div>')
-parts.append('<h2>Fictional portrait studies</h2><div class="portraits">')
+parts.append('<h2>Fictional portrait studies</h2><p><a href="portraits.html">Open the full country portrait collection</a></p><div class="portraits">')
 for key in ['zanzibar','nordmark']:
  parts.append(f'<figure><img src="{ART}/portraits/{key}-v1.png"><figcaption>{key.title()}<small>Visual study · no canonical officeholder assigned</small></figcaption></figure>')
 parts.append('</div><script>function filter(){let q=document.getElementById("search").value.toLowerCase(),s=document.getElementById("sector").value;document.querySelectorAll("[data-name]").forEach(n=>n.hidden=!n.dataset.name.includes(q));document.querySelectorAll("[data-sector]").forEach(n=>n.hidden=(s&&n.dataset.sector!==s)||!n.querySelector("figure:not([hidden])"));document.querySelector(".sectors").scrollTop=0;}document.getElementById("search").oninput=filter;document.getElementById("sector").onchange=filter;</script></body></html>')
