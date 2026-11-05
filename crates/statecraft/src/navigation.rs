@@ -77,6 +77,7 @@ pub struct Navigation {
     pub catalogue: Option<u8>,
     pub good: Option<Good>,
     pub activity: bool,
+    pub summary_hidden: bool,
 }
 impl Navigation {
     pub fn page(&self) -> Option<Page> {

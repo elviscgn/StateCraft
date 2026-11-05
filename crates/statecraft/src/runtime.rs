@@ -301,6 +301,7 @@ pub enum Action {
     Tab(u8),
     Market(statecraft_sim::Good),
     Scene(bool),
+    DismissCountry,
     GroundBuild(u8),
     MapMode(u8),
     Zoom(i8),
@@ -482,7 +483,11 @@ pub fn apply_intents(
                 navigation.open_tab(crate::navigation::Screen::Economy, 2);
                 navigation.good = Some(good);
             }
+            Action::DismissCountry => navigation.summary_hidden = true,
             Action::Scene(local) => {
+                if !local {
+                    navigation.summary_hidden = false;
+                }
                 if game.detail != local {
                     game.detail = local;
                     rig.focus(&game);
@@ -610,6 +615,7 @@ pub fn apply_intents(
                 game.sim.step();
             }
             Action::Select(id) => {
+                navigation.summary_hidden = false;
                 if (id.0 as usize) < game.sim.world.provinces.len() {
                     game.selected = id;
                 }
@@ -801,7 +807,7 @@ pub fn smoke_test(
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
     mut key_events: MessageWriter<bevy::input::keyboard::KeyboardInput>,
     window: Single<(Entity, &Window), With<PrimaryWindow>>,
-    buttons: Query<(Entity, &crate::ui::ClickAction)>,
+    buttons: Query<(Entity, &crate::ui::ClickAction, &crate::ui::Style)>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
     mut rig: ResMut<crate::camera::Rig>,
 ) {
@@ -854,9 +860,11 @@ pub fn smoke_test(
                     .construction
                     .is_some()
             );
-            let (view_button, _) = buttons
+            let (view_button, _, _) = buttons
                 .iter()
-                .find(|(_, action)| matches!(action.0, Action::Scene(true)))
+                .find(|(_, action, style)| {
+                    matches!(action.0, Action::Scene(true)) && **style == crate::ui::Style::Segment
+                })
                 .expect("view button exists");
             focus.set(view_button, bevy::input_focus::FocusCause::Navigated);
             key_events.write(bevy::input::keyboard::KeyboardInput {
@@ -870,7 +878,12 @@ pub fn smoke_test(
             redraw.write(bevy::window::RequestRedraw);
         }
         2 => {
-            assert!(game.detail);
+            // Focused keyboard input queues widget activation. Depending on native
+            // event scheduling it can take another update to reach apply_intents.
+            // Keep the overall smoke deadline; never certify an unhandled action.
+            if !game.detail {
+                return;
+            }
             assert_ne!(camera.translation, telemetry.smoke_camera.unwrap());
             key_events.write(bevy::input::keyboard::KeyboardInput {
                 key_code: KeyCode::Enter,
@@ -1360,6 +1373,7 @@ mod panel_acceptance {
                     Action::Panel(Screen::Country),
                     Action::BackPanel,
                     Action::ClosePanel,
+                    Action::DismissCountry,
                 ] {
                     app.world_mut().resource_mut::<Intents>().0.push(action);
                     app.update();
@@ -1367,8 +1381,18 @@ mod panel_acceptance {
                     assert_eq!(app.world().resource::<Game>().selected, selected);
                     assert_eq!(app.world().resource::<Game>().detail, detail);
                     assert_eq!(*app.world().get::<Transform>(entity).unwrap(), transform);
+                    if matches!(action, Action::DismissCountry) {
+                        assert!(app.world().resource::<Navigation>().summary_hidden);
+                    }
                 }
             }
         }
+        let selected = app.world().resource::<Game>().selected;
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::Select(selected));
+        app.update();
+        assert!(!app.world().resource::<Navigation>().summary_hidden);
     }
 }

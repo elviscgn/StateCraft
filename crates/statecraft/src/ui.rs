@@ -1150,7 +1150,7 @@ pub fn refresh(
         if summary {
             set_display(
                 &mut node,
-                !game.detail && (nav.screen.is_none() || nav.peek),
+                !game.detail && !nav.summary_hidden && (nav.screen.is_none() || nav.peek),
             );
         }
         if tools {
@@ -2726,6 +2726,7 @@ fn world_summary(
         .with_children(|row| {
             flag(row, icons, &c.flag, 64.);
             row.spawn(Node {
+                flex_grow: 1.,
                 flex_direction: FlexDirection::Column,
                 row_gap: px(4),
                 ..default()
@@ -2743,6 +2744,15 @@ fn world_summary(
                     MUTED,
                 );
             });
+            control(
+                row,
+                "×",
+                Action::DismissCountry,
+                px(28),
+                Style::Ghost,
+                None,
+                None,
+            );
         });
     let count = w.provinces.iter().filter(|p| p.owner == c.id).count();
     label(
@@ -2968,11 +2978,25 @@ pub fn refresh_labels(
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::camera::WorldCamera>>,
     mut labels: Query<(&SceneLabel, &mut Node)>,
+    mut previous: Local<std::collections::BTreeSet<(bool, u16)>>,
 ) {
     let w = &game.sim.world;
     let size = options.ui_size(&window);
     let mut occupied: Vec<Rect> = Vec::new();
-    for (label, mut node) in &mut labels {
+    let mut next = std::collections::BTreeSet::new();
+    let selected_owner = w.provinces[game.selected.0 as usize].owner;
+    let mut ordered: Vec<_> = labels.iter_mut().collect();
+    ordered.sort_by_key(|(label, _)| {
+        let owner = w.provinces.get(label.province as usize).map(|p| p.owner);
+        (
+            owner != Some(w.player()),
+            owner != Some(selected_owner),
+            label.small,
+            label.province,
+        )
+    });
+    for (label, mut node) in ordered {
+        let retained = previous.contains(&(label.world, label.province));
         let Some(p) = w.provinces.get(label.province as usize) else {
             node.display = Display::None;
             continue;
@@ -3009,12 +3033,7 @@ pub fn refresh_labels(
                 screen,
                 Vec2::new(width, if label.world { 44. } else { 24. }),
             );
-            let overlaps = occupied.iter().any(|r| {
-                r.min.x < rect.max.x
-                    && r.max.x > rect.min.x
-                    && r.min.y < rect.max.y
-                    && r.max.y > rect.min.y
-            });
+            let overlaps = label_overlap(rect, &occupied, retained);
             let hidden = screen.x < 190.
                 || screen.y < 64.
                 || screen.x > size.x - 12.
@@ -3022,18 +3041,20 @@ pub fn refresh_labels(
                 || nav.covers(screen, size)
                 || overlaps
                 || regions.overlaps(rect)
-                || (label.world && rig.distance > 70.);
+                || (label.world && rig.shown > if retained { 72. } else { 68. });
             set_display(&mut node, !hidden);
             node.left = px(screen.x - width / 2.);
             node.top = px(screen.y - if label.world { 24. } else { 0. });
             node.width = px(width);
             if !hidden {
                 occupied.push(rect);
+                next.insert((label.world, label.province));
             }
         } else {
             node.display = Display::None;
         }
     }
+    *previous = next;
 }
 pub fn scrolling(
     scroll: Res<bevy::input::mouse::AccumulatedMouseScroll>,
@@ -3101,5 +3122,34 @@ pub fn responsive(
             node.margin.top = px(if compact { 10. } else { 18. });
             node.height = px(if compact { 16. } else { 18. });
         }
+    }
+}
+
+// Separate thresholds keep a visible label stable during subpixel camera motion.
+fn label_overlap(rect: Rect, occupied: &[Rect], retained: bool) -> bool {
+    let collision = rect.inflate(if retained { -2. } else { 4. });
+    occupied.iter().any(|r| {
+        r.min.x < collision.max.x
+            && r.max.x > collision.min.x
+            && r.min.y < collision.max.y
+            && r.max.y > collision.min.y
+    })
+}
+#[cfg(test)]
+mod label_stability {
+    use super::*;
+    #[test]
+    fn subpixel_gaps_do_not_toggle_visibility() {
+        let occupied = [Rect::from_corners(Vec2::ZERO, Vec2::splat(100.))];
+        for offset in [-0.4, 0., 0.4] {
+            let candidate =
+                Rect::from_corners(Vec2::new(101. + offset, 10.), Vec2::new(140. + offset, 40.));
+            assert!(label_overlap(candidate, &occupied, false));
+            assert!(!label_overlap(candidate, &occupied, true));
+        }
+        let clear = Rect::from_corners(Vec2::new(106., 10.), Vec2::new(140., 40.));
+        assert!(!label_overlap(clear, &occupied, false));
+        let blocked = Rect::from_corners(Vec2::new(96., 10.), Vec2::new(140., 40.));
+        assert!(label_overlap(blocked, &occupied, true));
     }
 }
