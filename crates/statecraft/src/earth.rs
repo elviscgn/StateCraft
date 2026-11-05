@@ -1021,6 +1021,10 @@ mod tests {
             .world_mut()
             .spawn((EarthMarker(0), Transform::default(), Visibility::Hidden))
             .id();
+        let resource = app
+            .world_mut()
+            .spawn((EarthResource(0), Transform::default(), Visibility::Hidden))
+            .id();
         // Initializing and executing the real system catches Bevy B0001 conflicts.
         app.update();
         assert_eq!(
@@ -1031,12 +1035,20 @@ mod tests {
             app.world().get::<Visibility>(marker),
             Some(&Visibility::Inherited)
         );
+        assert_eq!(app.world().get::<Visibility>(resource), Some(&Visibility::Hidden));
+        app.world_mut().resource_mut::<crate::landscape::MapStyle>().mode = 5;
+        app.update();
+        assert_eq!(
+            app.world().get::<Visibility>(resource),
+            Some(&Visibility::Inherited)
+        );
         app.world_mut().resource_mut::<Game>().detail = true;
         app.update();
         assert_eq!(
             app.world().get::<Visibility>(marker),
             Some(&Visibility::Hidden)
         );
+        assert_eq!(app.world().get::<Visibility>(resource), Some(&Visibility::Hidden));
     }
     #[test]
     fn real_elevation_and_projection_are_consistent() {
