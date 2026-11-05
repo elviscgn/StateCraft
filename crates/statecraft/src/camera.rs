@@ -304,9 +304,19 @@ pub fn ground_rings(p: &statecraft_sim::Province) -> Vec<Vec<Vec2>> {
     }
 }
 pub fn ground_position(w: &statecraft_sim::World, id: statecraft_sim::ProvinceId) -> Vec3 {
+    ground_position_for(w, w.player(), id)
+}
+
+/// Resolve a province inside the currently visited nation's coordinate frame.
+pub fn ground_position_for(
+    w: &statecraft_sim::World,
+    viewed: statecraft_sim::CountryId,
+    id: statecraft_sim::ProvinceId,
+) -> Vec3 {
     let p = &w.provinces[id.0 as usize];
-    ground_projection(
+    ground_projection_for(
         w,
+        viewed,
         Vec2::new(p.center[0] as f32 / 100., p.center[1] as f32 / 100.),
     )
 }
