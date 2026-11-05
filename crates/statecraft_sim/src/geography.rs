@@ -165,6 +165,7 @@ pub fn earth_world() -> World {
         })
         .collect();
     w.deposits = crate::natural::east_african_deposits();
+    w.deposits.extend(crate::natural::global_deposits(catalog));
     for p in &mut w.provinces {
         let iron: Vec<_> = w
             .deposits
