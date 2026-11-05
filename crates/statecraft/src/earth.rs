@@ -1180,7 +1180,10 @@ mod tests {
             .get(&coloured_handle)
             .unwrap()
             .base_color;
-        assert_eq!(app.world().resource::<EarthCache>().resource_paints.len(), 609);
+        assert_eq!(
+            app.world().resource::<EarthCache>().resource_paints.len(),
+            app.world().resource::<Game>().sim.world.provinces.len(),
+        );
         assert_ne!(copper_color, resource_province_color(None));
 
         app.world_mut().resource_mut::<crate::landscape::MapStyle>().resource_filter =
