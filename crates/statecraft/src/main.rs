@@ -111,6 +111,7 @@ fn main() {
             ..default()
         }))
         .add_plugins(performance::PerformancePlugin)
+        .add_plugins(ocean::OceanPlugin)
         .add_systems(
             Startup,
             (
