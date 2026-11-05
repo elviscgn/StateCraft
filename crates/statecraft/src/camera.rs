@@ -358,6 +358,7 @@ type Status<'w, 's> = (
     ResMut<'w, crate::input::MapPointer>,
     Res<'w, crate::input::Regions>,
     Res<'w, crate::construction::Construction>,
+    Res<'w, crate::landscape::MapStyle>,
 );
 #[allow(clippy::too_many_arguments)]
 pub fn control(
@@ -381,13 +382,12 @@ pub fn control(
     land: Res<crate::ground::Land>,
     mut rig: ResMut<Rig>,
     game: Res<Game>,
-    style: Res<crate::landscape::MapStyle>,
     mut intents: ResMut<Intents>,
     mut pacing: ResMut<WinitSettings>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
 ) {
-    let (brand, clock, options, mut pinch, mut drag, mut pointer_state, regions, construction) =
+    let (brand, clock, options, mut pinch, mut drag, mut pointer_state, regions, construction, style) =
         status;
     pointer_state.click = None;
     pointer_state.double = false;
