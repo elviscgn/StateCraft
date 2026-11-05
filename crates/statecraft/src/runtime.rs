@@ -706,6 +706,7 @@ pub fn apply_intents(
                     game.selected = provinces[(index as isize + direction as isize)
                         .rem_euclid(provinces.len() as isize)
                         as usize];
+                    game.selected_deposit = None;
                     rig.focus_province(&game);
                 }
             }
@@ -808,6 +809,7 @@ pub fn apply_intents(
             Action::LeadReady(owner) => {
                 let owner = statecraft_sim::CountryId(owner);
                 let _ = game.sim.world.lead(owner);
+                game.selected_deposit = None;
                 if game.ground_country != owner {
                     game.ground_country = owner;
                     game.scene_revision += 1;
