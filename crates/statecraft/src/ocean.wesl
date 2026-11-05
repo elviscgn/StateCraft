@@ -58,7 +58,7 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     let k = (roughness+1.0)*(roughness+1.0)/8.0;
     let geometry = (nv/(nv*(1.0-k)+k))*(nl/(nl*(1.0-k)+k));
     let specular = d*geometry*0.0204/(4.0*nv*nl+0.001);
-    var color = mix(water,reflected,fresnel)+vec3<f32>(1.0,0.91,0.74)*min(specular*nl*2.4,1.3);
+    var color = mix(water,reflected,fresnel)+vec3<f32>(1.0,0.91,0.74)*min(specular*nl*0.16,0.18);
     // Fine broken wash, restricted to the coast; no solid concentric blue shelves.
     let wash = 0.5+0.5*sin(coast*38.0-time*1.2+noise(p*6.0)*3.0);
     let foam = (1.0-smoothstep(0.015,0.12,coast))*smoothstep(0.6,0.95,wash)*0.28;

@@ -77,3 +77,33 @@ Final validation passed: cargo fmt --all --check, cargo test --workspace --locke
 cargo clippy --workspace --all-targets --locked -- -D warnings, and the debug bundle.
 The foreground Earth smoke run printed STATECRAFT_SMOKE_OK at day 5 with unchanged
 checksum 3943df352b24701f (isolated save directory /tmp/sc-close-last-smoke).
+
+# Dedicated ocean shader — 5 November 2026
+
+The earlier scrolling StandardMaterial water was rejected in visual review for its
+obvious diagonal pattern. It is superseded by the embedded ocean.wesl custom Bevy
+material. A seamless 512-square normal texture synthesises 32 wave directions.
+The fragment shader blends two differently scaled, independently moving samples
+with slow swells, Schlick Fresnel, procedural sky reflection, GGX sun glints,
+RGB depth attenuation and broken coastal wash. Derivative-based roughness reduces
+subpixel glint aliasing. The first specular setting was excessive; the final pass
+substantially reduces and caps its energy.
+
+This is original code informed by established techniques, with no copied shader
+assets or runtime downloads. References:
+- https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models
+- https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation
+- https://bevy.org/examples-webgpu/shaders/shader-material/
+
+Inspected ocean-shader-v1/v2/v3.png and ocean-close-v3.png under
+artifacts/local/close-fix/, plus Sahelia ocean-shader-sahelia-v2.png.
+The final water uses the existing bounded ocean mesh and one small normal texture;
+only a time uniform changes each update. World state and simulation rules are
+untouched.
+
+Limits: the sky reflection is procedural, not a reflected scene capture. Depth
+is an artistic proxy derived from coast distance, not surveyed bathymetry.
+Shallow colour approximates transmission; the shader does not sample refracted
+terrain. Wave normals move; there is no FFT surface displacement or fluid solver.
+Coastline wash is constrained by the coarse distance mesh. The current visual
+passes do not establish sustained GPU cost, frame rate, power or thermal limits.
