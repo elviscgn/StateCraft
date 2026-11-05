@@ -215,6 +215,8 @@ impl Options {
 pub struct Game {
     pub sim: Simulation,
     pub selected: ProvinceId,
+    /// Country currently shown on the physical ground; does not grant command authority.
+    pub ground_country: statecraft_sim::CountryId,
     pub detail: bool,
     pub notice: String,
     pub revision: u64,
@@ -314,9 +316,11 @@ impl Game {
                     .id
             })
             .unwrap_or(ProvinceId(0));
+        let ground_country = sim.world.provinces[selected.0 as usize].owner;
         Self {
             sim,
             selected,
+            ground_country,
             detail: false,
             notice,
             revision: 0,
@@ -560,13 +564,29 @@ pub fn apply_intents(
             Action::Scene(local) => {
                 if !local {
                     navigation.summary_hidden = false;
+                } else {
+                    // Visiting another country changes only the visual ground frame.
+                    // Build, trade and military commands still belong to world.player().
+                    let visited = game.inspected_country();
+                    if game.ground_country != visited {
+                        game.ground_country = visited;
+                        game.scene_revision += 1;
+                    }
                 }
                 if game.detail != local {
                     game.detail = local;
                     rig.focus(&game);
+                } else if local {
+                    // The user may click "Go to the ground" while already in Ground.
+                    rig.focus_province(&game);
                 }
             }
             Action::GroundBuild(tab) => {
+                // Construction belongs to the led country, even after foreign inspection.
+                if game.ground_country != game.sim.world.player() {
+                    game.ground_country = game.sim.world.player();
+                    game.scene_revision += 1;
+                }
                 if !game.detail {
                     game.detail = true;
                     rig.focus(&game);
@@ -589,6 +609,10 @@ pub fn apply_intents(
             }
             Action::Activity => navigation.activity = !navigation.activity,
             Action::Tool(tool) => {
+                if game.ground_country != game.sim.world.player() {
+                    game.ground_country = game.sim.world.player();
+                    game.scene_revision += 1;
+                }
                 if !game.detail {
                     game.detail = true;
                     rig.focus(&game);
@@ -694,6 +718,13 @@ pub fn apply_intents(
                 }
             }
             Action::View => {
+                if !game.detail {
+                    let visited = game.inspected_country();
+                    if game.ground_country != visited {
+                        game.ground_country = visited;
+                        game.scene_revision += 1;
+                    }
+                }
                 game.detail = !game.detail;
                 rig.focus(&game);
             }
@@ -747,6 +778,13 @@ pub fn apply_intents(
             Action::LeadReady(owner) => {
                 let owner = statecraft_sim::CountryId(owner);
                 let _ = game.sim.world.lead(owner);
+                if game.ground_country != owner {
+                    game.ground_country = owner;
+                    game.scene_revision += 1;
+                    if game.detail {
+                        rig.focus(&game);
+                    }
+                }
                 clock.paused = true;
                 game.notice = format!(
                     "Leading {}. Same economic rules; no accounts reset.",
@@ -857,7 +895,11 @@ pub fn apply_intents(
                         if game.selected.0 as usize >= game.sim.world.provinces.len() {
                             game.selected = ProvinceId(0);
                         }
+                        game.ground_country = game.sim.world.player();
                         game.scene_revision += 1;
+                        if game.detail {
+                            rig.focus(&game);
+                        }
                         clock.paused = true;
                         clock.accumulator = 0.0;
                         game.notice = if recovered {
