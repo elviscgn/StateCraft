@@ -163,7 +163,9 @@ pub fn pick_resource(
         .deposits
         .iter()
         .enumerate()
-        .filter(|(_, d)| d.quantity > 0 && filter.is_none_or(|f| f == d.resource_type))
+        .filter(|(_, d)| d.quantity > 0
+            && d.discovery != statecraft_sim::natural::DiscoveryState::Undiscovered
+            && filter.is_none_or(|f| f == d.resource_type))
         .filter_map(|(index, deposit)| {
             let mut q = geo(deposit.position);
             q.x = crate::camera::nearest_copy(q.x, hit.x);
@@ -1095,6 +1097,126 @@ mod tests {
         assert_eq!(pick_resource(&w, at, 0.6, Some(ResourceType::Uranium)), None);
         let owner = w.provinces[w.deposits[found].province.0 as usize].owner;
         assert_ne!(owner, w.player());
+    }
+    #[test]
+    fn provinces_are_coloured_from_actual_sites_not_fictional_national_bonuses() {
+        let mut w = statecraft_sim::earth_world();
+        let copper_site = w
+            .deposits
+            .iter()
+            .find(|d| d.resource_type == ResourceType::Copper)
+            .expect("global atlas includes copper");
+        let province = copper_site.province;
+        let copper = resource_coverage(&w, Some(ResourceType::Copper));
+        let iron = resource_coverage(&w, Some(ResourceType::IronOre));
+        assert_eq!(copper.len(), w.provinces.len());
+        assert_eq!(copper[province.0 as usize].map(|(kind, _)| kind), Some(ResourceType::Copper));
+        assert!(copper[province.0 as usize].unwrap().1 > 0.);
+        assert!(copper.iter().flatten().all(|(kind, strength)| {
+            *kind == ResourceType::Copper && *strength > 0. && *strength <= 1.
+        }));
+        for p in &w.provinces {
+            if !w.deposits.iter().any(|d| d.province == p.id && d.resource_type == ResourceType::IronOre && d.quantity > 0) {
+                assert!(iron[p.id.0 as usize].is_none(), "iron placeholder cannot colour a province");
+            }
+        }
+        let old_owner = w.provinces[province.0 as usize].owner;
+        let new_owner = if old_owner.0 == 0 {
+            statecraft_sim::CountryId(1)
+        } else {
+            statecraft_sim::CountryId(0)
+        };
+        w.assign_owner(province, new_owner).unwrap();
+        assert_eq!(resource_coverage(&w, Some(ResourceType::Copper)), copper);
+    }
+
+    #[test]
+    fn resource_mode_assigns_individual_province_materials_and_repaints_on_filter() {
+        let world = statecraft_sim::earth_world();
+        let copper_province = world
+            .deposits
+            .iter()
+            .find(|d| d.resource_type == ResourceType::Copper)
+            .unwrap()
+            .province;
+        let mut app = App::new();
+        app.insert_resource(Game {
+            sim: statecraft_sim::Simulation::new(world),
+            selected: copper_province,
+            ground_country: statecraft_sim::CountryId(0),
+            selected_deposit: None,
+            detail: false,
+            notice: String::new(),
+            revision: 0,
+            scene_revision: 0,
+        })
+        .insert_resource(Rig::default())
+        .init_resource::<crate::landscape::MapStyle>()
+        .init_resource::<EarthCache>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .add_systems(Update, update);
+        let patch = app
+            .world_mut()
+            .spawn((
+                EarthPatch(copper_province.0 as usize),
+                MeshMaterial3d::<StandardMaterial>::default(),
+                Visibility::Hidden,
+            ))
+            .id();
+        app.world_mut().resource_mut::<crate::landscape::MapStyle>().mode = 5;
+        app.world_mut().resource_mut::<crate::landscape::MapStyle>().resource_filter =
+            Some(ResourceType::Copper);
+        app.update();
+        let coloured_handle = app
+            .world()
+            .get::<MeshMaterial3d<StandardMaterial>>(patch)
+            .unwrap()
+            .0
+            .clone();
+        let copper_color = app
+            .world()
+            .resource::<Assets<StandardMaterial>>()
+            .get(&coloured_handle)
+            .unwrap()
+            .base_color;
+        assert_eq!(app.world().resource::<EarthCache>().resource_paints.len(), 609);
+        assert_ne!(copper_color, resource_province_color(None));
+
+        app.world_mut().resource_mut::<crate::landscape::MapStyle>().resource_filter =
+            Some(ResourceType::Uranium);
+        app.update();
+        let new_handle = app
+            .world()
+            .get::<MeshMaterial3d<StandardMaterial>>(patch)
+            .unwrap()
+            .0
+            .clone();
+        assert_eq!(coloured_handle, new_handle, "filter should recolour cached material");
+        let uranium_coverage = resource_coverage(
+            &app.world().resource::<Game>().sim.world,
+            Some(ResourceType::Uranium),
+        );
+        let filtered_color = app
+            .world()
+            .resource::<Assets<StandardMaterial>>()
+            .get(&new_handle)
+            .unwrap()
+            .base_color;
+        assert_eq!(
+            filtered_color,
+            resource_province_color(uranium_coverage[copper_province.0 as usize]),
+        );
+
+        app.world_mut().resource_mut::<crate::landscape::MapStyle>().mode = 1;
+        app.update();
+        let political_handle = app
+            .world()
+            .get::<MeshMaterial3d<StandardMaterial>>(patch)
+            .unwrap()
+            .0
+            .clone();
+        assert_ne!(political_handle, coloured_handle, "political palette must be preserved");
     }
     #[test]
     fn resources_persist_in_wilderness_and_do_not_modify_the_economy() {
