@@ -86,7 +86,7 @@ pub fn pick_resource(
             let mut q = geo(deposit.position);
             q.x = crate::camera::nearest_copy(q.x, hit.x);
             let dist = q.distance(hit);
-            (dist <= (view_height * 0.012).max(0.07)).then_some((index, dist))
+            (dist <= (view_height * 0.015).max(0.005)).then_some((index, dist))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
         .map(|(index, _)| index)
@@ -870,7 +870,7 @@ pub fn update(
     for (site, mut transform, mut visibility) in &mut resources {
         let deposit = &w.deposits[site.0];
         let selected = game.selected_deposit == Some(site.0);
-        let scale = (rig.shown * 0.08).clamp(0.25, 6.0) * if selected { 1.6 } else { 1.0 };
+        let scale = (rig.shown * 0.08).clamp(0.04, 6.0) * if selected { 1.6 } else { 1.0 };
         let wanted = Vec3::new(scale, 1.0, scale);
         if transform.scale != wanted {
             transform.scale = wanted;
