@@ -74,6 +74,8 @@ pub struct WorldSummary;
 #[derive(Component)]
 pub struct WorldTools;
 #[derive(Component)]
+pub struct ResourcesTools;
+#[derive(Component)]
 pub struct Activity;
 #[derive(Component)]
 pub struct RailGroup;
@@ -1004,6 +1006,7 @@ pub fn setup(
                 ("Terrain", 2),
                 ("Satellite", 3),
                 ("Trade", 4),
+                ("Resources", 5),
             ] {
                 control(
                     p,
@@ -1015,6 +1018,81 @@ pub fn setup(
                     None,
                 );
             }
+        });
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(16),
+                top: px(72),
+                width: px(244),
+                padding: UiRect::all(px(12)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(8),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(6)),
+                ..default()
+            },
+            BackgroundColor(CARD),
+            BorderColor::all(LINE),
+            GlobalZIndex(4),
+            ResourcesTools,
+            crate::input::PointerRegion::Overlay,
+        ))
+        .with_children(|panel| {
+            bold(panel, "WORLD RESOURCES", 15., INK);
+            label(panel, "Filter the mapped geological sites", 12., MUTED);
+            panel
+                .spawn(Node {
+                    width: percent(100),
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: px(4),
+                    row_gap: px(4),
+                    ..default()
+                })
+                .with_children(|filters| {
+                    use statecraft_sim::natural::ResourceType as R;
+                    for (title, kind) in [
+                        ("All sites", None),
+                        ("Iron", Some(R::IronOre)),
+                        ("Copper", Some(R::Copper)),
+                        ("Coal", Some(R::Coal)),
+                        ("Oil", Some(R::CrudeOil)),
+                        ("Gas", Some(R::NaturalGas)),
+                        ("Bauxite", Some(R::Bauxite)),
+                        ("Lithium", Some(R::Lithium)),
+                        ("Nickel", Some(R::Nickel)),
+                        ("Cobalt", Some(R::Cobalt)),
+                        ("Rare earths", Some(R::RareEarths)),
+                        ("Uranium", Some(R::Uranium)),
+                        ("Phosphate", Some(R::Phosphate)),
+                        ("Silica", Some(R::Silica)),
+                        ("Graphite", Some(R::Graphite)),
+                        ("Gold", Some(R::Gold)),
+                    ] {
+                        let button = control(
+                            filters,
+                            title,
+                            Action::ResourceFilter(kind),
+                            px(106),
+                            Style::Ghost,
+                            None,
+                            None,
+                        );
+                        if let Some(resource) = kind {
+                            filters.commands().entity(button).with_children(|p| {
+                                dot(p, crate::earth::resource_color(resource));
+                            });
+                        }
+                    }
+                });
+            label(panel, "Select a coloured marker to inspect a deposit.", 12., INK2);
+            label(
+                panel,
+                "Estimated resources, not operating mines. Map is not exhaustive.",
+                11.,
+                MUTED,
+            );
         });
     commands
         .spawn((
@@ -1124,6 +1202,7 @@ pub fn refresh(
     options: Res<Options>,
     clock: Res<GameClock>,
     nav: Res<Navigation>,
+    style: Res<crate::landscape::MapStyle>,
     icons: Res<Icons>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut fields: Query<(&Field, &mut Text)>,
@@ -1134,6 +1213,7 @@ pub fn refresh(
         Has<BuildBar>,
         Has<WorldSummary>,
         Has<WorldTools>,
+        Has<ResourcesTools>,
         Has<Activity>,
         Has<Catalogue>,
     )>,
@@ -1142,7 +1222,7 @@ pub fn refresh(
     let w = &game.sim.world;
     let c = &w.countries[w.player().0 as usize];
     let unit = &c.currency;
-    for (mut node, panel, pager, bar, summary, tools, activity, catalogue) in &mut nodes {
+    for (mut node, panel, pager, bar, summary, tools, resources, activity, catalogue) in &mut nodes {
         if panel {
             set_display(&mut node, nav.screen.is_some() && !nav.peek);
             node.width = px(nav.panel_width(options.ui_size(&window)));
@@ -1164,6 +1244,9 @@ pub fn refresh(
         }
         if tools {
             set_display(&mut node, !game.detail);
+        }
+        if resources {
+            set_display(&mut node, !game.detail && style.mode == 5);
         }
         if activity {
             set_display(&mut node, nav.activity);
@@ -1276,12 +1359,18 @@ pub fn button_colors(
             Action::Scene(local) => game.detail == local,
             Action::Speed(speed) => !clock.paused && clock.speed == speed,
             Action::MapMode(mode) => style.mode == mode,
+            Action::ResourceFilter(kind) => style.resource_filter == kind,
             _ => false,
         };
         let (bg, line, ink) = if !available.0 {
             (p.disabled, p.line, p.muted)
         } else if *kind == Style::Primary || (*kind == Style::Segment && selected) {
             (p.accent, p.accent, Color::srgb_u8(29, 22, 8))
+        } else if selected
+            && *kind == Style::Ghost
+            && matches!(action.0, Action::MapMode(_) | Action::ResourceFilter(_))
+        {
+            (p.hover, p.accent, p.ink)
         } else if selected && *kind == Style::Nav {
             (Color::srgb_u8(55, 47, 28), p.accent, p.ink)
         } else if *kind == Style::Tab {
@@ -2900,6 +2989,28 @@ fn world_summary(
         },
     );
     label(parent, format!("Inspecting {}", p.name), 12., INK2);
+    if let Some(site) = game.selected_deposit.and_then(|index| w.deposits.get(index)) {
+        section(parent, "Geological site", None);
+        bold(parent, &site.name, 15., ACCENT);
+        ledger(
+            parent,
+            "Resource",
+            crate::earth::resource_name(site.resource_type).to_string(),
+            INK,
+        );
+        ledger(
+            parent,
+            "Estimated reserve",
+            format!("{} gameplay tonnes", number(site.quantity as i64)),
+            INK,
+        );
+        label(
+            parent,
+            "Estimated district, not an operating mine or verified reserves.",
+            11.,
+            MUTED,
+        );
+    }
     parent
         .spawn(Node {
             column_gap: px(12),
@@ -3644,6 +3755,7 @@ mod label_stability {
             sim: statecraft_sim::Simulation::new(world.clone()),
             selected: statecraft_sim::ProvinceId(2),
             ground_country: world.player(),
+            selected_deposit: None,
             detail: true,
             notice: String::new(),
             revision: 0,
