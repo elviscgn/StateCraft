@@ -73,3 +73,13 @@ the USGS Minerals Yearbook Africa area reports as the general reference. No
 third-party data file is copied. `energy-shares.json` now holds authored
 approximations of reserve shares (EI Statistical Review, EIA, OECD-NEA/IAEA Red
 Book 2022) rather than production shares.
+
+## Settlements
+
+Starting cities and towns: Natural Earth 10m Cultural Vectors, Populated Places,
+simple version (public domain; `geojson/ne_10m_populated_places_simple.geojson` from
+github.com/nvkelso/natural-earth-vector, SHA-256 in scripts/import-settlements.py).
+Populations are scaled to the authored calibration profiles in
+development-profiles.json; see docs/world-development.md. Settlement names are Natural
+Earth ASCII names.
+

@@ -11,7 +11,7 @@ pub fn small_world() -> World {
     .enumerate()
     .map(|(i, (name, color, stock))| Country {
         flag: String::new(),
-        currency: "credits".into(),
+        currency: CURRENCY.into(),
         id: CountryId(i as u16),
         name: name.into(),
         color,
@@ -180,10 +180,12 @@ pub fn small_world() -> World {
             [300, 650],
             [1050, 850],
         ][i],
+        rural: false,
     })
     .collect();
     World {
         local_freight: None,
+        people_per_resident: 1,
         map: MapKind::Prototype,
         deposits: Vec::new(),
         day: 0,

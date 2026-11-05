@@ -208,6 +208,13 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         enabled: false,
     })
     .unwrap();
+    let residents_of = |w: &World, p: ProvinceId| -> u32 {
+        w.settlements
+            .iter()
+            .filter(|s| s.province == p)
+            .map(|s| s.population)
+            .sum()
+    };
     let link = sim
         .world
         .local_freight
@@ -215,13 +222,17 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         .unwrap()
         .links()
         .iter()
-        .position(|l| {
-            // The national hub supplies a spoke that already mines iron and makes steel.
+        .enumerate()
+        .filter(|(_, l)| {
+            // The national hub supplies a spoke that already mines iron and smelts it.
             let spoke = &sim.world.provinces[l.b.0 as usize];
             sim.world.provinces[l.a.0 as usize].owner == actor
                 && spoke.industries[Industry::Mine.index()] > 0
                 && spoke.industries[Industry::SteelWorks.index()] > 0
         })
+        // The least-populated such spoke keeps the order within one day's capacity.
+        .min_by_key(|(i, l)| (residents_of(&sim.world, l.b), *i))
+        .map(|(i, _)| i)
         .unwrap();
     let route = sim.world.local_freight.as_ref().unwrap().links()[link].clone();
     let (tools, steel) = (route.a, route.b);
@@ -235,7 +246,17 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     .unwrap();
     sim.dispatch_local(actor, tools, steel, Good::Steel, 6)
         .unwrap();
-    sim.dispatch_local(actor, tools, steel, Good::Tools, 2 + route.travel_days)
+    // Two tools for the smelter, plus what the spoke's households buy on the day the
+    // cargo lands (one tool per 500 residents; the spoke starts with an empty warehouse).
+    let residents: u32 = sim
+        .world
+        .settlements
+        .iter()
+        .filter(|s| s.province == steel)
+        .map(|s| s.population)
+        .sum();
+    let eaten = residents.div_ceil(500);
+    sim.dispatch_local(actor, tools, steel, Good::Tools, 2 + eaten)
         .unwrap();
     sim.advance(route.travel_days);
     sim.command(Command::Build {

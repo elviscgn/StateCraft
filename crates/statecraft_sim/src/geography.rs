@@ -1,13 +1,15 @@
 //! Earth catalog and fixed-point geographic identity, independent of the renderer.
 use crate::*;
 
-/// Explicit planning/stress fixture, never a migration of a saved campaign. One
-/// million residents per settlement and authored installed capital exercise dense
-/// visuals and peak demand under the ordinary conservation/command rules.
+/// Explicit planning/stress fixture, never a migration of a saved campaign. 600,000
+/// residents per settlement (the most that keeps the world under the validated total)
+/// and authored installed capital exercise dense visuals and peak demand under the
+/// ordinary conservation/command rules.
+pub const PEAK_RESIDENTS: u32 = 600_000;
 pub fn peak_earth_world() -> World {
     let mut w = earth_world();
     for s in &mut w.settlements {
-        s.population = 1_000_000;
+        s.population = PEAK_RESIDENTS;
     }
     for p in &mut w.provinces {
         p.industries = [
@@ -153,17 +155,8 @@ pub fn earth_world() -> World {
             workers_used: 0,
         })
         .collect();
-    w.settlements = w
-        .provinces
-        .iter()
-        .map(|p| Settlement {
-            id: SettlementId(p.id.0),
-            province: p.id,
-            name: p.name.clone(),
-            population: 500,
-            position: p.center,
-        })
-        .collect();
+    w.settlements = crate::development::settlements();
+    w.people_per_resident = crate::development::PEOPLE_PER_RESIDENT;
     w.deposits = crate::natural::resource_sites();
     for p in &mut w.provinces {
         let iron: Vec<_> = w
@@ -178,9 +171,14 @@ pub fn earth_world() -> World {
             p.industries[Industry::Mine.index()] = 1;
         }
     }
+    crate::development::establish(&mut w);
     w.routes.clear();
     // A bounded initial corridor graph; this is still the existing paid trade model,
     // not a port network or an entitlement to international trade.
+    let mut tool_works = vec![0_u32; w.countries.len()];
+    for p in &w.provinces {
+        tool_works[p.owner.0 as usize] += u32::from(p.industries[Industry::ToolWorks.index()]);
+    }
     for i in 0..w.countries.len() {
         let a = catalog.countries[i].label;
         let mut neighbours: Vec<_> = (0..w.countries.len())
@@ -192,7 +190,17 @@ pub fn earth_world() -> World {
             })
             .collect();
         neighbours.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-        for (j, d) in neighbours.into_iter().take(3) {
+        // A country that makes no tools also gets a lane to the nearest economy that
+        // makes many, as East Africa buys manufactures from the Gulf and Asia by sea.
+        let lane = (tool_works[i] == 0)
+            .then(|| {
+                neighbours
+                    .iter()
+                    .copied()
+                    .find(|(j, _)| tool_works[*j] >= 10)
+            })
+            .flatten();
+        for (j, d) in neighbours.into_iter().take(3).chain(lane) {
             if w.routes.iter().any(|r| {
                 (r.a.0 as usize == i && r.b.0 as usize == j)
                     || (r.b.0 as usize == i && r.a.0 as usize == j)
@@ -210,6 +218,8 @@ pub fn earth_world() -> World {
         }
     }
     crate::campaign_logistics::migrate_earth(&mut w).expect("authored Earth provincial economy");
+    crate::development::equip_links(&mut w);
+    crate::persistence::validate(&w).expect("developed Earth starting world");
     w
 }
 impl World {

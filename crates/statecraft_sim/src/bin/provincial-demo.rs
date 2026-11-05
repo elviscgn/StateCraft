@@ -74,7 +74,7 @@ fn status(world: &ProductionWorld) {
     }
     let a = &world.accounts().expect("funded demo")[0];
     println!(
-        "Accounts: enterprise {} credits, households {} credits",
+        "Accounts: enterprise {} Crowns, households {} Crowns",
         a.industry_cash, a.household_cash
     );
 }
