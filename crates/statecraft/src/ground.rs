@@ -946,6 +946,7 @@ pub(crate) struct GroundCache {
     revision: u64,
     signature: Vec<([u16; 5], Option<Build>, u8)>,
 }
+#[allow(clippy::too_many_arguments)]
 fn terrain(
     parent: &mut ChildSpawnerCommands,
     land: &Land,
@@ -953,6 +954,7 @@ fn terrain(
     materials: &mut Assets<StandardMaterial>,
     images: &mut Assets<Image>,
     material: &Handle<StandardMaterial>,
+    ocean: &crate::ocean::OceanSurface,
 ) {
     let clock = std::time::Instant::now();
     let mut batch = Batch::default();
@@ -972,16 +974,13 @@ fn terrain(
     let n = 320;
     let step = 120. / n as f32;
     let water = |p: Vec2| {
-        let distance = land
-            .coast
+        land.coast
             .iter()
             .map(|(a, b)| {
                 let t = ((p - *a).dot(*b - *a) / a.distance_squared(*b).max(1e-6)).clamp(0., 1.);
                 p.distance(a.lerp(*b, t))
             })
-            .fold(10_f32, f32::min);
-        let t = (-distance * 2.8).exp();
-        Color::srgb(0.055 + 0.16 * t, 0.188 + 0.31 * t, 0.322 + 0.22 * t)
+            .fold(10_f32, f32::min)
     };
     let colors: Vec<_> = (0..=n)
         .flat_map(|y| (0..=n).map(move |x| (x, y)))
@@ -1005,7 +1004,7 @@ fn terrain(
             for i in [0, 1, 2, 0, 2, 3] {
                 sea.positions.push(points[i].to_array());
                 sea.normals.push([0., 1., 0.]);
-                sea.colors.push(colors[ids[i]].to_linear().to_f32_array());
+                sea.colors.push([colors[ids[i]], 0., 0., 1.]);
             }
         }
     }
@@ -1019,10 +1018,9 @@ fn terrain(
         .mesh()
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
         .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
-    let ocean = crate::ocean::material(images, materials);
     parent.spawn((
         Mesh3d(meshes.add(ocean_mesh)),
-        MeshMaterial3d(ocean),
+        MeshMaterial3d(ocean.0.clone()),
         crate::ocean::Water,
     ));
     // Land: the smooth coastline polygons textured from one baked surface image.
@@ -1663,6 +1661,7 @@ pub fn model_key(build: Build) -> &'static str {
 pub fn setup(
     mut commands: Commands,
     game: Res<Game>,
+    ocean: Res<crate::ocean::OceanSurface>,
     models: Res<Models>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -1690,6 +1689,7 @@ pub fn setup(
                 &mut materials,
                 &mut images,
                 &material,
+                &ocean,
             );
             let t = std::time::Instant::now();
             scenery(root, &land, &models, &mut materials, &mut meshes, &material);
@@ -1711,6 +1711,7 @@ pub fn setup(
 pub fn sync(
     mut commands: Commands,
     game: Res<Game>,
+    ocean: Res<crate::ocean::OceanSurface>,
     models: Res<Models>,
     mut cache: ResMut<GroundCache>,
     mut roots: Query<(Entity, Has<Facilities>, &mut Visibility), With<GroundRoot>>,
@@ -1753,6 +1754,7 @@ pub fn sync(
                     &mut materials,
                     &mut images,
                     &material,
+                    &ocean,
                 );
                 scenery(root, &next, &models, &mut materials, &mut meshes, &material);
             });

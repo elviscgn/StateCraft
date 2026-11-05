@@ -1,39 +1,70 @@
-//! A fixed-size, procedural ripple texture. Only UVs move: no simulation state,
-//! per-wave entities, mesh rebuilds or runtime assets.
+//! Dedicated water material: multiscale wave normals, Fresnel sky reflection,
+//! GGX sun glints and coastal absorption. Fixed meshes and embedded shader/texture;
+//! animation never changes simulation state.
 use bevy::{
-    asset::RenderAssetUsages,
+    asset::{RenderAssetUsages, embedded_asset},
     image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor},
-    math::Affine2,
     prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat},
+    shader::ShaderRef,
 };
 
 #[derive(Component)]
 pub struct Water;
 
-pub fn material(
-    images: &mut Assets<Image>,
-    materials: &mut Assets<StandardMaterial>,
-) -> Handle<StandardMaterial> {
-    let size = 256;
-    let mut color = Vec::with_capacity(size * size * 4);
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct OceanMaterial {
+    #[uniform(0)]
+    pub params: Vec4,
+    #[texture(1)]
+    #[sampler(2)]
+    pub normal: Handle<Image>,
+}
+impl Material for OceanMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://statecraft/ocean.wesl".into()
+    }
+}
+#[derive(Resource)]
+pub struct OceanSurface(pub Handle<OceanMaterial>);
+pub struct OceanPlugin;
+impl Plugin for OceanPlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "ocean.wesl");
+        app.add_plugins(MaterialPlugin::<OceanMaterial>::default());
+        let normal = ripple_texture(&mut app.world_mut().resource_mut::<Assets<Image>>());
+        let handle = app
+            .world_mut()
+            .resource_mut::<Assets<OceanMaterial>>()
+            .add(OceanMaterial {
+                params: Vec4::ZERO,
+                normal,
+            });
+        app.insert_resource(OceanSurface(handle));
+    }
+}
+fn ripple_texture(images: &mut Assets<Image>) -> Handle<Image> {
+    let size = 512;
     let mut normals = Vec::with_capacity(size * size * 4);
     for y in 0..size {
         for x in 0..size {
             let u = x as f32 / size as f32 * std::f32::consts::TAU;
             let v = y as f32 / size as f32 * std::f32::consts::TAU;
-            let a = u * 4. + v + (v * 2.).sin() * 0.7 + (u + v).cos() * 0.3;
-            let b = u * 9. + v * 2. + (v * 3.).sin() * 0.5;
-            let ripple = (0.96 + 0.025 * a.sin() + 0.012 * b.sin()).clamp(0., 1.);
-            let c = (ripple * 255.) as u8;
-            color.extend_from_slice(&[c, c, c, 255]);
-            let dx = 0.06 * a.cos() + 0.025 * b.cos();
-            let dy = 0.025 * a.cos() + 0.012 * b.cos();
-            let n = Vec3::new(-dx, -dy, 1.).normalize();
+            // A broad spectrum of small wind waves. Integer frequencies make
+            // the tile seamless; independent phases avoid visible parallel bands.
+            let mut slope = Vec2::ZERO;
+            for k in 0..32 {
+                let h = |salt| crate::scatter::hash(k, 91, salt);
+                let direction = Vec2::new((h(3) * 44. - 22.).round(), (h(7) * 40. - 20.).round());
+                let phase = direction.dot(Vec2::new(u, v)) + h(11) * std::f32::consts::TAU;
+                let strength = 0.024 / (1. + k as f32 * 0.035);
+                slope += direction.normalize_or_zero() * phase.cos() * strength;
+            }
+            let n = Vec3::new(-slope.x, -slope.y, 1.).normalize();
             normals.extend_from_slice(&[
                 ((n.x * 0.5 + 0.5) * 255.) as u8,
                 ((n.y * 0.5 + 0.5) * 255.) as u8,
-                (n.z * 255.) as u8,
+                ((n.z * 0.5 + 0.5) * 255.) as u8,
                 255,
             ]);
         }
@@ -60,33 +91,19 @@ pub fn material(
         });
         image
     };
-    let color = images.add(make(color, TextureFormat::Rgba8UnormSrgb));
-    let normal = images.add(make(normals, TextureFormat::Rgba8Unorm));
-    materials.add(StandardMaterial {
-        base_color_texture: Some(color),
-        normal_map_texture: Some(normal),
-        perceptual_roughness: 0.34,
-        metallic: 0.15,
-        reflectance: 0.35,
-        ..default()
-    })
+    images.add(make(normals, TextureFormat::Rgba8Unorm))
 }
 
 pub fn animate(
     time: Res<Time<Real>>,
     game: Res<crate::runtime::Game>,
-    water: Query<&MeshMaterial3d<StandardMaterial>, With<Water>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    surface: Res<OceanSurface>,
+    mut materials: ResMut<Assets<OceanMaterial>>,
 ) {
     if !game.detail {
         return;
     }
-    // At 500 seconds both offsets wrap by whole texture repeats (9, 4).
-    // Visual time continues while the economic clock is paused.
-    let t = (time.elapsed_secs_f64() % 500.) as f32;
-    for handle in &water {
-        if let Some(mut material) = materials.get_mut(&handle.0) {
-            material.uv_transform = Affine2::from_translation(Vec2::new(t * 0.018, t * 0.008));
-        }
+    if let Some(mut material) = materials.get_mut(&surface.0) {
+        material.params.x = time.elapsed_secs();
     }
 }
