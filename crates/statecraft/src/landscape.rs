@@ -6,6 +6,7 @@ use statecraft_sim::World;
 #[derive(Resource)]
 pub struct MapStyle {
     pub(crate) mode: u8,
+    pub(crate) resource_filter: Option<statecraft_sim::natural::ResourceType>,
     bucket: i32,
     selected: u16,
     owners: Vec<u16>,
@@ -15,6 +16,7 @@ impl Default for MapStyle {
     fn default() -> Self {
         Self {
             mode: 1,
+            resource_filter: None,
             bucket: -1,
             selected: 0,
             owners: Vec::new(),
@@ -762,7 +764,8 @@ pub fn update(
     mut local: Query<&mut Visibility, (With<LocalGround>, Without<Regional>)>,
 ) {
     if keys.just_pressed(KeyCode::KeyP) {
-        style.mode = (style.mode + 1) % 3;
+        // Cycle through all World modes, including geological Resources.
+        style.mode = if (1..=5).contains(&style.mode) { style.mode % 5 + 1 } else { 1 };
         style.bucket = -1;
     }
     let blend = if game.detail {
@@ -770,7 +773,7 @@ pub fn update(
     } else {
         match style.mode {
             1 => 0.76,
-            2 => 0.,
+            2 | 5 => 0.,
             _ => ((rig.distance - 32.) / 35.).clamp(0., 0.72),
         }
     };
