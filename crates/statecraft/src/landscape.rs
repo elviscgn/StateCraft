@@ -822,7 +822,7 @@ pub fn update(
         style.revision = game.scene_revision;
     }
     for mut v in &mut regional {
-        *v = if rig.distance < 57. && !game.detail {
+        *v = if rig.distance < 57. && !game.detail && style.mode != 5 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
