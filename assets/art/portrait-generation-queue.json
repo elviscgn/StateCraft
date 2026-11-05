@@ -528,5 +528,30 @@
     "current_revision": 2,
     "revision": 2,
     "request": "Owner-requested male Zanzibar revision"
+  },
+  {
+    "id": "zanzibar",
+    "country_name": "Zanzibar",
+    "country_flag": "zanzibar",
+    "region": "Africa",
+    "map_label": [
+      39.369999999999976,
+      -6.1200000000000045
+    ],
+    "asset_id": "portrait/zanzibar",
+    "canonical_officeholder": false,
+    "age": 30,
+    "gender": "man",
+    "prompt": "Use case: identity-preserve portrait edit. Edit the attached original fictional Zanzibar man's portrait. Make this same man dramatically younger: approximately 30 years old, clearly a young adult rather than middle-aged. Keep his Black coastal East African identity, deep warm-brown skin tone, recognisable underlying facial proportions, dark brown eyes, broad nose and confident restrained half-smile. Give him a fuller close-cropped natural black hairline with NO grey, a neat short black beard with NO grey, youthful facial fullness and substantially fewer forehead, eye and cheek lines. Preserve realistic natural skin texture rather than airbrushed beauty retouching. Keep the same navy linen jacket, ivory open-collar shirt, pose, eye-level 4:5 bust framing, warm upper-left light, graphite/umber studio backdrop and refined painted oil/gouache style. Preserve comfortable headroom and visible shoulders. Only age-related appearance should change. No text, logos, flags, medals, props or resemblance to a real public figure.",
+    "current_revision": 3,
+    "revision": 3,
+    "request": "Owner-requested younger Zanzibar revision",
+    "input_images": [
+      {
+        "role": "edit target",
+        "path": "source/zanzibar-v2.png",
+        "sha256": "30bc6cbfd5bd95b1f9eb38b939417f56b8aef7824350e1ccd5e206a9b380e8c0"
+      }
+    ]
   }
 ]

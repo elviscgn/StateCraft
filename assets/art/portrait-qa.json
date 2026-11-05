@@ -11,8 +11,8 @@
         384,
         480
       ],
-      "source_sha256": "30bc6cbfd5bd95b1f9eb38b939417f56b8aef7824350e1ccd5e206a9b380e8c0",
-      "revision": 2
+      "source_sha256": "ab18fa751b22c4dee3c44693c640be008a2ed3a7661e54250090a752000ca37e",
+      "revision": 3
     },
     {
       "asset_id": "portrait/nordmark",
@@ -318,6 +318,12 @@
       "revision": 2,
       "gender": "man",
       "review": "Generated image reviewed for full head framing, facial structure and consistency with the painted atlas style; previous v1 preserved."
+    },
+    {
+      "asset_id": "portrait/zanzibar",
+      "revision": 3,
+      "study_age": 30,
+      "review": "Edit inspected: substantially younger face, black hair and beard, original facial proportions, clothing and painted lighting preserved; prior revisions untouched."
     }
   ]
 }

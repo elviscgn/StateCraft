@@ -15,10 +15,10 @@
       ],
       "asset_id": "portrait/zanzibar",
       "canonical_officeholder": false,
-      "age": 54,
+      "age": 30,
       "gender": "man",
-      "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for Zanzibar in StateCraft, a geopolitical strategy game on a fictional political Earth. Industrial atlas art direction matching the existing country portraits: refined restrained editorial oil/gouache portrait, believable anatomy, subtle visible brushwork, natural skin texture and age lines. Soft warm upper-left window light, muted graphite and umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair inside frame with comfortable headroom, eye-level view and gaze near the viewer. Subject: an original fictional Black East African man from coastal Zanzibar, age 54, deep warm brown skin, a broad angular face, strong rounded nose, close-cropped natural black hair with grey at the temples, a neatly trimmed short salt-and-pepper beard, warm dark brown eyes and a restrained confident half-smile. Wears a refined dark navy linen civilian jacket over an ivory open-collar shirt. A believable individual with modest facial asymmetry and a composed presidential presence. No resemblance to any real politician or public figure. No flags, insignia, medals, logos, text, watermark, props, elaborate costume, glamour retouching or scenery.",
-      "current_revision": 2
+      "prompt": "Use case: identity-preserve portrait edit. Edit the attached original fictional Zanzibar man's portrait. Make this same man dramatically younger: approximately 30 years old, clearly a young adult rather than middle-aged. Keep his Black coastal East African identity, deep warm-brown skin tone, recognisable underlying facial proportions, dark brown eyes, broad nose and confident restrained half-smile. Give him a fuller close-cropped natural black hairline with NO grey, a neat short black beard with NO grey, youthful facial fullness and substantially fewer forehead, eye and cheek lines. Preserve realistic natural skin texture rather than airbrushed beauty retouching. Keep the same navy linen jacket, ivory open-collar shirt, pose, eye-level 4:5 bust framing, warm upper-left light, graphite/umber studio backdrop and refined painted oil/gouache style. Preserve comfortable headroom and visible shoulders. Only age-related appearance should change. No text, logos, flags, medals, props or resemblance to a real public figure.",
+      "current_revision": 3
     },
     {
       "id": "swahilia",

@@ -79,3 +79,11 @@ The owner requested a Black male Zanzibar portrait. The current manifest binding
 now selects `portraits/zanzibar-v2.png`, with an original fictional 54-year-old man.
 The female v1 study remains unchanged in source/display files and in the manifest
 record’s `previous_revisions`. The portrait archive includes both revisions.
+
+## Zanzibar revision 3
+
+At the owner’s request, the current Zanzibar study is around 30 years old.
+`portraits/zanzibar-v3.png` is an image_gen edit of v2, preserving the man’s identity,
+clothing, pose and painted treatment while making the face and hair younger.
+The manifest records the exact edit prompt and input hash; v1 and v2 remain intact
+in `previous_revisions` and the portrait archive.
