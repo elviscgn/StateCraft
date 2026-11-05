@@ -565,6 +565,10 @@ pub fn apply_intents(
                 if !local {
                     navigation.summary_hidden = false;
                 } else {
+                    if navigation.screen == Some(crate::navigation::Screen::Provinces) {
+                        // The province panel stays available without covering the destination.
+                        navigation.peek = true;
+                    }
                     // Visiting another country changes only the visual ground frame.
                     // Build, trade and military commands still belong to world.player().
                     let visited = game.inspected_country();
