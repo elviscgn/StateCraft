@@ -22,17 +22,34 @@ impl Material for OceanMaterial {
     }
 }
 #[derive(Resource)]
-pub struct OceanSurface(pub Handle<OceanMaterial>);
+pub struct OceanSurface(pub Handle<OceanMaterial>, pub Handle<RiverMaterial>);
+
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct RiverMaterial {
+    #[uniform(0)]
+    pub params: Vec4,
+}
+impl Material for RiverMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://statecraft/river.wesl".into()
+    }
+}
 pub struct OceanPlugin;
 impl Plugin for OceanPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "ocean.wesl");
+        embedded_asset!(app, "river.wesl");
+        app.add_plugins(MaterialPlugin::<RiverMaterial>::default());
         app.add_plugins(MaterialPlugin::<OceanMaterial>::default());
         let handle = app
             .world_mut()
             .resource_mut::<Assets<OceanMaterial>>()
             .add(OceanMaterial { params: Vec4::ZERO });
-        app.insert_resource(OceanSurface(handle));
+        let river = app
+            .world_mut()
+            .resource_mut::<Assets<RiverMaterial>>()
+            .add(RiverMaterial { params: Vec4::ZERO });
+        app.insert_resource(OceanSurface(handle, river));
     }
 }
 pub fn animate(
@@ -40,9 +57,13 @@ pub fn animate(
     game: Res<crate::runtime::Game>,
     surface: Res<OceanSurface>,
     mut materials: ResMut<Assets<OceanMaterial>>,
+    mut rivers: ResMut<Assets<RiverMaterial>>,
 ) {
     if !game.detail {
         return;
+    }
+    if let Some(mut material) = rivers.get_mut(&surface.1) {
+        material.params.x = time.elapsed_secs();
     }
     if let Some(mut material) = materials.get_mut(&surface.0) {
         material.params.x = time.elapsed_secs();

@@ -455,8 +455,7 @@ impl Bake {
             };
         // Rivers first, then roads, so a road crossing a river reads as a bridge.
         for (a, b, width) in &self.rivers {
-            paint(*a, *b, width * 1.35, [0.13, 0.27, 0.34], 0.85, &mut data);
-            paint(*a, *b, *width, [0.22, 0.45, 0.55], 0.95, &mut data);
+            paint(*a, *b, width * 1.12, [0.24, 0.29, 0.22], 0.45, &mut data);
         }
         let (chain, mips) = crate::region::mip_chain(data, w, h);
         let mut image = Image::new(

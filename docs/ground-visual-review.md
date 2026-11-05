@@ -190,3 +190,21 @@ The generated city remains a stylised, bounded street-plan abstraction.
 The neighbouring country names/flags now have fixed national-frame anchors, as
 requested, so scrolling cannot shift the anchor to a different visible land patch.
 Formatting, workspace tests, clippy and the debug bundle passed.
+
+### Continuous river rendering (2026-11-05)
+
+Replaced separately stamped blue river segments with one batched water ribbon. Shared
+endpoint tangents and four Hermite subdivisions per drainage edge smooth bends;
+tributary starts taper. An embedded river shader animates subtle downstream ripples
+using upstream distance. The existing deterministic presentation drainage graph and
+simulation rules are unchanged. Banks retain a subdued baked tint. This is surface
+animation, not simulated fluid: mouths, junctions and terrain incision still need
+more work, and the low-resolution drainage layout remains visible in some bends.
+
+Inspected Sahelia and Hindustan wide captures, then final Sahelia wide and close views:
+`artifacts/local/world-fix/river-sahelia-final.png` and `river-close-final.png`.
+Before: `artifacts/local/current-state/ground-sahelia.png`.
+Formatting, locked workspace tests/clippy, debug bundle and native launch passed.
+The initial concurrent smoke failed the construction-button assertion; rerunning
+alone with the app focused passed `STATECRAFT_SMOKE_OK day=5 checksum=3943df352b24701f`.
+No performance claim is inferred from these short captures.

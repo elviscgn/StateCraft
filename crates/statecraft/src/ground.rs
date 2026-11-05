@@ -1030,6 +1030,73 @@ fn terrain(
         crate::ocean::Water,
         bevy::light::NotShadowCaster,
     ));
+    // A single joined ribbon: shared endpoint tangents prevent seams and round cell caps.
+    let key = |p: Vec2| (p.x.to_bits(), p.y.to_bits());
+    let mut nodes = BTreeMap::<(u32, u32), (Vec2, f32, f32)>::new();
+    for &(a, b, width) in &land.water {
+        let direction = (b - a).normalize_or_zero();
+        for p in [a, b] {
+            let node = nodes.entry(key(p)).or_default();
+            node.0 += direction;
+            node.1 = node.1.max(width);
+        }
+        let downstream = nodes.get(&key(b)).map_or(0., |n| n.2);
+        nodes.entry(key(a)).or_default().2 = downstream + a.distance(b);
+    }
+    let downstream_nodes: BTreeSet<_> = land.water.iter().map(|(_, b, _)| key(*b)).collect();
+    for (k, node) in &mut nodes {
+        if !downstream_nodes.contains(k) {
+            node.1 = 0.002; // Tributaries begin as narrow springs, never square blue ends.
+        }
+    }
+    let mut channel = Batch::default();
+    let mut river_uv = Vec::new();
+    for &(a, b, _) in &land.water {
+        let na = nodes[&key(a)];
+        let nb = nodes[&key(b)];
+        let length = a.distance(b);
+        let ta = na.0.normalize_or_zero() * length;
+        let tb = nb.0.normalize_or_zero() * length;
+        let edge = |t: f32, side: f32| {
+            let t2 = t * t;
+            let t3 = t2 * t;
+            let centre = a * (2. * t3 - 3. * t2 + 1.)
+                + ta * (t3 - 2. * t2 + t)
+                + b * (-2. * t3 + 3. * t2)
+                + tb * (t3 - t2);
+            let tangent = (a * (6. * t2 - 6. * t)
+                + ta * (3. * t2 - 4. * t + 1.)
+                + b * (-6. * t2 + 6. * t)
+                + tb * (3. * t2 - 2. * t))
+                .normalize_or_zero();
+            let width = na.1 + (nb.1 - na.1) * t;
+            let q = centre + Vec2::new(-tangent.y, tangent.x) * width * side;
+            Vec3::new(q.x, land.height(q) + 0.004, q.y)
+        };
+        for step in 0..4 {
+            let t0 = step as f32 / 4.;
+            let t1 = (step + 1) as f32 / 4.;
+            let q = [edge(t0, -1.), edge(t0, 1.), edge(t1, 1.), edge(t1, -1.)];
+            let da = na.2 + (nb.2 - na.2) * t0;
+            let db = na.2 + (nb.2 - na.2) * t1;
+            channel.triangle([q[0], q[1], q[2]], Color::WHITE);
+            channel.triangle([q[0], q[2], q[3]], Color::WHITE);
+            river_uv.extend([[0., da], [1., da], [1., db], [0., da], [1., db], [0., db]]);
+        }
+    }
+    if !river_uv.is_empty() {
+        parent.spawn((
+            Mesh3d(
+                meshes.add(
+                    channel
+                        .mesh()
+                        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, river_uv),
+                ),
+            ),
+            MeshMaterial3d(ocean.1.clone()),
+            bevy::light::NotShadowCaster,
+        ));
+    }
     // Land: the smooth coastline polygons textured from one baked surface image.
     if !land.islands.is_empty() {
         let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
