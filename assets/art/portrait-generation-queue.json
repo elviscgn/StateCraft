@@ -584,5 +584,30 @@
         "redistributed": false
       }
     ]
+  },
+  {
+    "id": "zanzibar",
+    "country_name": "Zanzibar",
+    "country_flag": "zanzibar",
+    "region": "Africa",
+    "map_label": [
+      39.369999999999976,
+      -6.1200000000000045
+    ],
+    "asset_id": "portrait/zanzibar",
+    "canonical_officeholder": false,
+    "age": 25,
+    "gender": "man",
+    "prompt": "Use case: precise-object-edit, fictional portrait facial-proportion refinement. Edit the attached painted portrait of the original fictional 25-year-old Zanzibar man. Make his FACE noticeably slimmer and leaner: reduce the fullness and width of both cheeks, taper the lower face more toward the chin, define the cheekbones and jawline, and make the neck slightly more slender so the proportions remain natural. Aim for a lean youthful oval/angular face, not a broad round face. Keep him healthy and 25 years old: no gaunt hollows, ageing, exaggerated sharpness or unrealistic beauty retouching. Preserve the same recognisable fictional identity, eyes, nose, lips, expression, rich warm medium-brown skin tone, completely clean-shaven face with no moustache/stubble, forward-swept short locs with faded sides and subtle honey-brown tips, navy linen jacket and ivory open-collar shirt. Preserve the exact near-frontal pose, 4:5 head-and-shoulders composition, warm upper-left light, umber/graphite backdrop and restrained oil/gouache painting style. Keep the hair/head fully inside the frame. Change only facial/neck fullness and proportions; do not change the hairstyle, complexion, clothes, age, background or introduce any text, logos or accessories.",
+    "current_revision": 5,
+    "revision": 5,
+    "request": "Owner-requested slimmer face",
+    "input_images": [
+      {
+        "role": "edit target",
+        "path": "source/zanzibar-v4.png",
+        "sha256": "33f1e273890867f8f105674939c63c181ed4833fba0293d5e07ad7a3c0d97bf5"
+      }
+    ]
   }
 ]

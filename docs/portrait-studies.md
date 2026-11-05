@@ -98,3 +98,9 @@ youthful appearance; its face, clothing, tattoo and earring were not copied.
 The exact edit prompt and both input hashes are recorded in the manifest. The
 reference photograph is not redistributed. All earlier generated revisions remain
 unchanged in source/display files and the portrait archive.
+
+## Zanzibar revision 5
+
+The owner requested a slimmer face. `portraits/zanzibar-v5.png` is now selected:
+cheeks and jaw are tapered while age 25, complexion, clean-shaven face, locs,
+wardrobe and painted treatment are retained. V1–v4 are preserved unchanged.
