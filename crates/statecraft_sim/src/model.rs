@@ -210,6 +210,12 @@ pub struct CountryReport {
     pub dividends: Money,
     pub public_transfers: Money,
     pub equity: Money,
+    /// Public education, healthcare and governance spending (part of the disbursement).
+    #[serde(default)]
+    pub public_services: Money,
+    /// Of `public_services`, the share diverted as rents by corruption.
+    #[serde(default)]
+    pub diverted: Money,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,6 +235,10 @@ pub struct Country {
     pub trade_open: bool,
     pub ai: bool,
     pub report: CountryReport,
+    /// Skills, health and institutions built by public services. Legacy saves load
+    /// neutral and inactive, so their rules are unchanged.
+    #[serde(default)]
+    pub society: crate::Society,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -557,6 +567,13 @@ pub enum Command {
     SetTrade {
         actor: CountryId,
         open: bool,
+    },
+    /// Permille shares of the daily public disbursement for each service.
+    SetPublicServices {
+        actor: CountryId,
+        education: u16,
+        healthcare: u16,
+        governance: u16,
     },
 }
 

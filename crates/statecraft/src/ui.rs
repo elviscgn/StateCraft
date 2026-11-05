@@ -2104,6 +2104,10 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                 ..default()
             })
             .with_children(|right| {
+                if tab == 1 {
+                    public_services(right, w, c);
+                    return;
+                }
                 section(right, "Trade and goods", None);
                 ledger(
                     right,
@@ -2146,6 +2150,99 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                 );
             });
         });
+}
+/// Public services and the productivity they build. The led nation can move each
+/// service's share of the daily disbursement in 5% steps; others are read-only.
+fn public_services(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::Country) {
+    let s = &c.society;
+    let unit = &c.currency;
+    section(
+        parent,
+        "Public services",
+        Some("share of daily disbursement".into()),
+    );
+    if !s.active {
+        label(
+            parent,
+            "Public services are not modelled in this world.",
+            13.,
+            MUTED,
+        );
+        return;
+    }
+    let mine = c.id == w.player();
+    let pct = |ppm: u32| format!("{}%", ppm / 10_000);
+    for (index, (name, share, stock, built)) in [
+        ("Education", s.education, s.skills, "Skills"),
+        ("Healthcare", s.healthcare, s.health, "Health"),
+        ("Governance", s.governance, s.institutions, "Institutions"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        parent
+            .spawn((
+                Node {
+                    width: percent(100),
+                    min_height: px(40),
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    border: UiRect::bottom(px(1)),
+                    ..default()
+                },
+                BorderColor::all(LINE),
+            ))
+            .with_children(|row| {
+                row.spawn(Node {
+                    flex_grow: 1.,
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .with_children(|t| {
+                    label(t, name, 13., INK2);
+                    label(t, format!("{built} {}", pct(stock)), 11., MUTED);
+                });
+                if mine {
+                    button(row, "−", Action::Services(index as u8, -50), px(28), None);
+                }
+                bold(row, format!("{}%", share / 10), 14., INK);
+                if mine {
+                    button(row, "+", Action::Services(index as u8, 50), px(28), None);
+                }
+            });
+    }
+    ledger(
+        parent,
+        "Services paid",
+        format!("{} {unit} / day", number(c.report.public_services)),
+        INK,
+    );
+    ledger(
+        parent,
+        "Diverted by corruption",
+        format!("{} {unit} / day", number(c.report.diverted)),
+        if c.report.diverted > 0 { WARM } else { INK },
+    );
+    section(parent, "Productivity", None);
+    ledger(
+        parent,
+        "Labour productivity",
+        format!("{}%", s.labour_permille() / 10),
+        INK,
+    );
+    ledger(
+        parent,
+        "Plant capacity",
+        format!("{}%", s.capacity_permille() / 10),
+        INK,
+    );
+    ledger(parent, "Corruption", pct(s.corruption_ppm()), INK);
+    label(
+        parent,
+        "Skills and health cut the workers each batch needs; institutions set the batches each level runs. Stocks build over years and decay without funding.",
+        12.,
+        MUTED,
+    );
 }
 fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
     let p = &w.provinces[game.selected.0 as usize];

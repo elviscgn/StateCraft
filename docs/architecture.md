@@ -102,6 +102,9 @@ up to a quarter of savings per day when enterprise cash falls below a buffer bas
 on five days of installed wages and two days of food imports. Government transfers
 disburse 1/60 of held treasury cash per day to households, rather than minting income
 or letting every tax receipt disappear into an indefinitely growing idle balance.
+Policy shares of that disbursement pay for education, healthcare and governance
+(still household income), building skills, health and institutions that set workers
+per batch and batches per level (`society.rs`, see `world-development.md`).
 
 These are explicit initial budget rules, not a model of wages, banks, social
 services or private company balance sheets. **Total world money is conserved**

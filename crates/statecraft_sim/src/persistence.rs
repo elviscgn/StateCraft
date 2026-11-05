@@ -63,6 +63,15 @@ pub fn validate(world: &World) -> Result<(), String> {
         {
             return fail("country ID, name, currency, accounts or stocks");
         }
+        let soc = &c.society;
+        if [soc.skills, soc.health, soc.institutions]
+            .iter()
+            .any(|v| *v > crate::society::PPM)
+            || u32::from(soc.education) + u32::from(soc.healthcare) + u32::from(soc.governance)
+                > 1_000
+        {
+            return fail("public service stocks or shares");
+        }
         let r = &c.report;
         if ![
             r.wages,
@@ -140,7 +149,8 @@ pub fn validate(world: &World) -> Result<(), String> {
         if p.last_batches
             .iter()
             .zip(p.industries)
-            .any(|(b, l)| *b > u32::from(l) * 4)
+            // Strong institutions run up to 130% of the prototype's four batches.
+            .any(|(b, l)| *b > crate::society::batches_for(l, 1_300))
         {
             return fail("production report");
         }

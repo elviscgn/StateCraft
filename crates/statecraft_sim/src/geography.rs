@@ -117,6 +117,7 @@ pub fn earth_world() -> World {
             trade_open: true,
             ai: i != 0,
             report: CountryReport::default(),
+            society: Society::default(),
         })
         .collect();
     w.provinces = catalog
@@ -172,6 +173,11 @@ pub fn earth_world() -> World {
         }
     }
     crate::development::establish(&mut w);
+    // Productivity starts from each country's development tier, then follows funding.
+    for c in &mut w.countries {
+        let tier = crate::development::profile(&c.name).map_or(2, |p| p.tier());
+        c.society = Society::for_tier(tier);
+    }
     w.routes.clear();
     // A bounded initial corridor graph; this is still the existing paid trade model,
     // not a port network or an entitlement to international trade.

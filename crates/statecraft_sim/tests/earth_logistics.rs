@@ -304,9 +304,15 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     sim.dispatch_local(actor, steel, tools, Good::Steel, 10)
         .unwrap();
     sim.advance(route.travel_days);
+    // One level runs as many batches as Congo's institutions sustain (fewer than the
+    // prototype's four at tier 0).
+    let capacity = sim.world.countries[actor.0 as usize]
+        .society
+        .capacity_permille();
+    assert!(capacity < 1_000);
     assert_eq!(
         sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
-        4
+        statecraft_sim::society::batches_for(1, capacity)
     );
     sim.command(Command::UpgradeLocalLink { actor, link })
         .unwrap();

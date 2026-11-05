@@ -148,5 +148,6 @@ fn simulated_output_ranks_like_the_gdp_targets() {
     let n = a.len() as f64;
     let d2: f64 = a.iter().zip(&b).map(|(x, y)| (x - y) * (x - y)).sum();
     let rho = 1. - 6. * d2 / (n * (n * n - 1.));
+    eprintln!("value added vs GDP target rank correlation {rho:.3}");
     assert!(rho > 0.8, "rank correlation {rho:.3}");
 }

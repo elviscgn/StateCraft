@@ -26,3 +26,6 @@ pub mod campaign_logistics;
 pub mod rankings;
 
 pub mod development;
+
+pub mod society;
+pub use society::Society;

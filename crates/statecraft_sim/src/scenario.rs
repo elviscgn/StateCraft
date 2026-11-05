@@ -22,6 +22,7 @@ pub fn small_world() -> World {
         trade_open: true,
         ai: i != 0,
         report: CountryReport::default(),
+        society: Society::default(),
     })
     .collect();
     // Adjacent polygons share exact border coordinates. Coastline leaves wide ocean margins.
