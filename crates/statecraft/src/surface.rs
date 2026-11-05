@@ -323,11 +323,20 @@ pub(crate) fn roads(land: &Land) -> Vec<Vec<Vec2>> {
         let mut best = (f32::MAX, 0, 0);
         for (i, a) in towns.iter().enumerate().filter(|(i, _)| joined[*i]) {
             for (j, b) in towns.iter().enumerate().filter(|(j, _)| !joined[*j]) {
+                if a.owner != b.owner {
+                    continue;
+                }
                 let d = a.centre.distance(b.centre);
                 if d < best.0 {
                     best = (d, i, j);
                 }
             }
+        }
+        if best.0 == f32::MAX {
+            if let Some(next) = joined.iter().position(|v| !*v) {
+                joined[next] = true;
+            }
+            continue;
         }
         joined[best.2] = true;
         let (a, b) = (towns[best.1].centre, towns[best.2].centre);
@@ -338,7 +347,11 @@ pub(crate) fn roads(land: &Land) -> Vec<Vec<Vec2>> {
             let t = k as f32 / count as f32;
             let sway = (noise(a.lerp(b, t) * 1.4) - 0.5) * 0.5 * (t * (1. - t) * 4.).min(1.);
             let p = a.lerp(b, t) + side * sway;
-            if land.land_at(p).is_some() {
+            if land.land_at(p).is_some_and(|id| {
+                towns
+                    .iter()
+                    .any(|town| town.province == id && town.owner == towns[best.1].owner)
+            }) {
                 line.push(p);
             } else {
                 // A sea crossing ends a road, rather than joining its last dry

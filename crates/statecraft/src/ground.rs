@@ -20,11 +20,16 @@ pub struct Town {
     pub population: u32,
     pub development: u16,
     pub capital: bool,
+    pub owner: CountryId,
 }
 impl Town {
     /// Radius of the built-up area, matching the street layout.
     pub fn reach(&self) -> f32 {
-        crate::towns::radius(if self.capital { 420 } else { self.count }) as f32
+        crate::towns::radius(if self.capital {
+            (self.count * 3 / 2).clamp(36, 320)
+        } else {
+            self.count
+        }) as f32
             * crate::towns::CELL
             + 0.12
     }
@@ -248,6 +253,7 @@ impl Land {
                 Town {
                     centre: land.nearest(Vec2::new(at.x, at.z), s.province, 0.3),
                     province: s.province,
+                    owner: w.provinces[s.province.0 as usize].owner,
                     capital: w
                         .settlements
                         .iter()
@@ -1400,7 +1406,7 @@ fn district_scenery(
 fn scenery(
     parent: &mut ChildSpawnerCommands,
     land: &Land,
-    _models: &Models,
+    models: &Models,
     materials: &mut Assets<StandardMaterial>,
     meshes: &mut Assets<Mesh>,
     material: &Handle<StandardMaterial>,
@@ -1553,25 +1559,79 @@ fn scenery(
             streets.triangle([v[0], v[1], v[2]], paving);
             streets.triangle([v[0], v[2], v[3]], paving);
             let h = land.height(c) + 0.01;
-            streets.cuboid(
-                c - Vec2::X * 0.026,
-                c + Vec2::X * 0.026,
-                0.052,
-                h,
-                h + 0.09,
-                Color::srgb_u8(154, 131, 100),
-                Color::srgb_u8(210, 196, 164),
-            );
-            streets.cuboid(
-                c - Vec2::X * 0.012,
-                c + Vec2::X * 0.012,
-                0.024,
-                h + 0.09,
-                h + 0.21,
-                Color::srgb_u8(115, 105, 88),
-                Color::srgb_u8(210, 196, 164),
+            models.get("shop-a").spawn(
+                parent,
+                Transform::from_xyz(c.x, h, c.y).with_scale(Vec3::splat(0.075)),
             );
         }
+    }
+    // Cosmetic coastal terminals: existing country trade remains authoritative.
+    for town in land.towns.iter().filter(|t| t.capital) {
+        let shore = land
+            .coast
+            .iter()
+            .map(|(a, b)| ((*a + *b) * 0.5, (*b - *a).normalize_or_zero()))
+            .filter(|(c, _)| c.distance(town.centre) < town.reach() * 3.)
+            .min_by(|(a, _), (b, _)| {
+                a.distance_squared(town.centre)
+                    .total_cmp(&b.distance_squared(town.centre))
+            });
+        let Some((c, along)) = shore else {
+            continue;
+        };
+        let normal = along.perp();
+        let inland = if land.land_at(c + normal * 0.04).is_some() {
+            normal
+        } else {
+            -normal
+        };
+        let back = c + inland * 0.09;
+        if land.land_at(back) != Some(town.province) {
+            continue;
+        }
+        let deck = GROUND + 0.015;
+        streets.cuboid(
+            c - along * 0.15,
+            c + along * 0.15,
+            0.065,
+            deck - 0.025,
+            deck,
+            Color::srgb_u8(153, 143, 119),
+            Color::srgb_u8(109, 105, 93),
+        );
+        streets.cuboid(
+            c + inland * 0.025,
+            c - inland * 0.20,
+            0.055,
+            deck - 0.018,
+            deck,
+            Color::srgb_u8(132, 104, 73),
+            Color::srgb_u8(91, 75, 57),
+        );
+        for k in 0..4 {
+            let p = c - inland * (k as f32 * 0.055);
+            streets.cuboid(
+                p - along * 0.028,
+                p - along * 0.020,
+                0.008,
+                -0.13,
+                deck + 0.012,
+                Color::srgb_u8(91, 75, 57),
+                Color::srgb_u8(91, 75, 57),
+            );
+        }
+        models.get("shop-b").spawn(
+            parent,
+            Transform::from_xyz(back.x, land.height(back), back.y).with_scale(Vec3::splat(0.055)),
+        );
+        streets.line_on(
+            land,
+            town.centre,
+            back,
+            0.022,
+            0.014,
+            Color::srgb_u8(159, 143, 116),
+        );
     }
     // Timber bridges where a road crosses a river: deck, side rails and posts.
     for bridge in &land.bridges {

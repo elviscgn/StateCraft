@@ -150,7 +150,11 @@ pub struct District {
 const STEPS: [IVec2; 4] = [IVec2::X, IVec2::Y, IVec2::NEG_X, IVec2::NEG_Y];
 fn district(land: &Land, town: &crate::ground::Town) -> District {
     use std::collections::{BTreeSet, VecDeque};
-    let r = radius(if town.capital { 420 } else { town.count });
+    let r = radius(if town.capital {
+        (town.count * 3 / 2).clamp(36, 320)
+    } else {
+        town.count
+    });
     let seed = i32::from(town.province.0);
     // Main streets follow the local contour; steep cross-slope lots are left open.
     let e = 0.16;
@@ -251,7 +255,11 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
     let mut lots = Vec::new();
     for (i, (_, cell, front)) in cells
         .into_iter()
-        .take(if town.capital { 420 } else { town.count })
+        .take(if town.capital {
+            (town.count * 3 / 2).clamp(36, 320)
+        } else {
+            town.count
+        })
         .enumerate()
     {
         let entrance = world(cell + front);
@@ -286,9 +294,7 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
                 "urban-building-skyscraper-c",
                 "urban-building-n",
             ][i % 3]
-        } else if (core || at.distance(town.centre) < CELL * 5.) && town.capital
-            || core && town.population >= 2_000
-        {
+        } else if core && town.population >= 2_000 {
             [
                 "urban-building-d",
                 "urban-building-f",
