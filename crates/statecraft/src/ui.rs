@@ -1041,7 +1041,7 @@ pub fn setup(
         ))
         .with_children(|panel| {
             bold(panel, "WORLD RESOURCES", 15., INK);
-            label(panel, "Filter the mapped geological sites", 12., MUTED);
+            label(panel, "Tint provinces by mapped geology", 12., MUTED);
             panel
                 .spawn(Node {
                     width: percent(100),
@@ -1086,10 +1086,21 @@ pub fn setup(
                         }
                     }
                 });
-            label(panel, "Select a coloured marker to inspect a deposit.", 12., INK2);
             label(
                 panel,
-                "Estimated resources, not operating mines. Map is not exhaustive.",
+                "Click a coloured province for its resources. Zoom in to see individual deposit markers.",
+                12.,
+                INK2,
+            );
+            label(
+                panel,
+                "Stronger colour = more estimated material relative to other provinces with the same resource.",
+                11.,
+                MUTED,
+            );
+            label(
+                panel,
+                "Uncoloured areas have no mapped sites, not necessarily zero minerals. Reserves are gameplay estimates.",
                 11.,
                 MUTED,
             );
@@ -2989,6 +3000,29 @@ fn world_summary(
         },
     );
     label(parent, format!("Inspecting {}", p.name), 12., INK2);
+    let resources = crate::earth::province_resource_totals(w, p.id);
+    section(parent, "Mapped resources", None);
+    if resources.is_empty() {
+        label(parent, "No geological sites mapped in this province yet.", 12., MUTED);
+    } else {
+        for (kind, amount) in resources.iter().take(5) {
+            ledger(
+                parent,
+                crate::earth::resource_name(*kind),
+                format!("{} units", number(*amount as i64)),
+                INK,
+            );
+        }
+        if resources.len() > 5 {
+            label(
+                parent,
+                format!("And {} other mapped resources", resources.len() - 5),
+                12.,
+                MUTED,
+            );
+        }
+        label(parent, "Gameplay estimates, not verified reserves.", 11., MUTED);
+    }
     if let Some(site) = game.selected_deposit.and_then(|index| w.deposits.get(index)) {
         section(parent, "Geological site", None);
         bold(parent, &site.name, 15., ACCENT);
