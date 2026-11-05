@@ -693,6 +693,10 @@ pub fn control(
                     rig.shown.max(0.1),
                     style.resource_filter,
                 )
+                // Only the picked province's markers are drawn, so only they can be hit.
+                .filter(|&i| {
+                    game.province_picked && game.sim.world.deposits[i].province == game.selected
+                })
             } else {
                 None
             };
@@ -700,7 +704,7 @@ pub fn control(
                 intents.0.push(Action::SelectDeposit(index));
                 redraw.write(bevy::window::RequestRedraw);
             } else if let Some(id) = selected {
-                intents.0.push(Action::Select(id));
+                intents.0.push(Action::MapPick(id));
                 redraw.write(bevy::window::RequestRedraw);
             }
         }

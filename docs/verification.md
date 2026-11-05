@@ -1,5 +1,73 @@
 # Verification record
 
+## Reserve-based endowment for all resources — 5 November 2026
+
+- All MCS commodities are now sized by country reserves, or 20 years of output where
+  that is larger or no reserve is published. Silica stays on output because it has
+  no reserve data. Fuels and uranium use authored reserve shares.
+- `assets/world/african-deposits.json` adds 111 hand-checked African mines and districts as
+  locations. The importer asserts each one is inside its Natural Earth country; this
+  caught a wrong-sign longitude for Simandou and three offshore points.
+- Rebuilt catalogue: 2,283 sites.
+- Provinces with at least one site:
+
+  | Nation | Before | After |
+  |---|---|---|
+  | Congo | 10 of 44 | 23 of 44 |
+  | Sahelia | 32 of 138 | 41 of 138 |
+  | Nubia | 7 of 63 | 14 of 63 |
+  | Laurentia | 44 of 48 | 42 of 48 |
+
+- Africa's share now includes phosphate 81%, cobalt 60%, manganese 38% and bauxite
+  27%, but iron only 3% and coal 1%.
+- Tests now check the new leaders (coal: Laurentia; phosphate: Maghreb; bauxite:
+  Sahelia; manganese: Azania), at least 80 hand-checked sites, and at least 20
+  Congo provinces with sites.
+- `cargo fmt --check`, `cargo test --workspace --locked` and `cargo clippy` passed.
+  `--earth-smoke` gave `22b5abced2a19072`, and `--earth-economy-smoke` gave
+  `e4a9ff2c5b53ab03` with the Congo corridor intact. In one combined run the earth
+  smoke printed nothing; a rerun on its own passed.
+- A Resources capture shows most of Congo, East Africa, the Sahel and southern
+  Africa coloured.
+
+## African rare earths by geological resource — 5 November 2026
+
+- `scripts/import-resources.py` rebuilt `resource-sites.json` with 1,978 sites. Rare
+  earths now use MCS reserves, or 20 years of output where no reserve is published,
+  plus 16 named African deposits sized by their published resources. The basis
+  totals 108.8 Mt TREO, of which 18.5 Mt is the named African deposits.
+- The importer asserts each named deposit is inside its stated Natural Earth country
+  and inside a game province. Ampasindava had to move onshore to 48.15 E, 13.90 S.
+- `cargo test --workspace --locked` passed. The new
+  `african_rare_earths_follow_published_geological_resources` test checks all 12
+  requested deposits, ordering and size ratios by contained oxide, the
+  Proven/Surveyed/Reported states, grade and difficulty differences, Africa's share
+  between 12% and 25%, and Eastasia's lead. `cargo clippy` and `cargo fmt --check`
+  were clean.
+- `--earth-smoke` gave checksum `1055cc4583f1426a`. `--earth-economy-smoke` gave
+  `528cb07efb7dae76` with the Congo corridor intact. Both checksums changed because
+  the catalogue changed.
+- A Resources capture shows battery-family provinces in Tanzania, Malawi, Angola and
+  South Africa. Nubia, Congo and the Sahel still look sparse. That is the MRDS
+  location bias in the other commodities, which this change does not address.
+## Map selection and Ground labels — 5 November 2026
+
+- World map clicks pick in two steps: the first click in a country chooses the
+  country (outline and country resource totals); a second click inside it picks the
+  province (white outline, province totals, its deposit markers). Province lists,
+  Tab and Ground clicks pick a province directly.
+- Resources mode no longer draws every deposit marker when zoomed in. Markers are
+  drawn and clickable only for the picked province; the province tint is the overview.
+- Ground province labels follow the country being shown. Before this, viewing a
+  foreign country placed the player's province labels at the frame centre.
+- A selection change rebuilds only the selection outline, not every world border.
+- fmt, strict Clippy and workspace tests passed. Native `--earth-smoke`:
+  `checksum=70942c6ae2aa1688`, the same on the previous commit; the earlier
+  `e4a97…` record below came from an intermediate build. `--earth-economy-smoke`:
+  `checksum=f9e83d7b162903bf Congo=0,1,0,4 Zanzibar_import=1t_Tools`.
+- Inspected still captures: Eastasia Ground, Swahilia Resources (country level).
+  Not inspected: an interactive second click, frame time during selection.
+
 ## Admin-1 province borders — 5 November 2026
 
 Replaced the 8-degree grid (609 provinces) with 1,418 Natural Earth admin-1 provinces.

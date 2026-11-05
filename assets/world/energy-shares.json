@@ -1,0 +1,1708 @@
+{
+ "note": "Authored for StateCraft. APPROXIMATE country shares of world proven reserves (oil, gas, coal; around 2020-2023, from widely published figures such as the EI Statistical Review and EIA) and of identified recoverable uranium resources below USD 130/kgU (OECD-NEA/IAEA Red Book 2022), NOT copied from a dataset. Reserves, not output, so unmined endowment counts. Countries use Natural Earth ADMIN names. Basins are approximate locations of major fields and districts; offshore fields sit on the nearest coast. Weight splits a country's share between its basins. Countries below about 0.05% are omitted.",
+ "CrudeOil": {
+  "Venezuela": [
+   17.5,
+   [
+    [
+     "Orinoco Belt",
+     -64.0,
+     8.7,
+     2
+    ],
+    [
+     "Lake Maracaibo",
+     -71.6,
+     10.4,
+     1
+    ]
+   ]
+  ],
+  "Saudi Arabia": [
+   17.2,
+   [
+    [
+     "Ghawar",
+     49.3,
+     25.5,
+     3
+    ],
+    [
+     "Safaniya coast",
+     48.7,
+     28.0,
+     1
+    ]
+   ]
+  ],
+  "Canada": [
+   9.7,
+   [
+    [
+     "Athabasca oil sands",
+     -111.4,
+     57.3,
+     4
+    ],
+    [
+     "Williston Basin",
+     -103.8,
+     49.7,
+     0.8
+    ],
+    [
+     "Grand Banks coast",
+     -52.9,
+     47.5,
+     0.4
+    ]
+   ]
+  ],
+  "Iran": [
+   9.1,
+   [
+    [
+     "Khuzestan fields",
+     48.65,
+     31.1,
+     1
+    ]
+   ]
+  ],
+  "Iraq": [
+   8.4,
+   [
+    [
+     "Rumaila",
+     47.4,
+     30.4,
+     3
+    ],
+    [
+     "Kirkuk",
+     44.4,
+     35.5,
+     1
+    ]
+   ]
+  ],
+  "Russia": [
+   6.2,
+   [
+    [
+     "West Siberian Basin",
+     76.3,
+     61.5,
+     5
+    ],
+    [
+     "Volga-Ural",
+     52.3,
+     54.9,
+     2
+    ],
+    [
+     "Timan-Pechora",
+     57.0,
+     67.0,
+     0.7
+    ],
+    [
+     "Vankor",
+     83.5,
+     67.8,
+     0.6
+    ],
+    [
+     "Sakhalin",
+     143.0,
+     50.5,
+     0.4
+    ]
+   ]
+  ],
+  "Kuwait": [
+   5.9,
+   [
+    [
+     "Burgan",
+     47.95,
+     28.95,
+     1
+    ]
+   ]
+  ],
+  "United Arab Emirates": [
+   5.6,
+   [
+    [
+     "Abu Dhabi fields",
+     54.0,
+     23.6,
+     1
+    ]
+   ]
+  ],
+  "United States of America": [
+   3.5,
+   [
+    [
+     "Permian Basin",
+     -103.1,
+     31.4,
+     5
+    ],
+    [
+     "Bakken",
+     -102.8,
+     47.9,
+     1.5
+    ],
+    [
+     "Eagle Ford",
+     -98.5,
+     28.5,
+     1.5
+    ],
+    [
+     "Gulf of Mexico coast",
+     -91.5,
+     29.8,
+     2
+    ],
+    [
+     "North Slope",
+     -149.0,
+     70.2,
+     0.6
+    ]
+   ]
+  ],
+  "Libya": [
+   2.8,
+   [
+    [
+     "Sirte Basin",
+     19.5,
+     29.5,
+     1
+    ],
+    [
+     "Murzuq Basin",
+     12.5,
+     26.0,
+     0.4
+    ]
+   ]
+  ],
+  "Nigeria": [
+   2.1,
+   [
+    [
+     "Niger Delta",
+     6.9,
+     4.8,
+     1
+    ],
+    [
+     "Deepwater Niger Delta coast",
+     5.3,
+     5.6,
+     0.6
+    ]
+   ]
+  ],
+  "Kazakhstan": [
+   1.7,
+   [
+    [
+     "Tengiz",
+     53.4,
+     46.2,
+     2
+    ],
+    [
+     "Karachaganak",
+     51.3,
+     51.4,
+     0.5
+    ]
+   ]
+  ],
+  "China": [
+   1.5,
+   [
+    [
+     "Ordos Basin",
+     108.0,
+     37.5,
+     1.3
+    ],
+    [
+     "Daqing",
+     125.0,
+     46.6,
+     1
+    ],
+    [
+     "Shengli",
+     118.5,
+     37.4,
+     1
+    ],
+    [
+     "Tarim Basin",
+     84.0,
+     41.0,
+     1
+    ],
+    [
+     "Bohai coast",
+     117.7,
+     39.0,
+     1
+    ]
+   ]
+  ],
+  "Qatar": [
+   1.5,
+   [
+    [
+     "Dukhan",
+     50.8,
+     25.4,
+     1
+    ]
+   ]
+  ],
+  "Brazil": [
+   0.7,
+   [
+    [
+     "Campos and pre-salt coast",
+     -41.9,
+     -22.4,
+     2.5
+    ],
+    [
+     "Santos pre-salt coast",
+     -45.4,
+     -23.8,
+     1
+    ]
+   ]
+  ],
+  "Algeria": [
+   0.7,
+   [
+    [
+     "Hassi Messaoud",
+     6.07,
+     31.7,
+     1
+    ],
+    [
+     "Illizi Basin",
+     9.0,
+     28.0,
+     0.4
+    ]
+   ]
+  ],
+  "Ecuador": [
+   0.5,
+   [
+    [
+     "Oriente Basin",
+     -76.5,
+     -0.5,
+     1
+    ]
+   ]
+  ],
+  "Norway": [
+   0.45,
+   [
+    [
+     "North Sea coast",
+     5.5,
+     59.5,
+     1
+    ]
+   ]
+  ],
+  "Angola": [
+   0.45,
+   [
+    [
+     "Cabinda",
+     12.1,
+     -5.3,
+     1
+    ],
+    [
+     "Luanda coast",
+     13.2,
+     -8.8,
+     1
+    ]
+   ]
+  ],
+  "Azerbaijan": [
+   0.4,
+   [
+    [
+     "Absheron",
+     49.9,
+     40.4,
+     1
+    ]
+   ]
+  ],
+  "Mexico": [
+   0.35,
+   [
+    [
+     "Campeche coast",
+     -92.9,
+     18.2,
+     1
+    ]
+   ]
+  ],
+  "Oman": [
+   0.3,
+   [
+    [
+     "Oman interior fields",
+     56.5,
+     21.0,
+     1
+    ]
+   ]
+  ],
+  "India": [
+   0.25,
+   [
+    [
+     "Bombay High coast",
+     72.8,
+     19.1,
+     0.5
+    ],
+    [
+     "Assam",
+     95.0,
+     27.3,
+     0.4
+    ],
+    [
+     "Barmer",
+     71.4,
+     25.8,
+     0.3
+    ]
+   ]
+  ],
+  "Egypt": [
+   0.2,
+   [
+    [
+     "Gulf of Suez coast",
+     33.0,
+     28.6,
+     1
+    ],
+    [
+     "Western Desert",
+     27.0,
+     30.0,
+     1
+    ]
+   ]
+  ],
+  "United Kingdom": [
+   0.15,
+   [
+    [
+     "North Sea, Aberdeen coast",
+     -2.1,
+     57.15,
+     1
+    ]
+   ]
+  ],
+  "Malaysia": [
+   0.15,
+   [
+    [
+     "Sarawak coast",
+     113.0,
+     4.3,
+     1
+    ]
+   ]
+  ],
+  "Australia": [
+   0.15,
+   [
+    [
+     "North West Shelf coast",
+     115.4,
+     -21.6,
+     1
+    ]
+   ]
+  ],
+  "Republic of the Congo": [
+   0.17,
+   [
+    [
+     "Pointe-Noire coast",
+     11.9,
+     -4.8,
+     1
+    ]
+   ]
+  ],
+  "South Sudan": [
+   0.2,
+   [
+    [
+     "Muglad and Melut basins",
+     32.5,
+     10.0,
+     1
+    ]
+   ]
+  ],
+  "Sudan": [
+   0.1,
+   [
+    [
+     "Heglig and Muglad",
+     28.5,
+     10.6,
+     1
+    ]
+   ]
+  ],
+  "Chad": [
+   0.1,
+   [
+    [
+     "Doba Basin",
+     16.6,
+     8.6,
+     1
+    ]
+   ]
+  ],
+  "Uganda": [
+   0.08,
+   [
+    [
+     "Albertine Graben",
+     31.2,
+     1.7,
+     1
+    ]
+   ]
+  ],
+  "Gabon": [
+   0.12,
+   [
+    [
+     "Port-Gentil coast",
+     8.8,
+     -0.7,
+     1
+    ]
+   ]
+  ],
+  "Colombia": [
+   0.12,
+   [
+    [
+     "Llanos Basin",
+     -72.5,
+     4.0,
+     1
+    ]
+   ]
+  ],
+  "Argentina": [
+   0.14,
+   [
+    [
+     "Vaca Muerta",
+     -69.0,
+     -38.5,
+     1
+    ]
+   ]
+  ],
+  "Indonesia": [
+   0.14,
+   [
+    [
+     "Riau",
+     101.4,
+     0.9,
+     1
+    ]
+   ]
+  ],
+  "Equatorial Guinea": [
+   0.06,
+   [
+    [
+     "Bioko coast",
+     8.7,
+     3.6,
+     1
+    ]
+   ]
+  ],
+  "Ghana": [
+   0.04,
+   [
+    [
+     "Jubilee coast",
+     -2.2,
+     4.95,
+     1
+    ]
+   ]
+  ],
+  "Democratic Republic of the Congo": [
+   0.01,
+   [
+    [
+     "Muanda coast",
+     12.4,
+     -5.9,
+     1
+    ]
+   ]
+  ]
+ },
+ "NaturalGas": {
+  "Russia": [
+   19.9,
+   [
+    [
+     "Urengoy",
+     76.5,
+     65.9,
+     4
+    ],
+    [
+     "Yamal",
+     68.5,
+     70.4,
+     2
+    ],
+    [
+     "Orenburg",
+     55.1,
+     51.8,
+     0.4
+    ],
+    [
+     "Sakhalin",
+     143.0,
+     50.5,
+     0.3
+    ]
+   ]
+  ],
+  "Iran": [
+   17.1,
+   [
+    [
+     "South Pars coast",
+     52.6,
+     27.5,
+     1
+    ]
+   ]
+  ],
+  "Qatar": [
+   13.1,
+   [
+    [
+     "North Field, Ras Laffan",
+     51.53,
+     25.9,
+     1
+    ]
+   ]
+  ],
+  "Turkmenistan": [
+   7.2,
+   [
+    [
+     "Galkynysh",
+     62.6,
+     37.2,
+     1
+    ]
+   ]
+  ],
+  "United States of America": [
+   6.7,
+   [
+    [
+     "Marcellus",
+     -77.7,
+     41.3,
+     3
+    ],
+    [
+     "Permian Basin",
+     -103.1,
+     31.4,
+     2
+    ],
+    [
+     "Haynesville",
+     -93.7,
+     32.3,
+     1.5
+    ],
+    [
+     "Eagle Ford",
+     -98.5,
+     28.5,
+     0.8
+    ],
+    [
+     "Gulf of Mexico coast",
+     -91.5,
+     29.8,
+     0.5
+    ]
+   ]
+  ],
+  "China": [
+   4.5,
+   [
+    [
+     "Sichuan Basin",
+     105.5,
+     30.5,
+     2
+    ],
+    [
+     "Ordos Basin",
+     108.0,
+     37.5,
+     1.5
+    ],
+    [
+     "Tarim Basin",
+     84.0,
+     41.0,
+     1
+    ]
+   ]
+  ],
+  "Venezuela": [
+   3.3,
+   [
+    [
+     "Eastern Venezuela basin",
+     -63.5,
+     9.3,
+     1
+    ]
+   ]
+  ],
+  "Saudi Arabia": [
+   3.2,
+   [
+    [
+     "Ghawar",
+     49.3,
+     25.5,
+     1
+    ]
+   ]
+  ],
+  "United Arab Emirates": [
+   3.2,
+   [
+    [
+     "Abu Dhabi fields",
+     54.0,
+     23.6,
+     1
+    ]
+   ]
+  ],
+  "Nigeria": [
+   2.9,
+   [
+    [
+     "Niger Delta",
+     6.9,
+     4.8,
+     1
+    ],
+    [
+     "Niger Delta gas",
+     6.3,
+     5.2,
+     0.5
+    ]
+   ]
+  ],
+  "Iraq": [
+   1.9,
+   [
+    [
+     "Rumaila",
+     47.4,
+     30.4,
+     3
+    ],
+    [
+     "Kirkuk",
+     44.4,
+     35.5,
+     1
+    ]
+   ]
+  ],
+  "Azerbaijan": [
+   1.3,
+   [
+    [
+     "Absheron",
+     49.9,
+     40.4,
+     1
+    ]
+   ]
+  ],
+  "Australia": [
+   1.3,
+   [
+    [
+     "North West Shelf coast",
+     115.4,
+     -21.6,
+     2
+    ],
+    [
+     "Surat Basin",
+     149.0,
+     -26.6,
+     1.5
+    ],
+    [
+     "Cooper Basin",
+     140.0,
+     -28.0,
+     0.3
+    ]
+   ]
+  ],
+  "Canada": [
+   1.2,
+   [
+    [
+     "Montney",
+     -121.0,
+     56.2,
+     2
+    ],
+    [
+     "Alberta Deep Basin",
+     -116.0,
+     54.5,
+     2
+    ]
+   ]
+  ],
+  "Algeria": [
+   1.2,
+   [
+    [
+     "Hassi R'Mel",
+     3.2,
+     32.9,
+     1
+    ],
+    [
+     "In Salah",
+     2.5,
+     27.2,
+     0.4
+    ]
+   ]
+  ],
+  "Kazakhstan": [
+   1.2,
+   [
+    [
+     "Karachaganak",
+     51.3,
+     51.4,
+     1
+    ]
+   ]
+  ],
+  "Egypt": [
+   1.1,
+   [
+    [
+     "Nile Delta coast",
+     32.3,
+     31.2,
+     1
+    ],
+    [
+     "Zohr (Nile Delta coast)",
+     32.0,
+     31.2,
+     0.6
+    ]
+   ]
+  ],
+  "Mozambique": [
+   1.0,
+   [
+    [
+     "Rovuma Basin coast",
+     40.5,
+     -10.8,
+     1
+    ]
+   ]
+  ],
+  "Kuwait": [
+   0.9,
+   [
+    [
+     "Burgan",
+     47.95,
+     28.95,
+     1
+    ]
+   ]
+  ],
+  "Norway": [
+   0.8,
+   [
+    [
+     "North Sea coast",
+     5.5,
+     59.5,
+     1
+    ]
+   ]
+  ],
+  "Libya": [
+   0.75,
+   [
+    [
+     "Wafa and Sirte",
+     19.5,
+     29.0,
+     1
+    ]
+   ]
+  ],
+  "Indonesia": [
+   0.7,
+   [
+    [
+     "East Kalimantan",
+     117.5,
+     0.1,
+     1
+    ]
+   ]
+  ],
+  "India": [
+   0.6,
+   [
+    [
+     "Krishna-Godavari coast",
+     82.2,
+     16.6,
+     1
+    ]
+   ]
+  ],
+  "Malaysia": [
+   0.5,
+   [
+    [
+     "Sarawak coast",
+     113.0,
+     4.3,
+     1
+    ]
+   ]
+  ],
+  "Uzbekistan": [
+   0.4,
+   [
+    [
+     "Bukhara-Khiva",
+     64.4,
+     39.8,
+     1
+    ]
+   ]
+  ],
+  "Oman": [
+   0.35,
+   [
+    [
+     "Oman interior fields",
+     56.5,
+     21.0,
+     1
+    ]
+   ]
+  ],
+  "United Republic of Tanzania": [
+   0.3,
+   [
+    [
+     "Mnazi Bay",
+     40.2,
+     -10.3,
+     1
+    ],
+    [
+     "Songo Songo and Mnazi Bay",
+     39.5,
+     -8.5,
+     1
+    ]
+   ]
+  ],
+  "Pakistan": [
+   0.2,
+   [
+    [
+     "Sui",
+     69.2,
+     28.6,
+     1
+    ]
+   ]
+  ],
+  "Argentina": [
+   0.2,
+   [
+    [
+     "Vaca Muerta",
+     -69.0,
+     -38.5,
+     1
+    ]
+   ]
+  ],
+  "Angola": [
+   0.2,
+   [
+    [
+     "Soyo coast",
+     12.4,
+     -6.1,
+     1
+    ]
+   ]
+  ],
+  "Mauritania": [
+   0.1,
+   [
+    [
+     "Greater Tortue coast",
+     -16.3,
+     17.0,
+     1
+    ]
+   ]
+  ],
+  "Senegal": [
+   0.1,
+   [
+    [
+     "Saint-Louis coast",
+     -16.4,
+     16.0,
+     1
+    ]
+   ]
+  ],
+  "Mexico": [
+   0.1,
+   [
+    [
+     "Campeche coast",
+     -92.9,
+     18.2,
+     1
+    ]
+   ]
+  ],
+  "Bangladesh": [
+   0.1,
+   [
+    [
+     "Sylhet",
+     91.9,
+     24.9,
+     1
+    ]
+   ]
+  ],
+  "Thailand": [
+   0.1,
+   [
+    [
+     "Gulf of Thailand coast",
+     100.9,
+     12.7,
+     1
+    ]
+   ]
+  ],
+  "United Kingdom": [
+   0.1,
+   [
+    [
+     "North Sea, Aberdeen coast",
+     -2.1,
+     57.15,
+     1
+    ]
+   ]
+  ]
+ },
+ "Coal": {
+  "United States of America": [
+   23.2,
+   [
+    [
+     "Powder River Basin",
+     -105.5,
+     44.3,
+     2.5
+    ],
+    [
+     "Appalachian coalfield",
+     -81.6,
+     37.6,
+     1
+    ],
+    [
+     "Illinois Basin",
+     -88.5,
+     38.0,
+     0.6
+    ]
+   ]
+  ],
+  "Russia": [
+   15.1,
+   [
+    [
+     "Kuzbass",
+     86.0,
+     54.0,
+     3
+    ],
+    [
+     "South Yakutia",
+     124.7,
+     56.7,
+     0.5
+    ]
+   ]
+  ],
+  "Australia": [
+   14.0,
+   [
+    [
+     "Bowen Basin",
+     148.0,
+     -22.0,
+     2
+    ],
+    [
+     "Hunter Valley",
+     151.2,
+     -32.4,
+     1.3
+    ]
+   ]
+  ],
+  "China": [
+   13.3,
+   [
+    [
+     "Shanxi coalfield",
+     112.5,
+     37.5,
+     3
+    ],
+    [
+     "Ordos, Inner Mongolia",
+     109.8,
+     39.6,
+     3
+    ],
+    [
+     "Yulin, Shaanxi",
+     109.7,
+     38.3,
+     2
+    ],
+    [
+     "Zhundong, Xinjiang",
+     87.6,
+     44.0,
+     1
+    ],
+    [
+     "Guizhou",
+     106.7,
+     26.6,
+     0.5
+    ]
+   ]
+  ],
+  "India": [
+   10.3,
+   [
+    [
+     "Jharia",
+     86.43,
+     23.74,
+     1
+    ],
+    [
+     "Talcher",
+     85.2,
+     21.0,
+     1
+    ],
+    [
+     "Korba",
+     82.7,
+     22.35,
+     1
+    ]
+   ]
+  ],
+  "Germany": [
+   3.3,
+   [
+    [
+     "Rhineland lignite",
+     6.5,
+     50.9,
+     1
+    ],
+    [
+     "Lusatia lignite",
+     14.3,
+     51.6,
+     0.6
+    ]
+   ]
+  ],
+  "Indonesia": [
+   3.2,
+   [
+    [
+     "East Kalimantan coal",
+     116.9,
+     -0.5,
+     2
+    ],
+    [
+     "South Kalimantan coal",
+     115.5,
+     -3.0,
+     1
+    ],
+    [
+     "South Sumatra coal",
+     104.0,
+     -3.7,
+     0.5
+    ]
+   ]
+  ],
+  "Ukraine": [
+   3.2,
+   [
+    [
+     "Donbas",
+     37.8,
+     48.0,
+     1
+    ]
+   ]
+  ],
+  "Poland": [
+   2.6,
+   [
+    [
+     "Upper Silesia",
+     18.9,
+     50.2,
+     1
+    ]
+   ]
+  ],
+  "Kazakhstan": [
+   2.4,
+   [
+    [
+     "Ekibastuz",
+     75.3,
+     51.7,
+     1
+    ]
+   ]
+  ],
+  "Turkey": [
+   1.1,
+   [
+    [
+     "Afsin-Elbistan",
+     37.0,
+     38.3,
+     1
+    ]
+   ]
+  ],
+  "South Africa": [
+   0.9,
+   [
+    [
+     "Witbank",
+     29.2,
+     -25.9,
+     1
+    ],
+    [
+     "Waterberg",
+     27.6,
+     -23.7,
+     0.8
+    ]
+   ]
+  ],
+  "Republic of Serbia": [
+   0.7,
+   [
+    [
+     "Kolubara",
+     20.2,
+     44.4,
+     1
+    ]
+   ]
+  ],
+  "Brazil": [
+   0.6,
+   [
+    [
+     "Rio Grande do Sul coalfield",
+     -52.0,
+     -30.8,
+     1
+    ]
+   ]
+  ],
+  "Canada": [
+   0.6,
+   [
+    [
+     "Elk Valley",
+     -114.9,
+     49.8,
+     1
+    ]
+   ]
+  ],
+  "Colombia": [
+   0.45,
+   [
+    [
+     "Cerrejon",
+     -72.6,
+     11.1,
+     1
+    ]
+   ]
+  ],
+  "Vietnam": [
+   0.3,
+   [
+    [
+     "Quang Ninh",
+     107.3,
+     21.0,
+     1
+    ]
+   ]
+  ],
+  "Czechia": [
+   0.3,
+   [
+    [
+     "North Bohemian Basin",
+     13.4,
+     50.5,
+     1
+    ]
+   ]
+  ],
+  "Pakistan": [
+   0.3,
+   [
+    [
+     "Thar",
+     70.4,
+     24.8,
+     1
+    ]
+   ]
+  ],
+  "Greece": [
+   0.27,
+   [
+    [
+     "Ptolemaida",
+     21.7,
+     40.5,
+     1
+    ]
+   ]
+  ],
+  "Bulgaria": [
+   0.22,
+   [
+    [
+     "Maritsa East",
+     25.9,
+     42.1,
+     1
+    ]
+   ]
+  ],
+  "Mongolia": [
+   0.2,
+   [
+    [
+     "Tavan Tolgoi",
+     105.6,
+     43.6,
+     1
+    ]
+   ]
+  ],
+  "Mozambique": [
+   0.17,
+   [
+    [
+     "Moatize",
+     33.7,
+     -16.1,
+     1
+    ]
+   ]
+  ],
+  "Botswana": [
+   0.15,
+   [
+    [
+     "Morupule and Mmamabula",
+     26.6,
+     -22.5,
+     1
+    ]
+   ]
+  ],
+  "Thailand": [
+   0.1,
+   [
+    [
+     "Mae Moh",
+     99.7,
+     18.3,
+     1
+    ]
+   ]
+  ],
+  "North Korea": [
+   0.06,
+   [
+    [
+     "South Pyongan coal",
+     126.0,
+     39.5,
+     1
+    ]
+   ]
+  ],
+  "Zimbabwe": [
+   0.05,
+   [
+    [
+     "Hwange",
+     26.5,
+     -18.4,
+     1
+    ]
+   ]
+  ],
+  "Democratic Republic of the Congo": [
+   0.01,
+   [
+    [
+     "Lukuga coalfield",
+     28.9,
+     -5.9,
+     1
+    ]
+   ]
+  ]
+ },
+ "Uranium": {
+  "Australia": [
+   28,
+   [
+    [
+     "Olympic Dam",
+     136.8,
+     -30.4,
+     1
+    ]
+   ]
+  ],
+  "Kazakhstan": [
+   13,
+   [
+    [
+     "Chu-Sarysu Basin",
+     67.8,
+     44.5,
+     2
+    ],
+    [
+     "Syr Darya Basin",
+     66.5,
+     44.0,
+     1
+    ]
+   ]
+  ],
+  "Canada": [
+   10,
+   [
+    [
+     "Athabasca Basin",
+     -105.8,
+     58.0,
+     1
+    ]
+   ]
+  ],
+  "Russia": [
+   8,
+   [
+    [
+     "Krasnokamensk",
+     118.0,
+     50.1,
+     1
+    ]
+   ]
+  ],
+  "Namibia": [
+   8,
+   [
+    [
+     "Erongo uranium",
+     15.03,
+     -22.49,
+     1
+    ],
+    [
+     "Husab and Rossing",
+     15.0,
+     -22.55,
+     0.7
+    ]
+   ]
+  ],
+  "South Africa": [
+   5,
+   [
+    [
+     "Witwatersrand uranium",
+     27.0,
+     -26.5,
+     1
+    ],
+    [
+     "Witwatersrand and Karoo",
+     27.0,
+     -26.6,
+     1
+    ]
+   ]
+  ],
+  "Niger": [
+   5,
+   [
+    [
+     "Arlit",
+     7.4,
+     18.7,
+     1
+    ]
+   ]
+  ],
+  "Brazil": [
+   5,
+   [
+    [
+     "Caetite and Santa Quiteria",
+     -42.5,
+     -14.1,
+     1
+    ]
+   ]
+  ],
+  "China": [
+   4,
+   [
+    [
+     "Yili Basin",
+     81.3,
+     43.9,
+     1
+    ]
+   ]
+  ],
+  "Mongolia": [
+   2,
+   [
+    [
+     "Dornod",
+     114.5,
+     48.0,
+     1
+    ]
+   ]
+  ],
+  "Uzbekistan": [
+   2,
+   [
+    [
+     "Kyzylkum",
+     63.6,
+     41.8,
+     1
+    ]
+   ]
+  ],
+  "Ukraine": [
+   2,
+   [
+    [
+     "Kirovohrad uranium",
+     32.3,
+     48.5,
+     1
+    ]
+   ]
+  ],
+  "Botswana": [
+   1,
+   [
+    [
+     "Letlhakane",
+     25.6,
+     -21.4,
+     1
+    ]
+   ]
+  ],
+  "United Republic of Tanzania": [
+   1,
+   [
+    [
+     "Mkuju River",
+     37.3,
+     -10.1,
+     1
+    ]
+   ]
+  ],
+  "Jordan": [
+   1,
+   [
+    [
+     "Central Jordan",
+     36.1,
+     31.4,
+     1
+    ]
+   ]
+  ],
+  "United States of America": [
+   1,
+   [
+    [
+     "Powder River uranium",
+     -105.5,
+     43.5,
+     1
+    ]
+   ]
+  ],
+  "India": [
+   1,
+   [
+    [
+     "Jaduguda",
+     86.35,
+     22.65,
+     1
+    ],
+    [
+     "Jaduguda and Tummalapalle",
+     86.3,
+     22.65,
+     1
+    ]
+   ]
+  ],
+  "Central African Republic": [
+   0.3,
+   [
+    [
+     "Bakouma",
+     22.78,
+     5.7,
+     1
+    ]
+   ]
+  ]
+ }
+}
