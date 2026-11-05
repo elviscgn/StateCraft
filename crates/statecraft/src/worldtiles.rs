@@ -416,7 +416,8 @@ pub fn stream(
     }
     tiles.frame += 1;
     let frame = tiles.frame;
-    let visible = !game.detail && style.mode != 4;
+    // Thematic map modes use flat colours and never stream aerial raster tiles.
+    let visible = !game.detail && !matches!(style.mode, 4 | 5);
     let distance = rig.shown.max(0.1);
     let centre = Vec2::new(crate::camera::wrap_x(rig.target.x), rig.target.z);
     // Which tiles does the view need? Half-extent in map units, generously.
@@ -653,7 +654,8 @@ pub fn drift_world_clouds(
     style: Res<crate::landscape::MapStyle>,
     mut clouds: Query<(&WorldCloud, &mut Transform, &mut Visibility)>,
 ) {
-    let show = !game.detail && style.mode != 4 && rig.distance > 8.;
+    // Clouds must not obscure the thematic province fills.
+    let show = !game.detail && !matches!(style.mode, 4 | 5) && rig.distance > 8.;
     let t = time.elapsed_secs() * 0.02;
     for (cloud, mut transform, mut visibility) in &mut clouds {
         visibility.set_if_neq(if show {
