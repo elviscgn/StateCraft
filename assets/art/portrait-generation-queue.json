@@ -609,5 +609,30 @@
         "sha256": "33f1e273890867f8f105674939c63c181ed4833fba0293d5e07ad7a3c0d97bf5"
       }
     ]
+  },
+  {
+    "id": "zanzibar",
+    "country_name": "Zanzibar",
+    "country_flag": "zanzibar",
+    "region": "Africa",
+    "map_label": [
+      39.369999999999976,
+      -6.1200000000000045
+    ],
+    "asset_id": "portrait/zanzibar",
+    "canonical_officeholder": false,
+    "age": 25,
+    "gender": "man",
+    "prompt": "Use case: identity-preserve fictional portrait refinement. Edit the attached original fictional Zanzibar character portrait to make him strikingly handsome and charismatic, while still clearly the SAME 25-year-old man. Refine facial harmony and proportions: an elegant lean oval face, well-defined cheekbones, a crisp natural jawline and nicely proportioned chin; attractive alert dark-brown eyes with subtly balanced lids and brows; a confident relaxed mouth with an understated appealing half-smile. Retain his recognisable Black East African features and rich warm medium-brown skin tone. Keep a natural, believable masculine face with some individual character and realistic skin texture, not an artificial perfect mannequin. His face must remain lean and youthful, completely CLEAN-SHAVEN with no beard, moustache, goatee, stubble or beard shadow. Preserve his exact forward-swept locs, faded sides and subtle honey-brown tips, navy linen jacket, ivory open-collar shirt, near-frontal pose and 4:5 bust composition with the full hair inside frame. Keep the warm upper-left lighting, umber/graphite backdrop and refined oil/gouache painting style. Make the change visibly flattering through facial structure, expression and harmonious features, not through changing his complexion, age or hairstyle. No resemblance to any real celebrity or politician; no text, logos, accessories, plastic skin, excessive retouching or fashion-ad lighting.",
+    "current_revision": 6,
+    "revision": 6,
+    "request": "Owner-requested facial attractiveness refinement",
+    "input_images": [
+      {
+        "role": "edit target",
+        "path": "source/zanzibar-v5.png",
+        "sha256": "99bf926e35c53b437623f2a781ad510d33d2016befffab216af5771c7317d932"
+      }
+    ]
   }
 ]

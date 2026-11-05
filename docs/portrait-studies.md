@@ -104,3 +104,10 @@ unchanged in source/display files and the portrait archive.
 The owner requested a slimmer face. `portraits/zanzibar-v5.png` is now selected:
 cheeks and jaw are tapered while age 25, complexion, clean-shaven face, locs,
 wardrobe and painted treatment are retained. V1–v4 are preserved unchanged.
+
+## Zanzibar revision 6
+
+At the owner’s request, facial proportions, cheekbones, jawline, eyes and expression
+were refined for a more handsome appearance. `portraits/zanzibar-v6.png` is selected.
+Age 25, complexion, clean-shaven face, hairstyle, clothing and painted treatment
+remain the design constraints; all prior generated revisions are preserved.
