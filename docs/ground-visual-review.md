@@ -34,3 +34,40 @@ repeat could not complete: the smoke runner requires a focused native window, an
 the desktop automation surface reported cgWindowNotFound. That repeat was stopped;
 it must not be counted as a passing final smoke run. Final native captures did
 report still-capture success. The final Rust test and lint checks passed.
+
+
+# Close-view follow-up — 5 November 2026
+
+Street ribbons now sample both edges against the actual rendered relief triangles.
+The previous analytic height function differed from the coarse visible mesh, burying
+sections of road on hills. Local streets and footpaths use the same shared geometry
+at both building LODs; minor streets fade with camera distance. Trunk roads use
+opaque ribbons instead of repeatedly overpainted texture caps. Open-water gaps
+split road polylines so they cannot stretch onto another island.
+
+Town plans orient their main axis along the local contour. House footprints must
+be dry and have at most 0.022 ground-unit elevation difference; steeper plots stay
+empty. Each retained house has a level foundation at the highest footprint corner,
+a varied setback/scale, and a footpath to an actual connected road node.
+The placement regression covers Sahelia, Congo and Zanzibar, including simulation
+checksum preservation. This remains a bounded decorative street plan, not traffic,
+land ownership or urban development simulation.
+
+Foreign terrain receives a darker, cooler baked grade. National boundaries have a
+warmer bright centre and a narrower halo, while internal province lines recede.
+The ocean uses two generated 256-square mipmapped textures, for ripple colour and
+normals, on the existing fixed grid. Moving UVs animate the water without moving
+vertices or adding wave entities. Its 500-second phase wraps by whole texture
+repeats. Ground targets 30 Hz while paused for this visual animation; this is a
+pacing policy, not a measured minimum frame rate or energy claim.
+
+Inspected captures in artifacts/local/close-fix/: town-v1.png, slope-final.png,
+capital-final.png, nation-v3.png, zanzibar-final.png. Also inspected two live native
+ocean views to confirm motion while economic time stayed paused.
+The initial water pattern was too regular and was replaced with softer directional
+ripples. The distant view retains subdued minor streets rather than a bright grid.
+
+Remaining limits: Kenney roofs and silhouettes are still stylised, the town road
+skeleton is still a warped grid, steep terrain can leave sparse hill settlements,
+and coastal outlines and river joins remain visibly schematic at very close zoom.
+No sustained render, thermal, power or long-session measurement was performed.

@@ -1239,16 +1239,16 @@ fn terrain(
                 land,
                 border.a,
                 border.b,
-                0.16,
-                0.003,
+                0.065,
+                0.008,
                 Color::srgba(1., 0.9, 0.62, 0.10),
             );
             glow.line_on(
                 land,
                 border.a,
                 border.b,
-                0.085,
-                0.0035,
+                0.04,
+                0.009,
                 Color::srgba(1., 0.92, 0.68, 0.18),
             );
             glow.line_on(
@@ -1416,7 +1416,11 @@ fn scenery(
     // avoids the repeated round caps that appeared in the old texture bake.
     for road in &land.roads {
         for pair in road.windows(2) {
-            if !land.wet((pair[0] + pair[1]) * 0.5) {
+            if [pair[0], pair[1], (pair[0] + pair[1]) * 0.5]
+                .iter()
+                .all(|p| land.land_at(*p).is_some())
+                && !land.wet((pair[0] + pair[1]) * 0.5)
+            {
                 streets.line_on(
                     land,
                     pair[0],
