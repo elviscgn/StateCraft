@@ -44,21 +44,21 @@
     {
       "id": "portrait/zanzibar",
       "kind": "portrait",
-      "source": "source/zanzibar-v3.png",
-      "source_sha256": "ab18fa751b22c4dee3c44693c640be008a2ed3a7661e54250090a752000ca37e",
-      "runtime": "portraits/zanzibar-v3.png",
-      "prompt": "Use case: identity-preserve portrait edit. Edit the attached original fictional Zanzibar man's portrait. Make this same man dramatically younger: approximately 30 years old, clearly a young adult rather than middle-aged. Keep his Black coastal East African identity, deep warm-brown skin tone, recognisable underlying facial proportions, dark brown eyes, broad nose and confident restrained half-smile. Give him a fuller close-cropped natural black hairline with NO grey, a neat short black beard with NO grey, youthful facial fullness and substantially fewer forehead, eye and cheek lines. Preserve realistic natural skin texture rather than airbrushed beauty retouching. Keep the same navy linen jacket, ivory open-collar shirt, pose, eye-level 4:5 bust framing, warm upper-left light, graphite/umber studio backdrop and refined painted oil/gouache style. Preserve comfortable headroom and visible shoulders. Only age-related appearance should change. No text, logos, flags, medals, props or resemblance to a real public figure.",
-      "method": "OpenAI built-in image_gen edit; referenced existing fictional Zanzibar v2 portrait; model version not exposed",
+      "source": "source/zanzibar-v4.png",
+      "source_sha256": "33f1e273890867f8f105674939c63c181ed4833fba0293d5e07ad7a3c0d97bf5",
+      "runtime": "portraits/zanzibar-v4.png",
+      "prompt": "Use case: identity-preserve portrait edit for the fictional Zanzibar character in StateCraft. Image 1 is the EDIT TARGET: the current painted fictional man. Image 2 is a HAIRSTYLE AND GENERAL YOUTHFUL APPEARANCE REFERENCE ONLY, not a face-identity target. Edit image 1 so the character is clearly a 25-year-old adult Black man. Make his complexion only modestly lighter: a rich warm medium-brown, still unmistakably brown, not pale or very light. Preserve the fictional character's recognisable underlying features, dark brown eyes, nose and confident restrained expression while giving him youthful cheeks, a smoother forehead and much lighter age lines with natural skin texture. Make him ENTIRELY CLEAN-SHAVEN: no beard, moustache, goatee, chin patch, stubble or beard shadow. Use the reference's short-to-medium textured locs swept forward over the top with closely faded sides, a few subtle warm brown/honey tips, interpreted naturally in the painted style. Do not copy the reference person's facial identity, neck tattoo, earring, purple suit, bow tie or profile pose. Keep the target's navy linen jacket, ivory open-collar shirt, eye-level near-frontal pose, complete head and shoulders inside a vertical 4:5 bust frame with comfortable headroom. Retain the refined restrained oil/gouache treatment, warm upper-left light and graphite/umber painted studio backdrop. No text, logos, flags, medals, props, plastic skin or glamour retouching.",
+      "method": "OpenAI built-in image_gen edit; fictional Zanzibar v3 target and owner-supplied hairstyle reference; model version not exposed",
       "created": "2026-11-05",
-      "status": "Owner-requested younger Zanzibar portrait, around 30; current presentation binding; no canonical officeholder assigned",
-      "rights": "Original generated artwork for StateCraft; no third-party reference images supplied",
-      "runtime_sha256": "e446262b78fe6b38474fdb55d0d87aac0600b4def5d319d8f8dcf98ef9520f01",
+      "status": "Owner-requested age-25 clean-shaven Zanzibar study; current presentation binding; no canonical officeholder assigned",
+      "rights": "Original edited fictional StateCraft portrait. Owner-supplied photographic reference used for hairstyle and general youthful appearance only; reference photograph is not redistributed and its licence is not asserted.",
+      "runtime_sha256": "2b520069629c1de16f509d6c0973e4756056f75d4d4b0d131d3beb35c77f0a77",
       "country_name": "Zanzibar",
       "country_flag": "zanzibar",
       "canonical_officeholder": false,
-      "study_age": 30,
+      "study_age": 25,
       "study_gender": "man",
-      "revision": 3,
+      "revision": 4,
       "previous_revisions": [
         {
           "id": "portrait/zanzibar",
@@ -100,14 +100,48 @@
           "revision": 2,
           "revision_reason": "Owner requested a Black male portrait for Zanzibar; previous female study retained",
           "is_current": false
+        },
+        {
+          "id": "portrait/zanzibar",
+          "kind": "portrait",
+          "source": "source/zanzibar-v3.png",
+          "source_sha256": "ab18fa751b22c4dee3c44693c640be008a2ed3a7661e54250090a752000ca37e",
+          "runtime": "portraits/zanzibar-v3.png",
+          "prompt": "Use case: identity-preserve portrait edit. Edit the attached original fictional Zanzibar man's portrait. Make this same man dramatically younger: approximately 30 years old, clearly a young adult rather than middle-aged. Keep his Black coastal East African identity, deep warm-brown skin tone, recognisable underlying facial proportions, dark brown eyes, broad nose and confident restrained half-smile. Give him a fuller close-cropped natural black hairline with NO grey, a neat short black beard with NO grey, youthful facial fullness and substantially fewer forehead, eye and cheek lines. Preserve realistic natural skin texture rather than airbrushed beauty retouching. Keep the same navy linen jacket, ivory open-collar shirt, pose, eye-level 4:5 bust framing, warm upper-left light, graphite/umber studio backdrop and refined painted oil/gouache style. Preserve comfortable headroom and visible shoulders. Only age-related appearance should change. No text, logos, flags, medals, props or resemblance to a real public figure.",
+          "method": "OpenAI built-in image_gen edit; referenced existing fictional Zanzibar v2 portrait; model version not exposed",
+          "created": "2026-11-05",
+          "status": "Owner-requested younger Zanzibar portrait, around 30; current presentation binding; no canonical officeholder assigned",
+          "rights": "Original generated artwork for StateCraft; no third-party reference images supplied",
+          "runtime_sha256": "e446262b78fe6b38474fdb55d0d87aac0600b4def5d319d8f8dcf98ef9520f01",
+          "country_name": "Zanzibar",
+          "country_flag": "zanzibar",
+          "canonical_officeholder": false,
+          "study_age": 30,
+          "study_gender": "man",
+          "revision": 3,
+          "revision_reason": "Owner requested a substantially younger appearance; identity, attire, framing and painted style retained",
+          "input_images": [
+            {
+              "role": "edit target",
+              "path": "source/zanzibar-v2.png",
+              "sha256": "30bc6cbfd5bd95b1f9eb38b939417f56b8aef7824350e1ccd5e206a9b380e8c0"
+            }
+          ],
+          "is_current": false
         }
       ],
-      "revision_reason": "Owner requested a substantially younger appearance; identity, attire, framing and painted style retained",
+      "revision_reason": "Owner requested age 25, a modestly lighter brown complexion and no beard; attached hairstyle reference used",
       "input_images": [
         {
           "role": "edit target",
-          "path": "source/zanzibar-v2.png",
-          "sha256": "30bc6cbfd5bd95b1f9eb38b939417f56b8aef7824350e1ccd5e206a9b380e8c0"
+          "path": "source/zanzibar-v3.png",
+          "sha256": "ab18fa751b22c4dee3c44693c640be008a2ed3a7661e54250090a752000ca37e"
+        },
+        {
+          "role": "hairstyle and general youthful appearance reference only; facial identity not copied",
+          "origin": "Owner attachment image.png, 2026-11-06",
+          "sha256": "4e6ac27644b20a27a682c36d26ada3882a4af5914ca0d09ea91eda5abfbbf38d",
+          "redistributed": false
         }
       ]
     },

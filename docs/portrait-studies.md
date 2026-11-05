@@ -35,8 +35,9 @@ are left unauthored. Cultural context can be refined alongside a future leader r
 - `portraits/COUNTRY-v1.png`: 384×480 RGB display derivative.
 
 The built-in OpenAI image_gen tool is used, one call per portrait, no external API
-key or model CLI. The tool's underlying model version is not exposed. No third-party
-portrait or real-person reference image is supplied. Generation is stochastic;
+key or model CLI. The tool's underlying model version is not exposed. No third-party portrait or real-person reference image was supplied for the original
+34-country commission. The later Zanzibar v4 edit uses an owner-supplied hairstyle
+reference as documented below. Generation is stochastic;
 accepted source files make the downsampling and checks reproducible. Pillow 13.0.0
 handles derivatives, review sheets and ZIP export; it does not generate faces.
 
@@ -87,3 +88,13 @@ At the owner’s request, the current Zanzibar study is around 30 years old.
 clothing, pose and painted treatment while making the face and hair younger.
 The manifest records the exact edit prompt and input hash; v1 and v2 remain intact
 in `previous_revisions` and the portrait archive.
+
+## Zanzibar revision 4
+
+The current study is age 25, clean-shaven, with a modestly lighter warm-brown
+complexion and reference-inspired locs/faded sides. It is bound to
+`portraits/zanzibar-v4.png`. The owner supplied a photograph for hairstyle/general
+youthful appearance; its face, clothing, tattoo and earring were not copied.
+The exact edit prompt and both input hashes are recorded in the manifest. The
+reference photograph is not redistributed. All earlier generated revisions remain
+unchanged in source/display files and the portrait archive.

@@ -15,10 +15,10 @@
       ],
       "asset_id": "portrait/zanzibar",
       "canonical_officeholder": false,
-      "age": 30,
+      "age": 25,
       "gender": "man",
-      "prompt": "Use case: identity-preserve portrait edit. Edit the attached original fictional Zanzibar man's portrait. Make this same man dramatically younger: approximately 30 years old, clearly a young adult rather than middle-aged. Keep his Black coastal East African identity, deep warm-brown skin tone, recognisable underlying facial proportions, dark brown eyes, broad nose and confident restrained half-smile. Give him a fuller close-cropped natural black hairline with NO grey, a neat short black beard with NO grey, youthful facial fullness and substantially fewer forehead, eye and cheek lines. Preserve realistic natural skin texture rather than airbrushed beauty retouching. Keep the same navy linen jacket, ivory open-collar shirt, pose, eye-level 4:5 bust framing, warm upper-left light, graphite/umber studio backdrop and refined painted oil/gouache style. Preserve comfortable headroom and visible shoulders. Only age-related appearance should change. No text, logos, flags, medals, props or resemblance to a real public figure.",
-      "current_revision": 3
+      "prompt": "Use case: identity-preserve portrait edit for the fictional Zanzibar character in StateCraft. Image 1 is the EDIT TARGET: the current painted fictional man. Image 2 is a HAIRSTYLE AND GENERAL YOUTHFUL APPEARANCE REFERENCE ONLY, not a face-identity target. Edit image 1 so the character is clearly a 25-year-old adult Black man. Make his complexion only modestly lighter: a rich warm medium-brown, still unmistakably brown, not pale or very light. Preserve the fictional character's recognisable underlying features, dark brown eyes, nose and confident restrained expression while giving him youthful cheeks, a smoother forehead and much lighter age lines with natural skin texture. Make him ENTIRELY CLEAN-SHAVEN: no beard, moustache, goatee, chin patch, stubble or beard shadow. Use the reference's short-to-medium textured locs swept forward over the top with closely faded sides, a few subtle warm brown/honey tips, interpreted naturally in the painted style. Do not copy the reference person's facial identity, neck tattoo, earring, purple suit, bow tie or profile pose. Keep the target's navy linen jacket, ivory open-collar shirt, eye-level near-frontal pose, complete head and shoulders inside a vertical 4:5 bust frame with comfortable headroom. Retain the refined restrained oil/gouache treatment, warm upper-left light and graphite/umber painted studio backdrop. No text, logos, flags, medals, props, plastic skin or glamour retouching.",
+      "current_revision": 4
     },
     {
       "id": "swahilia",

@@ -553,5 +553,36 @@
         "sha256": "30bc6cbfd5bd95b1f9eb38b939417f56b8aef7824350e1ccd5e206a9b380e8c0"
       }
     ]
+  },
+  {
+    "id": "zanzibar",
+    "country_name": "Zanzibar",
+    "country_flag": "zanzibar",
+    "region": "Africa",
+    "map_label": [
+      39.369999999999976,
+      -6.1200000000000045
+    ],
+    "asset_id": "portrait/zanzibar",
+    "canonical_officeholder": false,
+    "age": 25,
+    "gender": "man",
+    "prompt": "Use case: identity-preserve portrait edit for the fictional Zanzibar character in StateCraft. Image 1 is the EDIT TARGET: the current painted fictional man. Image 2 is a HAIRSTYLE AND GENERAL YOUTHFUL APPEARANCE REFERENCE ONLY, not a face-identity target. Edit image 1 so the character is clearly a 25-year-old adult Black man. Make his complexion only modestly lighter: a rich warm medium-brown, still unmistakably brown, not pale or very light. Preserve the fictional character's recognisable underlying features, dark brown eyes, nose and confident restrained expression while giving him youthful cheeks, a smoother forehead and much lighter age lines with natural skin texture. Make him ENTIRELY CLEAN-SHAVEN: no beard, moustache, goatee, chin patch, stubble or beard shadow. Use the reference's short-to-medium textured locs swept forward over the top with closely faded sides, a few subtle warm brown/honey tips, interpreted naturally in the painted style. Do not copy the reference person's facial identity, neck tattoo, earring, purple suit, bow tie or profile pose. Keep the target's navy linen jacket, ivory open-collar shirt, eye-level near-frontal pose, complete head and shoulders inside a vertical 4:5 bust frame with comfortable headroom. Retain the refined restrained oil/gouache treatment, warm upper-left light and graphite/umber painted studio backdrop. No text, logos, flags, medals, props, plastic skin or glamour retouching.",
+    "current_revision": 4,
+    "revision": 4,
+    "request": "Owner-requested age 25, modestly lighter skin and no beard; attached hairstyle reference",
+    "input_images": [
+      {
+        "role": "edit target",
+        "path": "source/zanzibar-v3.png",
+        "sha256": "ab18fa751b22c4dee3c44693c640be008a2ed3a7661e54250090a752000ca37e"
+      },
+      {
+        "role": "hairstyle and general youthful appearance reference only; facial identity not copied",
+        "origin": "Owner attachment image.png, 2026-11-06",
+        "sha256": "4e6ac27644b20a27a682c36d26ada3882a4af5914ca0d09ea91eda5abfbbf38d",
+        "redistributed": false
+      }
+    ]
   }
 ]

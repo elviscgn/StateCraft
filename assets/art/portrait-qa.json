@@ -11,8 +11,8 @@
         384,
         480
       ],
-      "source_sha256": "ab18fa751b22c4dee3c44693c640be008a2ed3a7661e54250090a752000ca37e",
-      "revision": 3
+      "source_sha256": "33f1e273890867f8f105674939c63c181ed4833fba0293d5e07ad7a3c0d97bf5",
+      "revision": 4
     },
     {
       "asset_id": "portrait/nordmark",
@@ -324,6 +324,12 @@
       "revision": 3,
       "study_age": 30,
       "review": "Edit inspected: substantially younger face, black hair and beard, original facial proportions, clothing and painted lighting preserved; prior revisions untouched."
+    },
+    {
+      "asset_id": "portrait/zanzibar",
+      "revision": 4,
+      "study_age": 25,
+      "review": "Inspected: clean-shaven youthful face, warm medium-brown complexion, reference-inspired locs/fade, painted style and wardrobe retained; no clipping observed."
     }
   ]
 }
