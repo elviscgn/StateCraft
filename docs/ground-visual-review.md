@@ -71,3 +71,9 @@ Remaining limits: Kenney roofs and silhouettes are still stylised, the town road
 skeleton is still a warped grid, steep terrain can leave sparse hill settlements,
 and coastal outlines and river joins remain visibly schematic at very close zoom.
 No sustained render, thermal, power or long-session measurement was performed.
+
+Final follow-up captures: town-final.png and nation-final.png in the same directory.
+Final validation passed: cargo fmt --all --check, cargo test --workspace --locked,
+cargo clippy --workspace --all-targets --locked -- -D warnings, and the debug bundle.
+The foreground Earth smoke run printed STATECRAFT_SMOKE_OK at day 5 with unchanged
+checksum 3943df352b24701f (isolated save directory /tmp/sc-close-last-smoke).
