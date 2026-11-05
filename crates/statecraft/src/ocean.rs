@@ -81,8 +81,9 @@ pub fn animate(
     if !game.detail {
         return;
     }
-    // Bounded phase; visual time continues while the economic clock is paused.
-    let t = (time.elapsed_secs_f64() % 600.) as f32;
+    // At 500 seconds both offsets wrap by whole texture repeats (9, 4).
+    // Visual time continues while the economic clock is paused.
+    let t = (time.elapsed_secs_f64() % 500.) as f32;
     for handle in &water {
         if let Some(mut material) = materials.get_mut(&handle.0) {
             material.uv_transform = Affine2::from_translation(Vec2::new(t * 0.018, t * 0.008));

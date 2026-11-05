@@ -340,6 +340,13 @@ pub(crate) fn roads(land: &Land) -> Vec<Vec<Vec2>> {
             let p = a.lerp(b, t) + side * sway;
             if land.land_at(p).is_some() {
                 line.push(p);
+            } else {
+                // A sea crossing ends a road, rather than joining its last dry
+                // point to a distant island when land resumes.
+                if line.len() >= 2 {
+                    out.push(std::mem::take(&mut line));
+                }
+                line.clear();
             }
         }
         if line.len() >= 2 {

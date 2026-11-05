@@ -157,8 +157,8 @@ arcs are presentation, not a simulated geometry route. Settlement view now enter
 it is not a second economic simulation. The visual map milestone in
 `map-milestone.md` supersedes the original flat-board renderer description. UI economic
 text publishes up to 4 Hz and changes only when values differ. Camera movement
-uses continuous updates paced by display VSync, watching uses 30 Hz, and paused/unfocused
-idle uses 1 Hz. F10 explicitly enables uncapped continuous benchmarking. No invisible city
+uses continuous updates paced by display VSync, watching uses 30 Hz. Ground keeps a 30 Hz target while paused for cosmetic ocean
+motion; paused World and unfocused idle retain low-frequency updates. F10 explicitly enables uncapped continuous benchmarking. No invisible city
 details, animated citizens, dynamic ocean shader or per-tonne mesh are simulated.
 
 The headless runner records p50/p95/max wall time per tick plus repeatability
