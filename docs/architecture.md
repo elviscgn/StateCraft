@@ -157,8 +157,16 @@ arcs are presentation, not a simulated geometry route. Settlement view now enter
 it is not a second economic simulation. The visual map milestone in
 `map-milestone.md` supersedes the original flat-board renderer description. UI economic
 text publishes up to 4 Hz and changes only when values differ. Camera movement
-uses continuous updates paced by display VSync, watching uses 30 Hz. Ground keeps a 30 Hz target while paused for cosmetic ocean
-motion; paused World and unfocused idle retain low-frequency updates. F10 explicitly enables uncapped continuous benchmarking. Ocean swells and river ripples animate in presentation shaders using real time.
+updates at most 60 Hz (VSync on top, so a 120 Hz display is not driven at 120), watching uses 30 Hz. Ground keeps a 30 Hz target while paused for cosmetic ocean
+motion; paused World and unfocused idle retain low-frequency updates. F10 explicitly enables uncapped continuous benchmarking.
+
+Development builds are the normal way to run StateCraft (`cargo build -j 2`; the dev
+profile compiles our crates at opt-level 1 and dependencies at 3). Measured hot spots
+fixed for them: the World map linked settlement roads with an O(n³) search (2 min
+45 s at startup for 6,143 settlements; now O(n²), well under a second); camera
+framing on entering Ground built a complete second `Land` (relief, rivers, town plans)
+only to read island outlines, now `Land::islands_for`; and entering Ground spawned up
+to six full districts in one frame, now at most two new districts per frame. Ocean swells and river ripples animate in presentation shaders using real time.
 They do not advance the economy or simulate fluid flow, citizens or per-tonne cargo.
 
 The headless runner records p50/p95/max wall time per tick plus repeatability
@@ -208,8 +216,13 @@ Work Sans and warm graphite/sun tokens replace the older blue chrome. The top ba
 reads player identity, population, accounts and daily treasury flows from the world.
 Research/stability and unimplemented panels are explicitly unavailable. No mock
 attention counts, income, progression or market numbers are introduced.
-`Country.currency` is display metadata only, with `units` as the legacy-save default;
-new Earth metadata supplies ZSh for Zanzibar. No exchange-rate mechanic is implied.
+All money is one shared currency, the **Crown** (`statecraft_sim::CURRENCY`).
+`Country.currency` is only its display name. Saves made before the Crown carried
+national labels (ZSh, "credits", "units") for the same single money, and they are
+relabelled on load. National currencies and exchange rates are not modelled; they
+need borrowing, central banks and money supply first, so that rates come from real
+flows rather than a multiplier. The World rankings panel (`docs/rankings.md`) shows
+only figures the simulation already keeps.
 
 Ground uses province contours in a shared uniformly scaled national frame, with
 continuous neighbouring terrain, relief, scenery, streets and drainage. It is a
@@ -226,6 +239,16 @@ prototype is a reference and has not been ported into the native executable.
 `--capture-panel` captures Economy over the current scene; `--capture` continues to
 write an isolated native PNG and exit. No short native check establishes sustained
 frame rate, energy use or thermal behavior.
+
+## Developed starting world (5 November 2026)
+
+Earth starts unequal: populations from Natural Earth places scaled to calibration
+profiles, and industry, grid, freight, stocks and cash sized from development
+(`statecraft_sim::development`, `docs/world-development.md`). The rules run once at
+world construction. Nothing recurring is added, GDP is not set, and world money is
+conserved from day one. One resident stands for 10,000 people. The Ground draws
+installed industry, geological scenery and military scenery as separate prop kinds,
+streamed in cells.
 
 ## Ground presentation revision (5 November 2026)
 
