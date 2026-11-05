@@ -207,6 +207,9 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     let sand = 1. - smooth(0.03, 0.09, land.shore(p));
     color = mix(color, [0.80, 0.74, 0.55], sand * 0.9);
     let grain = 0.94 + 0.12 * noise(p * 140.) * (0.5 + 0.5 * noise(p * 37.));
+    if land.foreign(p) {
+        color = mix(color.map(|v| v * 0.72), [0.14, 0.18, 0.22], 0.12);
+    }
     grade(color).map(|c| (c * shade * grain).clamp(0., 1.))
 }
 /// Flow-accumulation rivers: water runs downhill to the coast; wide where much drains.
@@ -350,7 +353,6 @@ pub(crate) fn roads(land: &Land) -> Vec<Vec<Vec2>> {
 pub struct Bake {
     relief: Relief,
     rivers: Vec<(Vec2, Vec2, f32)>,
-    roads: Vec<Vec<Vec2>>,
 }
 impl Bake {
     pub fn new(land: &Land, low: Vec2, extent: Vec2) -> Self {
@@ -361,7 +363,6 @@ impl Bake {
             } else {
                 land.water.clone()
             },
-            roads: land.roads.clone(),
         }
     }
     /// Bakes `[low, low + extent]` to a `w`×`h` texture with mips.
@@ -436,12 +437,6 @@ impl Bake {
         for (a, b, width) in &self.rivers {
             paint(*a, *b, width * 1.35, [0.13, 0.27, 0.34], 0.85, &mut data);
             paint(*a, *b, *width, [0.22, 0.45, 0.55], 0.95, &mut data);
-        }
-        for road in &self.roads {
-            for pair in road.windows(2) {
-                paint(pair[0], pair[1], 0.034, [0.40, 0.33, 0.24], 0.8, &mut data);
-                paint(pair[0], pair[1], 0.024, [0.72, 0.64, 0.47], 0.95, &mut data);
-            }
         }
         let (chain, mips) = crate::region::mip_chain(data, w, h);
         let mut image = Image::new(

@@ -673,7 +673,7 @@ pub fn control(
     }
     let cadence = if rig.unlimited || time.elapsed_secs_f64() < rig.active_until {
         255
-    } else if clock.paused {
+    } else if clock.paused && !game.detail {
         1
     } else {
         30
