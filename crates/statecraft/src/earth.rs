@@ -136,16 +136,20 @@ pub fn resource_coverage(
 }
 
 fn resource_province_color(coverage: Option<(ResourceType, f32)>) -> Color {
+    // Opaque, flat cartographic fills: the mineral map must not show aerial
+    // imagery or relief through the province colours.
+    let neutral = Color::srgb_u8(79, 85, 90).to_srgba();
     match coverage {
-        None => Color::srgba(0.16, 0.19, 0.21, 0.78),
+        None => Color::srgb(neutral.red, neutral.green, neutral.blue),
         Some((kind, relative)) => {
             let source = resource_color(kind).to_srgba();
-            let intensity = 0.24 + 0.76 * relative.clamp(0., 1.).sqrt();
-            Color::srgba(
-                0.16 * (1. - intensity) + source.red * intensity,
-                0.19 * (1. - intensity) + source.green * intensity,
-                0.21 * (1. - intensity) + source.blue * intensity,
-                0.86,
+            // Retain the mineral's hue at every reserve size. Richer provinces
+            // receive a stronger shade relative to this same mineral elsewhere.
+            let intensity = 0.48 + 0.52 * relative.clamp(0., 1.).sqrt();
+            Color::srgb(
+                neutral.red * (1. - intensity) + source.red * intensity,
+                neutral.green * (1. - intensity) + source.green * intensity,
+                neutral.blue * (1. - intensity) + source.blue * intensity,
             )
         }
     }
@@ -794,16 +798,17 @@ pub fn update(
     if let Some(surface) = surface
         && let Some(mut material) = materials.get_mut(&surface.material)
     {
-        material.base_color_texture = if style.mode == 4 {
+        material.base_color_texture = if matches!(style.mode, 4 | 5) {
             None
         } else {
             Some(surface.texture.clone())
         };
-        material.base_color = if style.mode == 4 {
-            // The trade map shows flat deep water, not a void.
-            Color::srgb_u8(24, 62, 98)
-        } else {
-            TEXTURE_TINT
+        material.base_color = match style.mode {
+            // Trade and Resources use a plain ocean so the map reads as a map,
+            // not a geographic photograph. Other map styles are unchanged.
+            4 => Color::srgb_u8(24, 62, 98),
+            5 => Color::srgb_u8(33, 58, 76),
+            _ => TEXTURE_TINT,
         };
     }
     let blend = match style.mode {
@@ -858,7 +863,9 @@ pub fn update(
             .map(|_| {
                 materials.add(StandardMaterial {
                     unlit: true,
-                    alpha_mode: AlphaMode::Blend,
+                    // Resource mode is a plain political-style thematic map.
+                    // An opaque province surface must hide the raster below.
+                    alpha_mode: AlphaMode::Opaque,
                     ..default()
                 })
             })
