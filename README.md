@@ -55,7 +55,9 @@ paid construction, delayed manual freight, link closure and paid expansion.
 See [play instructions and experimental limits](docs/provincial-playable-slice.md).
 
 On the **World** map, choose **Resources** in the bottom-left map-mode
-toolbar to tint entire provinces by their dominant *mapped* natural resource.
+toolbar for a plain political-style resource map: flat blue ocean, opaque
+coloured provinces, clear borders, and **no** satellite imagery, terrain
+detail or drifting clouds. Each province uses its dominant *mapped* resource.
 Use the right-side filters to tint only provinces with iron, copper, coal, oil,
 gas, etc. Stronger shades indicate a larger estimated reserve **relative to
 other provinces of the same resource**. Provinces with no mapped deposits stay
