@@ -39,7 +39,7 @@ fn regional_data_has_real_relief_land_cover_and_bounded_inputs() {
 #[test]
 fn deposits_are_geographic_estimates_not_owned_or_relocated_by_conquest() {
     let mut w = earth_world();
-    assert_eq!(w.deposits.len(), 38);
+    assert_eq!(w.deposits.len(), 38 + 72);
     assert!(
         w.deposits
             .iter()
@@ -86,4 +86,72 @@ fn mining_depletes_geological_reserves_and_preserves_existing_accounting() {
         loaded.step();
     }
     assert_eq!(sim.world, loaded.world);
+}
+
+
+#[test]
+fn global_resource_atlas_uses_real_province_geometry_not_country_bonuses() {
+    let catalog = earth_catalog();
+    let sites = natural::global_deposits(catalog);
+    assert_eq!(sites.len(), 72);
+    assert!(sites.iter().all(|d| {
+        d.source_id == "gameplay-atlas-v1"
+            && d.source_url.is_empty()
+            && catalog.provinces[d.province.0 as usize]
+                .geometry
+                .iter()
+                .any(|polygon| polygon.contains(d.position))
+    }));
+    let mut ids = std::collections::BTreeSet::new();
+    assert!(sites.iter().all(|d| ids.insert(d.id.as_str())));
+
+    let zanzibar = catalog
+        .countries
+        .iter()
+        .position(|c| c.name == "Zanzibar")
+        .unwrap() as u16;
+    assert!(!sites
+        .iter()
+        .any(|d| catalog.provinces[d.province.0 as usize].owner == zanzibar));
+
+    for resource in [
+        ResourceType::IronOre,
+        ResourceType::Copper,
+        ResourceType::Bauxite,
+        ResourceType::Coal,
+        ResourceType::CrudeOil,
+        ResourceType::NaturalGas,
+        ResourceType::Lithium,
+        ResourceType::Nickel,
+        ResourceType::Cobalt,
+        ResourceType::RareEarths,
+        ResourceType::Uranium,
+        ResourceType::Phosphate,
+    ] {
+        assert!(
+            sites.iter().any(|d| d.resource_type == resource),
+            "missing {resource:?} from global atlas"
+        );
+    }
+}
+
+#[test]
+fn curated_world_resources_are_saved_and_unchanged_by_conquest() {
+    let mut world = earth_world();
+    let before = world.deposits.clone();
+    let global = before
+        .iter()
+        .find(|d| d.source_id == "gameplay-atlas-v1")
+        .unwrap();
+    let pid = global.province;
+    let original_owner = world.provinces[pid.0 as usize].owner;
+    let new_owner = if original_owner == CountryId(0) {
+        CountryId(1)
+    } else {
+        CountryId(0)
+    };
+    world.assign_owner(pid, new_owner).unwrap();
+    assert_eq!(world.deposits, before);
+    let save = persistence::encode(&world).unwrap();
+    assert_eq!(persistence::decode(&save).unwrap(), world);
 }
