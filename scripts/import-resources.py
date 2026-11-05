@@ -63,6 +63,9 @@ TYPES = {
     'Gemstone': 'Gemstones', 'Semiprecious Gemstone': 'Gemstones', 'Diamond': 'Gemstones',
     'Sapphire': 'Gemstones', 'Ruby': 'Gemstones', 'Emerald': 'Gemstones',
     'Phosphorus-Phosphates': 'Phosphate', 'Lithium': 'Lithium', 'Gold': 'Gold',
+    'Platinum': 'Platinum', 'Palladium': 'Platinum', 'PGE': 'Platinum', 'Chromium': 'Chromium',
+    'Tantalum': 'Tantalum', 'Tin': 'Tin', 'Tungsten': 'Tungsten', 'Zirconium': 'Zirconium',
+    'Fluorine-Fluorite': 'Fluorspar', 'Potassium': 'Potash', 'Potash': 'Potash',
 }
 # ResourceType -> (MCS commodity, TYPE prefixes); several prefixes are summed (titanium).
 MCS = {
@@ -83,6 +86,12 @@ MCS = {
     'Gemstones': ('Gemstones', ['Mine production']),
     'Phosphate': ('Phosphate rock', ['Mine production']),
     'Lithium': ('Lithium', ['Mine production']), 'Gold': ('Gold', ['mine production']),
+    # MCS reports combined platinum-group reserves on the palladium row.
+    'Platinum': ('Platinum-Group metals', ['Mine production, Palladium content']),
+    'Chromium': ('Chromium', ['Mine production']), 'Tantalum': ('Tantalum', ['Mine production']),
+    'Tin': ('Tin', ['Mine production']), 'Tungsten': ('Tungsten', ['Mine production']),
+    'Zirconium': ('Zirconium and Hafnium', ['Mine production, zirconium']),
+    'Fluorspar': ('Fluorspar', ['Mine production']), 'Potash': ('Potash', ['Mine production']),
 }
 ALIAS = {'Congo (Kinshasa)': 'Democratic Republic of the Congo',
          'Congo (Brazzaville)': 'Republic of the Congo', 'Burma': 'Myanmar',
@@ -134,22 +143,29 @@ def number(v):
     except ValueError: return None
 mcs_rows = list(csv.DictReader(open(mcs_path, encoding='utf-8-sig')))
 # Endowment, not output: a country's base is its MCS 2024 reserve, or YEARS of its current
-# output where that is larger or no reserve is published. Silica has no reserve data and
-# stays on output. RES_UNIT converts a reserve figure to its row's production unit.
+# output where that is larger or no reserve is published. Commodities without a world
+# reserve total (silica, tantalum) stay on output. RES_UNIT converts a reserve figure to its row's production unit.
 YEARS = 20
-RES_UNIT = {'IronOre': 1000, 'Vanadium': 1000}   # reserves in Mt (iron) and kt (vanadium)
+# Reserves in Mt (iron) and kt (vanadium); zirconium reserves are ZrO2, output is
+# concentrate gross weight (about two-thirds ZrO2). Tantalum has no reserve data.
+RES_UNIT = {'IronOre': 1000, 'Vanadium': 1000, 'Zirconium': 1.5}
 def endowment(kind):
     commodity, prefixes = MCS[kind]
+    rows = [r for r in mcs_rows if r['COMMODITY'].strip() == commodity
+            and any(r['TYPE'].strip().startswith(p) for p in prefixes)]
+    # Without a published world reserve (tantalum, silica) the listed reserves are a
+    # few countries' figures, not a world picture: those commodities stay on output.
+    world_reserve = any(norm(r['COUNTRY']).startswith('World total')
+                        and number(r['RESERVES_2024'].strip().lstrip('>')) for r in rows)
     base = defaultdict(float)
-    for r in mcs_rows:
-        if r['COMMODITY'].strip() != commodity or not any(r['TYPE'].strip().startswith(p) for p in prefixes):
-            continue
+    for r in rows:
         name = norm(r['COUNTRY'])
         if name.startswith('World total'): continue
         if name.lower().startswith('other countries'): name = '*other*'
         produced = number(r['PROD_EST_ 2024'])
         produced = number(r['PROD_2023']) if produced is None else produced
         reserve = number(r['RESERVES_2024'].strip().lstrip('>'))
+        if not world_reserve: reserve = None
         base[name] += max((reserve or 0) * RES_UNIT.get(kind, 1), YEARS * (produced or 0))
     unknown = [c for c in base if c != '*other*' and c not in admin_names]
     assert not unknown, (kind, unknown)

@@ -1009,12 +1009,37 @@ pub fn selection_glow(
 pub struct Cloud {
     home: Vec2,
 }
-/// Slow, bounded drift so clouds never leave the region or need a wrap seam.
-pub fn drift_clouds(time: Res<Time<Real>>, mut clouds: Query<(&Cloud, &mut Transform)>) {
+/// Slow, bounded drift so clouds never leave the region or need a wrap seam. The sheet
+/// sits between the camera and the land, so it fades out as the player zooms in: it is
+/// gone at distance 10 and fully back at 20, where it reads as weather, not fog.
+pub fn drift_clouds(
+    time: Res<Time<Real>>,
+    rig: Res<camera::Rig>,
+    mut clouds: Query<(
+        &Cloud,
+        &mut Transform,
+        &mut Visibility,
+        &MeshMaterial3d<StandardMaterial>,
+    )>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
     let t = time.elapsed_secs() * 0.03;
-    for (cloud, mut transform) in &mut clouds {
+    let alpha = smooth_step(10., 20., rig.shown);
+    for (cloud, mut transform, mut visibility, handle) in &mut clouds {
         transform.translation.x = cloud.home.x + t.sin() * 3.0;
         transform.translation.z = cloud.home.y + (t * 0.7).cos() * 1.6;
+        visibility.set_if_neq(if alpha > 0.01 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if materials
+            .get(&handle.0)
+            .is_some_and(|m| (m.base_color.alpha() - alpha).abs() > 0.01)
+            && let Some(mut material) = materials.get_mut(&handle.0)
+        {
+            material.base_color = Color::WHITE.with_alpha(alpha);
+        }
     }
 }
 #[derive(Component)]
