@@ -403,6 +403,24 @@ pub fn control(
         let aspect = (window.width() - 176.).max(1.) / (window.height() - 56.).max(1.);
         rig.advance_zoom(time.delta_secs(), aspect);
     }
+    if game.detail {
+        let mut lo = Vec2::splat(f32::MAX);
+        let mut hi = Vec2::splat(f32::MIN);
+        for island in &land.islands {
+            if game.sim.world.provinces[island.province.0 as usize].owner == game.sim.world.player()
+            {
+                let (a, b) = island.bounds();
+                lo = lo.min(a);
+                hi = hi.max(b);
+            }
+        }
+        if lo.is_finite() && hi.is_finite() {
+            rig.target.x = rig.target.x.clamp(lo.x - 0.5, hi.x + 0.5);
+            rig.target.z = rig.target.z.clamp(lo.y - 0.5, hi.y + 0.5);
+            rig.distance = rig.distance.min(24.);
+            rig.shown = rig.shown.min(24.);
+        }
+    }
     if let Projection::Orthographic(projection) = &mut *camera.3 {
         projection.scale = rig.shown;
     }
