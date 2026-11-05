@@ -588,10 +588,11 @@ pub fn apply_intents(
                     game.ground_country = game.sim.world.player();
                     game.scene_revision += 1;
                 }
-                if !game.detail {
+                let entering = !game.detail;
+                if entering {
                     game.detail = true;
                 }
-                if returning || game.detail {
+                if returning || entering {
                     rig.focus(&game);
                 }
                 navigation.catalogue = Some(tab);
@@ -617,10 +618,11 @@ pub fn apply_intents(
                     game.ground_country = game.sim.world.player();
                     game.scene_revision += 1;
                 }
-                if !game.detail {
+                let entering = !game.detail;
+                if entering {
                     game.detail = true;
                 }
-                if returning || game.detail {
+                if returning || entering {
                     rig.focus(&game);
                 }
                 navigation.catalogue = None;
