@@ -1,4 +1,5 @@
-//! Original icon and flag artwork supplied in the StateCraft design handoff.
+//! Handoff UI/flags and original generated commodity artwork.
+//! Generated-art prompts and provenance live in assets/art/manifest.json.
 use bevy::prelude::*;
 use std::collections::BTreeMap;
 #[derive(Resource)]
@@ -23,6 +24,32 @@ fn image(bytes: &[u8], images: &mut Assets<Image>) -> Handle<Image> {
 }
 pub fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let mut entries = BTreeMap::new();
+    // Original industrial-atlas goods; source prompts and hashes in assets/art/manifest.json.
+    for (key, bytes) in [
+        (
+            "goods/food",
+            include_bytes!("../../../assets/art/goods/food-v1.png").as_slice(),
+        ),
+        (
+            "goods/tools",
+            include_bytes!("../../../assets/art/goods/tools-v1.png").as_slice(),
+        ),
+        (
+            "goods/grain",
+            include_bytes!("../../../assets/art/goods/grain-v1.png").as_slice(),
+        ),
+        (
+            "goods/iron-ore",
+            include_bytes!("../../../assets/art/goods/iron-ore-v1.png").as_slice(),
+        ),
+        (
+            "goods/steel",
+            include_bytes!("../../../assets/art/goods/steel-v1.png").as_slice(),
+        ),
+    ] {
+        entries.insert(key, image(bytes, &mut images));
+    }
+
     entries.insert(
         "back",
         image(include_bytes!("../../../assets/ui/back.png"), &mut images),
