@@ -126,3 +126,35 @@ final native smoke results. The last passing smoke checksum, before the custom
 material replacement, was 3943df352b24701f. The final shader has passing Rust
 checks and successful native still captures; the native UI smoke failure remains
 unresolved.
+
+# Travelling waves and map-label follow-up — 5 November 2026
+
+The glitter/speckle ocean and the subsequent soft surface were both rejected.
+The current embedded shader replaces the generated random normal texture with
+three displaced swell fields and up to 24 fine directional wave scales. A weak
+second harmonic shapes the crests; height derivatives supply their normals.
+Each wavelength fades individually when unresolved, retaining fine detail during
+close zoom. Sky radiance is stronger so surface shape is legible without offshore
+point highlights. There are no offshore foam dots or GGX sparkle terms.
+The fixed mesh topology remains bounded; only its shader positions move. The old
+flat sea backdrop is below all troughs, and the water does not cast shadow maps.
+
+Reviewed waves-v3.png, waves-close-v4.png and waves-sahelia-v4.png under
+artifacts/local/close-fix/. Earlier waves-v1.png exposed intersections with the
+old backdrop; that broken iteration was fixed before acceptance.
+
+Country-name collision allocation now uses stable player/selection/ID priority,
+with separate retention and entry margins, and the displayed camera zoom.
+This avoids names trading places because UI entities change iteration order or
+a subpixel gap changes. The country card has a larger × button; dismissing it
+preserves camera, scene and province, while a new selection reopens it.
+Unit coverage checks the dismissal/reopen behavior and subpixel label margins.
+
+The native smoke test now targets the persistent sidebar Ground button. Its old
+query could focus a dynamic country-card button that was then despawned by the
+workspace refresh. It also allows queued activation to drain under the existing
+overall timeout, rather than assuming a single-frame event path.
+
+Remaining water limits: finite analytic wave model, coast-distance depth proxy,
+procedural sky reflection, and no refracted scene or simulated breaking surf.
+No sustained FPS, power, thermal or long-session claim follows from these captures.

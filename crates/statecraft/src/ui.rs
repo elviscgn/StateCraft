@@ -316,7 +316,16 @@ fn control(
                 p.commands().entity(e).insert(ButtonIcon);
             }
             if !title.is_empty() || field.is_some() {
-                let e = bold(p, title, 13., INK2);
+                let e = bold(
+                    p,
+                    title,
+                    if matches!(action, Action::DismissCountry) {
+                        20.
+                    } else {
+                        13.
+                    },
+                    INK2,
+                );
                 p.commands().entity(e).insert(ButtonLabel);
                 if let Some(f) = field {
                     p.commands().entity(e).insert(f);
