@@ -17,6 +17,11 @@ statecraft_sim = { path = "crates/statecraft_sim" }
 # Keep application code quick to rebuild; optimize the renderer and dependencies.
 [profile.dev]
 opt-level = 1
+# Bevy's full dependency graph otherwise stores tens of GB of debug symbols and
+# incremental objects. Keep the normal playable build small; opt in to symbols
+# with CARGO_PROFILE_DEV_DEBUG=1 when using a source debugger.
+debug = 0
+incremental = false
 
 [profile.dev.package."*"]
 opt-level = 3
