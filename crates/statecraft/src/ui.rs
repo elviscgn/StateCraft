@@ -1265,7 +1265,6 @@ pub fn refresh(
 ) {
     let w = &game.sim.world;
     let c = &w.countries[w.player().0 as usize];
-    let unit = &c.currency;
     for (mut node, panel, pager, bar, summary, tools, resources, activity, catalogue) in &mut nodes
     {
         if panel {
@@ -1315,8 +1314,8 @@ pub fn refresh(
     for (f, mut text) in &mut fields {
         let value = match f {
             Field::Nation => c.name.clone(),
-            Field::Treasury => format!("{} {unit}", number(c.treasury)),
-            Field::Net => format!("{:+} {unit}", c.report.tax - c.report.public_transfers),
+            Field::Treasury => money(c.treasury),
+            Field::Net => signed_money(c.report.tax - c.report.public_transfers),
             Field::People => people(w.people(c.id)),
             Field::Research | Field::Stability => "—".into(),
             Field::Date => format!("Day {:04}", w.day),
@@ -1381,6 +1380,38 @@ pub fn tier_color(t: statecraft_sim::Tier) -> Color {
     let [r, g, b] = t.colour();
     Color::srgb_u8(r, g, b)
 }
+/// Money for display, in US dollars. The simulation counts money in Crowns;
+/// [`statecraft_sim::calibration::USD_PER_CROWN`] converts them at the rate under
+/// which staple grain prices match the world (see `docs/units.md`).
+pub fn money(crowns: i64) -> String {
+    let usd = i128::from(crowns) * i128::from(statecraft_sim::calibration::USD_PER_CROWN);
+    let sign = if usd < 0 { "-" } else { "" };
+    let v = usd.unsigned_abs() as f64;
+    let body = match v {
+        x if x >= 1e12 => format!("{:.2}T", x / 1e12),
+        x if x >= 1e9 => format!("{:.2}B", x / 1e9),
+        x if x >= 1e6 => format!("{:.2}M", x / 1e6),
+        x if x >= 1e3 => format!("{:.1}k", x / 1e3),
+        x => format!("{x:.0}"),
+    };
+    format!("{sign}${body}")
+}
+/// A price per model unit (one kilotonne) shown as US dollars per tonne.
+pub fn price_per_tonne(crowns: i64) -> String {
+    let usd = i128::from(crowns) * i128::from(statecraft_sim::calibration::USD_PER_CROWN)
+        / i128::from(statecraft_sim::calibration::TONNES_PER_UNIT);
+    format!("${} / t", number(usd as i64))
+}
+
+/// [`money`] with an explicit sign for gains.
+pub fn signed_money(crowns: i64) -> String {
+    if crowns >= 0 {
+        format!("+{}", money(crowns))
+    } else {
+        money(crowns)
+    }
+}
+
 pub fn number(n: i64) -> String {
     let negative = n < 0;
     let s = n.unsigned_abs().to_string();
@@ -1861,13 +1892,13 @@ fn today(
                     ledger(
                         left,
                         "Tax receipts",
-                        format!("{} {} / day", number(c.report.tax), c.currency),
+                        format!("{} / day", money(c.report.tax)),
                         INK,
                     );
                     ledger(
                         left,
                         "Household transfers",
-                        format!("{} {} / day", number(c.report.public_transfers), c.currency),
+                        format!("{} / day", money(c.report.public_transfers)),
                         INK,
                     );
                 });
@@ -1923,10 +1954,7 @@ fn today(
                             right,
                             icons,
                             good,
-                            format!(
-                                "{} units",
-                                number(w.country_stock(c.id)[good.index()] as i64)
-                            ),
+                            format!("{} kt", number(w.country_stock(c.id)[good.index()] as i64)),
                             INK,
                         );
                     }
@@ -2040,7 +2068,6 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game:
 }
 fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons, game: &Game) {
     let c = &w.countries[game.inspected_country().0 as usize];
-    let unit = &c.currency;
     if tab == 2 {
         section(parent, &format!("People of {}", c.name), None);
         ledger(parent, "Population", people(w.people(c.id)), INK);
@@ -2060,22 +2087,12 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
             ),
             INK,
         );
-        ledger(
-            parent,
-            "Wages paid today",
-            format!("{} Crowns", number(c.report.wages)),
-            INK,
-        );
-        ledger(
-            parent,
-            "Household savings",
-            format!("{} Crowns", number(c.household_cash)),
-            INK,
-        );
+        ledger(parent, "Wages paid today", money(c.report.wages), INK);
+        ledger(parent, "Household savings", money(c.household_cash), INK);
         ledger(
             parent,
             "Food demand not met today",
-            format!("{} units", c.report.unmet_food),
+            format!("{} kt", c.report.unmet_food),
             if c.report.unmet_food > 0 { WARM } else { INK },
         );
         ledger(
@@ -2116,17 +2133,12 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
             );
         } else {
             let real = statecraft_sim::history::yearly_real_gdp(w, c.id);
-            ledger(
-                parent,
-                "Real GDP",
-                format!("{} Crowns / year", number(real)),
-                INK,
-            );
+            ledger(parent, "Real GDP", format!("{} / year", money(real)), INK);
             ledger(
                 parent,
                 "Real GDP per capita",
                 format!(
-                    "{} Crowns / person / year",
+                    "{} / person / year",
                     crate::play::per_person(real, w.people(c.id))
                 ),
                 INK,
@@ -2135,8 +2147,8 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                 parent,
                 "Nominal GDP",
                 format!(
-                    "{} Crowns / year",
-                    number(statecraft_sim::history::yearly_gdp(w, c.id))
+                    "{} / year",
+                    money(statecraft_sim::history::yearly_gdp(w, c.id))
                 ),
                 INK2,
             );
@@ -2151,23 +2163,13 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
 
     if tab == 3 {
         section(parent, "Trade · today", None);
-        ledger(
-            parent,
-            "Export receipts",
-            format!("{} Crowns", number(c.report.exports)),
-            INK,
-        );
-        ledger(
-            parent,
-            "Import spending",
-            format!("{} Crowns", number(c.report.imports)),
-            INK,
-        );
+        ledger(parent, "Export receipts", money(c.report.exports), INK);
+        ledger(parent, "Import spending", money(c.report.imports), INK);
         let balance = c.report.exports - c.report.imports;
         ledger(
             parent,
             "Trade balance",
-            format!("{balance:+} Crowns"),
+            signed_money(balance),
             if balance < 0 { WARM } else { POS },
         );
         label(
@@ -2256,36 +2258,21 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                     },
                     None,
                 );
-                ledger(
-                    left,
-                    "Treasury",
-                    format!("{} {unit}", number(c.treasury)),
-                    INK,
-                );
+                ledger(left, "Treasury", money(c.treasury), INK);
                 ledger(
                     left,
                     "Tax receipts",
-                    format!("{} {unit} / day", number(c.report.tax)),
+                    format!("{} / day", money(c.report.tax)),
                     POS,
                 );
                 ledger(
                     left,
                     "Public transfers",
-                    format!("{} {unit} / day", number(c.report.public_transfers)),
+                    format!("{} / day", money(c.report.public_transfers)),
                     INK,
                 );
-                ledger(
-                    left,
-                    "Enterprise cash",
-                    format!("{} {unit}", number(c.industry_cash)),
-                    INK,
-                );
-                ledger(
-                    left,
-                    "Household savings",
-                    format!("{} {unit}", number(c.household_cash)),
-                    INK,
-                );
+                ledger(left, "Enterprise cash", money(c.industry_cash), INK);
+                ledger(left, "Household savings", money(c.household_cash), INK);
                 section(left, "People", None);
                 ledger(left, "Population", people(w.people(c.id)), INK);
                 ledger(
@@ -2294,12 +2281,7 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                     number(i64::from(c.report.workers)),
                     INK,
                 );
-                ledger(
-                    left,
-                    "Household wages",
-                    format!("{} {unit}", number(c.report.wages)),
-                    INK,
-                );
+                ledger(left, "Household wages", money(c.report.wages), INK);
                 ledger(
                     left,
                     "Unmet food demand",
@@ -2324,13 +2306,13 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                 ledger(
                     right,
                     "Exports",
-                    format!("{} {unit} / day", number(c.report.exports)),
+                    format!("{} / day", money(c.report.exports)),
                     POS,
                 );
                 ledger(
                     right,
                     "Imports",
-                    format!("{} {unit} / day", number(c.report.imports)),
+                    format!("{} / day", money(c.report.imports)),
                     INK,
                 );
                 let stocks = w.country_stock(c.id);
@@ -2343,7 +2325,7 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                         right,
                         icons,
                         g,
-                        format!("{} units", number(stocks[g.index()] as i64)),
+                        format!("{} kt", number(stocks[g.index()] as i64)),
                         INK,
                     );
                 }
@@ -2372,7 +2354,6 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
 /// service's share of the daily disbursement in 5% steps; others are read-only.
 fn public_services(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::Country) {
     let s = &c.society;
-    let unit = &c.currency;
     section(
         parent,
         "Public services",
@@ -2431,13 +2412,13 @@ fn public_services(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_
     ledger(
         parent,
         "Services paid",
-        format!("{} {unit} / day", number(c.report.public_services)),
+        format!("{} / day", money(c.report.public_services)),
         INK,
     );
     ledger(
         parent,
         "Diverted by corruption",
-        format!("{} {unit} / day", number(c.report.diverted)),
+        format!("{} / day", money(c.report.diverted)),
         if c.report.diverted > 0 { WARM } else { INK },
     );
     section(parent, "Productivity", None);
@@ -2481,7 +2462,7 @@ impl ProvinceValue {
                 .to_string(),
             Self::Workers => p.workers_used.to_string(),
             Self::Energy => format!("{} / {}", power(p.energy_used), power(p.energy)),
-            Self::Iron => format!("{} units", number(i64::from(p.iron_deposit))),
+            Self::Iron => format!("{} kt", number(i64::from(p.iron_deposit))),
             Self::Industry(i) => format!("{} · {}", p.industries[i.index()], p.status[i.index()]),
         }
     }
@@ -2594,7 +2575,7 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                             right,
                             &site.name,
                             format!(
-                                "{:?} · {} units",
+                                "{:?} · {} kt",
                                 site.resource_type,
                                 number(site.quantity as i64)
                             ),
@@ -2695,10 +2676,10 @@ fn markets(
             .with_children(|table| {
                 section(
                     table,
-                    "World prices · Crowns / unit",
+                    "World prices · US$ per tonne",
                     Some(format!("{} goods", Good::ALL.len())),
                 );
-                label(table, "Prices are Crowns per aggregate model unit, not per individual item. Physical scaling to the displayed population is not yet calibrated.", 12., MUTED);
+                label(table, "Prices are per tonne. One model unit is a kilotonne; money converts at $50,000 per Crown. Wages and household money are not yet calibrated to the same scale.", 12., MUTED);
                 label(table, "Percentages compare with reference prices, not yesterday. Floor means the lowest price allowed by the current model.", 12., MUTED);
                 for category in statecraft_sim::Category::ALL {
                     bold(table, category.name(), 12., MUTED);
@@ -2746,7 +2727,7 @@ fn markets(
                                         None,
                                     );
                                 });
-                                bold(row, number(price), 13., INK);
+                                bold(row, price_per_tonne(price), 13., INK);
                                 label(
                                     row,
                                     format!("{:+}%{}", (price - base) * 100 / base.max(1), if price == (base / 4).max(1) { " · floor" } else { "" }),
@@ -2801,7 +2782,7 @@ fn markets(
                             );
                             label(
                                 t,
-                                format!("Reference: {} Crowns / unit", number(good.base_price())),
+                                format!("Reference: {}", price_per_tonne(good.base_price())),
                                 12.,
                                 MUTED,
                             );
@@ -2809,7 +2790,7 @@ fn markets(
                     });
                 bold(
                     detail,
-                    format!("{} {} / unit", w.market.prices[i], c.currency),
+                    price_per_tonne(w.market.prices[i]),
                     28.,
                     INK,
                 );
@@ -2865,12 +2846,12 @@ fn markets(
                 }
                 section(detail, "Market orders · today", None);
                 label(detail, "Requests are warehouse targets. Cash, routes and capacity determine which orders can trade.", 12., MUTED);
-                ledger(detail, "Offered today", format!("{} units", w.market.supply[i]), INK);
-                ledger(detail, "Requested today", format!("{} units", w.market.demand[i]), INK);
+                ledger(detail, "Offered today", format!("{} kt", w.market.supply[i]), INK);
+                ledger(detail, "Requested today", format!("{} kt", w.market.demand[i]), INK);
                 ledger(
                     detail,
                     "Traded today",
-                    format!("{} units", w.market.traded[i]),
+                    format!("{} kt", w.market.traded[i]),
                     POS,
                 );
                 section(
@@ -2885,19 +2866,19 @@ fn markets(
                 ledger(
                     detail,
                     "Available",
-                    format!("{} units", w.country_stock(c.id)[i]),
+                    format!("{} kt", w.country_stock(c.id)[i]),
                     INK,
                 );
                 ledger(
                     detail,
                     "Produced today",
-                    format!("{} units", c.report.produced[i]),
+                    format!("{} kt", c.report.produced[i]),
                     INK,
                 );
                 ledger(
                     detail,
                     "Household consumption",
-                    format!("{} units", c.report.household_consumed[i]),
+                    format!("{} kt", c.report.household_consumed[i]),
                     INK,
                 );
                 control(
@@ -2936,8 +2917,8 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
             BackgroundColor(CARD),
         ))
         .with_children(|row| {
-            metric(row, "Exports", number(c.report.exports), &c.currency, POS);
-            metric(row, "Imports", number(c.report.imports), &c.currency, INK);
+            metric(row, "Exports", money(c.report.exports), "", POS);
+            metric(row, "Imports", money(c.report.imports), "", INK);
             metric(row, "Incoming", incoming.to_string(), "shipments", INK);
             metric(row, "Outgoing", outgoing.to_string(), "shipments", INK);
         });
@@ -2983,7 +2964,7 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
             parent,
             &nation.name,
             format!(
-                "{} units / day · {} days transit",
+                "{} kt / day · {} days transit",
                 route.capacity, route.travel_days
             ),
             INK,
@@ -3003,7 +2984,7 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
             icons,
             s.good,
             format!(
-                "{} units · {} → {} · arrives day {}",
+                "{} kt · {} → {} · arrives day {}",
                 s.amount,
                 s.from_province.map_or_else(
                     || w.countries[s.from.0 as usize].name.as_str(),
@@ -3035,7 +3016,7 @@ pub(crate) const UNTRACKED: [(&str, &str); 4] = [
     ),
     (
         "GDP per capita",
-        "The GDP tab shows annual goods GDP divided by the number of people, in Crowns per person. Services and construction are not included.",
+        "The GDP tab shows annual goods GDP divided by the number of people, in US dollars per person. Services and construction are not included.",
     ),
     (
         "Damage dealt, total",
@@ -3096,11 +3077,11 @@ fn rankings(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons
     label(
         parent,
         match measure {
-            Measure::Treasury => "Government cash on hand, in Crowns.",
+            Measure::Treasury => "Government cash on hand, in US dollars.",
             Measure::Resources => {
                 "Average share of each resource's world deposits inside the nation's provinces."
             }
-            Measure::Exports => "Export sales over the last completed day, in Crowns.",
+            Measure::Exports => "Export sales over the last completed day, in US dollars.",
             Measure::Population => {
                 "Residents of owned settlements. Every settlement now starts with 500, so this mostly counts settlements."
             }
@@ -3226,7 +3207,7 @@ fn rankings(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons
                     }
                     label(name, detail, 12., MUTED);
                 });
-                cell(row, number(s.treasury), measure == Measure::Treasury);
+                cell(row, money(s.treasury), measure == Measure::Treasury);
                 cell(
                     row,
                     if has_resources {
@@ -3236,7 +3217,7 @@ fn rankings(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons
                     },
                     measure == Measure::Resources,
                 );
-                cell(row, number(s.exports), measure == Measure::Exports);
+                cell(row, money(s.exports), measure == Measure::Exports);
                 cell(row, people(s.population), measure == Measure::Population);
             });
     }
@@ -3433,11 +3414,7 @@ pub fn workspace(
                 for shipment in w.shipments.iter().filter(|s| s.to == w.player()).take(4) {
                     card(
                         parent,
-                        &format!(
-                            "{} units {} on the way",
-                            shipment.amount,
-                            shipment.good.name()
-                        ),
+                        &format!("{} kt {} on the way", shipment.amount, shipment.good.name()),
                         format!("Arrives on day {}", shipment.arrives),
                         None,
                     );
@@ -3588,7 +3565,6 @@ pub fn workspace(
                                     ])
                                     .collect(),
                             };
-                            let unit = &w.countries[w.player().0 as usize].currency;
                             for tool in tools {
                                 let (detail, note, ok) = match tool {
                                     crate::construction::Tool::Facility(build) => {
@@ -3610,8 +3586,8 @@ pub fn workspace(
                                         match w.build_quote(w.player(), game.selected, build) {
                                             Ok(cost) => (
                                                 format!(
-                                                    "{} {unit} · {} days",
-                                                    number(cost),
+                                                    "{} · {} days",
+                                                    money(cost),
                                                     statecraft_sim::BUILD_DAYS
                                                 ),
                                                 if build == Build::University {
@@ -3683,7 +3659,6 @@ fn world_summary(
 ) {
     let p = &w.provinces[game.selected.0 as usize];
     let c = &w.countries[p.owner.0 as usize];
-    let unit = &c.currency;
     parent
         .spawn(Node {
             align_items: AlignItems::Center,
@@ -3732,16 +3707,11 @@ fn world_summary(
         12.,
         MUTED,
     );
-    ledger(
-        parent,
-        "Treasury",
-        format!("{} {unit}", number(c.treasury)),
-        INK,
-    );
+    ledger(parent, "Treasury", money(c.treasury), INK);
     ledger(
         parent,
         "Tax minus household transfers",
-        format!("{:+} {unit}", c.report.tax - c.report.public_transfers),
+        signed_money(c.report.tax - c.report.public_transfers),
         if c.report.tax >= c.report.public_transfers {
             POS
         } else {
@@ -3778,7 +3748,7 @@ fn world_summary(
             ledger(
                 parent,
                 crate::earth::resource_name(*kind),
-                format!("{} units", number(*amount as i64)),
+                format!("{} kt", number(*amount as i64)),
                 INK,
             );
         }
@@ -3812,7 +3782,7 @@ fn world_summary(
         ledger(
             parent,
             "Size",
-            format!("{} units", number(site.quantity as i64)),
+            format!("{} kt", number(site.quantity as i64)),
             INK,
         );
         use statecraft_sim::natural::DiscoveryState;
@@ -4371,7 +4341,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         label(
             parent,
             format!(
-                "Capacity {} units PER GOOD · on hand / reserved inbound",
+                "Capacity {} kt per good · on hand / reserved inbound",
                 warehouse.capacity
             ),
             12.,
@@ -4446,9 +4416,9 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                             .map(|(g, q)| format!("{q} {}", Good::ALL[g].name().to_lowercase()))
                             .collect();
                         format!(
-                            "Build {} · {} Crowns · {}",
+                            "Build {} · {} · {}",
                             build.name(),
-                            cost,
+                            money(cost),
                             materials.join(", ")
                         )
                     }
@@ -4459,9 +4429,9 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             // Capital goods and inputs bought abroad by the treasury (no tariff).
             for good in [Good::Steel, Good::Tools, Good::IronOre] {
                 let text = format!(
-                    "Import 10 units {} · about {} Crowns from the treasury",
+                    "Import 10 kt {} · about {} from the treasury",
                     good.name().to_lowercase(),
-                    w.market.prices[good.index()] * 10
+                    money(w.market.prices[good.index()] * 10)
                 );
                 button(parent, &text, Action::Purchase(good, 10), Val::Auto, None);
             }
@@ -4487,7 +4457,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         label(
             parent,
             format!(
-                "{} · {} / {} units used today · {} days transit · shared by both directions and all goods",
+                "{} · {} / {} kt used today · {} days transit · shared by both directions and all goods",
                 if f.link_open(index) {
                     "Open"
                 } else {
@@ -4516,7 +4486,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         );
         button(
             parent,
-            "Expand +2 units/day · 300 Crowns, 2 steel + 1 tool at first endpoint",
+            "Expand +2 kt/day · $15M, 2 kt steel + 1 kt tools at first endpoint",
             Action::ExpandLink(index),
             Val::Auto,
             None,
@@ -4560,7 +4530,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         label(
             parent,
             format!(
-                "{} units {} · {} → {} · departed {} · arrives {} ({} days)",
+                "{} kt {} · {} → {} · departed {} · arrives {} ({} days)",
                 cargo.quantity,
                 cargo.good.name(),
                 w.provinces[cargo.from.0 as usize].name,
@@ -4589,7 +4559,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         label(
             parent,
             format!(
-                "International: {} units {} · {} → {} · arrives day {} · paid at departure",
+                "International: {} kt {} · {} → {} · arrives day {} · paid at departure",
                 cargo.amount,
                 cargo.good.name(),
                 from,
