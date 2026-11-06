@@ -55,6 +55,17 @@ pub fn validate(world: &World) -> Result<(), String> {
     {
         return fail("world size or day outside supported bounds");
     }
+    let mut previous = None;
+    for &(a, b) in &world.land_borders {
+        let pair = (a.0, b.0);
+        if a.0 >= b.0
+            || b.0 as usize >= world.countries.len()
+            || previous.is_some_and(|p| p >= pair)
+        {
+            return fail("land border endpoints or order");
+        }
+        previous = Some(pair);
+    }
     let valid_name =
         |name: &str| !name.is_empty() && name.len() <= 80 && !name.chars().any(char::is_control);
     let valid_point = |p: &[i32; 2]| p.iter().all(|v| (-100_000..=100_000).contains(v));
@@ -142,6 +153,8 @@ pub fn validate(world: &World) -> Result<(), String> {
             || p.energy > 10_000
             || p.energy_used > p.energy
             || p.grid_level > MAX_LEVEL
+            || p.ports > MAX_LEVEL
+            || (p.ports > 0 && !p.coastal)
             || p.schools > MAX_LEVEL
             || p.universities > MAX_LEVEL
             || p.industries.iter().any(|l| *l > MAX_LEVEL)
@@ -178,10 +191,12 @@ pub fn validate(world: &World) -> Result<(), String> {
                 Build::Grid => p.grid_level,
                 Build::School => p.schools,
                 Build::University => p.universities,
+                Build::Port => p.ports,
                 Build::Industry(i) => p.industries[i.index()],
             };
             if !(1..=5).contains(&job.days_left)
                 || level >= MAX_LEVEL
+                || (job.build == Build::Port && !p.coastal)
                 || (job.build == Build::Grid && p.energy > 9_976)
                 || (job.build == Build::Industry(Industry::Farm) && !p.fertile)
             {

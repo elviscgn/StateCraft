@@ -2281,6 +2281,7 @@ pub fn model_key(build: Build) -> &'static str {
         Build::Industry(Industry::FoodWorks) => "food-works",
         Build::Industry(Industry::SteelWorks) => "steel-works",
         Build::Industry(Industry::ToolWorks) => "tools-works",
+        Build::Port => "tools-works",
         Build::Grid => "power",
         Build::School => "urban-building-f",
         Build::University => "urban-building-h",

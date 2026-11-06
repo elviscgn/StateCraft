@@ -60,6 +60,7 @@ const RETAIL_DAYS: Money = 5;
 
 #[derive(Default)]
 pub(crate) struct Scratch {
+    lane_capacities: Vec<u32>,
     /// Enterprise cash each country's firms keep for wages and food imports.
     pub(crate) capital_target: Vec<Money>,
     /// Today's household budget for services, set when goods are bought.
@@ -293,6 +294,12 @@ impl Simulation {
                             return Err("No university to close".into());
                         }
                         p.universities -= 1;
+                    }
+                    Build::Port => {
+                        if p.ports == 0 {
+                            return Err("No port to close".into());
+                        }
+                        p.ports -= 1;
                     }
                 }
             }
@@ -594,6 +601,7 @@ impl Simulation {
                 }
                 Build::School => p.schools += 1,
                 Build::University => p.universities += 1,
+                Build::Port => p.ports += 1,
             }
             p.construction = None;
         }
@@ -1341,6 +1349,13 @@ impl Simulation {
         ))
     }
     fn trade(&mut self) {
+        self.scratch.lane_capacities.clear();
+        self.scratch.lane_capacities.extend(
+            self.world
+                .routes
+                .iter()
+                .map(|r| self.world.lane_capacity(r)),
+        );
         let campaign = self.world.provincial_campaign();
         let count = self.world.countries.len();
         let market = &mut self.world.market;
@@ -1509,7 +1524,7 @@ impl Simulation {
                         .min(self.scratch.offers[seller][gi])
                         .min(
                             // The Logistics skill of either party lifts what the lane carries.
-                            (route.capacity * {
+                            (self.scratch.lane_capacities[route_index] * {
                                 let p = |c: CountryId| {
                                     self.world.countries[c.0 as usize]
                                         .progress
@@ -2225,7 +2240,7 @@ impl Simulation {
                         Build::Grid => 0,
                         // The planner funds teachers through the budget; it does
                         // not yet weigh classrooms against industry.
-                        Build::School | Build::University => 0,
+                        Build::School | Build::University | Build::Port => 0,
                         Build::Industry(i) => {
                             let r = i.recipe_on(self.world.map);
                             let g = r.output.index();
@@ -2319,6 +2334,7 @@ mod procurement_tests {
             .find(|p| p.owner == actor && p.fertile)
             .unwrap()
             .id;
+        world.provinces[province.0 as usize].ports = 1; // Procurement fixture has sea access.
         let build = Build::Industry(Industry::Farm);
         let legal = world.build_site_quote(actor, province, build, 0).unwrap();
         assert!(legal > 0);

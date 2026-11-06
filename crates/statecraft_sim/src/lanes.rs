@@ -97,6 +97,7 @@ impl Simulation {
             travel_days: days,
             enabled: true,
             last_volume: 0,
+            sea: self.world.sea_between(actor, partner),
         });
         Ok(())
     }
@@ -262,7 +263,7 @@ impl Simulation {
             {
                 continue;
             }
-            let lane = r.capacity.saturating_sub(r.last_volume);
+            let lane = w.lane_capacity(r).saturating_sub(r.last_volume);
             // The seller's warehouse with most stock above its working target.
             let Some((from, spare)) = w
                 .local_freight

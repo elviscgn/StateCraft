@@ -20,7 +20,9 @@ fn reconcile(w: &World, initial: PerGood<u64>, money: Money) {
 }
 #[test]
 fn default_earth_has_paid_imports_domestic_freight_and_ai_investment() {
-    let world = earth_world();
+    let mut world = earth_world();
+    // This trade fixture starts after a port is installed; the new campaign does not.
+    world.provinces[0].ports = 1;
     let congo = country(&world, "Congo");
     let zanzibar = country(&world, "Zanzibar");
     assert!(world.provincial_campaign());

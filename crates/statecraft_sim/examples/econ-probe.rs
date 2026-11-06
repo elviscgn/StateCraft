@@ -21,7 +21,13 @@ const WATCH: [&str; 7] = [
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let years: u32 = args.next().and_then(|a| a.parse().ok()).unwrap_or(2);
+    // A day suffix supports short diagnostic runs before committing to years.
+    let duration = args.next().unwrap_or_else(|| "2".into());
+    let days: u32 = if let Some(days) = duration.strip_suffix('d') {
+        days.parse().expect("day count")
+    } else {
+        duration.parse::<u32>().expect("year count") * 360
+    };
     let every: u32 = args.next().and_then(|a| a.parse().ok()).unwrap_or(3);
     let mut sim = Simulation::new(earth_world());
     let money = sim.world.total_money();
@@ -29,10 +35,10 @@ fn main() {
     println!(
         "month country       $GDP/person wage‰ labour‰ health skills | days: house firms treas | empl% svc  unmetfood"
     );
-    for month in 1..=years * 12 {
+    for month in 1..=days.div_ceil(30) {
         let mut income = vec![0i64; sim.world.countries.len()];
         let mut trade = vec![0i64; sim.world.countries.len()];
-        for _ in 0..30 {
+        for _ in 0..(days - (month - 1) * 30).min(30) {
             let watch = std::env::var("DROP").ok();
             let before = watch.as_ref().map(|n| {
                 let c = sim.world.countries.iter().find(|c| &c.name == n).unwrap();

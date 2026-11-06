@@ -321,3 +321,21 @@ The simulation still validates all commands against the acting country. Inspecti
 and opening panels preserve scene and camera; explicit framing/scene controls are
 separate. Native regressions exercise foreign rows, hidden operating controls and
 unchanged leadership, world state and camera.
+
+## Ports
+
+Earth provinces detect a coast by sampling the bundled height grid around polygon
+vertices. This is an approximate shoreline test, not navigable harbour geography.
+Country land borders come from the stable province-adjacency graph. Routes between
+nonadjacent coastal countries require ports at both ends. Landlocked routes retain
+the existing abstract overland access; intervening transit treaties are not modelled.
+Each sea lane is capped by both national port capacities, separately per lane;
+ports do not yet share a single congestion budget across all lanes. Profiled nations
+start with enough port levels in their most populous coastal province for their
+initial sea lanes. Zanzibar starts with none. Ports use paid five-day construction.
+Legacy routes default to overland and keep their existing obligations.
+Zanzibar's initial stock includes one finite port construction kit; without it,
+requiring a port to import its own construction materials would deadlock the island
+start. This is an initial endowment counted in starting goods, not a recurring grant.
+Regional height assets clamp sea to zero; those samples fall back to the bundled
+global bathymetry for the negative-elevation shoreline check.

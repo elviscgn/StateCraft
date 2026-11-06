@@ -447,12 +447,14 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
             Build::Grid,
             Build::School,
             Build::University,
+            Build::Port,
         ]) {
             let target = match build {
                 Build::Industry(i) => usize::from(p.industries[i.index()]),
                 Build::Grid => usize::from(p.grid_level),
                 Build::School => usize::from(p.schools),
                 Build::University => usize::from(p.universities),
+                Build::Port => usize::from(p.ports),
             };
             let mut existing = state
                 .layout
