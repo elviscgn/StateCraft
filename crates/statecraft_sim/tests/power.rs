@@ -74,3 +74,34 @@ fn fuel_remainders_continue_exactly_after_save_and_legacy_defaults_work() {
     let w = persistence::decode(&json.to_string()).unwrap();
     assert!(w.provinces.iter().all(|p| p.generation == [0; 4]));
 }
+
+#[test]
+fn selected_generation_is_paid_completed_and_valid_after_retirement() {
+    for kind in PowerKind::ALL {
+        let mut s = generator(PowerKind::Solar, 0);
+        let money = s.world.total_money();
+        let treasury = s.world.countries[0].treasury;
+        let installed = s.world.provinces[0].generation[kind.index()];
+        s.command(Command::Build {
+            actor: PLAYER,
+            province: ProvinceId(0),
+            build: Build::PowerPlant(kind),
+        })
+        .unwrap();
+        assert!(s.world.countries[0].treasury < treasury);
+        assert_eq!(s.world.provinces[0].generation[kind.index()], installed);
+        s.advance(5);
+        assert_eq!(
+            s.world.provinces[0].generation[kind.index()],
+            installed + 24
+        );
+        assert_eq!(s.world.total_money(), money);
+        s.command(Command::Demolish {
+            actor: PLAYER,
+            province: ProvinceId(0),
+            build: Build::PowerPlant(kind),
+        })
+        .unwrap();
+        persistence::validate(&s.world).unwrap();
+    }
+}

@@ -30,8 +30,9 @@ advance the calendar by changing an animation.
 
 ## Determinism and units
 
-One step is one economic day. Frame time only schedules whole steps. All economic
-quantities are integer tonnes, prices and balances are indivisible credits, energy
+One step is one economic day. Frame time only schedules whole steps. Goods quantities are integer model units: one unit is one kilotonne (1,000 tonnes).
+Presentation uses `statecraft_sim::calibration::tonnes()`; prices and balances are
+indivisible credits, energy
 is MW of capacity (each running batch draws its recipe's MW), and employment is workers used in daily batches. Province map coordinates
 are fixed-point hundredths; only rendering converts them to floats. This deliberately
 sacrifices fractional recipe precision for a small, inspectable initial model. A
@@ -81,7 +82,8 @@ rotates good/country order and never guarantees perfect pro-rata welfare.
 
 Each recipe has one output and an explicit input array. Mining removes finite ore
 reserves. Agriculture consumes permitted farmland capacity rather than an ore-like
-deposit. A country has a 2,000-tonne storage limit per good. Working buffers also
+deposit. A national or provincial warehouse has a 2,000-unit storage limit per good
+(2,000,000 tonnes at the current calibration). Working buffers also
 limit unsold production, avoiding endlessly paying miners to fill a warehouse with
 goods nobody orders. These buffers include observed export demand; shortages and
 excess stocks remain possible. Bottleneck enums expose the limiting cause.
@@ -361,3 +363,22 @@ thermal demand. Initial fuel is redistributed to generator provinces without
 creating goods. Thereafter fuel must be extracted or purchased and physically
 shipped using the same rules as other inputs. Legacy saves without typed MW retain
 their existing generation; no fuel or money is granted on load.
+
+## Industrial parks and site access
+
+An industrial park requires provincial road access and available grid power, costs
+money and construction goods, and takes the same five days as other public works.
+Each level offers eight private plant levels. Viable private works projects receive
+a doubled site-preference score while serviced space remains; farms and extractors
+do not. Projects still need demand, labour, inputs, skills, investment cash and paid
+construction. Parks never grant a plant or create income. Existing private works
+count toward serviced capacity, including those built before a park. Full parks
+lose the preference bonus; private investment may still choose ordinary sites.
+The player can build public factories outside parks using the existing validator.
+
+Road access is a coarse provincial site-service level, separate from freight
+corridors and drawn roads. Settled Earth provinces start with access; unserviced
+provinces can buy it through Road access in Logistics. It neither invents a new
+international lane nor increases inter-province freight capacity. Removing access
+or losing all grid output removes the park preference, without deleting factories.
+Legacy saves default to no parks or site access and keep their existing factories.

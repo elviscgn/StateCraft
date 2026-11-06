@@ -283,6 +283,8 @@ impl Simulation {
                         p.generation[k.index()] -= 24;
                         p.grid_level -= 1;
                         p.energy -= 24;
+                        p.power_output = p.power_output.min(p.energy);
+                        p.energy_used = p.energy_used.min(p.energy);
                     }
                     Build::Grid => {
                         if p.grid_level == 0
@@ -292,6 +294,8 @@ impl Simulation {
                         }
                         p.grid_level -= 1;
                         p.energy -= 24;
+                        p.power_output = p.power_output.min(p.energy);
+                        p.energy_used = p.energy_used.min(p.energy);
                     }
                     Build::School => {
                         if p.schools == 0 {
@@ -304,6 +308,18 @@ impl Simulation {
                             return Err("No university to close".into());
                         }
                         p.universities -= 1;
+                    }
+                    Build::IndustrialPark => {
+                        if p.industrial_parks == 0 {
+                            return Err("No industrial park to close".into());
+                        }
+                        p.industrial_parks -= 1;
+                    }
+                    Build::RoadAccess => {
+                        if p.road_access == 0 {
+                            return Err("No road access to close".into());
+                        }
+                        p.road_access -= 1;
                     }
                     Build::Port => {
                         if p.ports == 0 {
@@ -617,6 +633,8 @@ impl Simulation {
                 Build::School => p.schools += 1,
                 Build::University => p.universities += 1,
                 Build::Port => p.ports += 1,
+                Build::IndustrialPark => p.industrial_parks += 1,
+                Build::RoadAccess => p.road_access += 1,
             }
             p.construction = None;
         }
@@ -2267,15 +2285,22 @@ impl Simulation {
                         continue;
                     }
                     let score = match build {
-                        Build::Grid | Build::PowerPlant(_)
-                            if p.status.contains(&Bottleneck::Power) =>
-                        {
-                            10_000 / cost
+                        Build::Grid if p.status.contains(&Bottleneck::Power) => 10_000 / cost,
+                        Build::PowerPlant(kind) if p.status.contains(&Bottleneck::Power) => {
+                            if kind.fuel().is_none_or(|fuel| stock[fuel] > 0) {
+                                10_000 / cost
+                            } else {
+                                0
+                            }
                         }
                         Build::Grid | Build::PowerPlant(_) => 0,
                         // The planner funds teachers through the budget; it does
                         // not yet weigh classrooms against industry.
-                        Build::School | Build::University | Build::Port => 0,
+                        Build::School
+                        | Build::University
+                        | Build::Port
+                        | Build::IndustrialPark
+                        | Build::RoadAccess => 0,
                         Build::Industry(i) => {
                             let r = i.recipe_on(self.world.map);
                             let g = r.output.index();

@@ -163,6 +163,8 @@ pub fn small_world() -> World {
                     schools: 0,
                     universities: 0,
                     ports: 0,
+                    industrial_parks: 0,
+                    road_access: 0,
                     coastal: false,
                     industries: PerGood::from_industries(industries),
                     construction: None,

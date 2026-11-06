@@ -21,6 +21,10 @@ pub fn peak_earth_world() -> World {
         ]);
         p.grid_level = PEAK_LEVEL;
         p.energy = 32 + u32::from(PEAK_LEVEL) * 24;
+        // This explicit stress fixture replaces installed capacity, not a save.
+        p.generation = [0; 4];
+        p.fuel_credit = [0; 2];
+        p.power_output = p.energy;
     }
     w.local_freight = None;
     for c in &mut w.countries {
@@ -28,42 +32,6 @@ pub fn peak_earth_world() -> World {
         c.industry_cash = 100_000_000;
         c.household_cash = 100_000_000;
         c.stock = PerGood::splat(STOCK_CAPACITY);
-    }
-    // A finite starting construction kit prevents the island start from needing
-    // sea imports to build the very port that authorizes those imports.
-    if let Some(c) = w.countries.iter_mut().find(|c| c.name == "Zanzibar") {
-        for (g, q) in Build::Port.materials(0).iter().enumerate() {
-            c.stock[g] = c.stock[g].max(*q);
-        }
-    }
-    for c in &w.countries {
-        if c.name == "Zanzibar" || crate::development::profile(&c.name).is_none() {
-            continue;
-        }
-        let capacity: u32 = w
-            .routes
-            .iter()
-            .filter(|r| r.sea && (r.a == c.id || r.b == c.id))
-            .map(|r| r.capacity)
-            .sum();
-        let port = w
-            .provinces
-            .iter()
-            .filter(|p| p.owner == c.id && p.coastal)
-            .max_by_key(|p| {
-                (
-                    w.settlements
-                        .iter()
-                        .filter(|s| s.province == p.id)
-                        .map(|s| s.population)
-                        .sum::<u32>(),
-                    std::cmp::Reverse(p.id.0),
-                )
-            })
-            .map(|p| p.id);
-        if let Some(id) = port {
-            w.provinces[id.0 as usize].ports = capacity.div_ceil(PORT_STEP) as u16;
-        }
     }
     for r in w.routes.clone() {
         crate::geopolitics::adjust(&mut w, r.a, r.b, 10);
@@ -196,6 +164,8 @@ pub fn earth_world() -> World {
             schools: 0,
             universities: 0,
             ports: 0,
+            industrial_parks: 0,
+            road_access: 0,
             coastal: p.geometry.iter().flat_map(|g| &g.rings).flatten().any(|v| {
                 [-0.08, 0.0, 0.08].iter().any(|dx| {
                     [-0.08, 0.0, 0.08].iter().any(|dy| {
@@ -238,6 +208,13 @@ pub fn earth_world() -> World {
         .map(|(a, b)| (CountryId(a), CountryId(b)))
         .collect();
     w.settlements = crate::development::settlements();
+    for p in &mut w.provinces {
+        p.road_access = u16::from(
+            w.settlements
+                .iter()
+                .any(|s| s.province == p.id && s.population > 0),
+        );
+    }
     w.people_per_resident = crate::development::PEOPLE_PER_RESIDENT;
     w.deposits = crate::natural::resource_sites();
     for p in &mut w.provinces {

@@ -156,7 +156,13 @@ impl Simulation {
         if returns * PAYBACK_DAYS < cost {
             return 0;
         }
-        Money::from(demand) * margin * honest / Money::from(crate::society::PPM) * 100 / cost
+        let score =
+            Money::from(demand) * margin * honest / Money::from(crate::society::PPM) * 100 / cost;
+        if industry.source() == Source::Works && w.park_space(p.id) > 0 {
+            score * 2
+        } else {
+            score
+        }
     }
 
     /// Buys a private project: construction pay to the host's households, materials
@@ -447,5 +453,69 @@ impl Simulation {
             ic.report.foreign_income += sent;
             w.companies[index].repatriated += sent;
         }
+    }
+}
+
+impl World {
+    /// Unoccupied serviced private-plant levels. Parks change site preference,
+    /// never produce a factory, income or a bypass around paid construction.
+    pub fn park_space(&self, province: ProvinceId) -> u32 {
+        let p = &self.provinces[province.0 as usize];
+        if p.road_access == 0 || p.energy == 0 || (self.day > 0 && p.power_output == 0) {
+            return 0;
+        }
+        let used: u32 = self
+            .companies
+            .iter()
+            .filter(|c| c.province == province && c.industry.source() == Source::Works)
+            .map(|c| u32::from(c.levels))
+            .sum();
+        (u32::from(p.industrial_parks) * 8).saturating_sub(used)
+    }
+}
+
+#[cfg(test)]
+mod park_tests {
+    use super::*;
+    #[test]
+    fn parks_raise_private_site_preference_without_granting_plants() {
+        let mut w = small_world();
+        for c in &mut w.countries {
+            c.ai = false;
+            c.trade_open = false;
+        }
+        for p in &mut w.provinces {
+            p.industries.fill(0);
+            p.road_access = 1;
+        }
+        let mut s = Simulation::new(w);
+        s.step();
+        let before = s.world.total_money();
+        let mut candidate = None;
+        for p in &s.world.provinces {
+            for i in Industry::ALL
+                .into_iter()
+                .filter(|i| i.source() == Source::Works)
+            {
+                let score = s.private_score(p, i, 1);
+                if score > 0 {
+                    candidate = Some((p.id, i, score));
+                    break;
+                }
+            }
+            if candidate.is_some() {
+                break;
+            }
+        }
+        let (id, industry, bare) =
+            candidate.expect("fixture offers a viable private works project");
+        let installed = s.world.provinces[id.0 as usize].industries;
+        s.world.provinces[id.0 as usize].industrial_parks = 1;
+        assert_eq!(
+            s.private_score(&s.world.provinces[id.0 as usize], industry, 1),
+            bare * 2
+        );
+        assert_eq!(s.world.provinces[id.0 as usize].industries, installed);
+        assert_eq!(s.world.total_money(), before);
     }
 }
