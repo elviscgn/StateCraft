@@ -1954,7 +1954,9 @@ fn today(
                             right,
                             icons,
                             good,
-                            format!("{} kt", number(w.country_stock(c.id)[good.index()] as i64)),
+                            statecraft_sim::calibration::tonnes(
+                                (w.country_stock(c.id)[good.index()]) as u64,
+                            ),
                             INK,
                         );
                     }
@@ -2092,7 +2094,7 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
         ledger(
             parent,
             "Food demand not met today",
-            format!("{} kt", c.report.unmet_food),
+            statecraft_sim::calibration::tonnes((c.report.unmet_food) as u64),
             if c.report.unmet_food > 0 { WARM } else { INK },
         );
         ledger(
@@ -2325,7 +2327,7 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                         right,
                         icons,
                         g,
-                        format!("{} kt", number(stocks[g.index()] as i64)),
+                        statecraft_sim::calibration::tonnes((stocks[g.index()]) as u64),
                         INK,
                     );
                 }
@@ -2462,7 +2464,7 @@ impl ProvinceValue {
                 .to_string(),
             Self::Workers => p.workers_used.to_string(),
             Self::Energy => format!("{} / {}", power(p.energy_used), power(p.energy)),
-            Self::Iron => format!("{} kt", number(i64::from(p.iron_deposit))),
+            Self::Iron => statecraft_sim::calibration::tonnes((i64::from(p.iron_deposit)) as u64),
             Self::Industry(i) => format!("{} · {}", p.industries[i.index()], p.status[i.index()]),
         }
     }
@@ -2575,9 +2577,9 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                             right,
                             &site.name,
                             format!(
-                                "{:?} · {} kt",
+                                "{:?} · {}",
                                 site.resource_type,
-                                number(site.quantity as i64)
+                                statecraft_sim::calibration::tonnes(site.quantity as u64)
                             ),
                             INK,
                         );
@@ -2798,7 +2800,7 @@ fn markets(
                 let inputs: Vec<String> = r
                     .inputs
                     .iter()
-                    .map(|(g, q)| format!("{q} {}", g.name().to_lowercase()))
+                    .map(|(g, q)| format!("{} {}", statecraft_sim::calibration::tonnes(u64::from(*q)), g.name().to_lowercase()))
                     .collect();
                 label(
                     detail,
@@ -2846,12 +2848,12 @@ fn markets(
                 }
                 section(detail, "Market orders · today", None);
                 label(detail, "Requests are warehouse targets. Cash, routes and capacity determine which orders can trade.", 12., MUTED);
-                ledger(detail, "Offered today", format!("{} kt", w.market.supply[i]), INK);
-                ledger(detail, "Requested today", format!("{} kt", w.market.demand[i]), INK);
+                ledger(detail, "Offered today", statecraft_sim::calibration::tonnes((w.market.supply[i]) as u64), INK);
+                ledger(detail, "Requested today", statecraft_sim::calibration::tonnes((w.market.demand[i]) as u64), INK);
                 ledger(
                     detail,
                     "Traded today",
-                    format!("{} kt", w.market.traded[i]),
+                    statecraft_sim::calibration::tonnes((w.market.traded[i]) as u64),
                     POS,
                 );
                 section(
@@ -2866,19 +2868,19 @@ fn markets(
                 ledger(
                     detail,
                     "Available",
-                    format!("{} kt", w.country_stock(c.id)[i]),
+                    statecraft_sim::calibration::tonnes((w.country_stock(c.id)[i]) as u64),
                     INK,
                 );
                 ledger(
                     detail,
                     "Produced today",
-                    format!("{} kt", c.report.produced[i]),
+                    statecraft_sim::calibration::tonnes((c.report.produced[i]) as u64),
                     INK,
                 );
                 ledger(
                     detail,
                     "Household consumption",
-                    format!("{} kt", c.report.household_consumed[i]),
+                    statecraft_sim::calibration::tonnes((c.report.household_consumed[i]) as u64),
                     INK,
                 );
                 control(
@@ -2964,8 +2966,9 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
             parent,
             &nation.name,
             format!(
-                "{} kt / day · {} days transit",
-                route.capacity, route.travel_days
+                "{} a day · {} days transit",
+                statecraft_sim::calibration::tonnes(u64::from(route.capacity)),
+                route.travel_days
             ),
             INK,
         );
@@ -2984,8 +2987,8 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
             icons,
             s.good,
             format!(
-                "{} kt · {} → {} · arrives day {}",
-                s.amount,
+                "{} · {} → {} · arrives day {}",
+                statecraft_sim::calibration::tonnes(u64::from(s.amount)),
                 s.from_province.map_or_else(
                     || w.countries[s.from.0 as usize].name.as_str(),
                     |p| w.provinces[p.0 as usize].name.as_str()
@@ -3414,7 +3417,11 @@ pub fn workspace(
                 for shipment in w.shipments.iter().filter(|s| s.to == w.player()).take(4) {
                     card(
                         parent,
-                        &format!("{} kt {} on the way", shipment.amount, shipment.good.name()),
+                        &format!(
+                            "{} {} on the way",
+                            statecraft_sim::calibration::tonnes(u64::from(shipment.amount)),
+                            shipment.good.name()
+                        ),
                         format!("Arrives on day {}", shipment.arrives),
                         None,
                     );
@@ -3590,7 +3597,8 @@ pub fn workspace(
                                             .filter(|(_, q)| **q > 0)
                                             .map(|(g, q)| {
                                                 format!(
-                                                    "{q} {}",
+                                                    "{} {}",
+                                                    statecraft_sim::calibration::tonnes(u64::from(*q)),
                                                     Good::ALL[g].name().to_lowercase()
                                                 )
                                             })
@@ -3761,7 +3769,7 @@ fn world_summary(
             ledger(
                 parent,
                 crate::earth::resource_name(*kind),
-                format!("{} kt", number(*amount as i64)),
+                statecraft_sim::calibration::tonnes((*amount) as u64),
                 INK,
             );
         }
@@ -3795,7 +3803,7 @@ fn world_summary(
         ledger(
             parent,
             "Size",
-            format!("{} kt", number(site.quantity as i64)),
+            statecraft_sim::calibration::tonnes((site.quantity) as u64),
             INK,
         );
         use statecraft_sim::natural::DiscoveryState;
@@ -4354,8 +4362,8 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         label(
             parent,
             format!(
-                "Capacity {} kt per good · on hand / reserved inbound",
-                warehouse.capacity
+                "Capacity {} per good · on hand / reserved inbound",
+                statecraft_sim::calibration::tonnes(u64::from(warehouse.capacity))
             ),
             12.,
             MUTED,
@@ -4405,9 +4413,10 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 label(
                     parent,
                     format!(
-                        "Requires {q} {} per batch; {} arriving",
+                        "Requires {} {} per batch; {} arriving",
+                        statecraft_sim::calibration::tonnes(u64::from(q)),
                         good.name(),
-                        w.province_incoming(p.id, good)
+                        statecraft_sim::calibration::tonnes(w.province_incoming(p.id, good))
                     ),
                     12.,
                     MUTED,
@@ -4426,7 +4435,13 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                             .iter()
                             .enumerate()
                             .filter(|(_, q)| **q > 0)
-                            .map(|(g, q)| format!("{q} {}", Good::ALL[g].name().to_lowercase()))
+                            .map(|(g, q)| {
+                                format!(
+                                    "{} {}",
+                                    statecraft_sim::calibration::tonnes(u64::from(*q)),
+                                    Good::ALL[g].name().to_lowercase()
+                                )
+                            })
                             .collect();
                         format!(
                             "Build {} · {} · {}",
@@ -4460,7 +4475,8 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     continue;
                 }
                 let text = format!(
-                    "Import {amount} kt {} · about {} from the treasury",
+                    "Import {} {} · about {} from the treasury",
+                    statecraft_sim::calibration::tonnes(u64::from(amount)),
                     good.name().to_lowercase(),
                     money(w.market.prices[good.index()] * i64::from(amount))
                 );
@@ -4494,14 +4510,14 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         label(
             parent,
             format!(
-                "{} · {} / {} kt used today · {} days transit · shared by both directions and all goods",
+                "{} · {} of {} used today · {} days transit · shared by both directions and all goods",
                 if f.link_open(index) {
                     "Open"
                 } else {
                     "Disconnected"
                 },
-                link.used,
-                link.capacity,
+                statecraft_sim::calibration::tonnes(u64::from(link.used)),
+                statecraft_sim::calibration::tonnes(u64::from(link.capacity)),
                 link.travel_days
             ),
             13.,
@@ -4523,7 +4539,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         );
         button(
             parent,
-            "Expand +2 kt/day · $15M, 2 kt steel + 1 kt tools at first endpoint",
+            "Expand +2,000 t a day · $15M, 2,000 t steel + 1,000 t tools at first endpoint",
             Action::ExpandLink(index),
             Val::Auto,
             None,
@@ -4567,8 +4583,8 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         label(
             parent,
             format!(
-                "{} kt {} · {} → {} · departed {} · arrives {} ({} days)",
-                cargo.quantity,
+                "{} {} · {} → {} · departed {} · arrives {} ({} days)",
+                statecraft_sim::calibration::tonnes(u64::from(cargo.quantity)),
                 cargo.good.name(),
                 w.provinces[cargo.from.0 as usize].name,
                 w.provinces[cargo.to.0 as usize].name,
@@ -4596,8 +4612,8 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         label(
             parent,
             format!(
-                "International: {} kt {} · {} → {} · arrives day {} · paid at departure",
-                cargo.amount,
+                "International: {} {} · {} → {} · arrives day {} · paid at departure",
+                statecraft_sim::calibration::tonnes(u64::from(cargo.amount)),
                 cargo.good.name(),
                 from,
                 to,

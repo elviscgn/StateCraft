@@ -460,7 +460,7 @@ pub fn output_rankings(
     }
     label(
         parent,
-        "Real GDP values farm, mine and works output less inputs at constant base prices, so only quantities move it. GDP / person is annual real goods GDP divided by the actual population, in US dollars per person. Services, construction and government are not counted.",
+        "Real GDP values farm, mine and works output less inputs, plus services, at constant base prices, so only quantities move it. GDP / person divides it by the actual population, in US dollars. Growth compares the latest three months with the same months a year earlier (annualised from the first months before a year is recorded). Construction and government are not counted.",
         12.,
         MUTED,
     );
@@ -511,7 +511,7 @@ pub fn output_rankings(
         })
         .with_children(|r| {
             label(r, "Order by", 12., MUTED);
-            for (i, name) in ["Real GDP", "Per person"].iter().enumerate() {
+            for (i, name) in ["Real GDP", "Per person", "Growth"].iter().enumerate() {
                 crate::ui::control(
                     r,
                     name,
@@ -523,14 +523,21 @@ pub fn output_rankings(
                 );
             }
         });
+    let growth: Vec<Option<f64>> = (0..n).map(|i| growth(w, CountryId(i as u16))).collect();
     let mut order: Vec<usize> = (0..n).collect();
-    if nav.gdp_sort == 1 {
+    if nav.gdp_sort == 2 {
+        // Fastest growing first; countries without a figure yet go last.
+        order.sort_by(|a, b| {
+            let key = |i: usize| growth[i].unwrap_or(f64::NEG_INFINITY);
+            key(*b).total_cmp(&key(*a)).then(a.cmp(b))
+        });
+    } else if nav.gdp_sort == 1 {
         order.sort_by_key(|i| (std::cmp::Reverse(dev[*i].per_million), *i));
     } else {
         order.sort_by_key(|i| (std::cmp::Reverse(real[*i]), *i));
     }
-    let header = ["Real GDP", "GDP / person", "Nominal", "Status"];
-    let widths = [96., 104., 96., 128.];
+    let header = ["Real GDP", "GDP / person", "Growth", "Nominal", "Status"];
+    let widths = [96., 104., 72., 96., 128.];
     table_row(parent, false, |row| {
         row.spawn(Node {
             flex_grow: 1.,
@@ -541,7 +548,7 @@ pub fn output_rankings(
         });
         for (k, (name, width)) in header.iter().zip(widths).enumerate() {
             cell(row, width, |c| {
-                let active = (k == 0 && nav.gdp_sort == 0) || (k == 1 && nav.gdp_sort == 1);
+                let active = usize::from(nav.gdp_sort) == k && k < 3;
                 label(c, *name, 12., if active { ACCENT } else { MUTED });
             });
         }
@@ -612,9 +619,26 @@ pub fn output_rankings(
                 )
             });
             cell(row, widths[2], |c| {
-                label(c, number(nominal[i]), 13., INK2);
+                let text = growth[i].map_or("—".into(), |g| format!("{g:+.1}%"));
+                if nav.gdp_sort == 2 {
+                    bold(
+                        c,
+                        text,
+                        14.,
+                        if growth[i].unwrap_or(0.) < 0. {
+                            WARM
+                        } else {
+                            POS
+                        },
+                    );
+                } else {
+                    label(c, text, 13., INK2);
+                }
             });
             cell(row, widths[3], |c| {
+                label(c, money(nominal[i]), 13., INK2);
+            });
+            cell(row, widths[4], |c| {
                 bold(
                     c,
                     d.status(),
@@ -673,17 +697,43 @@ const CONTINENTS: [&str; 6] = [
     "South America",
     "Oceania",
 ];
-const METRICS: [&str; 7] = [
+const METRICS: [&str; 8] = [
     "Real GDP",
     "GDP / person",
     "Nominal GDP",
     "Population",
+    "GDP growth %",
     "Item price",
     "Item output",
     "Item exports",
 ];
 /// First item metric in [`METRICS`].
-const ITEM_METRICS: usize = 4;
+const ITEM_METRICS: usize = 5;
+/// Index of "GDP growth %" in [`METRICS`].
+const GROWTH_METRIC: usize = 4;
+
+/// Real GDP growth in percent a year at month `i` of a monthly real GDP series:
+/// the latest three months against the same three a year earlier, or, before a
+/// year is recorded, against the first three months, scaled to a yearly rate.
+/// `None` until four months exist.
+fn growth_at(monthly: &[i64], i: usize) -> Option<f64> {
+    if i < 3 {
+        return None;
+    }
+    let back = 12.min(i - 2);
+    let sum = |end: usize| monthly[end - 2..=end].iter().sum::<i64>() as f64;
+    let (now, then) = (sum(i), sum(i - back));
+    (then > 0.).then(|| (now / then - 1.) * 100. * 12. / back as f64)
+}
+/// A country's latest real GDP growth, percent a year.
+pub fn growth(w: &World, c: CountryId) -> Option<f64> {
+    let monthly: Vec<i64> = w
+        .history
+        .iter()
+        .map(|m| m.real_value_added.get(c.0 as usize).copied().unwrap_or(0))
+        .collect();
+    growth_at(&monthly, monthly.len().checked_sub(1)?)
+}
 /// The item the item graphs show: the one last chosen there or in the market.
 pub fn chart_good(nav: &crate::navigation::Navigation) -> Good {
     nav.good.unwrap_or(Good::Wheat)
@@ -865,8 +915,33 @@ pub fn graphs(
                 .map(|m| (m.day, m.prices[g] as f64 * usd))
                 .collect(),
         )]
+    } else if metric_index == GROWTH_METRIC {
+        chosen
+            .iter()
+            .enumerate()
+            .map(|(k, code)| {
+                let (name, group) = members(w, *code);
+                let monthly: Vec<i64> = w
+                    .history
+                    .iter()
+                    .map(|m| {
+                        group
+                            .iter()
+                            .map(|c| m.real_value_added.get(c.0 as usize).copied().unwrap_or(0))
+                            .sum()
+                    })
+                    .collect();
+                let points = w
+                    .history
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, m)| growth_at(&monthly, i).map(|g| (m.day, g)))
+                    .collect();
+                (name, PALETTE[k % PALETTE.len()], points)
+            })
+            .collect()
     } else if item {
-        // Kilotonnes a month made or exported by each chosen group.
+        // Tonnes a month made or exported by each chosen group.
         chosen
             .iter()
             .enumerate()
@@ -886,7 +961,7 @@ pub fn graphs(
                             .filter_map(|c| table.get(c.0 as usize))
                             .map(|t| t[g])
                             .sum();
-                        (m.day, kt as f64)
+                        (m.day, kt as f64 * 1_000.)
                     })
                     .collect();
                 (name, PALETTE[k % PALETTE.len()], points)
@@ -922,7 +997,18 @@ pub fn graphs(
         .flat_map(|l| l.2.iter().map(|p| p.1))
         .fold(0_f64, f64::max);
     let top = nice(top.max(if metric_index == 1 { 0.0001 } else { 1. }));
-    draw(images, handle, &lines, first, last, top);
+    // Only growth goes below zero: then the axis runs symmetrically about it.
+    let low = lines
+        .iter()
+        .flat_map(|l| l.2.iter().map(|p| p.1))
+        .fold(0_f64, f64::min);
+    let (low, top) = if low < 0. {
+        let span = nice(top.max(-low));
+        (-span, span)
+    } else {
+        (0., top)
+    };
+    draw(images, handle, &lines, first, last, low, top);
     // The chart: image with axis labels laid over it.
     parent
         .spawn(Node {
@@ -944,7 +1030,7 @@ pub fn graphs(
                 },
             ));
             for k in 0..=4 {
-                let v = top * f64::from(4 - k) / 4.;
+                let v = low + (top - low) * f64::from(4 - k) / 4.;
                 frame
                     .spawn(Node {
                         position_type: PositionType::Absolute,
@@ -1019,7 +1105,13 @@ pub fn graphs(
                         item,
                         format!(
                             "{name} {}",
-                            points.last().map_or("—".into(), |p| short(p.1))
+                            points.last().map_or("—".into(), |p| {
+                                if metric_index == GROWTH_METRIC {
+                                    format!("{:+.1}%", p.1)
+                                } else {
+                                    short(p.1)
+                                }
+                            })
                         ),
                         13.,
                         INK,
@@ -1071,7 +1163,7 @@ pub fn graphs(
     label(
         parent,
         if item {
-            "Item graphs show each month: the world price in US dollars a tonne, or the kilotonnes the chosen world, continents and countries made or exported. Pick an item here or in the market."
+            "Item graphs show each month: the world price in US dollars a tonne, or the tonnes the chosen world, continents and countries made or exported. Pick an item here or in the market."
         } else {
             "Each point is a twelve-month rolling rate. Continents add their members' GDP and people, so per-person lines are population-weighted. Up to eight colours repeat."
         },
@@ -1096,6 +1188,7 @@ fn draw(
     lines: &[Line],
     first: u64,
     last: u64,
+    low: f64,
     top: f64,
 ) {
     let Some(mut image) = images.get_mut(handle) else {
@@ -1118,7 +1211,7 @@ fn draw(
     let to_xy = |day: u64, v: f64| {
         (
             ((day - first) as f64 / (last - first) as f64 * f64::from(width - 8) + 4.) as i32,
-            (f64::from(height - 4) * (1. - v / top) + 2.) as i32,
+            (f64::from(height - 4) * (1. - (v - low) / (top - low)) + 2.) as i32,
         )
     };
     for (_, color, points) in lines {
@@ -1211,7 +1304,10 @@ pub fn diplomacy(
                     tags.push("sanctions you".into());
                 }
                 if let Some(l) = lane {
-                    tags.push(format!("lane {} kt/day", w.routes[l].capacity));
+                    tags.push(format!(
+                        "lane {} a day",
+                        statecraft_sim::calibration::tonnes(u64::from(w.routes[l].capacity))
+                    ));
                 }
                 tags.push(format!("{} divisions", c.army.divisions));
                 label(t, tags.join(" · "), 11., if war { WARM } else { MUTED });
@@ -1359,7 +1455,7 @@ pub fn military(parent: &mut ChildSpawnerCommands, w: &World, sim: &statecraft_s
             label(
                 t,
                 format!(
-                    "Each: {}, 3 kt steel and 2 kt tools; {} a day; 1 kt of tools a month per 4 divisions",
+                    "Each: {}, 3,000 t steel and 2,000 t tools; {} a day; 1,000 t of tools a month per 4 divisions",
                     money(geopolitics::DIVISION_COST),
                     money(geopolitics::DIVISION_PAY)
                 ),
@@ -1465,13 +1561,19 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
                     .recipe()
                     .inputs
                     .iter()
-                    .map(|(g, q)| format!("{q} {}", g.name().to_lowercase()))
+                    .map(|(g, q)| {
+                        format!(
+                            "{} {}",
+                            statecraft_sim::calibration::tonnes(u64::from(*q)),
+                            g.name().to_lowercase()
+                        )
+                    })
                     .collect();
                 label(
                     t,
                     format!(
-                        "Makes {} kt {} from {} · {} workers, {} MW a batch",
-                        i.recipe().output_amount,
+                        "Makes {} {} from {} · {} workers, {} MW a batch",
+                        statecraft_sim::calibration::tonnes(u64::from(i.recipe().output_amount)),
                         i.recipe().output.name().to_lowercase(),
                         if inputs.is_empty() {
                             "land and labour".into()
@@ -1563,8 +1665,8 @@ pub fn adviser(
         tips.push((
             "food",
             format!(
-                "{} kt of food went unbought today. Build farms and food works, or import food.",
-                c.report.unmet_food
+                "{} of food went unbought today. Build farms and food works, or import food.",
+                statecraft_sim::calibration::tonnes(u64::from(c.report.unmet_food))
             ),
         ));
     }

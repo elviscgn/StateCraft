@@ -56,8 +56,8 @@ impl Simulation {
         }
         if !crate::enterprise::take_materials(&mut self.world, actor, materials) {
             return Err(format!(
-                "Requires {} t steel in one warehouse",
-                materials[Good::Steel.index()]
+                "Requires {} Steel in one warehouse",
+                crate::calibration::tonnes(u64::from(materials[Good::Steel.index()]))
             ));
         }
         let c = &mut self.world.countries[ci];
