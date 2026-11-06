@@ -3169,6 +3169,8 @@ pub fn workspace(
                         .spawn(Node {
                             width: percent(100),
                             column_gap: px(12),
+                            row_gap: px(12),
+                            flex_wrap: FlexWrap::Wrap,
                             ..default()
                         })
                         .with_children(|cards| {
@@ -3239,7 +3241,7 @@ pub fn workspace(
                                         Style::Button,
                                         Node {
                                             flex_grow: 1.,
-                                            flex_basis: px(0),
+                                            flex_basis: px(200),
                                             height: px(100),
                                             padding: UiRect::all(px(12)),
                                             flex_direction: FlexDirection::Column,
