@@ -115,17 +115,28 @@ Each stock is in parts per million and starts from the country's development tie
 - **Corruption** is the share of each service budget equal to 1 − institutions.
   That share is paid as rents and builds nothing.
 - **Stock update.** Each stock relaxes toward a funded level of
-  `effective funding per 1,000 residents ÷ (that + 4)`. Funding is measured in
-  base-wage Crowns: Crowns × 1000 ÷ the national wage level. Services are mostly
-  people paid the national wage, so the same share of a deflated economy buys the
-  same schooling. Before this, skills collapsed with nominal prices: Eastasia fell
-  from 71% to 12% and Congo to 0%. The time constants are:
-  - skills: five years to grow, twenty to fade, because skills are carried by the
-    workforce and fade only as trained workers retire;
-  - health: two years either way;
-  - institutions: eight years either way.
-
-  The player sets shares in Country › Budget (`Command::SetPublicServices`).
+  `staff ÷ (staff + 8)`, where staff is the service's effective budget, net of
+  corruption, divided by the national daily wage, per 1,000 residents. Services
+  are mostly people paid the national wage, so a deflated economy's budget buys the
+  same staff. Rich countries employ about 15–20 teachers per 1,000 people. There is
+  no ceiling, only diminishing returns.
+- **Training capacity.** Skills grow toward their funded level faster when the
+  workforce is already skilled, because skilled people teach. A country at 20%
+  closes the gap about half as fast as one at 80%. Health takes two years either
+  way, and institutions eight.
+- **Experience.** Every ten workers in steel and tool works count as one trainer.
+  Industrialising builds skills on the job as well as in school.
+- **Retention.** Skills fade four times slower than they are built (twenty years),
+  because they are carried by the workforce and fade as trained workers retire.
+- **Government effectiveness.** Corruption (1 − institutions) diverts its share of
+  every service budget, governance spending included, and investors treat it as
+  risk (see `campaign.md`). Governance spending raises institutions, so Congo's
+  weak start is improvable rather than permanent.
+- **Why the old rule failed.** Funding was nominal Crowns with half-funding at 4
+  Crowns per 1,000 residents, about two teachers. Deflation made skills collapse
+  (Eastasia from 71% to 12%). Once measured in wages, every well-funded country
+  saturated: Congo rose from 18% to 95% in twenty years with no capacity limit.
+- The player sets shares in Country › Budget (`Command::SetPublicServices`).
 - **Compatibility.** Legacy saves and the prototype world are neutral (100%) and
   static.
 

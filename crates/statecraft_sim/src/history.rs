@@ -25,6 +25,11 @@ pub struct Tally {
     /// output, comparable across years and countries whatever prices do.
     #[serde(default)]
     pub real_value_added: Money,
+    /// The country's money (all three accounts) when the month began. Money
+    /// changes only through payments abroad, so the difference is the month's
+    /// external balance. Zero before the first snapshot.
+    #[serde(default)]
+    pub opening_money: Money,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,7 +90,10 @@ pub(crate) fn snapshot(w: &mut World) {
             .collect(),
     };
     for c in &mut w.countries {
-        c.month = Tally::default();
+        c.month = Tally {
+            opening_money: c.treasury + c.industry_cash + c.household_cash,
+            ..Tally::default()
+        };
     }
     for co in &mut w.companies {
         co.profit_last = co.profit_month;

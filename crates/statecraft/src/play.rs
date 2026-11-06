@@ -937,7 +937,7 @@ pub fn adviser(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
     }
     if c.report.imports > c.report.exports * 2 && c.report.imports > 0 {
         tips.push(
-            "Imports far exceed exports today. Firms only buy abroad from cash above five days of payroll; export more or make at home what you import.".into(),
+            "Imports far exceed exports today. A tariff (Country › Budget) keeps savings at home; the treasury still imports steel, tools and ore tariff-free from a province's panel.".into(),
         );
     }
     if c.treasury < 1_000 {

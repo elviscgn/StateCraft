@@ -437,6 +437,8 @@ pub enum Action {
     OpenLane(u16),
     ExpandLane(u16),
     Recruit(i16),
+    /// The treasury imports tonnes of a good into the selected province.
+    Purchase(statecraft_sim::Good, u32),
     Save,
     Load,
 }
@@ -1013,6 +1015,23 @@ pub fn apply_intents(
                 let actor = game.sim.world.player();
                 game.notice = match game.sim.command(Command::ExpandLane { actor, route }) {
                     Ok(()) => "Lane expanded by 22 t a day.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::Purchase(good, amount) => {
+                let actor = game.sim.world.player();
+                let province = game.selected;
+                game.notice = match game.sim.command(Command::Purchase {
+                    actor,
+                    province,
+                    good,
+                    amount,
+                }) {
+                    Ok(()) => format!(
+                        "Ordered {} abroad for {}. It arrives by lane.",
+                        good.name().to_lowercase(),
+                        game.sim.world.provinces[province.0 as usize].name
+                    ),
                     Err(e) => e,
                 };
             }

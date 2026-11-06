@@ -54,7 +54,9 @@ fn education_spending_raises_skills_and_cuts_workers_per_batch() {
     none.advance(120);
     let a = schools.world.countries[zanzibar.0 as usize].society;
     let b = none.world.countries[zanzibar.0 as usize].society;
-    assert!(a.skills > b.skills + 40_000, "{} vs {}", a.skills, b.skills);
+    // Four months: a low-skilled country builds schooling slowly at first
+    // (training capacity), and unschooled skills fade slowly (retention).
+    assert!(a.skills > b.skills + 15_000, "{} vs {}", a.skills, b.skills);
     assert!(a.labour_permille() > b.labour_permille());
     assert!(
         society::workers_per_batch(15, a.labour_permille())

@@ -193,6 +193,12 @@ impl Simulation {
                 c.policy = policy;
             }
             Command::OpenLane { actor, partner } => self.open_lane(actor, partner)?,
+            Command::Purchase {
+                actor,
+                province,
+                good,
+                amount,
+            } => self.purchase(actor, province, good, amount)?,
             Command::ExpandLane { actor, route } => self.expand_lane(actor, route)?,
             Command::Diplomacy { actor, target, act } => self.diplomacy(actor, target, act)?,
             Command::Recruit { actor, divisions } => self.recruit(actor, divisions)?,
@@ -667,9 +673,8 @@ impl Simulation {
                     u64::from(committed)
                 };
                 limit(
-                    (operating_target.saturating_sub(demand_committed)
-                        / u64::from(r.output_amount))
-                    .min(u64::from(u32::MAX)) as u32,
+                    (operating_target.saturating_sub(demand_committed) / u64::from(r.output_amount))
+                        .min(u64::from(u32::MAX)) as u32,
                     Bottleneck::Demand,
                 );
                 if campaign {
@@ -906,8 +911,8 @@ impl Simulation {
                 let local = u64::from(self.scratch.local_population[p.id.0 as usize]);
                 let basic = [0, population.div_ceil(100), 0, 0, population.div_ceil(500)];
                 for g in Good::ALL {
-                    let extra = self.world.countries[ci].demand[g.index()]
-                        .saturating_sub(basic[g.index()]);
+                    let extra =
+                        self.world.countries[ci].demand[g.index()].saturating_sub(basic[g.index()]);
                     let share = (u64::from(extra) * local * 4 / residents) as u32;
                     target[g.index()] = (target[g.index()] + share).min(STOCK_CAPACITY / 2);
                 }
@@ -980,7 +985,12 @@ impl Simulation {
     /// every movement uses the ordinary path/capacity/reservation validator.
     fn replenish_provinces(&mut self) {
         let n = self.world.provinces.len();
-        let graph = self.world.local_freight.as_ref().expect("campaign").open_graph();
+        let graph = self
+            .world
+            .local_freight
+            .as_ref()
+            .expect("campaign")
+            .open_graph();
         for go in 0..GOOD_COUNT {
             let good = Good::ALL[(go + self.world.day as usize) % GOOD_COUNT];
             let g = good.index();
@@ -1124,8 +1134,9 @@ impl Simulation {
                     for i in Industry::ALL {
                         if p.status[i.index()] == Bottleneck::Demand {
                             let r = i.recipe();
-                            let idle = crate::society::batches_for(p.industries[i.index()], capacity)
-                                .saturating_sub(p.last_batches[i.index()]);
+                            let idle =
+                                crate::society::batches_for(p.industries[i.index()], capacity)
+                                    .saturating_sub(p.last_batches[i.index()]);
                             spare[p.owner.0 as usize][r.output.index()] += idle * r.output_amount;
                         }
                     }
@@ -1150,12 +1161,10 @@ impl Simulation {
                     let gi = g.index();
                     let target = self.scratch.targets[ci][gi].min(STOCK_CAPACITY / 2);
                     let available = c.stock[gi] + self.scratch.incoming[ci][gi];
-                    let bid = target
-                        .saturating_sub(available)
-                        .min(
-                            (c.industry_cash.max(0) / market.prices[gi]).min(i64::from(u32::MAX))
-                                as u32,
-                        );
+                    let bid = target.saturating_sub(available).min(
+                        (c.industry_cash.max(0) / market.prices[gi]).min(i64::from(u32::MAX))
+                            as u32,
+                    );
                     let offer = c.stock[gi].saturating_sub(target);
                     self.scratch.bids[ci][gi] = bid;
                     self.scratch.offers[ci][gi] = offer;
@@ -1347,7 +1356,8 @@ impl Simulation {
                 }
             }
         }
-        // Unit labour cost (wage over labour productivity) and its median.
+        // Unit labour cost (wage over labour productivity) and its median: who
+        // buyers turn to first.
         let ulc: Vec<u64> = self
             .world
             .countries
@@ -1361,34 +1371,46 @@ impl Simulation {
         };
         for (ci, c) in self.world.countries.iter_mut().enumerate() {
             let employed = u64::from(c.report.workers) * 10 / workforce[ci].max(1);
+            let money = c.treasury + c.industry_cash + c.household_cash;
+            let opening = c.month.opening_money;
+            // The month's external balance: money changes only through
+            // payments abroad.
+            let surplus = opening > 0 && money > opening + opening / 100;
+            let deficit = opening > 0 && money < opening - opening / 100;
             let reserve = self.scratch.capital_target.get(ci).copied().unwrap_or(0);
             if cash[ci] > 0 && employed < 9 && c.industry_cash < reserve {
                 // Firms genuinely short of money for the crews they could employ.
                 c.wage -= c.wage / 10;
-            } else if employed < 6
-                && c.society.active
-                && (unprofitable[ci] > 0
-                    || (waiting[ci] > 0
-                        && ulc[ci] > median
-                        && self.scratch.offers[ci].iter().any(|o| *o > 0)))
+            } else if c.society.active
+                && employed < 6
+                && (unprofitable[ci] > 0 || (waiting[ci] > 0 && deficit && ulc[ci] > median))
             {
-                // Also when plants wait for orders while the country's own surplus
-                // finds no buyer abroad and its unit labour cost is above the
-                // median seller's: buyers take the cheapest producers first, so
-                // lower costs win back export orders. Below the median, unsold
-                // stock is a world glut that lower pay would not cure; cutting
-                // there too set off a race to the bottom in every country.
+                // Also when plants wait for orders while money leaves the country
+                // and its unit labour cost is above the median: it is losing sales
+                // to cheaper producers, so lower costs win export orders back.
                 // People idle while installed plants stand idle only because their
                 // costs exceed world prices: cheaper labour restores that work. This
                 // is how a region of a currency union regains competitiveness. It
-                // stops once no plant is held back by cost (idleness from full
-                // warehouses is not cured by lower pay) or at the reservation wage.
+                // stops once no plant is held back by cost or at the reservation
+                // wage. Unsold stock alone is not a reason: cutting for any glut
+                // set off a race to the bottom in every country (median wage 35%
+                // -> 10% of base), so it counts only for a country losing money
+                // abroad with costs above the median, and surplus countries raise
+                // pay below.
                 c.wage -= c.wage / if employed < 3 { 10 } else { 20 };
+            } else if c.society.active && surplus && ulc[ci] < median && c.industry_cash >= reserve
+            {
+                // The other half of adjustment in a currency union: a low-cost
+                // country earning a surplus bids pay up, so wages converge instead
+                // of every deficit country cutting toward the floor.
+                c.wage += c.wage / 20;
             } else if c.industry_cash > reserve * 2 && (short[ci] > 0 || employed >= 7) {
                 // Recovery: firms with cash to spare and work for people bid pay up.
                 c.wage += c.wage / 20;
             }
-            c.wage = c.wage.clamp(reservation_wage(&c.society, &prices), WAGE_RANGE.1);
+            c.wage = c
+                .wage
+                .clamp(reservation_wage(&c.society, &prices), WAGE_RANGE.1);
         }
     }
 
@@ -1522,6 +1544,7 @@ impl Simulation {
         }
     }
 
+    #[allow(clippy::needless_range_loop)] // the country index addresses several tables
     fn working_capital(&mut self) {
         let earth = self.world.map == MapKind::Earth;
         // Yesterday's actual payroll by country, from the batches each province ran.
@@ -1594,18 +1617,33 @@ impl Simulation {
     }
 
     fn fiscal_budget(&mut self) {
-        for (c, residents) in self
+        // Workers in steel and tool works today: on-the-job training.
+        let mut industrial = vec![0_u32; self.world.countries.len()];
+        for p in &self.world.provinces {
+            let c = &self.world.countries[p.owner.0 as usize];
+            for i in [Industry::SteelWorks, Industry::ToolWorks] {
+                industrial[p.owner.0 as usize] += p.last_batches[i.index()]
+                    * crate::society::workers_per_batch(
+                        i.recipe().workers,
+                        c.society.labour_permille(),
+                    );
+            }
+        }
+        for ((c, residents), industrial) in self
             .world
             .countries
             .iter_mut()
             .zip(&self.scratch.population)
+            .zip(industrial)
         {
             // A transparent sixty-day disbursement budget recirculates tax receipts.
             // Part pays for education, healthcare and governance (public-sector pay);
             // the rest is household transfers. All of it reaches households: services
             // build skills, health and institutions, not manufactured GDP or money.
             let disbursement = c.treasury / Money::from(c.policy.spending_days.max(1));
-            let services = c.society.fund(disbursement, *residents, c.wage);
+            let services = c
+                .society
+                .fund_with(disbursement, *residents, c.wage, industrial);
             c.treasury -= disbursement;
             c.household_cash += disbursement;
             c.report.public_services = services.spent;

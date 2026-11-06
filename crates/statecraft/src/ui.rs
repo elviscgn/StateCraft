@@ -4010,6 +4010,15 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 };
                 button(parent, &text, Action::Build(build), Val::Auto, None);
             }
+            // Capital goods and inputs bought abroad by the treasury (no tariff).
+            for good in [Good::Steel, Good::Tools, Good::IronOre] {
+                let text = format!(
+                    "Import 10 t {} · about {} Crowns from the treasury",
+                    good.name().to_lowercase(),
+                    w.market.prices[good.index()] * 10
+                );
+                button(parent, &text, Action::Purchase(good, 10), Val::Auto, None);
+            }
         }
     }
     for (index, link) in f.links().iter().enumerate() {
@@ -4224,6 +4233,7 @@ mod label_stability {
                         action.0,
                         Action::Trade
                             | Action::Build(_)
+                            | Action::Purchase(..)
                             | Action::LocalDispatch(..)
                             | Action::LocalLink(..)
                             | Action::ExpandLink(_)

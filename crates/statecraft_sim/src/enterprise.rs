@@ -142,12 +142,27 @@ impl Simulation {
         let world = w.market.demand[g].saturating_sub(w.market.traded[g]) / 8;
         let demand = (home + world + 1).min(r.output_amount * 4);
         // Investors want their money back within [`PAYBACK_DAYS`] at today's
-        // margin, counting only the batches demand would take.
+        // margin, counting only the batches demand would take. Corruption is
+        // investment risk: they expect to lose its share of the returns to
+        // bribes and expropriation, so weak institutions deter investment until
+        // governance improves.
         let batches = Money::from(demand.div_ceil(r.output_amount));
-        if margin * batches * PAYBACK_DAYS < cost {
+        let honest = Money::from(
+            w.countries[ci]
+                .society
+                .institutions
+                .min(crate::society::PPM),
+        );
+        let honest = if w.countries[ci].society.active {
+            honest
+        } else {
+            Money::from(crate::society::PPM)
+        };
+        let returns = margin * batches * honest / Money::from(crate::society::PPM);
+        if returns * PAYBACK_DAYS < cost {
             return 0;
         }
-        Money::from(demand) * margin * 100 / cost
+        Money::from(demand) * margin * honest / Money::from(crate::society::PPM) * 100 / cost
     }
 
     /// Buys a private project: construction pay to the host's households, materials

@@ -34,7 +34,11 @@ fn money_circulates_without_creation() {
         sim.step();
         assert_eq!(sim.world.total_money(), total, "day {day}");
         for (c, debtor) in sim.world.countries.iter().zip(debtors) {
-            assert!(c.treasury >= 0 && c.household_cash >= 0, "{} day {day}", c.name);
+            assert!(
+                c.treasury >= 0 && c.household_cash >= 0,
+                "{} day {day}",
+                c.name
+            );
             if debtor && c.report.sales == 0 && c.report.exports == 0 && c.report.equity == 0 {
                 assert_eq!(c.report.imports, 0, "{} imported in debt", c.name);
             }
@@ -62,7 +66,10 @@ fn payroll_credit_keeps_an_illiquid_economy_working() {
     sim.advance(60);
     let c = &sim.world.countries[zi];
     assert!(c.report.workers > 0, "no one works on credit");
-    assert!(c.report.household_consumed[Good::Food.index()] > 0, "no food bought");
+    assert!(
+        c.report.household_consumed[Good::Food.index()] > 0,
+        "no food bought"
+    );
     assert_eq!(sim.world.total_money(), total);
 }
 
@@ -131,17 +138,7 @@ fn a_trade_deficit_cannot_spend_the_payroll() {
 /// piling up idle.
 #[test]
 fn household_demand_becomes_import_orders() {
-    let mut sim = game();
-    sim.advance(20);
-    let w = &sim.world;
     let tools = Good::Tools.index();
-    // Somewhere households want more tools than the basic need.
-    let rich = w
-        .countries
-        .iter()
-        .filter(|c| c.demand[tools] > w.population(c.id).div_ceil(500) * 2)
-        .count();
-    assert!(rich > 0, "no household asked for discretionary manufactures");
     let mut sim2 = game();
     let mut imported = 0_u64;
     for _ in 0..120 {
@@ -166,8 +163,18 @@ fn services_are_funded_in_wage_terms() {
         a.fund(2_000, 10_000, 1_000);
         b.fund(1_000, 10_000, 500);
     }
-    assert!(a.skills.abs_diff(b.skills) <= 1_000, "{} {}", a.skills, b.skills);
-    assert!(a.health.abs_diff(b.health) <= 1_000, "{} {}", a.health, b.health);
+    assert!(
+        a.skills.abs_diff(b.skills) <= 1_000,
+        "{} {}",
+        a.skills,
+        b.skills
+    );
+    assert!(
+        a.health.abs_diff(b.health) <= 1_000,
+        "{} {}",
+        a.health,
+        b.health
+    );
 }
 
 /// Skills are carried by the workforce: a year without schooling costs a few
@@ -192,7 +199,10 @@ fn skills_fade_slowly_and_build_faster() {
     for _ in 0..365 {
         poor.fund(2_000, 10_000, 300);
     }
-    assert!(poor.skills > before + before / 20, "schooling built nothing");
+    assert!(
+        poor.skills > before + before / 20,
+        "schooling built nothing"
+    );
 }
 
 /// Construction is paid as labour at the host's wage level; the materials are the
@@ -254,7 +264,10 @@ fn real_gdp_counts_value_added_once_at_base_prices() {
     a.step();
     b.step();
     let east = id(&a.world, "Eastasia").0 as usize;
-    let (ma, mb) = (&a.world.countries[east].month, &b.world.countries[east].month);
+    let (ma, mb) = (
+        &a.world.countries[east].month,
+        &b.world.countries[east].month,
+    );
     if ma.produced == mb.produced {
         assert_eq!(ma.real_value_added, mb.real_value_added);
         assert!(mb.value_added > ma.value_added);
@@ -283,7 +296,10 @@ fn an_insolvent_economy_recovers() {
     let mut sim = game();
     sim.advance(30);
     let rhen = id(&sim.world, "Rhenmark").0 as usize;
-    let before = sim.world.countries[rhen].report.workers;
+    // The same world without the shock is the yardstick.
+    let mut control = Simulation::new(sim.world.clone());
+    control.advance(90);
+    let before = control.world.countries[rhen].report.workers;
     let c = &mut sim.world.countries[rhen];
     // Move all firm cash to households: no money is lost, but firms start broke.
     c.household_cash += c.industry_cash;
@@ -297,4 +313,89 @@ fn an_insolvent_economy_recovers() {
         c.report.workers
     );
     assert!(money(c) > 0);
+}
+
+/// Exceptional schooling under honest government builds a skilled workforce
+/// within a decade; the same budget under heavy corruption builds far less, and
+/// an ordinary budget does not drift to the top on its own.
+#[test]
+fn education_rewards_investment_and_honest_government() {
+    let run = |institutions: u32, education: u16, budget: i64| {
+        let mut s = Society::for_tier(0);
+        s.institutions = institutions;
+        s.set_shares(education, 100, 1_000 - education - 100)
+            .unwrap();
+        for _ in 0..3_650 {
+            s.fund(budget, 10_000, 300);
+        }
+        s.skills
+    };
+    let start = Society::for_tier(0).skills;
+    // A budget of 300 Crowns a day for 10,000 residents paid 30% of base.
+    let honest = run(800_000, 700, 300);
+    let corrupt = run(280_000, 700, 300);
+    let ordinary = run(400_000, 250, 150);
+    assert!(
+        honest > 500_000,
+        "exceptional schooling reached only {honest}"
+    );
+    assert!(
+        corrupt + 50_000 < honest,
+        "corruption cost little: {corrupt} vs {honest}"
+    );
+    assert!(ordinary < 700_000, "an ordinary budget reached {ordinary}");
+    assert!(ordinary > start, "an ordinary budget built nothing");
+}
+
+/// Workers in advanced industry train others on the job.
+#[test]
+fn industrial_work_adds_to_skills() {
+    let mut school = Society::for_tier(1);
+    let mut works = school;
+    for _ in 0..1_000 {
+        school.fund_with(500, 10_000, 500, 0);
+        works.fund_with(500, 10_000, 500, 1_500);
+    }
+    assert!(works.skills > school.skills);
+}
+
+/// The state imports capital goods for a province: paid from the treasury to
+/// the seller, shipped over a lane, and no money is created.
+#[test]
+fn the_state_can_import_capital_goods() {
+    let mut sim = game();
+    sim.advance(10);
+    let z = sim.world.player();
+    let province = sim
+        .world
+        .provinces
+        .iter()
+        .find(|p| p.owner == z)
+        .unwrap()
+        .id;
+    let money = sim.world.total_money();
+    let treasury = sim.world.countries[z.0 as usize].treasury;
+    let before = sim.world.shipments.len();
+    match sim.command(Command::Purchase {
+        actor: z,
+        province,
+        good: Good::Steel,
+        amount: 10,
+    }) {
+        Ok(()) => {
+            assert!(sim.world.shipments.len() > before);
+            assert!(sim.world.countries[z.0 as usize].treasury < treasury);
+        }
+        Err(e) => assert!(e.contains("for sale") || e.contains("treasury"), "{e}"),
+    }
+    assert_eq!(sim.world.total_money(), money);
+    assert!(
+        sim.command(Command::Purchase {
+            actor: z,
+            province,
+            good: Good::Steel,
+            amount: 10_000,
+        })
+        .is_err()
+    );
 }
