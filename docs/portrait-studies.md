@@ -35,8 +35,9 @@ are left unauthored. Cultural context can be refined alongside a future leader r
 - `portraits/COUNTRY-v1.png`: 384×480 RGB display derivative.
 
 The built-in OpenAI image_gen tool is used, one call per portrait, no external API
-key or model CLI. The tool's underlying model version is not exposed. No third-party
-portrait or real-person reference image is supplied. Generation is stochastic;
+key or model CLI. The tool's underlying model version is not exposed. No third-party portrait or real-person reference image was supplied for the original
+34-country commission. The later Zanzibar v4 edit uses an owner-supplied hairstyle
+reference as documented below. Generation is stochastic;
 accepted source files make the downsampling and checks reproducible. Pillow 13.0.0
 handles derivatives, review sheets and ZIP export; it does not generate faces.
 
@@ -72,3 +73,41 @@ features should not be treated as proof of someone's country or ancestry.
 The studies are not registered in the native country inspector because there is
 no authored canonical leader roster. No Rust compilation, 3D changes, runtime
 networking, simulation modification or performance claim is part of this task.
+
+## Zanzibar revision 2
+
+The owner requested a Black male Zanzibar portrait. The current manifest binding
+now selects `portraits/zanzibar-v2.png`, with an original fictional 54-year-old man.
+The female v1 study remains unchanged in source/display files and in the manifest
+record’s `previous_revisions`. The portrait archive includes both revisions.
+
+## Zanzibar revision 3
+
+At the owner’s request, the current Zanzibar study is around 30 years old.
+`portraits/zanzibar-v3.png` is an image_gen edit of v2, preserving the man’s identity,
+clothing, pose and painted treatment while making the face and hair younger.
+The manifest records the exact edit prompt and input hash; v1 and v2 remain intact
+in `previous_revisions` and the portrait archive.
+
+## Zanzibar revision 4
+
+The current study is age 25, clean-shaven, with a modestly lighter warm-brown
+complexion and reference-inspired locs/faded sides. It is bound to
+`portraits/zanzibar-v4.png`. The owner supplied a photograph for hairstyle/general
+youthful appearance; its face, clothing, tattoo and earring were not copied.
+The exact edit prompt and both input hashes are recorded in the manifest. The
+reference photograph is not redistributed. All earlier generated revisions remain
+unchanged in source/display files and the portrait archive.
+
+## Zanzibar revision 5
+
+The owner requested a slimmer face. `portraits/zanzibar-v5.png` is now selected:
+cheeks and jaw are tapered while age 25, complexion, clean-shaven face, locs,
+wardrobe and painted treatment are retained. V1–v4 are preserved unchanged.
+
+## Zanzibar revision 6
+
+At the owner’s request, facial proportions, cheekbones, jawline, eyes and expression
+were refined for a more handsome appearance. `portraits/zanzibar-v6.png` is selected.
+Age 25, complexion, clean-shaven face, hairstyle, clothing and painted treatment
+remain the design constraints; all prior generated revisions are preserved.

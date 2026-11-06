@@ -11,7 +11,8 @@
         384,
         480
       ],
-      "source_sha256": "e0a254b72b06e0ebaaeb29d7c0e9a6a559014b583416876ae390e6a4ed07a96b"
+      "source_sha256": "080c4eda2a0a4870c935ad6399fc9193be9fca0d02f0941cd2ce73b0efb879bd",
+      "revision": 6
     },
     {
       "asset_id": "portrait/nordmark",
@@ -309,6 +310,38 @@
         480
       ],
       "source_sha256": "be58e190b141a46dbee3232a0ba663a57e5dd796684f8f1827f406f6733afff8"
+    }
+  ],
+  "revisions": [
+    {
+      "asset_id": "portrait/zanzibar",
+      "revision": 2,
+      "gender": "man",
+      "review": "Generated image reviewed for full head framing, facial structure and consistency with the painted atlas style; previous v1 preserved."
+    },
+    {
+      "asset_id": "portrait/zanzibar",
+      "revision": 3,
+      "study_age": 30,
+      "review": "Edit inspected: substantially younger face, black hair and beard, original facial proportions, clothing and painted lighting preserved; prior revisions untouched."
+    },
+    {
+      "asset_id": "portrait/zanzibar",
+      "revision": 4,
+      "study_age": 25,
+      "review": "Inspected: clean-shaven youthful face, warm medium-brown complexion, reference-inspired locs/fade, painted style and wardrobe retained; no clipping observed."
+    },
+    {
+      "asset_id": "portrait/zanzibar",
+      "revision": 5,
+      "study_age": 25,
+      "review": "Inspected: narrower cheeks, tapered jaw and neck, retained clean-shaven face, complexion, hair, clothing and painted treatment."
+    },
+    {
+      "asset_id": "portrait/zanzibar",
+      "revision": 6,
+      "study_age": 25,
+      "review": "Inspected: refined facial balance, brows/eyes, cheekbones and jawline; age, clean-shaven face, complexion, hair, attire and painted treatment retained."
     }
   ]
 }

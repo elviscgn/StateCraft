@@ -510,5 +510,129 @@
     "gender": "woman",
     "subject": "An original fictional Pacific Islander woman, age 57, rich warm-brown skin, a broad softly round face, deep-set kind brown eyes, a broad nose and thick dark hair streaked with grey in a low loose bun. Wears a refined muted deep-blue linen civilian jacket over an ivory blouse, a modest contemporary mother-of-pearl brooch. Calm experienced expression. No ceremonial costume, flowers, tattoos or decorative tropical scenery.",
     "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for StateCraft, an industrial and geopolitical grand-strategy game on a fictional political Earth. Industrial atlas art direction matching the existing studies: refined restrained editorial oil/gouache portrait, convincing anatomy, natural skin texture and imperfections, subtle visible brushwork, no glossy photoreal render. Soft warm upper-left window light and a muted graphite/umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair comfortably inside frame with breathing room above. Eye level; face occupies the upper central half of the portrait, gaze near the viewer. This is one individual from a diverse fictional country, not a representative ethnic archetype. No resemblance to any real politician, actor or other identifiable public figure. No flags, insignia, medals, campaign symbols, text, watermark, glamour retouching, elaborate props or background scenery. Subject: An original fictional Pacific Islander woman, age 57, rich warm-brown skin, a broad softly round face, deep-set kind brown eyes, a broad nose and thick dark hair streaked with grey in a low loose bun. Wears a refined muted deep-blue linen civilian jacket over an ivory blouse, a modest contemporary mother-of-pearl brooch. Calm experienced expression. No ceremonial costume, flowers, tattoos or decorative tropical scenery."
+  },
+  {
+    "id": "zanzibar",
+    "country_name": "Zanzibar",
+    "country_flag": "zanzibar",
+    "region": "Africa",
+    "map_label": [
+      39.369999999999976,
+      -6.1200000000000045
+    ],
+    "asset_id": "portrait/zanzibar",
+    "canonical_officeholder": false,
+    "age": 54,
+    "gender": "man",
+    "prompt": "Use case: stylized-concept. Asset type: original fictional civilian head-of-state portrait study for Zanzibar in StateCraft, a geopolitical strategy game on a fictional political Earth. Industrial atlas art direction matching the existing country portraits: refined restrained editorial oil/gouache portrait, believable anatomy, subtle visible brushwork, natural skin texture and age lines. Soft warm upper-left window light, muted graphite and umber painted studio backdrop. Vertical 4:5 bust, shoulders visible, full head and hair inside frame with comfortable headroom, eye-level view and gaze near the viewer. Subject: an original fictional Black East African man from coastal Zanzibar, age 54, deep warm brown skin, a broad angular face, strong rounded nose, close-cropped natural black hair with grey at the temples, a neatly trimmed short salt-and-pepper beard, warm dark brown eyes and a restrained confident half-smile. Wears a refined dark navy linen civilian jacket over an ivory open-collar shirt. A believable individual with modest facial asymmetry and a composed presidential presence. No resemblance to any real politician or public figure. No flags, insignia, medals, logos, text, watermark, props, elaborate costume, glamour retouching or scenery.",
+    "current_revision": 2,
+    "revision": 2,
+    "request": "Owner-requested male Zanzibar revision"
+  },
+  {
+    "id": "zanzibar",
+    "country_name": "Zanzibar",
+    "country_flag": "zanzibar",
+    "region": "Africa",
+    "map_label": [
+      39.369999999999976,
+      -6.1200000000000045
+    ],
+    "asset_id": "portrait/zanzibar",
+    "canonical_officeholder": false,
+    "age": 30,
+    "gender": "man",
+    "prompt": "Use case: identity-preserve portrait edit. Edit the attached original fictional Zanzibar man's portrait. Make this same man dramatically younger: approximately 30 years old, clearly a young adult rather than middle-aged. Keep his Black coastal East African identity, deep warm-brown skin tone, recognisable underlying facial proportions, dark brown eyes, broad nose and confident restrained half-smile. Give him a fuller close-cropped natural black hairline with NO grey, a neat short black beard with NO grey, youthful facial fullness and substantially fewer forehead, eye and cheek lines. Preserve realistic natural skin texture rather than airbrushed beauty retouching. Keep the same navy linen jacket, ivory open-collar shirt, pose, eye-level 4:5 bust framing, warm upper-left light, graphite/umber studio backdrop and refined painted oil/gouache style. Preserve comfortable headroom and visible shoulders. Only age-related appearance should change. No text, logos, flags, medals, props or resemblance to a real public figure.",
+    "current_revision": 3,
+    "revision": 3,
+    "request": "Owner-requested younger Zanzibar revision",
+    "input_images": [
+      {
+        "role": "edit target",
+        "path": "source/zanzibar-v2.png",
+        "sha256": "30bc6cbfd5bd95b1f9eb38b939417f56b8aef7824350e1ccd5e206a9b380e8c0"
+      }
+    ]
+  },
+  {
+    "id": "zanzibar",
+    "country_name": "Zanzibar",
+    "country_flag": "zanzibar",
+    "region": "Africa",
+    "map_label": [
+      39.369999999999976,
+      -6.1200000000000045
+    ],
+    "asset_id": "portrait/zanzibar",
+    "canonical_officeholder": false,
+    "age": 25,
+    "gender": "man",
+    "prompt": "Use case: identity-preserve portrait edit for the fictional Zanzibar character in StateCraft. Image 1 is the EDIT TARGET: the current painted fictional man. Image 2 is a HAIRSTYLE AND GENERAL YOUTHFUL APPEARANCE REFERENCE ONLY, not a face-identity target. Edit image 1 so the character is clearly a 25-year-old adult Black man. Make his complexion only modestly lighter: a rich warm medium-brown, still unmistakably brown, not pale or very light. Preserve the fictional character's recognisable underlying features, dark brown eyes, nose and confident restrained expression while giving him youthful cheeks, a smoother forehead and much lighter age lines with natural skin texture. Make him ENTIRELY CLEAN-SHAVEN: no beard, moustache, goatee, chin patch, stubble or beard shadow. Use the reference's short-to-medium textured locs swept forward over the top with closely faded sides, a few subtle warm brown/honey tips, interpreted naturally in the painted style. Do not copy the reference person's facial identity, neck tattoo, earring, purple suit, bow tie or profile pose. Keep the target's navy linen jacket, ivory open-collar shirt, eye-level near-frontal pose, complete head and shoulders inside a vertical 4:5 bust frame with comfortable headroom. Retain the refined restrained oil/gouache treatment, warm upper-left light and graphite/umber painted studio backdrop. No text, logos, flags, medals, props, plastic skin or glamour retouching.",
+    "current_revision": 4,
+    "revision": 4,
+    "request": "Owner-requested age 25, modestly lighter skin and no beard; attached hairstyle reference",
+    "input_images": [
+      {
+        "role": "edit target",
+        "path": "source/zanzibar-v3.png",
+        "sha256": "ab18fa751b22c4dee3c44693c640be008a2ed3a7661e54250090a752000ca37e"
+      },
+      {
+        "role": "hairstyle and general youthful appearance reference only; facial identity not copied",
+        "origin": "Owner attachment image.png, 2026-11-06",
+        "sha256": "4e6ac27644b20a27a682c36d26ada3882a4af5914ca0d09ea91eda5abfbbf38d",
+        "redistributed": false
+      }
+    ]
+  },
+  {
+    "id": "zanzibar",
+    "country_name": "Zanzibar",
+    "country_flag": "zanzibar",
+    "region": "Africa",
+    "map_label": [
+      39.369999999999976,
+      -6.1200000000000045
+    ],
+    "asset_id": "portrait/zanzibar",
+    "canonical_officeholder": false,
+    "age": 25,
+    "gender": "man",
+    "prompt": "Use case: precise-object-edit, fictional portrait facial-proportion refinement. Edit the attached painted portrait of the original fictional 25-year-old Zanzibar man. Make his FACE noticeably slimmer and leaner: reduce the fullness and width of both cheeks, taper the lower face more toward the chin, define the cheekbones and jawline, and make the neck slightly more slender so the proportions remain natural. Aim for a lean youthful oval/angular face, not a broad round face. Keep him healthy and 25 years old: no gaunt hollows, ageing, exaggerated sharpness or unrealistic beauty retouching. Preserve the same recognisable fictional identity, eyes, nose, lips, expression, rich warm medium-brown skin tone, completely clean-shaven face with no moustache/stubble, forward-swept short locs with faded sides and subtle honey-brown tips, navy linen jacket and ivory open-collar shirt. Preserve the exact near-frontal pose, 4:5 head-and-shoulders composition, warm upper-left light, umber/graphite backdrop and restrained oil/gouache painting style. Keep the hair/head fully inside the frame. Change only facial/neck fullness and proportions; do not change the hairstyle, complexion, clothes, age, background or introduce any text, logos or accessories.",
+    "current_revision": 5,
+    "revision": 5,
+    "request": "Owner-requested slimmer face",
+    "input_images": [
+      {
+        "role": "edit target",
+        "path": "source/zanzibar-v4.png",
+        "sha256": "33f1e273890867f8f105674939c63c181ed4833fba0293d5e07ad7a3c0d97bf5"
+      }
+    ]
+  },
+  {
+    "id": "zanzibar",
+    "country_name": "Zanzibar",
+    "country_flag": "zanzibar",
+    "region": "Africa",
+    "map_label": [
+      39.369999999999976,
+      -6.1200000000000045
+    ],
+    "asset_id": "portrait/zanzibar",
+    "canonical_officeholder": false,
+    "age": 25,
+    "gender": "man",
+    "prompt": "Use case: identity-preserve fictional portrait refinement. Edit the attached original fictional Zanzibar character portrait to make him strikingly handsome and charismatic, while still clearly the SAME 25-year-old man. Refine facial harmony and proportions: an elegant lean oval face, well-defined cheekbones, a crisp natural jawline and nicely proportioned chin; attractive alert dark-brown eyes with subtly balanced lids and brows; a confident relaxed mouth with an understated appealing half-smile. Retain his recognisable Black East African features and rich warm medium-brown skin tone. Keep a natural, believable masculine face with some individual character and realistic skin texture, not an artificial perfect mannequin. His face must remain lean and youthful, completely CLEAN-SHAVEN with no beard, moustache, goatee, stubble or beard shadow. Preserve his exact forward-swept locs, faded sides and subtle honey-brown tips, navy linen jacket, ivory open-collar shirt, near-frontal pose and 4:5 bust composition with the full hair inside frame. Keep the warm upper-left lighting, umber/graphite backdrop and refined oil/gouache painting style. Make the change visibly flattering through facial structure, expression and harmonious features, not through changing his complexion, age or hairstyle. No resemblance to any real celebrity or politician; no text, logos, accessories, plastic skin, excessive retouching or fashion-ad lighting.",
+    "current_revision": 6,
+    "revision": 6,
+    "request": "Owner-requested facial attractiveness refinement",
+    "input_images": [
+      {
+        "role": "edit target",
+        "path": "source/zanzibar-v5.png",
+        "sha256": "99bf926e35c53b437623f2a781ad510d33d2016befffab216af5771c7317d932"
+      }
+    ]
   }
 ]

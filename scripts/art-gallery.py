@@ -42,7 +42,8 @@ for sector,rows in sectors.items():
 parts.append('</div>')
 parts.append('<h2>Fictional portrait studies</h2><p><a href="portraits.html">Open the full country portrait collection</a></p><div class="portraits">')
 for key in ['zanzibar','nordmark']:
- parts.append(f'<figure><img src="{ART}/portraits/{key}-v1.png"><figcaption>{key.title()}<small>Visual study · no canonical officeholder assigned</small></figcaption></figure>')
+ portrait_runtime=assets['portrait/'+key]['runtime']
+ parts.append(f'<figure><img src="{ART/portrait_runtime}"><figcaption>{key.title()}<small>Visual study · no canonical officeholder assigned</small></figcaption></figure>')
 parts.append('</div><script>function filter(){let q=document.getElementById("search").value.toLowerCase(),s=document.getElementById("sector").value;document.querySelectorAll("[data-name]").forEach(n=>n.hidden=!n.dataset.name.includes(q));document.querySelectorAll("[data-sector]").forEach(n=>n.hidden=(s&&n.dataset.sector!==s)||!n.querySelector("figure:not([hidden])"));document.querySelector(".sectors").scrollTop=0;}document.getElementById("search").oninput=filter;document.getElementById("sector").onchange=filter;</script></body></html>')
 parts.insert(2,f'<p><strong>{ready} / 112</strong> retained draft entries have artwork. Milk and Cheese remain held; five removals/merges are excluded. Scroll the sector gallery below.</p>')
 document=''.join(parts)
