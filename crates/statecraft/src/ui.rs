@@ -2271,6 +2271,57 @@ fn public_services(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_
         MUTED,
     );
 }
+#[derive(Component, Clone, Copy)]
+pub(crate) enum ProvinceValue {
+    Works,
+    Workers,
+    Energy,
+    Iron,
+    Industry(Industry),
+}
+impl ProvinceValue {
+    fn value(self, w: &World, selected: statecraft_sim::ProvinceId) -> String {
+        let p = &w.provinces[selected.0 as usize];
+        match self {
+            Self::Works => p
+                .industries
+                .iter()
+                .map(|v| u32::from(*v))
+                .sum::<u32>()
+                .to_string(),
+            Self::Workers => p.workers_used.to_string(),
+            Self::Energy => format!("{} / {}", power(p.energy_used), power(p.energy)),
+            Self::Iron => format!("{} t", number(i64::from(p.iron_deposit))),
+            Self::Industry(i) => format!("{} · {}", p.industries[i.index()], p.status[i.index()]),
+        }
+    }
+}
+fn province_ledger(
+    parent: &mut ChildSpawnerCommands,
+    key: &str,
+    field: ProvinceValue,
+    w: &World,
+    game: &Game,
+) {
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                min_height: px(34),
+                padding: UiRect::vertical(px(7)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                border: UiRect::bottom(px(1)),
+                ..default()
+            },
+            BorderColor::all(LINE),
+        ))
+        .with_children(|row| {
+            label(row, key, 13., INK2);
+            let id = bold(row, field.value(w, game.selected), 14., INK);
+            row.commands().entity(id).insert(field);
+        });
+}
 fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
     let p = &w.provinces[game.selected.0 as usize];
     parent
@@ -2333,29 +2384,14 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     13.,
                     MUTED,
                 );
-                ledger(
-                    right,
-                    "Installed works",
-                    p.industries
-                        .iter()
-                        .map(|v| u32::from(*v))
-                        .sum::<u32>()
-                        .to_string(),
-                    INK,
-                );
-                ledger(right, "Workers used", p.workers_used.to_string(), INK);
-                ledger(
-                    right,
-                    "Energy",
-                    format!("{} / {}", power(p.energy_used), power(p.energy)),
-                    INK,
-                );
-                ledger(
-                    right,
-                    "Iron reserves",
-                    format!("{} t", number(i64::from(p.iron_deposit))),
-                    INK,
-                );
+                for (title, field) in [
+                    ("Installed works", ProvinceValue::Works),
+                    ("Workers used", ProvinceValue::Workers),
+                    ("Energy", ProvinceValue::Energy),
+                    ("Iron reserves", ProvinceValue::Iron),
+                ] {
+                    province_ledger(right, title, field, w, game);
+                }
                 let sites: Vec<_> = w
                     .deposits
                     .iter()
@@ -2387,11 +2423,12 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 section(right, "Production", None);
                 for i in Industry::ALL {
                     if p.industries[i.index()] > 0 {
-                        ledger(
+                        province_ledger(
                             right,
                             i.recipe().name,
-                            format!("{} · {}", p.industries[i.index()], p.status[i.index()]),
-                            INK,
+                            ProvinceValue::Industry(i),
+                            w,
+                            game,
                         );
                     }
                 }
@@ -3053,6 +3090,8 @@ pub fn workspace(
     mut images: Option<ResMut<Assets<Image>>>,
     mut chart: Local<Option<Handle<Image>>>,
     mut briefing: Local<crate::play::Briefing>,
+    mut province_values: Query<(&ProvinceValue, &mut Text)>,
+    mut province_structure: Local<Option<String>>,
     roots: Query<(
         Entity,
         Has<Workspace>,
@@ -3089,10 +3128,46 @@ pub fn workspace(
     if last.as_ref() == Some(&key) {
         return;
     }
+    for (field, mut text) in &mut province_values {
+        let value = field.value(&game.sim.world, game.selected);
+        if text.0 != value {
+            text.0 = value;
+        }
+    }
+    let p = &game.sim.world.provinces[game.selected.0 as usize];
+    let structure = format!(
+        "{:?}:{:?}:{:?}:{:?}",
+        p.industries,
+        p.construction,
+        game.sim
+            .world
+            .provinces
+            .iter()
+            .map(|p| p.owner)
+            .collect::<Vec<_>>(),
+        game.sim
+            .world
+            .deposits
+            .iter()
+            .filter(|d| d.province == p.id)
+            .map(|d| d.quantity)
+            .collect::<Vec<_>>()
+    );
+    let province_unchanged = province_structure.as_ref() == Some(&structure);
+    *province_structure = Some(structure);
+    let navigation_changed = last.as_ref().is_none_or(|previous| {
+        previous.1 != key.1
+            || previous.2 != key.2
+            || previous.3 != key.3
+            || previous.4 != key.4
+            || previous.5 != key.5
+    });
     *last = Some(key);
     let w = &game.sim.world;
     for (entity, body, tabbar, summary, activity, catalogue) in &roots {
-        if body {
+        if body
+            && (nav.screen != Some(Screen::Provinces) || navigation_changed || !province_unchanged)
+        {
             commands
                 .entity(entity)
                 .despawn_children()
@@ -3134,7 +3209,7 @@ pub fn workspace(
                     }
                 });
         }
-        if tabbar {
+        if tabbar && navigation_changed {
             commands
                 .entity(entity)
                 .despawn_children()
@@ -4348,6 +4423,74 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
 #[cfg(test)]
 mod label_stability {
     use super::*;
+    #[test]
+    fn province_daily_values_keep_existing_entities() {
+        let world = statecraft_sim::small_world();
+        let mut app = App::new();
+        app.insert_resource(Game {
+            sim: statecraft_sim::Simulation::new(world.clone()),
+            selected: statecraft_sim::ProvinceId(0),
+            province_picked: true,
+            ground_country: world.player(),
+            selected_deposit: None,
+            detail: true,
+            notice: String::new(),
+            revision: 0,
+            scene_revision: 0,
+        })
+        .insert_resource(Icons(Default::default()))
+        .insert_resource(MapFonts {
+            capitals: default(),
+            places: default(),
+        })
+        .init_resource::<Navigation>()
+        .init_resource::<Intents>()
+        .add_systems(Update, workspace);
+        app.world_mut()
+            .resource_mut::<Navigation>()
+            .open(Screen::Provinces);
+        app.world_mut().spawn((Node::default(), Workspace));
+        app.world_mut().spawn((Node::default(), PanelTabs));
+        app.update();
+        let before: Vec<Entity> = app
+            .world_mut()
+            .query::<Entity>()
+            .iter(app.world())
+            .collect();
+        {
+            let mut game = app.world_mut().resource_mut::<Game>();
+            game.sim.world.provinces[0].workers_used = 123;
+            game.revision += 1;
+        }
+        app.update();
+        let after: Vec<Entity> = app
+            .world_mut()
+            .query::<Entity>()
+            .iter(app.world())
+            .collect();
+        assert_eq!(
+            before, after,
+            "daily values must not recreate the panel or tabs"
+        );
+        let mut values = app.world_mut().query::<(&ProvinceValue, &Text)>();
+        assert!(
+            values
+                .iter(app.world())
+                .any(|(field, text)| matches!(field, ProvinceValue::Workers) && text.0 == "123")
+        );
+        app.world_mut().resource_mut::<Game>().sim.world.provinces[0].industries[0] += 1;
+        app.world_mut().resource_mut::<Game>().revision += 1;
+        app.update();
+        let rebuilt: Vec<Entity> = app
+            .world_mut()
+            .query::<Entity>()
+            .iter(app.world())
+            .collect();
+        assert_ne!(
+            after, rebuilt,
+            "installed capacity must refresh structural rows"
+        );
+    }
     #[test]
     fn foreign_inspectors_read_selection_without_changing_authority() {
         let world = statecraft_sim::provincial_slice_world();

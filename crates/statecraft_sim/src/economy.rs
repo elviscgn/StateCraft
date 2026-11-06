@@ -1102,6 +1102,13 @@ impl Simulation {
             .as_ref()
             .expect("campaign")
             .open_graph();
+        // Preserve the rotated global priority within each owner while avoiding
+        // a full world scan for every good and destination.
+        let mut suppliers = vec![Vec::new(); self.world.countries.len()];
+        for offset in 0..n {
+            let id = ProvinceId(((offset + self.world.day as usize) % n) as u16);
+            suppliers[self.world.provinces[id.0 as usize].owner.0 as usize].push(id);
+        }
         for go in 0..GOOD_COUNT {
             let good = Good::ALL[(go + self.world.day as usize) % GOOD_COUNT];
             let g = good.index();
@@ -1123,8 +1130,7 @@ impl Simulation {
                 if need == 0 {
                     continue;
                 }
-                for so in 0..n {
-                    let from = ProvinceId(((so + self.world.day as usize) % n) as u16);
+                for &from in &suppliers[owner.0 as usize] {
                     if from == to
                         || self.world.provinces[from.0 as usize].owner != owner
                         || self.world.besieged(from)
