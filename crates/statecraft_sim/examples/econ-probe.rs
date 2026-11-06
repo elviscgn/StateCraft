@@ -31,7 +31,22 @@ fn main() {
         let mut income = vec![0i64; sim.world.countries.len()];
         let mut trade = vec![0i64; sim.world.countries.len()];
         for _ in 0..30 {
+            let watch = std::env::var("DROP").ok();
+            let before = watch.as_ref().map(|n| {
+                let c = sim.world.countries.iter().find(|c| &c.name == n).unwrap();
+                (c.id, c.treasury + c.industry_cash + c.household_cash)
+            });
             sim.step();
+            if let Some((id, was)) = before {
+                let c = &sim.world.countries[id.0 as usize];
+                let now = c.treasury + c.industry_cash + c.household_cash;
+                if now < was - was / 50 {
+                    println!(
+                        "DROP day {} {} -> {} | {:?}",
+                        sim.world.day, was, now, c.report
+                    );
+                }
+            }
             for (i, c) in sim.world.countries.iter().enumerate() {
                 let r = &c.report;
                 trade[i] += r.exports - r.imports + r.foreign_income - r.repatriated;
@@ -233,15 +248,187 @@ fn main() {
                 }
             }
         }
+        if std::env::var("VEG").is_ok() {
+            for g in [Good::Vegetables, Good::Milk, Good::Bread] {
+                let mut rows: Vec<_> = w
+                    .countries
+                    .iter()
+                    .map(|c| {
+                        let ci = c.id.0 as usize;
+                        (
+                            w.country_stock(c.id)[g],
+                            c.report.household_consumed[g],
+                            c.report.wanted[g],
+                            m.produced[ci][g.index()] / 30,
+                            c.report.exported[g],
+                            c.trade_open,
+                            c.name.clone(),
+                        )
+                    })
+                    .collect();
+                rows.sort();
+                rows.reverse();
+                println!(
+                    "      {} spoiled total {} market supply {} demand {}",
+                    g.name(),
+                    w.ledger.spoiled[g.index()],
+                    w.market.supply[g.index()],
+                    w.market.demand[g.index()]
+                );
+                for r in rows.iter().take(5) {
+                    println!(
+                        "        stock {} ate {} wanted {} made/d {} exp {} open {} {}",
+                        r.0, r.1, r.2, r.3, r.4, r.5, r.6
+                    );
+                }
+            }
+        }
+        if std::env::var("PROV").is_ok() {
+            let f = w.local_freight.as_ref().unwrap();
+            let c = w
+                .countries
+                .iter()
+                .find(|c| c.name == std::env::var("PROV").unwrap())
+                .unwrap();
+            for wh in f.warehouses().iter().filter(|wh| wh.owner == c.id) {
+                let res: u32 = w
+                    .settlements
+                    .iter()
+                    .filter(|s| s.province == wh.province)
+                    .map(|s| s.population)
+                    .sum();
+                let links = f
+                    .links()
+                    .iter()
+                    .filter(|l| l.a == wh.province || l.b == wh.province)
+                    .count();
+                let p = &w.provinces[wh.province.0 as usize];
+                let farms: Vec<_> = Industry::ALL
+                    .iter()
+                    .filter(|i| {
+                        p.industries[i.index()] > 0 && households::is_food(i.recipe().output)
+                    })
+                    .map(|i| {
+                        format!(
+                            "{}{}:{}",
+                            i.recipe().output.name(),
+                            p.industries[i.index()],
+                            p.status[i.index()]
+                        )
+                    })
+                    .collect();
+                println!(
+                    "        prov {:>4} res {:>5} links {} bread {:>4} veg {:>4} milk {:>4} {:?}",
+                    wh.province.0,
+                    res,
+                    links,
+                    wh.stock[Good::Bread],
+                    wh.stock[Good::Vegetables],
+                    wh.stock[Good::Milk],
+                    farms
+                );
+            }
+        }
+        if std::env::var("BUILD").is_ok() {
+            let lv = |g: Good| -> u32 {
+                w.provinces
+                    .iter()
+                    .map(|p| u32::from(p.industries[Industry(g).index()]))
+                    .sum()
+            };
+            let inv: i64 = w
+                .countries
+                .iter()
+                .map(|c| c.report.private_investment)
+                .sum();
+            let cash: i64 = w.countries.iter().map(|c| c.industry_cash).sum();
+            println!(
+                "      levels flour {} bread {} wheat {} veg {} milk {} | invest today {} firm cash {}k",
+                lv(Good::Flour),
+                lv(Good::Bread),
+                lv(Good::Wheat),
+                lv(Good::Vegetables),
+                lv(Good::Milk),
+                inv,
+                cash / 1000
+            );
+        }
+        for name in WATCH {
+            let c = w.countries.iter().find(|c| c.name == name).unwrap();
+            let want = Simulation::equipment_order(w, c.id);
+            println!(
+                "      army {name}: divisions {} equipment {:?} wanted {:?}",
+                c.army.divisions,
+                Good::ALL
+                    .iter()
+                    .filter(|g| c.army.equipment[**g] > 0)
+                    .map(|g| (g.name(), c.army.equipment[*g]))
+                    .collect::<Vec<_>>(),
+                Good::ALL
+                    .iter()
+                    .filter(|g| want[**g] > 0)
+                    .map(|g| (g.name(), want[*g]))
+                    .collect::<Vec<_>>()
+            );
+        }
+        if std::env::var("TARGETS").is_ok() {
+            let f = w.local_freight.as_ref().unwrap();
+            let g = Good::Bread;
+            let mut base_t = 0u64;
+            let mut extra_t = 0u64;
+            let mut stock = 0u64;
+            let mut over = 0u64;
+            let mut under = 0u64;
+            for wh in f.warehouses() {
+                let res: u32 = w
+                    .settlements
+                    .iter()
+                    .filter(|s| s.province == wh.province)
+                    .map(|s| s.population)
+                    .sum();
+                let t = w.province_target_for(wh.province, res)[g];
+                base_t += u64::from(t);
+                stock += u64::from(wh.stock[g]);
+                if wh.stock[g] > t {
+                    over += u64::from(wh.stock[g] - t)
+                } else {
+                    under += u64::from(t - wh.stock[g])
+                }
+            }
+            for c in &w.countries {
+                let basic = households::basic_needs(w.population(c.id));
+                extra_t += u64::from(c.demand[g].saturating_sub(basic[g])) * 4;
+            }
+            let cargo: u64 = w
+                .shipments
+                .iter()
+                .filter(|s| s.good == g)
+                .map(|s| u64::from(s.amount))
+                .sum();
+            println!(
+                "      bread targets base {base_t} extra {extra_t} stock {stock} (above base-target {over}, below {under}) in-transit {cargo} · market supply {} demand {}",
+                w.market.supply[g.index()],
+                w.market.demand[g.index()]
+            );
+        }
+        println!(
+            "      cpi {} · base bread {} veg {} clothing {} tools {}",
+            economy::consumer_prices(&w.market.prices),
+            Good::Bread.base_price(),
+            Good::Vegetables.base_price(),
+            Good::Clothing.base_price(),
+            Good::Tools.base_price()
+        );
         let p = &w.market.prices;
         println!(
-            "      prices bread {} wheat {} flour {} steel {} tools {} cars {}",
+            "      prices bread {} wheat {} flour {} steel {} tools {} cars {} · wars {}",
             p[Good::Bread],
             p[Good::Wheat],
             p[Good::Flour],
             p[Good::Steel],
             p[Good::Tools],
-            p[Good::Cars]
+            p[Good::Cars],
+            w.wars.len()
         );
     }
 }
