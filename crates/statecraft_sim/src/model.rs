@@ -736,7 +736,11 @@ impl World {
         let materials = build.materials_on(self.map, level);
         for g in Good::ALL {
             if stock[g.index()] < materials[g.index()] {
-                return Err(format!("Requires {} {}", materials[g.index()], g.name()));
+                return Err(format!(
+                    "Requires {} {}",
+                    crate::calibration::tonnes(u64::from(materials[g.index()])),
+                    g.name()
+                ));
             }
         }
         Ok(price)

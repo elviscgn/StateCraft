@@ -84,7 +84,7 @@ pub struct Navigation {
     pub activity: bool,
     pub summary_hidden: bool,
     /// Rankings › Graphs: `0` real GDP, `1` per person, `2` nominal, `3` population,
-    /// `4`–`6` the chosen item's price, output and exports.
+    /// `4` real GDP growth, `5`–`7` the chosen item's price, output and exports.
     pub chart_metric: u8,
     /// Chosen chart lines ([`crate::play::SERIES_WORLD`], continents, countries);
     /// `None` until the player first changes the default selection.

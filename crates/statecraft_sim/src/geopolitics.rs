@@ -423,7 +423,13 @@ impl Simulation {
             let list: Vec<String> = Good::ALL
                 .iter()
                 .filter(|g| need[**g] > 0)
-                .map(|g| format!("{} {}", need[*g], g.name().to_lowercase()))
+                .map(|g| {
+                    format!(
+                        "{} {}",
+                        crate::calibration::tonnes(u64::from(need[*g])),
+                        g.name().to_lowercase()
+                    )
+                })
                 .collect();
             return Err(format!("Requires {} in one warehouse", list.join(" and ")));
         }

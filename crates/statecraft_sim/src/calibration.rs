@@ -178,3 +178,39 @@ mod tests {
         }
     }
 }
+
+/// A quantity of model units (kilotonnes) for people to read, in tonnes:
+/// `8` reads "8,000 t", `2_500` reads "2.5 million t".
+pub fn tonnes(kt: u64) -> String {
+    let t = kt.saturating_mul(1_000);
+    if t >= 10_000_000 {
+        let tenths = t / 100_000;
+        if tenths % 10 == 0 {
+            format!("{} million t", tenths / 10)
+        } else {
+            format!("{}.{} million t", tenths / 10, tenths % 10)
+        }
+    } else {
+        let digits = t.to_string();
+        let mut out = String::new();
+        for (i, ch) in digits.chars().enumerate() {
+            if i > 0 && (digits.len() - i) % 3 == 0 {
+                out.push(',');
+            }
+            out.push(ch);
+        }
+        format!("{out} t")
+    }
+}
+
+#[cfg(test)]
+mod tonnes_tests {
+    #[test]
+    fn reads_kilotonnes_as_tonnes() {
+        assert_eq!(super::tonnes(0), "0 t");
+        assert_eq!(super::tonnes(8), "8,000 t");
+        assert_eq!(super::tonnes(1_234), "1,234,000 t");
+        assert_eq!(super::tonnes(10_000), "10 million t");
+        assert_eq!(super::tonnes(25_400), "25.4 million t");
+    }
+}
