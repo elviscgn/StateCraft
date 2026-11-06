@@ -18,3 +18,12 @@ Road models and their colormap are unchanged; `roads/License.txt` preserves CC0.
 `source-archives.json` records the official archive URL and file checksums.
 Roads, houses, parks and towers illustrate settlement development; they do not
 create simulation stock, population or installed production capacity.
+
+`../kenney-kit/` holds a wider, unchanged CC0 selection from the same packs plus the
+car and train kits, with per-pack licences and `models.json` provenance. See
+docs/world-development.md.
+
+`../kenney-kit/watercraft/` holds ten unchanged models and the colour map from Kenney
+Watercraft Kit 2.1 (CC0), downloaded from https://kenney.nl/assets/watercraft-kit on
+2026-11-05; the archive checksum is in `source-archives.json`, per-file SHA-256s in
+`../kenney-kit/models.json`, and `watercraft/License.txt` is Kenney's licence.

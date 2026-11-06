@@ -56,12 +56,23 @@ pub fn validate(world: &World) -> Result<(), String> {
                 .flag
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-            || ![c.treasury, c.industry_cash, c.household_cash]
-                .into_iter()
-                .all(valid_money)
+            || ![c.treasury, c.household_cash].into_iter().all(valid_money)
+            // Campaign firms may owe their domestic payroll credit.
+            || !(if world.map == MapKind::Earth { -1_000_000_000_000 } else { 0 }
+                ..=1_000_000_000_000)
+                .contains(&c.industry_cash)
             || c.stock.iter().any(|s| *s > STOCK_CAPACITY)
         {
             return fail("country ID, name, currency, accounts or stocks");
+        }
+        let soc = &c.society;
+        if [soc.skills, soc.health, soc.institutions]
+            .iter()
+            .any(|v| *v > crate::society::PPM)
+            || u32::from(soc.education) + u32::from(soc.healthcare) + u32::from(soc.governance)
+                > 1_000
+        {
+            return fail("public service stocks or shares");
         }
         let r = &c.report;
         if ![
@@ -140,7 +151,8 @@ pub fn validate(world: &World) -> Result<(), String> {
         if p.last_batches
             .iter()
             .zip(p.industries)
-            .any(|(b, l)| *b > u32::from(l) * 4)
+            // Strong institutions run up to 130% of the prototype's four batches.
+            .any(|(b, l)| *b > crate::society::batches_for(l, 1_300))
         {
             return fail("production report");
         }
@@ -193,6 +205,9 @@ pub fn validate(world: &World) -> Result<(), String> {
             return fail("geological iron reserve reconciliation");
         }
     }
+    if !(1..=100_000).contains(&world.people_per_resident) {
+        return fail("people per resident");
+    }
     let mut population = 0_u64;
     for (index, s) in world.settlements.iter().enumerate() {
         if s.id.0 as usize != index
@@ -205,7 +220,9 @@ pub fn validate(world: &World) -> Result<(), String> {
         }
         population += u64::from(s.population);
     }
-    if population > 1_000_000_000 {
+    // Daily national population and workforce are accumulated in u32. Bounding the
+    // whole world below u32::MAX keeps every nation's sum exact under any ownership.
+    if population > 4_000_000_000 {
         return fail("total population");
     }
     for (index, r) in world.routes.iter().enumerate() {
@@ -305,7 +322,9 @@ pub fn validate(world: &World) -> Result<(), String> {
                 world.market.traded[gi],
             ]
             .iter()
-            .any(|q| *q > 1_000_000)
+            // Sanity bound on daily world orders; developed Earth bids about 1,000 t
+            // per province, so this leaves headroom for several thousand provinces.
+            .any(|q| *q > 10_000_000)
         {
             return fail("market quotes or orders");
         }
@@ -321,6 +340,62 @@ pub fn validate(world: &World) -> Result<(), String> {
         {
             return fail("ledger bounds");
         }
+    }
+    validate_statecraft(world).map_err(|e| format!("Invalid checkpoint: {e}"))
+}
+
+/// Policy, companies, relations, armies, wars, news and history.
+fn validate_statecraft(w: &World) -> Result<(), String> {
+    let n = w.countries.len();
+    let country = |c: CountryId| (c.0 as usize) < n;
+    for c in &w.countries {
+        c.policy.validate(n)?;
+        if !(crate::economy::WAGE_RANGE.0..=crate::economy::WAGE_RANGE.1).contains(&c.wage)
+            || c.army.divisions > 10_000_000
+            || c.army.readiness > 1_000_000
+        {
+            return Err("army bounds".into());
+        }
+    }
+    if !(w.relations.is_empty() || w.relations.len() == n * n)
+        || w.relations.iter().any(|r| !(-100..=100).contains(r))
+    {
+        return Err("relations".into());
+    }
+    if w.companies.len() > 65_536 {
+        return Err("too many companies".into());
+    }
+    for co in &w.companies {
+        let Some(p) = w.provinces.get(co.province.0 as usize) else {
+            return Err("company province".into());
+        };
+        if !country(co.home)
+            || crate::enterprise::private_levels(w, co.province, co.industry)
+                > p.industries[co.industry.index()]
+            || co.invested < 0
+        {
+            return Err("company ownership".into());
+        }
+    }
+    if w.wars.len() > 1_024
+        || w.wars.iter().any(|war| {
+            !country(war.attacker)
+                || !country(war.defender)
+                || war.attacker == war.defender
+                || war.taken.len() > 4_096
+        })
+    {
+        return Err("wars".into());
+    }
+    if w.news.len() > 64 || w.news.iter().any(|e| e.text.len() > 300) {
+        return Err("news".into());
+    }
+    if w.history.len() > crate::history::MAX_SNAPSHOTS
+        || w.history
+            .iter()
+            .any(|h| h.produced.len() != n || h.exported.len() != n || h.output.len() != n)
+    {
+        return Err("history".into());
     }
     Ok(())
 }
@@ -384,6 +459,21 @@ pub fn decode(raw: &str) -> Result<World, String> {
         return Err("Older local rulesets do not allow construction".into());
     }
     validate(&save.world)?;
+    // Regional rasters and deposits name provinces by bundled catalogue ID. A
+    // checkpoint from a different province catalogue would silently mismatch them.
+    if save.world.map == MapKind::Earth {
+        let catalog = &crate::geography::earth_catalog().provinces;
+        if save.world.provinces.len() != catalog.len()
+            || save
+                .world
+                .provinces
+                .iter()
+                .zip(catalog)
+                .any(|(p, c)| p.geometry != c.geometry)
+        {
+            return Err("Checkpoint uses an older Earth province map".into());
+        }
+    }
     crate::campaign_logistics::migrate_earth(&mut save.world)?;
     Ok(save.world)
 }

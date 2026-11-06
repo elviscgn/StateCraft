@@ -22,13 +22,13 @@ fn interactive_demo_shows_delivery_production_and_restores_checkpoint() {
     assert!(text.contains("Production batches: steelworks 1, toolworks 0"));
     assert!(text.contains("In transit: 2 t Steel from 0 to 1, arrives day 2"));
     assert!(text.contains("Production batches: steelworks 1, toolworks 1"));
-    assert!(text.contains("Accounts: enterprise 36 credits, households 114 credits"));
+    assert!(text.contains("Accounts: enterprise 36 Crowns, households 114 Crowns"));
     let restored = text.split("Restored in-memory checkpoint").nth(1).unwrap();
     assert!(restored.contains("Day 0 | link used 2/2"));
     assert!(restored.contains("In transit: 2 t Steel"));
-    assert!(restored.contains("Accounts: enterprise 120 credits, households 30 credits"));
+    assert!(restored.contains("Accounts: enterprise 120 Crowns, households 30 Crowns"));
     assert_eq!(
-        text.matches("Accounts: enterprise 36 credits, households 114 credits")
+        text.matches("Accounts: enterprise 36 Crowns, households 114 Crowns")
             .count(),
         2
     );

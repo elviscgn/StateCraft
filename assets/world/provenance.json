@@ -4,5 +4,8 @@
   "geography": "User supplied Natural Earth/GSHHS-derived GeoJSON; original retained unchanged",
   "texture": "Verified public-domain Natural Earth I raster; see earth-raster-provenance.json. The original HTML embedded image was used as a development reference only.",
   "normalization": "Capeland renamed Azania per explicit world design; shape retained, including Lesotho and Eswatini.",
-  "provinces": "8-degree geographic grid intersections, Zanzibar retained as one multi-island province. Province names and socioeconomic endowments provisional."
+  "provinces": "Natural Earth 1:10m admin-1 states/provinces v5.1.2 (public domain) clipped to the fictional national outlines. Units under 15000 km2 and slivers (Polsby-Popper < 0.04) merged into the longest-border neighbour; interior borders coverage-simplified at 0.04 degrees; national outlines unsimplified. Zanzibar retained as one multi-island province. Socioeconomic endowments remain provisional.",
+  "admin1_url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces.geojson",
+  "admin1_sha256": "22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5",
+  "admin1_terms": "https://www.naturalearthdata.com/about/terms-of-use/"
 }

@@ -177,7 +177,9 @@ impl Rig {
             self.distance = 12.8;
             self.pitch = 0.70;
             self.yaw = std::f32::consts::FRAC_PI_4;
-            let land = crate::ground::Land::from_world_for(&game.sim.world, game.ground_country);
+            // Framing needs island outlines only, not relief, rivers or town plans.
+            let (islands, _, _) =
+                crate::ground::Land::islands_for(&game.sim.world, game.ground_country);
             let right = Vec3::new(self.yaw.cos(), 0., -self.yaw.sin());
             let up = Vec3::new(
                 -self.yaw.sin() * self.pitch.sin(),
@@ -191,8 +193,7 @@ impl Rig {
             };
             // Frame the main cluster: islands near the country's largest landmass, so a
             // distant outlying province does not leave the view mostly empty sea.
-            let anchor = land
-                .islands
+            let anchor = islands
                 .iter()
                 .filter(owned)
                 .max_by(|a, b| {
@@ -206,7 +207,7 @@ impl Rig {
                     let (l, h) = i.bounds();
                     (l + h) * 0.5
                 });
-            for island in land.islands.iter().filter(owned).filter(|i| {
+            for island in islands.iter().filter(owned).filter(|i| {
                 anchor.is_none_or(|a| {
                     let (l, h) = i.bounds();
                     ((l + h) * 0.5).distance(a) < 9.
@@ -387,8 +388,17 @@ pub fn control(
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
 ) {
-    let (brand, clock, options, mut pinch, mut drag, mut pointer_state, regions, construction, style) =
-        status;
+    let (
+        brand,
+        clock,
+        options,
+        mut pinch,
+        mut drag,
+        mut pointer_state,
+        regions,
+        construction,
+        style,
+    ) = status;
     pointer_state.click = None;
     pointer_state.double = false;
     let physical = if options.still() {
@@ -432,8 +442,7 @@ pub fn control(
         let mut lo = Vec2::splat(f32::MAX);
         let mut hi = Vec2::splat(f32::MIN);
         for island in &land.islands {
-            if game.sim.world.provinces[island.province.0 as usize].owner == game.ground_country
-            {
+            if game.sim.world.provinces[island.province.0 as usize].owner == game.ground_country {
                 let (a, b) = island.bounds();
                 lo = lo.min(a);
                 hi = hi.max(b);
@@ -461,8 +470,7 @@ pub fn control(
             let mut lo = Vec2::splat(f32::MAX);
             let mut hi = Vec2::splat(f32::MIN);
             for island in &land.islands {
-                if game.sim.world.provinces[island.province.0 as usize].owner
-                    == game.ground_country
+                if game.sim.world.provinces[island.province.0 as usize].owner == game.ground_country
                 {
                     let (a, b) = island.bounds();
                     lo = lo.min(a);
@@ -686,6 +694,10 @@ pub fn control(
                     rig.shown.max(0.1),
                     style.resource_filter,
                 )
+                // Only the picked province's markers are drawn, so only they can be hit.
+                .filter(|&i| {
+                    game.province_picked && game.sim.world.deposits[i].province == game.selected
+                })
             } else {
                 None
             };
@@ -693,7 +705,7 @@ pub fn control(
                 intents.0.push(Action::SelectDeposit(index));
                 redraw.write(bevy::window::RequestRedraw);
             } else if let Some(id) = selected {
-                intents.0.push(Action::Select(id));
+                intents.0.push(Action::MapPick(id));
                 redraw.write(bevy::window::RequestRedraw);
             }
         }
@@ -750,8 +762,11 @@ pub fn control(
     if let Projection::Orthographic(projection) = &mut *camera.3 {
         projection.scale = rig.shown;
     }
-    let cadence = if rig.unlimited || time.elapsed_secs_f64() < rig.active_until {
+    // Interaction renders at 60 FPS (vsync on top); only F10/--measure is uncapped.
+    let cadence = if rig.unlimited {
         255
+    } else if time.elapsed_secs_f64() < rig.active_until {
+        60
     } else if clock.paused && !game.detail {
         1
     } else {

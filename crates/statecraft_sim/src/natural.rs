@@ -29,6 +29,15 @@ pub enum ResourceType {
     Lithium,
     Uranium,
     Gold,
+    // Minerals where Africa holds much of the world's endowment (November 2026).
+    Platinum,
+    Chromium,
+    Tantalum,
+    Tin,
+    Tungsten,
+    Zirconium,
+    Fluorspar,
+    Potash,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiscoveryState {
@@ -53,12 +62,6 @@ pub struct Deposit {
     pub source_id: String,
     pub source_url: String,
 }
-pub fn east_african_deposits() -> Vec<Deposit> {
-    serde_json::from_str(include_str!(
-        "../../../assets/world/east-africa/deposits.json"
-    ))
-    .expect("bundled validated USGS subset")
-}
 pub(crate) fn consume_iron(deposits: &mut [Deposit], province: ProvinceId, amount: u32) {
     let mut remaining = u64::from(amount);
     for d in deposits
@@ -74,60 +77,16 @@ pub(crate) fn consume_iron(deposits: &mut [Deposit], province: ProvinceId, amoun
     }
 }
 
-
-/// Curated, approximate districts used to establish geographical resource
-/// asymmetry on the full Earth map. These are not surveyed reserves.
-#[derive(Deserialize)]
-struct GlobalAtlasSite {
-    id: String,
-    name: String,
-    position: [i32; 2],
-    resource_type: ResourceType,
-    quantity: u64,
-    quality: u16,
-    extraction_difficulty: u16,
-}
-
-/// Resolve atlas coordinates against the actual Earth province polygons instead
-/// of attaching a resource to a fictional nation. Ownership can then change
-/// without moving the resource.
-pub fn global_deposits(catalog: &crate::geography::EarthCatalog) -> Vec<Deposit> {
-    let seeds: Vec<GlobalAtlasSite> =
-        serde_json::from_str(include_str!("../../../assets/world/global-deposits.json"))
-            .expect("valid bundled global resource atlas");
-    let mut ids = std::collections::BTreeSet::new();
-    seeds
-        .into_iter()
-        .map(|site| {
-            assert!(ids.insert(site.id.clone()), "duplicate global deposit ID");
-            assert!(
-                site.quantity > 0
-                    && site.quantity <= 1_000_000_000
-                    && site.quality <= 1000
-                    && site.extraction_difficulty <= 1000,
-                "invalid global deposit estimates: {}",
-                site.id
-            );
-            let province = catalog
-                .provinces
-                .iter()
-                .find(|p| p.geometry.iter().any(|g| g.contains(site.position)))
-                .unwrap_or_else(|| panic!("global resource outside Earth provinces: {}", site.id));
-            Deposit {
-                id: site.id,
-                name: site.name,
-                position: site.position,
-                resource_type: site.resource_type,
-                quantity: site.quantity,
-                quality: site.quality,
-                extraction_difficulty: site.extraction_difficulty,
-                discovery: DiscoveryState::Reported,
-                province: ProvinceId(province.id),
-                // These approximate locations and quantities are gameplay
-                // authoring, unlike source-linked USGS MRDS occurrences.
-                source_id: "gameplay-atlas-v1".to_owned(),
-                source_url: String::new(),
-            }
-        })
-        .collect()
+/// The Earth resource catalogue built by `scripts/import-resources.py`: USGS MRDS
+/// locations for minerals and authored basins for fuels and uranium, sized by real
+/// countries' shares of world production. Quantities are gameplay units comparable
+/// within one commodity only, never surveyed reserves.
+pub fn resource_sites() -> Vec<Deposit> {
+    #[derive(Deserialize)]
+    struct Catalogue {
+        deposits: Vec<Deposit>,
+    }
+    serde_json::from_str::<Catalogue>(include_str!("../../../assets/world/resource-sites.json"))
+        .expect("bundled resource catalogue")
+        .deposits
 }

@@ -197,11 +197,15 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     .max(smooth(64., 76., lat.abs() as f32) * 0.8);
     color = mix(color, [0.93, 0.95, 0.98], snow);
     // Built-up ground under towns, so villages read as places from far away.
-    for t in &land.towns {
+    for t in land.towns.iter().filter(|t| !t.village) {
         let d = p.distance(t.centre) / t.reach();
         if d < 1. && land.belongs(p, t.owner) {
-            let n = 0.85 + 0.3 * noise(p * 30.);
-            color = mix(color, [0.58 * n, 0.52 * n, 0.40 * n], (1. - d * d) * 0.65);
+            // Paved grey downtown fading to green suburban gardens, not bare earth.
+            let n = 0.9 + 0.2 * noise(p * 30.);
+            let urban = [0.56 * n, 0.56 * n, 0.53 * n];
+            let garden = [0.36 * n, 0.48 * n, 0.26 * n];
+            let ground = mix(urban, garden, smooth(0.25, 0.7, d));
+            color = mix(color, ground, (1. - d * d) * 0.55);
         }
     }
     // Beach: a sand band along the shoreline.
@@ -494,10 +498,11 @@ pub fn clouds() -> Image {
     for y in 0..N {
         for x in 0..N {
             let p = Vec2::new(x as f32, y as f32) / N as f32;
-            let n = fbm(p * 18.0 + Vec2::splat(3.7));
-            let body = smooth(0.66, 0.82, n);
+            // Few broad banks, not many small puffs: fine noise read as blotches.
+            let n = fbm(p * 5.0 + Vec2::splat(3.7));
+            let body = smooth(0.6, 0.85, n);
             let edge = smooth(0.0, 0.18, p.x.min(1. - p.x).min(p.y).min(1. - p.y));
-            data[(y * N + x) * 4 + 3] = (body * edge * 85.) as u8;
+            data[(y * N + x) * 4 + 3] = (body * edge * 55.) as u8;
         }
     }
     let mut image = Image::new(

@@ -11,7 +11,7 @@ pub fn small_world() -> World {
     .enumerate()
     .map(|(i, (name, color, stock))| Country {
         flag: String::new(),
-        currency: "credits".into(),
+        currency: CURRENCY.into(),
         id: CountryId(i as u16),
         name: name.into(),
         color,
@@ -22,6 +22,12 @@ pub fn small_world() -> World {
         trade_open: true,
         ai: i != 0,
         report: CountryReport::default(),
+        society: Society::default(),
+        policy: Policy::default(),
+        army: Army::default(),
+        wage: 1_000,
+        month: Default::default(),
+        demand: [0; GOOD_COUNT],
     })
     .collect();
     // Adjacent polygons share exact border coordinates. Coastline leaves wide ocean margins.
@@ -153,6 +159,7 @@ pub fn small_world() -> World {
                     last_batches: [0; INDUSTRY_COUNT],
                     energy_used: 0,
                     workers_used: 0,
+                    neglected: [0; INDUSTRY_COUNT],
                 }
             },
         )
@@ -180,10 +187,12 @@ pub fn small_world() -> World {
             [300, 650],
             [1050, 850],
         ][i],
+        rural: false,
     })
     .collect();
     World {
         local_freight: None,
+        people_per_resident: 1,
         map: MapKind::Prototype,
         deposits: Vec::new(),
         day: 0,
@@ -224,6 +233,12 @@ pub fn small_world() -> World {
             traded: [0; GOOD_COUNT],
         },
         ledger: Ledger::default(),
+        nation_chosen: false,
+        companies: vec![],
+        relations: vec![],
+        wars: vec![],
+        history: vec![],
+        news: vec![],
     }
 }
 

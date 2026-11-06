@@ -1,6 +1,6 @@
 //! StateCraft's renderer-independent, deterministic economic simulation.
 
-mod economy;
+pub mod economy;
 mod model;
 pub mod persistence;
 mod scenario;
@@ -22,3 +22,23 @@ pub mod provincial_production;
 pub mod inventory_migration;
 
 pub mod campaign_logistics;
+
+pub mod rankings;
+
+pub mod development;
+
+pub mod society;
+pub use society::Society;
+
+pub mod policy;
+pub use policy::{Policy, may_trade};
+
+pub mod enterprise;
+pub use enterprise::Company;
+
+pub mod geopolitics;
+pub use geopolitics::{Act, Army, War};
+
+pub mod history;
+
+pub mod lanes;

@@ -125,7 +125,10 @@ impl Options {
                             "diplomacy",
                             "military",
                             "technology",
-                            "skills"
+                            "skills",
+                            "rankings",
+                            "rankings-resources",
+                            "rankings-untracked"
                         ]
                         .contains(&screen.as_str()),
                         "unknown capture screen"
@@ -157,12 +160,13 @@ impl Options {
                     capture_mode = match args.next().as_deref() {
                         Some("political") => 1,
                         Some("terrain") => 2,
-                        _ => panic!("--capture-mode needs terrain or political"),
+                        Some("resources") => 5,
+                        _ => panic!("--capture-mode needs terrain, political or resources"),
                     };
                 }
                 "--help" => {
                     println!(
-                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel / two-finger scroll / pinch zoom\nLeft click select | left/right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-economy-smoke --save-dir DIRECTORY validates Congo freight and Zanzibar imports on normal Earth.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene.\n--capture-screen NAME selects a review panel (country, budget, people, country-economy, provinces, economy, production, markets, trade, companies, logistics, diplomacy, military, technology, skills, summary).\n--provincial-slice --save-dir DIRECTORY opens the experimental physical chain.\n--peak-test --save-dir DIRECTORY starts an isolated peak Earth planning fixture.\n--capture-town NAME frames a settlement; --capture-view X,Z,DISTANCE sets zoom."
+                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel / two-finger scroll / pinch zoom\nLeft click select | left/right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-economy-smoke --save-dir DIRECTORY validates Congo freight and Zanzibar imports on normal Earth.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political|resources selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene.\n--capture-screen NAME selects a review panel (country, budget, people, country-economy, provinces, economy, production, markets, trade, companies, logistics, diplomacy, military, technology, skills, summary).\n--provincial-slice --save-dir DIRECTORY opens the experimental physical chain.\n--peak-test --save-dir DIRECTORY starts an isolated peak Earth planning fixture.\n--capture-town NAME frames a settlement; --capture-view X,Z,DISTANCE sets zoom."
                     );
                     std::process::exit(0);
                 }
@@ -215,6 +219,9 @@ impl Options {
 pub struct Game {
     pub sim: Simulation,
     pub selected: ProvinceId,
+    /// False while the World map has only a country chosen; a second click in it picks
+    /// `selected` itself. Province lists, Tab and Ground always pick a province.
+    pub province_picked: bool,
     /// Country currently shown on the physical ground; does not grant command authority.
     pub ground_country: statecraft_sim::CountryId,
     /// Resource marker selected for map inspection, never an economic command.
@@ -275,19 +282,20 @@ impl Game {
         };
         if sim.world.map == statecraft_sim::MapKind::Earth {
             for country in &mut sim.world.countries {
-                if let Some(author) = statecraft_sim::earth_catalog()
-                    .countries
-                    .iter()
-                    .find(|c| c.name == country.name)
+                if country.flag.is_empty()
+                    && let Some(author) = statecraft_sim::earth_catalog()
+                        .countries
+                        .iter()
+                        .find(|c| c.name == country.name)
                 {
-                    if country.flag.is_empty() {
-                        country.flag = author.flag.clone();
-                    }
-                    if country.currency == "units" && author.currency != "units" {
-                        country.currency = author.currency.clone();
-                    }
+                    country.flag = author.flag.clone();
                 }
             }
+        }
+        // Saves from before the Crown carry national labels ("ZSh", "credits", "units")
+        // for what was always one shared money. The label is display-only.
+        for country in &mut sim.world.countries {
+            country.currency = statecraft_sim::CURRENCY.into();
         }
         if let Some(name) = &options.lead
             && let Some(id) = sim
@@ -297,7 +305,7 @@ impl Game {
                 .find(|c| &c.name == name)
                 .map(|c| c.id)
         {
-            let _ = sim.world.lead(id);
+            let _ = sim.world.choose_nation(id);
         }
         let selected = options
             .focus_country
@@ -322,6 +330,7 @@ impl Game {
         Self {
             sim,
             selected,
+            province_picked: false,
             ground_country,
             selected_deposit: None,
             detail: false,
@@ -380,7 +389,7 @@ pub enum Action {
     DismissCountry,
     GroundBuild(u8),
     MapMode(u8),
-    ResourceFilter(Option<statecraft_sim::natural::ResourceType>),
+    ResourceFilter(Option<crate::earth::ResourceFamily>),
     SelectDeposit(usize),
     Zoom(i8),
     WorldOverview,
@@ -390,6 +399,9 @@ pub enum Action {
     Peek,
     Catalogue(u8),
     NextProvince(i8),
+    /// A map click: on the World map the first click in a country chooses the country,
+    /// a second click in the chosen country chooses the province under the cursor.
+    MapPick(ProvinceId),
     Pause,
     Speed(u8),
     Step,
@@ -416,6 +428,17 @@ pub enum Action {
     LocalLink(usize, bool),
     ExpandLink(usize),
     AutoFreight(bool),
+    /// Move public service `0` education, `1` healthcare, `2` governance by permille.
+    Services(u8, i16),
+    /// Move a policy lever: `0` tax, `1` spending pace, `2` tariff (by permille or
+    /// days), `3` toggles foreign investment, `4` cycles the priority industry.
+    Policy(u8, i16),
+    Diplomacy(u16, statecraft_sim::Act),
+    OpenLane(u16),
+    ExpandLane(u16),
+    Recruit(i16),
+    /// The treasury imports tonnes of a good into the selected province.
+    Purchase(statecraft_sim::Good, u32),
     Save,
     Load,
 }
@@ -619,6 +642,7 @@ pub fn apply_intents(
                 if let Some(province) = game.sim.world.deposits.get(index).map(|d| d.province) {
                     game.selected = province;
                     game.selected_deposit = Some(index);
+                    game.province_picked = true;
                     navigation.summary_hidden = false;
                 }
             }
@@ -707,6 +731,7 @@ pub fn apply_intents(
                         .rem_euclid(provinces.len() as isize)
                         as usize];
                     game.selected_deposit = None;
+                    game.province_picked = true;
                     rig.focus_province(&game);
                 }
             }
@@ -746,6 +771,16 @@ pub fn apply_intents(
                 game.selected_deposit = None;
                 if (id.0 as usize) < game.sim.world.provinces.len() {
                     game.selected = id;
+                    game.province_picked = true;
+                }
+            }
+            Action::MapPick(id) => {
+                navigation.summary_hidden = false;
+                game.selected_deposit = None;
+                if let Some(p) = game.sim.world.provinces.get(id.0 as usize) {
+                    let same_country = p.owner == game.inspected_country();
+                    game.province_picked = game.detail || same_country;
+                    game.selected = id;
                 }
             }
             Action::View => {
@@ -770,6 +805,15 @@ pub fn apply_intents(
                     continue;
                 }
                 let owner = game.sim.world.provinces[game.selected.0 as usize].owner;
+                // Smoke checks visit every nation; real games choose one, once.
+                let w = &game.sim.world;
+                if !options.smoke && w.nation_chosen && owner != w.player() {
+                    game.notice = format!(
+                        "You lead {} for this whole game; a nation is chosen once.",
+                        w.countries[w.player().0 as usize].name
+                    );
+                    continue;
+                }
                 let name = &game.sim.world.countries[owner.0 as usize].name;
                 *loading_overlay = Some(
                     commands
@@ -808,7 +852,11 @@ pub fn apply_intents(
             }
             Action::LeadReady(owner) => {
                 let owner = statecraft_sim::CountryId(owner);
-                let _ = game.sim.world.lead(owner);
+                let _ = if options.smoke {
+                    game.sim.world.lead(owner)
+                } else {
+                    game.sim.world.choose_nation(owner)
+                };
                 game.selected_deposit = None;
                 if game.ground_country != owner {
                     game.ground_country = owner;
@@ -880,6 +928,118 @@ pub fn apply_intents(
                 let actor = game.sim.world.player();
                 game.notice = match game.sim.command(Command::UpgradeLocalLink { actor, link }) {
                     Ok(()) => "Paid corridor expansion complete: +2 tonnes/day.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::Services(which, delta) => {
+                let actor = game.sim.world.player();
+                let s = game.sim.world.countries[actor.0 as usize].society;
+                let mut shares = [s.education, s.healthcare, s.governance];
+                let slot = &mut shares[usize::from(which.min(2))];
+                *slot = (i32::from(*slot) + i32::from(delta)).clamp(0, 1_000) as u16;
+                game.notice = match game.sim.command(Command::SetPublicServices {
+                    actor,
+                    education: shares[0],
+                    healthcare: shares[1],
+                    governance: shares[2],
+                }) {
+                    Ok(()) => format!(
+                        "Public services: education {}%, healthcare {}%, governance {}%.",
+                        shares[0] / 10,
+                        shares[1] / 10,
+                        shares[2] / 10
+                    ),
+                    Err(e) => e,
+                };
+            }
+            Action::Policy(lever, delta) => {
+                let actor = game.sim.world.player();
+                let p = game.sim.world.countries[actor.0 as usize].policy.clone();
+                let step = |v: u16, (lo, hi): (u16, u16)| {
+                    (i32::from(v) + i32::from(delta)).clamp(i32::from(lo), i32::from(hi)) as u16
+                };
+                let mut next = (
+                    p.tax,
+                    p.spending_days,
+                    p.tariff,
+                    p.foreign_investment,
+                    p.priority,
+                );
+                match lever {
+                    0 => next.0 = step(p.tax, statecraft_sim::policy::TAX_RANGE),
+                    1 => next.1 = step(p.spending_days, statecraft_sim::policy::SPENDING_RANGE),
+                    2 => next.2 = step(p.tariff, (0, statecraft_sim::policy::TARIFF_MAX)),
+                    3 => next.3 = !p.foreign_investment,
+                    _ => {
+                        let all = statecraft_sim::Industry::ALL;
+                        next.4 = match p.priority {
+                            None => Some(all[0]),
+                            Some(i) => all.get(i.index() + 1).copied(),
+                        };
+                    }
+                }
+                game.notice = match game.sim.command(Command::SetPolicy {
+                    actor,
+                    tax: next.0,
+                    spending_days: next.1,
+                    tariff: next.2,
+                    foreign_investment: next.3,
+                    priority: next.4,
+                }) {
+                    Ok(()) => "Policy updated.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::Diplomacy(target, act) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::Diplomacy {
+                    actor,
+                    target: statecraft_sim::CountryId(target),
+                    act,
+                }) {
+                    Ok(()) => "Done.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::OpenLane(partner) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::OpenLane {
+                    actor,
+                    partner: statecraft_sim::CountryId(partner),
+                }) {
+                    Ok(()) => "Shipping lane opened.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::ExpandLane(route) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::ExpandLane { actor, route }) {
+                    Ok(()) => "Lane expanded by 22 t a day.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::Purchase(good, amount) => {
+                let actor = game.sim.world.player();
+                let province = game.selected;
+                game.notice = match game.sim.command(Command::Purchase {
+                    actor,
+                    province,
+                    good,
+                    amount,
+                }) {
+                    Ok(()) => format!(
+                        "Ordered {} abroad for {}. It arrives by lane.",
+                        good.name().to_lowercase(),
+                        game.sim.world.provinces[province.0 as usize].name
+                    ),
+                    Err(e) => e,
+                };
+            }
+            Action::Recruit(divisions) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::Recruit { actor, divisions }) {
+                    Ok(()) if divisions > 0 => format!("Raised {divisions} divisions."),
+                    Ok(()) => "Divisions stood down.".into(),
                     Err(e) => e,
                 };
             }
@@ -1804,14 +1964,20 @@ mod panel_acceptance {
         let foreign = app.world().resource::<Game>().inspected_country();
         let led = app.world().resource::<Game>().sim.world.player();
         assert_ne!(foreign, led);
-        app.world_mut().resource_mut::<Intents>().0.push(Action::Scene(true));
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::Scene(true));
         app.update();
         let visit = app.world().resource::<Game>();
         assert!(visit.detail);
         assert_eq!(visit.ground_country, foreign);
         assert_eq!(visit.sim.world.player(), led);
         assert_eq!(visit.sim.world, world_before);
-        app.world_mut().resource_mut::<Intents>().0.push(Action::Scene(false));
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::Scene(false));
         app.update();
         let back = app.world().resource::<Game>();
         assert!(!back.detail);

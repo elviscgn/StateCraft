@@ -19,25 +19,68 @@ pub struct EarthMarker(pub usize);
 pub struct EarthResource(pub usize);
 
 /// Coloured resource markers correspond to geographically fixed deposit sites.
-pub fn resource_color(kind: ResourceType) -> Color {
-    match kind {
-        ResourceType::IronOre => Color::srgb_u8(186, 95, 64),
-        ResourceType::Copper => Color::srgb_u8(234, 139, 69),
-        ResourceType::Coal => Color::srgb_u8(85, 91, 106),
-        ResourceType::CrudeOil => Color::srgb_u8(171, 92, 183),
-        ResourceType::NaturalGas => Color::srgb_u8(85, 171, 224),
-        ResourceType::Bauxite => Color::srgb_u8(209, 123, 99),
-        ResourceType::Lithium => Color::srgb_u8(124, 206, 170),
-        ResourceType::Nickel => Color::srgb_u8(141, 186, 112),
-        ResourceType::Cobalt => Color::srgb_u8(82, 116, 211),
-        ResourceType::RareEarths => Color::srgb_u8(229, 168, 90),
-        ResourceType::Uranium | ResourceType::Thorium => Color::srgb_u8(190, 220, 80),
-        ResourceType::Phosphate => Color::srgb_u8(181, 166, 99),
-        ResourceType::Silica => Color::srgb_u8(209, 214, 207),
-        ResourceType::Graphite => Color::srgb_u8(122, 126, 143),
-        ResourceType::Gold => Color::srgb_u8(235, 187, 61),
-        _ => Color::srgb_u8(184, 152, 205),
+/// Presentation grouping for the Resources map. Each commodity belongs to exactly
+/// one family, so no mineral falls back to a shared, misleading colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ResourceFamily {
+    Energy,
+    IronSteel,
+    BaseMetals,
+    Battery,
+    Precious,
+    Industrial,
+}
+impl ResourceFamily {
+    pub const ALL: [Self; 6] = [
+        Self::Energy,
+        Self::IronSteel,
+        Self::BaseMetals,
+        Self::Battery,
+        Self::Precious,
+        Self::Industrial,
+    ];
+    pub fn of(kind: ResourceType) -> Self {
+        use ResourceType as R;
+        match kind {
+            R::Coal | R::CrudeOil | R::NaturalGas | R::Uranium | R::Thorium => Self::Energy,
+            R::IronOre | R::Manganese | R::Vanadium | R::Titanium | R::Chromium | R::Tungsten => {
+                Self::IronSteel
+            }
+            R::Copper | R::Lead | R::Zinc | R::Nickel | R::Cobalt | R::Tin => Self::BaseMetals,
+            R::Lithium | R::Graphite | R::RareEarths | R::Niobium | R::Tantalum => Self::Battery,
+            R::Gold | R::Silver | R::Gemstones | R::Platinum => Self::Precious,
+            R::Bauxite
+            | R::Phosphate
+            | R::Silica
+            | R::Magnesium
+            | R::Zirconium
+            | R::Fluorspar
+            | R::Potash => Self::Industrial,
+        }
     }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Energy => "Energy",
+            Self::IronSteel => "Iron & steel",
+            Self::BaseMetals => "Base metals",
+            Self::Battery => "Battery",
+            Self::Precious => "Precious",
+            Self::Industrial => "Industrial",
+        }
+    }
+    pub fn color(self) -> Color {
+        match self {
+            Self::Energy => Color::srgb_u8(214, 72, 64),
+            Self::IronSteel => Color::srgb_u8(232, 140, 50),
+            Self::BaseMetals => Color::srgb_u8(38, 172, 158),
+            Self::Battery => Color::srgb_u8(84, 126, 232),
+            Self::Precious => Color::srgb_u8(240, 202, 62),
+            Self::Industrial => Color::srgb_u8(186, 140, 222),
+        }
+    }
+}
+pub fn resource_color(kind: ResourceType) -> Color {
+    ResourceFamily::of(kind).color()
 }
 pub fn resource_name(kind: ResourceType) -> &'static str {
     match kind {
@@ -56,6 +99,14 @@ pub fn resource_name(kind: ResourceType) -> &'static str {
         ResourceType::Silica => "Silica",
         ResourceType::Graphite => "Graphite",
         ResourceType::Gold => "Gold",
+        ResourceType::Platinum => "Platinum metals",
+        ResourceType::Chromium => "Chromium",
+        ResourceType::Tantalum => "Tantalum",
+        ResourceType::Tin => "Tin",
+        ResourceType::Tungsten => "Tungsten",
+        ResourceType::Zirconium => "Zirconium",
+        ResourceType::Fluorspar => "Fluorspar",
+        ResourceType::Potash => "Potash",
         ResourceType::Manganese => "Manganese",
         ResourceType::Magnesium => "Magnesium",
         ResourceType::Lead => "Lead",
@@ -72,9 +123,22 @@ pub fn resource_name(kind: ResourceType) -> &'static str {
 /// Add up the visible deposits for each commodity within a province. We exclude
 /// undiscovered occurrences so a map does not reveal hidden information.
 pub fn province_resource_totals(world: &World, province: ProvinceId) -> Vec<(ResourceType, u64)> {
+    resource_totals(world, |id| id == province)
+}
+/// Mapped reserves summed over every province the country currently owns.
+pub fn country_resource_totals(
+    world: &World,
+    country: statecraft_sim::CountryId,
+) -> Vec<(ResourceType, u64)> {
+    resource_totals(world, |id| world.provinces[id.0 as usize].owner == country)
+}
+fn resource_totals(
+    world: &World,
+    include: impl Fn(ProvinceId) -> bool,
+) -> Vec<(ResourceType, u64)> {
     let mut totals: Vec<(ResourceType, u64)> = Vec::new();
     for deposit in world.deposits.iter().filter(|d| {
-        d.province == province
+        include(d.province)
             && d.quantity > 0
             && d.discovery != statecraft_sim::natural::DiscoveryState::Undiscovered
     }) {
@@ -87,7 +151,10 @@ pub fn province_resource_totals(world: &World, province: ProvinceId) -> Vec<(Res
             totals.push((deposit.resource_type, deposit.quantity));
         }
     }
-    totals.sort_by(|a, b| b.1.cmp(&a.1).then(resource_name(a.0).cmp(resource_name(b.0))));
+    totals.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then(resource_name(a.0).cmp(resource_name(b.0)))
+    });
     totals
 }
 
@@ -97,13 +164,19 @@ pub fn province_resource_totals(world: &World, province: ProvinceId) -> Vec<(Res
 /// as though their raw tonnages had a common strategic value.
 pub fn resource_coverage(
     world: &World,
-    filter: Option<ResourceType>,
+    filter: Option<ResourceFamily>,
 ) -> Vec<Option<(ResourceType, f32)>> {
-    let grouped: Vec<_> = world
-        .provinces
-        .iter()
-        .map(|p| province_resource_totals(world, p.id))
-        .collect();
+    // One pass over the catalogue: per-province commodity totals and per-commodity maxima.
+    let mut grouped: Vec<Vec<(ResourceType, u64)>> = vec![Vec::new(); world.provinces.len()];
+    for d in world.deposits.iter().filter(|d| {
+        d.quantity > 0 && d.discovery != statecraft_sim::natural::DiscoveryState::Undiscovered
+    }) {
+        let totals = &mut grouped[d.province.0 as usize];
+        match totals.iter_mut().find(|(k, _)| *k == d.resource_type) {
+            Some((_, amount)) => *amount = amount.saturating_add(d.quantity),
+            None => totals.push((d.resource_type, d.quantity)),
+        }
+    }
     let mut maxima: Vec<(ResourceType, u64)> = Vec::new();
     for deposits in &grouped {
         for (kind, amount) in deposits {
@@ -119,13 +192,17 @@ pub fn resource_coverage(
         .map(|deposits| {
             let mut strongest: Option<(ResourceType, f32, u64)> = None;
             for (kind, amount) in deposits {
-                if filter.is_some_and(|f| f != *kind) {
+                if filter.is_some_and(|f| f != ResourceFamily::of(*kind)) {
                     continue;
                 }
-                let max = maxima.iter().find(|(k, _)| k == kind).map_or(1, |(_, n)| *n);
+                let max = maxima
+                    .iter()
+                    .find(|(k, _)| k == kind)
+                    .map_or(1, |(_, n)| *n);
                 let strength = (*amount as f64 / max.max(1) as f64) as f32;
-                if strongest.is_none_or(|(_, score, total)| {
-                    strength > score || (strength == score && *amount > total)
+                if strongest.is_none_or(|(k, score, total)| {
+                    strength > score
+                        || (strength == score && (*amount, *kind as u8) > (total, k as u8))
                 }) {
                     strongest = Some((*kind, strength, *amount));
                 }
@@ -161,15 +238,17 @@ pub fn pick_resource(
     world: &World,
     hit: Vec2,
     view_height: f32,
-    filter: Option<ResourceType>,
+    filter: Option<ResourceFamily>,
 ) -> Option<usize> {
     world
         .deposits
         .iter()
         .enumerate()
-        .filter(|(_, d)| d.quantity > 0
-            && d.discovery != statecraft_sim::natural::DiscoveryState::Undiscovered
-            && filter.is_none_or(|f| f == d.resource_type))
+        .filter(|(_, d)| {
+            d.quantity > 0
+                && d.discovery != statecraft_sim::natural::DiscoveryState::Undiscovered
+                && filter.is_none_or(|f| f == ResourceFamily::of(d.resource_type))
+        })
         .filter_map(|(index, deposit)| {
             let mut q = geo(deposit.position);
             q.x = crate::camera::nearest_copy(q.x, hit.x);
@@ -195,11 +274,13 @@ pub struct EarthCache {
     paints: Vec<Handle<StandardMaterial>>,
     /// Resources mode requires one tint per province, unlike national Political paint.
     resource_paints: Vec<Handle<StandardMaterial>>,
-    resource_filter: Option<ResourceType>,
+    resource_filter: Option<ResourceFamily>,
     resource_day: Option<u64>,
-    border_job: Option<bevy::tasks::Task<(Mesh, Mesh)>>,
-    border_request: Option<(i32, bool, u64, u16)>,
-    border_ready: Option<(i32, bool, u64, u16)>,
+    border_job: Option<bevy::tasks::Task<Mesh>>,
+    border_request: Option<(i32, bool, u64)>,
+    border_ready: Option<(i32, bool, u64)>,
+    /// Zoom bucket, scene, selected country and picked province of the outline.
+    selection_ready: Option<(i32, u64, u16, Option<u16>)>,
 }
 /// Tint applied to the textured base map and to the regional detail alike.
 pub const TEXTURE_TINT: Color = Color::srgb(0.55, 0.52, 0.45);
@@ -561,7 +642,7 @@ fn borders(w: &World, _regional: bool, scale: f32) -> Mesh {
     });
     mesh(v, Some(c))
 }
-fn selection(w: &World, selected: usize, scale: f32) -> Mesh {
+fn selection(w: &World, selected: usize, picked: bool, scale: f32) -> Mesh {
     let mut v = Vec::new();
     let mut c = Vec::new();
     let owner = w.provinces[selected].owner;
@@ -599,6 +680,25 @@ fn selection(w: &World, selected: usize, scale: f32) -> Mesh {
             ribbon(&mut v, &mut c, a, b, 0.012 * scale, [0.95, 0.77, 0.34, 1.]);
         }
     });
+    if picked {
+        // A picked province is drawn inside the national outline in white.
+        for ring in w.provinces[selected].geometry.iter().flat_map(|p| &p.rings) {
+            for (a, b) in ring
+                .iter()
+                .zip(ring.iter().cycle().skip(1))
+                .take(ring.len())
+            {
+                ribbon(
+                    &mut v,
+                    &mut c,
+                    geo(*a),
+                    geo(*b),
+                    0.016 * scale,
+                    [1., 1., 1., 1.],
+                );
+            }
+        }
+    }
     mesh(v, Some(c))
 }
 pub fn spawn(
@@ -663,7 +763,7 @@ pub fn spawn(
         .map(|p| meshes.add(province_mesh(p)))
         .collect();
     let border_mesh = meshes.add(borders(w, false, 1.));
-    let selection_mesh = meshes.add(selection(w, 0, 1.));
+    let selection_mesh = meshes.add(selection(w, 0, false, 1.));
     let line = materials.add(StandardMaterial {
         unlit: true,
         alpha_mode: AlphaMode::Blend,
@@ -679,12 +779,12 @@ pub fn spawn(
     });
     let disc = meshes.add(Cylinder::new(0.06, 0.015));
     let resource_disc = meshes.add(Cylinder::new(0.095, 0.028));
-    let resource_materials: Vec<_> = w
-        .deposits
+    // Markers share one material per family; thousands of sites need no unique materials.
+    let resource_materials: Vec<_> = ResourceFamily::ALL
         .iter()
-        .map(|d| {
+        .map(|family| {
             materials.add(StandardMaterial {
-                base_color: resource_color(d.resource_type),
+                base_color: family.color(),
                 unlit: true,
                 ..default()
             })
@@ -731,7 +831,10 @@ pub fn spawn(
                 let point = geo(deposit.position);
                 root.spawn((
                     Mesh3d(resource_disc.clone()),
-                    MeshMaterial3d(resource_materials[index].clone()),
+                    MeshMaterial3d(
+                        resource_materials[ResourceFamily::of(deposit.resource_type) as usize]
+                            .clone(),
+                    ),
                     Transform::from_xyz(point.x, height(point) + 0.19, point.y),
                     Visibility::Hidden,
                     EarthResource(index),
@@ -777,12 +880,23 @@ pub fn update(
     mut meshes: ResMut<Assets<Mesh>>,
     mut edges: Query<&mut Mesh3d, With<EarthBorders>>,
     mut selected_edges: Query<&mut Mesh3d, (With<EarthSelection>, Without<EarthBorders>)>,
-    mut markers: Query<(&EarthMarker, &mut Transform, &mut Visibility), (Without<EarthPatch>, Without<EarthResource>)>,
+    mut markers: Query<
+        (&EarthMarker, &mut Transform, &mut Visibility),
+        (Without<EarthPatch>, Without<EarthResource>),
+    >,
     mut resources: Query<
         (&EarthResource, &mut Transform, &mut Visibility),
         (Without<EarthPatch>, Without<EarthMarker>, Without<SeaLanes>),
     >,
-    mut lanes: Query<&mut Visibility, (With<SeaLanes>, Without<EarthMarker>, Without<EarthPatch>, Without<EarthResource>)>,
+    mut lanes: Query<
+        &mut Visibility,
+        (
+            With<SeaLanes>,
+            Without<EarthMarker>,
+            Without<EarthPatch>,
+            Without<EarthResource>,
+        ),
+    >,
 ) {
     if !enabled(&game.sim.world) {
         return;
@@ -841,6 +955,7 @@ pub fn update(
         cache.border_job = None;
         cache.border_request = None;
         cache.border_ready = None;
+        cache.selection_ready = None;
     }
     if cache.paints.len() != w.countries.len() {
         cache.paints = w
@@ -880,7 +995,7 @@ pub fn update(
     if resource_changed {
         let coverage = resource_coverage(w, style.resource_filter);
         for (index, site) in coverage.into_iter().enumerate() {
-            if let Some(material) = materials.get_mut(&cache.resource_paints[index]) {
+            if let Some(mut material) = materials.get_mut(&cache.resource_paints[index]) {
                 material.base_color = resource_province_color(site);
             }
         }
@@ -890,7 +1005,7 @@ pub fn update(
     if changed
         || border_changed
         || cache.mode != mode
-        || cache.selected != game.selected.0
+        || cache.selected != game.inspected_country().0
         || cache.detail != game.detail
         || cache.revision != game.scene_revision
         || resource_changed
@@ -945,7 +1060,7 @@ pub fn update(
         cache.owners = w.provinces.iter().map(|p| p.owner.0).collect();
         cache.mode = mode;
         cache.border_bucket = border_bucket;
-        cache.selected = game.selected.0;
+        cache.selected = game.inspected_country().0;
         cache.detail = game.detail;
         cache.revision = game.scene_revision;
     }
@@ -953,48 +1068,52 @@ pub fn update(
     // zoom bucket. Keep the last mesh while one bounded worker prepares its replacement.
     use bevy::tasks::{AsyncComputeTaskPool, block_on, poll_once};
     if let Some(task) = cache.border_job.as_mut()
-        && let Some((border, selection)) = block_on(poll_once(task))
+        && let Some(border) = block_on(poll_once(task))
     {
         let handle = meshes.add(border);
         for mut edge in &mut edges {
             *edge = Mesh3d(handle.clone());
         }
-        let handle = meshes.add(selection);
-        for mut edge in &mut selected_edges {
-            *edge = Mesh3d(handle.clone());
-        }
         cache.border_ready = cache.border_request.take();
         cache.border_job = None;
     }
-    let wanted = (
+    // Selecting only redraws the small selection outline, never the world borders.
+    let outline = (
         border_bucket,
-        rig.distance < 25.,
         game.scene_revision,
-        game.selected.0,
+        game.inspected_country().0,
+        game.province_picked.then_some(game.selected.0),
     );
+    if cache.selection_ready != Some(outline) {
+        let handle = meshes.add(selection(
+            w,
+            game.selected.0 as usize,
+            game.province_picked,
+            border_scale(rig.shown),
+        ));
+        for mut edge in &mut selected_edges {
+            *edge = Mesh3d(handle.clone());
+        }
+        cache.selection_ready = Some(outline);
+    }
+    let wanted = (border_bucket, rig.distance < 25., game.scene_revision);
     if cache.border_ready != Some(wanted) && cache.border_job.is_none() {
         let distance = rig.shown;
-        let selected = game.selected.0 as usize;
         let regional = wanted.1;
         if options.as_ref().is_none_or(|options| options.still()) {
             let handle = meshes.add(borders(w, regional, border_scale(distance)));
             for mut edge in &mut edges {
                 *edge = Mesh3d(handle.clone());
             }
-            let handle = meshes.add(selection(w, selected, border_scale(distance)));
-            for mut edge in &mut selected_edges {
-                *edge = Mesh3d(handle.clone());
-            }
             cache.border_ready = Some(wanted);
         } else {
+            // Borders depend only on geometry and ownership, not on the full world state.
             let snapshot = w.clone();
             cache.border_request = Some(wanted);
-            cache.border_job = Some(AsyncComputeTaskPool::get().spawn(async move {
-                (
-                    borders(&snapshot, regional, border_scale(distance)),
-                    selection(&snapshot, selected, border_scale(distance)),
-                )
-            }));
+            cache.border_job = Some(
+                AsyncComputeTaskPool::get()
+                    .spawn(async move { borders(&snapshot, regional, border_scale(distance)) }),
+            );
         }
     }
     for (site, mut transform, mut visibility) in &mut resources {
@@ -1008,11 +1127,17 @@ pub fn update(
         let show = !game.detail
             && style.mode == 5
             && deposit.quantity > 0
-            && (rig.shown < 9. || selected)
+            // The tint is the overview; markers list the picked province's sites.
+            && ((game.province_picked && deposit.province == game.selected && rig.shown < 9.)
+                || selected)
             && style
                 .resource_filter
-                .is_none_or(|kind| kind == deposit.resource_type);
-        visibility.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
+                .is_none_or(|family| family == ResourceFamily::of(deposit.resource_type));
+        visibility.set_if_neq(if show {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
     for (marker, mut t, mut v) in &mut markers {
         let scale = (rig.distance * 0.06).clamp(0.2, 6.);
@@ -1099,9 +1224,12 @@ mod tests {
             .position(|d| d.resource_type == ResourceType::Copper)
             .expect("Congo and other copper districts");
         let at = geo(w.deposits[copper].position);
-        let found = pick_resource(&w, at, 0.6, Some(ResourceType::Copper)).unwrap();
+        let found = pick_resource(&w, at, 0.6, Some(ResourceFamily::BaseMetals)).unwrap();
         assert_eq!(w.deposits[found].resource_type, ResourceType::Copper);
-        assert_eq!(pick_resource(&w, at, 0.6, Some(ResourceType::Uranium)), None);
+        assert_eq!(
+            pick_resource(&w, at, 0.6, Some(ResourceFamily::Energy)),
+            None
+        );
         let owner = w.provinces[w.deposits[found].province.0 as usize].owner;
         assert_ne!(owner, w.player());
     }
@@ -1138,17 +1266,28 @@ mod tests {
             .find(|d| d.resource_type == ResourceType::Copper)
             .expect("global atlas includes copper");
         let province = copper_site.province;
-        let copper = resource_coverage(&w, Some(ResourceType::Copper));
-        let iron = resource_coverage(&w, Some(ResourceType::IronOre));
+        let base = ResourceFamily::BaseMetals;
+        let copper = resource_coverage(&w, Some(base));
+        let iron = resource_coverage(&w, Some(ResourceFamily::IronSteel));
         assert_eq!(copper.len(), w.provinces.len());
-        assert_eq!(copper[province.0 as usize].map(|(kind, _)| kind), Some(ResourceType::Copper));
+        assert_eq!(
+            copper[province.0 as usize].map(|(kind, _)| ResourceFamily::of(kind)),
+            Some(base)
+        );
         assert!(copper[province.0 as usize].unwrap().1 > 0.);
         assert!(copper.iter().flatten().all(|(kind, strength)| {
-            *kind == ResourceType::Copper && *strength > 0. && *strength <= 1.
+            ResourceFamily::of(*kind) == base && *strength > 0. && *strength <= 1.
         }));
         for p in &w.provinces {
-            if !w.deposits.iter().any(|d| d.province == p.id && d.resource_type == ResourceType::IronOre && d.quantity > 0) {
-                assert!(iron[p.id.0 as usize].is_none(), "iron placeholder cannot colour a province");
+            if !w.deposits.iter().any(|d| {
+                d.province == p.id
+                    && ResourceFamily::of(d.resource_type) == ResourceFamily::IronSteel
+                    && d.quantity > 0
+            }) {
+                assert!(
+                    iron[p.id.0 as usize].is_none(),
+                    "iron placeholder cannot colour a province"
+                );
             }
         }
         let old_owner = w.provinces[province.0 as usize].owner;
@@ -1158,7 +1297,7 @@ mod tests {
             statecraft_sim::CountryId(0)
         };
         w.assign_owner(province, new_owner).unwrap();
-        assert_eq!(resource_coverage(&w, Some(ResourceType::Copper)), copper);
+        assert_eq!(resource_coverage(&w, Some(base)), copper);
     }
 
     #[test]
@@ -1174,6 +1313,7 @@ mod tests {
         app.insert_resource(Game {
             sim: statecraft_sim::Simulation::new(world),
             selected: copper_province,
+            province_picked: false,
             ground_country: statecraft_sim::CountryId(0),
             selected_deposit: None,
             detail: false,
@@ -1195,9 +1335,12 @@ mod tests {
                 Visibility::Hidden,
             ))
             .id();
-        app.world_mut().resource_mut::<crate::landscape::MapStyle>().mode = 5;
-        app.world_mut().resource_mut::<crate::landscape::MapStyle>().resource_filter =
-            Some(ResourceType::Copper);
+        app.world_mut()
+            .resource_mut::<crate::landscape::MapStyle>()
+            .mode = 5;
+        app.world_mut()
+            .resource_mut::<crate::landscape::MapStyle>()
+            .resource_filter = Some(ResourceFamily::BaseMetals);
         app.update();
         let coloured_handle = app
             .world()
@@ -1217,8 +1360,9 @@ mod tests {
         );
         assert_ne!(copper_color, resource_province_color(None));
 
-        app.world_mut().resource_mut::<crate::landscape::MapStyle>().resource_filter =
-            Some(ResourceType::Uranium);
+        app.world_mut()
+            .resource_mut::<crate::landscape::MapStyle>()
+            .resource_filter = Some(ResourceFamily::Energy);
         app.update();
         let new_handle = app
             .world()
@@ -1226,10 +1370,13 @@ mod tests {
             .unwrap()
             .0
             .clone();
-        assert_eq!(coloured_handle, new_handle, "filter should recolour cached material");
+        assert_eq!(
+            coloured_handle, new_handle,
+            "filter should recolour cached material"
+        );
         let uranium_coverage = resource_coverage(
             &app.world().resource::<Game>().sim.world,
-            Some(ResourceType::Uranium),
+            Some(ResourceFamily::Energy),
         );
         let filtered_color = app
             .world()
@@ -1242,7 +1389,9 @@ mod tests {
             resource_province_color(uranium_coverage[copper_province.0 as usize]),
         );
 
-        app.world_mut().resource_mut::<crate::landscape::MapStyle>().mode = 1;
+        app.world_mut()
+            .resource_mut::<crate::landscape::MapStyle>()
+            .mode = 1;
         app.update();
         let political_handle = app
             .world()
@@ -1250,7 +1399,10 @@ mod tests {
             .unwrap()
             .0
             .clone();
-        assert_ne!(political_handle, coloured_handle, "political palette must be preserved");
+        assert_ne!(
+            political_handle, coloured_handle,
+            "political palette must be preserved"
+        );
     }
     #[test]
     fn resources_persist_in_wilderness_and_do_not_modify_the_economy() {
@@ -1275,6 +1427,7 @@ mod tests {
         app.insert_resource(Game {
             sim: statecraft_sim::Simulation::new(world),
             selected: ProvinceId(0),
+            province_picked: false,
             ground_country: statecraft_sim::CountryId(0),
             selected_deposit: None,
             detail: false,
@@ -1314,8 +1467,24 @@ mod tests {
             app.world().get::<Visibility>(marker),
             Some(&Visibility::Inherited)
         );
-        assert_eq!(app.world().get::<Visibility>(resource), Some(&Visibility::Hidden));
-        app.world_mut().resource_mut::<crate::landscape::MapStyle>().mode = 5;
+        assert_eq!(
+            app.world().get::<Visibility>(resource),
+            Some(&Visibility::Hidden)
+        );
+        app.world_mut()
+            .resource_mut::<crate::landscape::MapStyle>()
+            .mode = 5;
+        app.update();
+        // Markers belong to a picked province; a country selection shows only the tint.
+        assert_eq!(
+            app.world().get::<Visibility>(resource),
+            Some(&Visibility::Hidden)
+        );
+        {
+            let mut game = app.world_mut().resource_mut::<Game>();
+            game.selected = game.sim.world.deposits[0].province;
+            game.province_picked = true;
+        }
         app.update();
         assert_eq!(
             app.world().get::<Visibility>(resource),
@@ -1327,7 +1496,10 @@ mod tests {
             app.world().get::<Visibility>(marker),
             Some(&Visibility::Hidden)
         );
-        assert_eq!(app.world().get::<Visibility>(resource), Some(&Visibility::Hidden));
+        assert_eq!(
+            app.world().get::<Visibility>(resource),
+            Some(&Visibility::Hidden)
+        );
     }
     #[test]
     fn real_elevation_and_projection_are_consistent() {

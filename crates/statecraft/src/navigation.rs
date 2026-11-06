@@ -12,9 +12,10 @@ pub enum Screen {
     Military,
     Technology,
     Skills,
+    Rankings,
 }
 impl Screen {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Country,
         Self::Provinces,
         Self::Economy,
@@ -24,6 +25,7 @@ impl Screen {
         Self::Military,
         Self::Technology,
         Self::Skills,
+        Self::Rankings,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -34,6 +36,7 @@ impl Screen {
             Self::Military => "Military",
             Self::Technology => "Technology",
             Self::Skills => "Skills",
+            Self::Rankings => "Rankings",
         }
     }
     pub fn subtitle(self) -> &'static str {
@@ -47,6 +50,7 @@ impl Screen {
             Self::Military => "Forces, supply and disputes",
             Self::Technology => "National research",
             Self::Skills => "National capabilities and country upgrades",
+            Self::Rankings => "How nations compare on what the world measures",
         }
     }
     pub fn icon(self) -> &'static str {
@@ -60,6 +64,7 @@ impl Screen {
             Self::Military => "military",
             Self::Technology => "research",
             Self::Skills => "skills",
+            Self::Rankings => "rankings",
         }
     }
 }

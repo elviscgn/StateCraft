@@ -15,11 +15,17 @@ WorldCover 2021 v200, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
 [official access and licence](https://esa-worldcover.org/en/data-access).
 Categorical samples are resampled with mode aggregation; no claim of per-field accuracy is made.
 
-Mineral Resources Data System, U.S. Geological Survey. Geographic subset of public occurrence records.
+Mineral Resources Data System, U.S. Geological Survey (mrds-csv.zip, 2022). Global occurrence records
+locate mineral sites; the East Africa window keeps its own subset.
 [USGS data policy](https://www.usgs.gov/faqs/are-usgs-reportspublications-copyrighted).
 Every occurrence retains its USGS record ID and source URL. Processing plants were excluded.
 Quantities, quality and extraction difficulty are deterministic GAMEPLAY ESTIMATES, not measured
 reserves, assays or official USGS estimates. No governmental or provider endorsement is implied.
+
+U.S. Geological Survey, 2025, Mineral Commodity Summaries 2025 data release, world production,
+[doi:10.5066/P13XCP3R](https://doi.org/10.5066/P13XCP3R), CC0 1.0. Country shares of 2024 mine
+production size resource sites in resource-sites.json. Fuel and uranium shares in
+energy-shares.json are authored approximations, not copied from a dataset.
 
 Global relief: NOAA NGDC ETOPO1, sampled at half-degree spacing through Marine Institute ERDDAP.
 See elevation-provenance.json for citation, access URL, units and hash. GEBCO terms were reviewed;
@@ -43,3 +49,37 @@ native bundle includes these geographic source files and licence notices. No
 upstream coastline version was specified by the supplied file, so its exact
 version is not asserted. National grouping and province clipping are StateCraft
 modifications, not upstream geographic claims.
+
+Province borders: Natural Earth 1:10m Cultural Vectors, Admin 1 – States, Provinces,
+v5.1.2 (https://github.com/nvkelso/natural-earth-vector, file
+`geojson/ne_10m_admin_1_states_provinces.geojson`, SHA-256 in provenance.json). Natural Earth
+data are public domain (https://www.naturalearthdata.com/about/terms-of-use/). Units are clipped
+to the supplied fictional national outlines, small units and slivers are merged, and interior
+borders are simplified; see scripts/import-earth.py. Province names are Natural Earth names.
+
+## African rare-earth deposits
+
+`assets/world/african-rare-earths.json` is authored for StateCraft. It holds published
+mineral resource and reserve figures for 16 African rare-earth deposits, with one
+source URL per deposit (company announcements as reported by trade press, November
+2026). Positions are approximate. The numbers are facts quoted with citations; no
+third-party text or data files are copied.
+
+## African deposit locations
+
+`assets/world/african-deposits.json` is authored for StateCraft. It lists the names
+and approximate positions of widely documented African mines and districts, with
+the USGS Minerals Yearbook Africa area reports as the general reference. No
+third-party data file is copied. `energy-shares.json` now holds authored
+approximations of reserve shares (EI Statistical Review, EIA, OECD-NEA/IAEA Red
+Book 2022) rather than production shares.
+
+## Settlements
+
+Starting cities and towns: Natural Earth 10m Cultural Vectors, Populated Places,
+simple version (public domain; `geojson/ne_10m_populated_places_simple.geojson` from
+github.com/nvkelso/natural-earth-vector, SHA-256 in scripts/import-settlements.py).
+Populations are scaled to the authored calibration profiles in
+development-profiles.json; see docs/world-development.md. Settlement names are Natural
+Earth ASCII names.
+

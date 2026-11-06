@@ -124,6 +124,8 @@ pub fn radius(count: usize) -> i32 {
 }
 #[derive(Clone)]
 pub struct Lot {
+    /// Roof colour variant for houses, see `roof`.
+    pub roof: u8,
     pub at: Vec2,
     pub front: Vec2,
     pub yaw: f32,
@@ -141,11 +143,198 @@ pub struct RoadTile {
 }
 #[derive(Clone)]
 pub struct District {
+    /// One built-up slab per street block, drawn in place of buildings beyond close range.
+    pub blocks: Vec<Block>,
     pub centre: Vec2,
-    pub dir: Vec2,
     pub half: f32,
     pub lots: Vec<Lot>,
     pub roads: Vec<RoadTile>,
+}
+/// A street block as seen from afar: the strip from `a` to `b`, `width` across.
+#[derive(Clone)]
+pub struct Block {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub width: f32,
+    /// Share of lots holding mid- or high-rise buildings, 0 to 1.
+    pub urban: f32,
+    pub tall: bool,
+}
+/// High-rise towers, including every Kenney low-detail commercial tower.
+const TOWERS: [&str; 19] = [
+    "urban-building-skyscraper-a",
+    "urban-building-skyscraper-c",
+    "kit:commercial/building-skyscraper-b",
+    "kit:commercial/building-skyscraper-d",
+    "kit:commercial/building-skyscraper-e",
+    "kit:commercial/low-detail-building-a",
+    "kit:commercial/low-detail-building-c",
+    "kit:commercial/low-detail-building-h",
+    "kit:commercial/low-detail-building-b",
+    "kit:commercial/low-detail-building-d",
+    "kit:commercial/low-detail-building-e",
+    "kit:commercial/low-detail-building-f",
+    "kit:commercial/low-detail-building-g",
+    "kit:commercial/low-detail-building-i",
+    "kit:commercial/low-detail-building-j",
+    "kit:commercial/low-detail-building-k",
+    "kit:commercial/low-detail-building-l",
+    "kit:commercial/low-detail-building-m",
+    "kit:commercial/low-detail-building-n",
+];
+const MIDRISE: [&str; 13] = [
+    "kit:commercial/low-detail-building-wide-a",
+    "kit:commercial/low-detail-building-wide-b",
+    "urban-building-d",
+    "urban-building-f",
+    "urban-building-h",
+    "urban-building-j",
+    "urban-building-l",
+    "urban-building-n",
+    "kit:commercial/building-e",
+    "kit:commercial/building-g",
+    "kit:commercial/building-i",
+    "kit:commercial/building-k",
+    "kit:commercial/building-m",
+];
+/// Small walk-up apartment and shop blocks: the dense fabric of poorer and drier cities.
+const BLOCKS: [&str; 11] = [
+    "shop-a",
+    "shop-b",
+    "shop-c",
+    "urban-building-d",
+    "urban-building-f",
+    "urban-building-h",
+    "urban-building-j",
+    "kit:commercial/building-e",
+    "kit:commercial/building-g",
+    "kit:commercial/building-i",
+    "kit:commercial/building-k",
+];
+/// Detached houses with gardens; roofs are recoloured per town (`roof`).
+const HOUSES: [&str; 21] = [
+    "kit:suburban/building-type-a",
+    "kit:suburban/building-type-b",
+    "kit:suburban/building-type-c",
+    "kit:suburban/building-type-d",
+    "kit:suburban/building-type-e",
+    "kit:suburban/building-type-f",
+    "kit:suburban/building-type-g",
+    "kit:suburban/building-type-h",
+    "kit:suburban/building-type-i",
+    "kit:suburban/building-type-j",
+    "kit:suburban/building-type-k",
+    "kit:suburban/building-type-l",
+    "kit:suburban/building-type-m",
+    "kit:suburban/building-type-n",
+    "kit:suburban/building-type-o",
+    "kit:suburban/building-type-p",
+    "kit:suburban/building-type-q",
+    "kit:suburban/building-type-r",
+    "kit:suburban/building-type-s",
+    "kit:suburban/building-type-t",
+    "kit:suburban/building-type-u",
+];
+/// Small plain houses for villages and modest suburbs.
+const COTTAGES: [&str; 5] = [
+    "kit:suburban/building-type-c",
+    "kit:suburban/building-type-d",
+    "kit:suburban/building-type-h",
+    "kit:suburban/building-type-e",
+    "kit:suburban/building-type-i",
+];
+
+/// Approximate hot and cold desert belts as (west, south, east, north) degree boxes:
+/// Mesopotamia and Iran,
+/// Sahara to Thar, Central Asia, Gobi, Kalahari and Namib, interior Australia, the
+/// Atacama, and the North American south-west. Deliberately coarse; presentation only.
+const DRY: [(f32, f32, f32, f32); 9] = [
+    (-17., 15., 75., 32.),
+    // Mesopotamia, the Levant interior and the Iranian plateau.
+    (36., 28., 62., 37.5),
+    (48., 35., 80., 47.),
+    (90., 38., 112., 46.),
+    (12., -30., 28., -18.),
+    (115., -32., 145., -19.),
+    (-75., -30., -68., -15.),
+    (-117., 24., -103., 36.),
+    (34., 12., 52., 15.),
+];
+pub fn arid(lon: f32, lat: f32) -> bool {
+    DRY.iter()
+        .any(|(w, s, e, n)| (*w..=*e).contains(&lon) && (*s..=*n).contains(&lat))
+}
+/// Roof colour for a house: 0 keeps Kenney's green, otherwise 1 + an index of
+/// `kit::ROOFS` (terracotta, clay, slate, brown, sand). Mediterranean and subtropical
+/// towns lean terracotta, northern towns slate and clay, poorer towns rust and grey.
+pub fn roof(town: &crate::ground::Town, roll: f32) -> u8 {
+    let palette: &[u8] = if town.tier <= 1 {
+        &[4, 4, 3, 2, 1, 5]
+    } else if town.lat.abs() < 40. {
+        &[1, 1, 1, 2, 5, 4]
+    } else if town.lat.abs() >= 47. {
+        &[3, 3, 2, 2, 4, 0]
+    } else {
+        &[1, 2, 3, 4, 3, 0]
+    };
+    palette[((roll * palette.len() as f32) as usize).min(palette.len() - 1)]
+}
+
+/// Building for a lot at `d` (0 centre, 1 edge) of `town`, and its scale. Height and
+/// density follow the town's real population and its country's development, so a
+/// megacity, a provincial town and a farming village look different, and a rich
+/// country's suburbs differ from a poor country's dense low blocks.
+pub fn pick(
+    town: &crate::ground::Town,
+    d: f32,
+    i: usize,
+    cell: IVec2,
+    seed: i32,
+) -> (&'static str, f32) {
+    let roll = hash(cell.x, cell.y, 41);
+    let n = cell.x.unsigned_abs() as usize * 7 + cell.y.unsigned_abs() as usize * 3 + seed as usize;
+    let (p, t) = (town.people, town.tier);
+    let towers = if p >= 8_000_000 {
+        0.34
+    } else if p >= 3_000_000 && t >= 1 {
+        0.26
+    } else if (p >= 1_000_000 && t >= 2) || (p >= 600_000 && t >= 4) {
+        0.18
+    } else {
+        0.
+    };
+    let midrise = if p >= 300_000 {
+        0.58
+    } else if p >= 60_000 {
+        0.3
+    } else {
+        0.
+    };
+    if d < towers {
+        return (TOWERS[n % TOWERS.len()], 0.058);
+    }
+    if d < midrise {
+        // Poorer cities build lower and denser.
+        return if t <= 1 && roll < 0.7 {
+            (BLOCKS[n % BLOCKS.len()], 0.048)
+        } else {
+            (MIDRISE[n % MIDRISE.len()], 0.058)
+        };
+    }
+    if !town.village && i < 2 && d < 0.3 {
+        return (["shop-a", "shop-b"][i % 2], 0.054);
+    }
+    if town.arid {
+        // Desert towns: flat roofs and walled compounds at every income level.
+        return (BLOCKS[n % BLOCKS.len()], if t >= 3 { 0.048 } else { 0.042 });
+    }
+    match t {
+        3.. => (HOUSES[n % HOUSES.len()], 0.054),
+        2 if roll < 0.5 => (HOUSES[n % HOUSES.len()], 0.052),
+        2 => (COTTAGES[n % COTTAGES.len()], 0.05),
+        _ if roll < 0.45 && !town.village => (BLOCKS[n % BLOCKS.len()], 0.04),
+        _ => (COTTAGES[n % COTTAGES.len()], 0.046),
+    }
 }
 const STEPS: [IVec2; 4] = [IVec2::X, IVec2::Y, IVec2::NEG_X, IVec2::NEG_Y];
 fn district(land: &Land, town: &crate::ground::Town) -> District {
@@ -187,12 +376,24 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
             dry(land, p) && land.belongs(p, town.owner)
         })
     };
+    // Towns grow as a rotated rectangle of street blocks with a few corner blocks
+    // missing, not a disc: from above they read as a planned grid, not a dot cloud.
+    let aspect = 1. + 0.8 * hash(seed, 9, 2);
+    let (rx, rz) = (
+        r as f32 * 0.86 * aspect.sqrt(),
+        r as f32 * 0.86 / aspect.sqrt(),
+    );
+    let span = rx.max(rz).ceil() as i32 + 1;
+    let rect = |x: i32, z: i32| {
+        let (fx, fz) = (x as f32 / rx, z as f32 / rz);
+        let block = (x.div_euclid(3), z.div_euclid(3));
+        let corner = fx.abs() > 0.62 && fz.abs() > 0.62;
+        fx.abs() <= 1. && fz.abs() <= 1. && !(corner && hash(block.0 + seed * 31, block.1, 7) < 0.6)
+    };
     let mut candidates = BTreeSet::new();
-    for z in -r..=r {
-        for x in -r..=r {
-            // An irregular disc, not a square lattice: the edge wanders with the angle.
-            let wander = 0.78 + 0.3 * hash(seed, ((z as f32).atan2(x as f32) * 2.2) as i32, 5);
-            let inside = ((x * x + z * z) as f32) <= (r * r) as f32 * wander;
+    for z in -span..=span {
+        for x in -span..=span {
+            let inside = rect(x, z);
             let grid = 3;
             if inside
                 && (x % grid == 0 || z % grid == 0)
@@ -240,21 +441,24 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
         });
     }
     let mut cells = Vec::new();
-    for z in -r..=r {
-        for x in -r..=r {
+    for z in -span..=span {
+        for x in -span..=span {
             let cell = IVec2::new(x, z);
-            if road_cells.contains(&(x, z)) || !valid(cell) {
+            if road_cells.contains(&(x, z)) || !rect(x, z) || !valid(cell) {
                 continue;
             }
             if let Some(front) = STEPS
                 .iter()
                 .find(|d| roads.iter().any(|r| r.cell == cell + **d))
             {
-                cells.push((x * x + z * z, cell, *front));
+                // Fill outward in the rectangle's own proportions.
+                let d = (x as f32 / rx).abs().max((z as f32 / rz).abs());
+                cells.push(((d * 1000.) as i32, cell, *front));
             }
         }
     }
     cells.sort_by_key(|(d, p, _)| (*d, p.y, p.x));
+    let mut block_lots: std::collections::BTreeMap<(i32, i32), (u8, u8, bool)> = Default::default();
     let mut lots = Vec::new();
     for (i, (_, cell, front)) in cells
         .into_iter()
@@ -276,8 +480,17 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
             Vec2::new(0.038, 0.038),
         ]
         .map(|q| at + front * q.x + front.perp() * q.y);
+        // Corners and edge midpoints: a border can cut a plot between two corners.
+        let edges = [
+            Vec2::new(0., -0.038),
+            Vec2::new(0., 0.038),
+            Vec2::new(-0.038, 0.),
+            Vec2::new(0.038, 0.),
+        ]
+        .map(|q| at + front * q.x + front.perp() * q.y);
         if footprint
             .iter()
+            .chain(&edges)
             .any(|p| !dry(land, *p) || !land.belongs(*p, town.owner))
         {
             continue;
@@ -293,33 +506,19 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
         if base - bottom > 0.022 {
             continue;
         }
-        let core = at.distance(town.centre) < CELL * 2.5;
-        let model = if core && town.population >= 20_000 && town.development >= 8 {
-            [
-                "urban-building-skyscraper-a",
-                "urban-building-skyscraper-c",
-                "urban-building-n",
-            ][i % 3]
-        } else if core && town.population >= 2_000 {
-            [
-                "urban-building-d",
-                "urban-building-f",
-                "urban-building-h",
-                "urban-building-j",
-                "urban-building-l",
-            ][i % 5]
-        } else if core && i < 2 {
-            ["shop-a", "shop-b"][i % 2]
-        } else {
-            [
-                "house-a", "house-b", "house-c", "house-d", "house-e", "house-f", "house-g",
-                "house-h", "house-i", "house-j", "house-k",
-            ][(cell.x.unsigned_abs() as usize * 7
-                + cell.y.unsigned_abs() as usize * 3
-                + seed as usize)
-                % 11]
-        };
+        let reach = (r as f32 + 0.5) * CELL;
+        let (model, scale) = pick(town, at.distance(town.centre) / reach, i, cell, seed);
+        let urban = model.starts_with("urban-")
+            || model.starts_with("kit:commercial/")
+            || model.starts_with("shop-");
+        let entry = block_lots
+            .entry((cell.x.div_euclid(3), cell.y.div_euclid(3)))
+            .or_default();
+        entry.0 += 1;
+        entry.1 += u8::from(urban);
+        entry.2 |= TOWERS.contains(&model);
         lots.push(Lot {
+            roof: roof(town, hash(cell.x, cell.y, 47)),
             at,
             front,
             entrance,
@@ -327,18 +526,35 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
             bottom,
             yaw: front.x.atan2(front.y),
             model,
-            scale: if model.starts_with("urban-") {
-                0.058
-            } else {
-                0.054 + hash(cell.x, cell.y, 31) * 0.014
-            },
-            park: (town.capital && at.distance(town.centre) < CELL * 1.7) || i > 4 && i % 19 == 0,
+            scale: scale + hash(cell.x, cell.y, 31) * 0.01 * f32::from(scale < 0.056),
+            park: !town.village
+                && ((town.capital && at.distance(town.centre) < CELL * 1.7)
+                    || i > 4 && i % [41, 31, 23, 17, 13][usize::from(town.tier.min(4))] == 0),
         });
     }
+    let worldf = |x: f32, z: f32| {
+        let q = (dir * x + dir.perp() * z) * CELL;
+        town.centre + q + Vec2::new((q.y * 3.).sin(), (q.x * 2.4).sin()) * 0.025
+    };
+    let blocks = block_lots
+        .into_iter()
+        .filter(|(_, (n, _, _))| *n >= 2)
+        .map(|((bx, bz), (n, urban, tall))| {
+            // The block between street lines 3b and 3b + 3, inset for the streets.
+            let (x0, z) = (bx as f32 * 3., bz as f32 * 3. + 1.5);
+            Block {
+                a: worldf(x0 + 0.18, z),
+                b: worldf(x0 + 2.82, z),
+                width: 2.64 * CELL,
+                urban: f32::from(urban) / f32::from(n),
+                tall,
+            }
+        })
+        .collect();
     District {
+        blocks,
         centre: town.centre,
-        dir,
-        half: (r as f32 + 0.5) * CELL,
+        half: (span as f32 + 0.5) * CELL,
         lots,
         roads,
     }

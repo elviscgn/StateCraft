@@ -78,6 +78,10 @@ impl FreightWorld {
     pub fn warehouses(&self) -> &[Warehouse] {
         &self.warehouses
     }
+    /// World construction only: starting infrastructure is authored, never earned here.
+    pub(crate) fn links_mut(&mut self) -> &mut [Link] {
+        &mut self.links
+    }
     pub fn links(&self) -> &[Link] {
         &self.links
     }
@@ -178,23 +182,41 @@ impl FreightWorld {
     /// Stable breadth-first corridors. All edge throughput is reserved at departure;
     /// delivery takes the sum of edge travel days. No individual vehicles are simulated.
     pub fn path(&self, actor: CountryId, from: ProvinceId, to: ProvinceId) -> Option<Vec<usize>> {
-        let src = self.warehouse(from)?;
-        let dst = self.warehouse(to)?;
-        if src == dst || self.warehouses[src].owner != actor || self.warehouses[dst].owner != actor
-        {
-            return None;
-        }
+        self.path_in(&self.open_graph(), actor, from, to)
+    }
+    /// Open corridors with spare capacity between warehouses of the same owner,
+    /// as (neighbour, link) lists by warehouse. Building it once and searching it
+    /// many times is what makes daily replenishment affordable.
+    pub(crate) fn open_graph(&self) -> Vec<Vec<(usize, usize)>> {
         let mut edges = vec![Vec::new(); self.warehouses.len()];
         for (i, l) in self.links.iter().enumerate() {
             if !self.link_open(i) || l.used >= l.capacity {
                 continue;
             }
-            let a = self.warehouse(l.a)?;
-            let b = self.warehouse(l.b)?;
-            if self.warehouses[a].owner == actor && self.warehouses[b].owner == actor {
+            let (Some(a), Some(b)) = (self.warehouse(l.a), self.warehouse(l.b)) else {
+                continue;
+            };
+            if self.warehouses[a].owner == self.warehouses[b].owner {
                 edges[a].push((b, i));
                 edges[b].push((a, i));
             }
+        }
+        edges
+    }
+    /// Shortest path in a graph from [`Self::open_graph`]. Links filled since the
+    /// graph was built are rejected later by the dispatch validator.
+    pub(crate) fn path_in(
+        &self,
+        edges: &[Vec<(usize, usize)>],
+        actor: CountryId,
+        from: ProvinceId,
+        to: ProvinceId,
+    ) -> Option<Vec<usize>> {
+        let src = self.warehouse(from)?;
+        let dst = self.warehouse(to)?;
+        if src == dst || self.warehouses[src].owner != actor || self.warehouses[dst].owner != actor
+        {
+            return None;
         }
         let mut previous = vec![None; edges.len()];
         let mut queue = std::collections::VecDeque::from([src]);

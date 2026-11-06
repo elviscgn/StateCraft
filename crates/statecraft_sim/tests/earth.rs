@@ -165,3 +165,50 @@ fn mainland_provinces_form_one_connected_adjacency_graph() {
     // Deterministic.
     assert_eq!(graph, statecraft_sim::province_adjacency(&w.provinces));
 }
+
+#[test]
+fn provinces_follow_real_admin_borders_not_a_grid() {
+    let w = earth_world();
+    assert!(w.provinces.len() > 1000);
+    for (lon, lat, province, nation) in [
+        (27.48, -11.66, "Katanga", "Congo"),
+        (11.58, 48.14, "Bayern", "Rhenmark"),
+        (-82.99, 39.96, "Ohio", "Laurentia"),
+        (80.95, 26.85, "Uttar Pradesh", "Hindustan"),
+        (121.47, -30.75, "Western Australia", "Australis"),
+        (-96.80, 32.78, "Texas", "Laurentia"),
+    ] {
+        let p = at(&w, lon, lat).expect("city lies in a province");
+        assert_eq!(p.name, province);
+        assert_eq!(w.countries[p.owner.0 as usize].name, nation);
+    }
+    // Neighbouring provinces share identical border segments; no segment is
+    // claimed by three provinces, so coasts and land borders render correctly.
+    let mut edges = std::collections::BTreeMap::new();
+    for p in &w.provinces {
+        for g in &p.geometry {
+            for r in &g.rings {
+                for (a, b) in r.iter().zip(r.iter().cycle().skip(1)).take(r.len()) {
+                    *edges.entry((*a.min(b), *a.max(b))).or_insert(0u8) += 1;
+                }
+            }
+        }
+    }
+    assert!(edges.values().all(|n| *n <= 2));
+    let names: std::collections::BTreeSet<_> = w.provinces.iter().map(|p| &p.name).collect();
+    assert_eq!(
+        names.len(),
+        w.provinces.len(),
+        "settlement names are unique"
+    );
+}
+
+#[test]
+fn checkpoints_from_another_province_map_are_rejected() {
+    let mut w = earth_world();
+    w.provinces[1].geometry[0].rings[0][0][0] += 1;
+    let text = persistence::encode(&w).unwrap();
+    assert!(persistence::decode(&text).is_err());
+    let text = persistence::encode(&earth_world()).unwrap();
+    persistence::decode(&text).unwrap();
+}

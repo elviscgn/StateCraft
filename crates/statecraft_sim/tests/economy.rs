@@ -67,7 +67,8 @@ fn all_physical_goods_reconcile_through_production_trade_consumption_and_constru
                 total[gi]
                     + sim.world.ledger.recipe_inputs[gi]
                     + sim.world.ledger.consumed[gi]
-                    + sim.world.ledger.construction[gi],
+                    + sim.world.ledger.construction[gi]
+                    + sim.world.ledger.spoiled[gi],
                 "{} on day {}",
                 g.name(),
                 sim.world.day

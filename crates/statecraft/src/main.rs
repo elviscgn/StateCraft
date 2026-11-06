@@ -11,10 +11,13 @@ mod ground;
 mod icons;
 mod input;
 mod kenney;
+mod kit;
 mod landscape;
 mod navigation;
 mod ocean;
 mod performance;
+mod play;
+mod props;
 mod region;
 mod runtime;
 mod scatter;
@@ -82,6 +85,9 @@ fn main() {
             "military" => navigation.open(Screen::Military),
             "technology" => navigation.open(Screen::Technology),
             "skills" => navigation.open(Screen::Skills),
+            "rankings" => navigation.open(Screen::Rankings),
+            "rankings-resources" => navigation.open_tab(Screen::Rankings, 1),
+            "rankings-untracked" => navigation.open_tab(Screen::Rankings, 4),
             "provinces" => navigation.open(Screen::Provinces),
             name => navigation.open_tab(
                 Screen::Economy,
@@ -150,6 +156,7 @@ fn main() {
             (
                 scene::setup,
                 kenney::setup,
+                kit::setup,
                 ground::setup,
                 runtime::frame_settlement,
                 icons::setup,
@@ -220,6 +227,7 @@ fn main() {
             (
                 scatter::stream,
                 ground::stream_towns,
+                props::stream,
                 ground::drift_clouds,
                 ocean::animate,
                 ground::fade_streets,
@@ -235,6 +243,8 @@ fn main() {
                 .after(apply_intents),
         );
     kenney::register(&mut app);
+    kit::register(&mut app);
+    app.init_resource::<props::Props>();
     // The minimal feature set does not enable global reflection auto-registration.
     // Register the component vocabulary carried by our static Kenney glTF scenes.
     app.register_type::<Transform>()

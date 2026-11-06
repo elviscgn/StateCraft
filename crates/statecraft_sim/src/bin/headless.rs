@@ -100,7 +100,7 @@ fn main() -> Result<(), String> {
     );
     let world = result.expect("at least one run");
     println!(
-        "day {} | checksum {:016x} | shipments {} | total credits {}",
+        "day {} | checksum {:016x} | shipments {} | total Crowns {}",
         world.day,
         world.checksum(),
         world.shipments.len(),
@@ -114,7 +114,7 @@ fn main() -> Result<(), String> {
     }
     for g in Good::ALL {
         println!(
-            "{}: {} credits/t | traded {} t total",
+            "{}: {} Crowns/t | traded {} t total",
             g.name(),
             world.market.prices[g.index()],
             world.ledger.traded[g.index()]

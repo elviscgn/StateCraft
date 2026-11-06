@@ -1,8 +1,9 @@
 /target/
 /dist/
-/.DS_Store
+.DS_Store
 /saves/
 /artifacts/local/
 *.trace.json
 
 /.cache/
+/.venv-geography/
