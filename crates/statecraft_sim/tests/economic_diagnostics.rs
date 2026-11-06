@@ -254,10 +254,14 @@ fn real_gdp_counts_value_added_once_at_base_prices() {
                     batches * (Money::from(r.output_amount) * r.output.base_price() - inputs);
             }
         }
-        // Plus the day's services at constant prices: their work at the base wage.
+        // Plus the day's services at constant prices: their work at the base
+        // wage, scaled by labour productivity. Productivity moves slightly after
+        // services run (public services update health), so the service part is
+        // checked to 1%; goods value added must match exactly.
         let share = statecraft_sim::services::LABOUR_SHARE;
-        expected += (Money::from(c.report.service_workers) * 2 * 1_000 + share - 1) / share;
-        assert_eq!(c.month.real_value_added, expected, "{}", c.name);
+        let services = Money::from(c.report.service_workers) * 2 * Money::from(c.labour()) / share;
+        let gap = (c.month.real_value_added - expected - services).abs();
+        assert!(gap <= services / 100 + 1, "{}: {gap} of {services}", c.name);
     }
     let (mut a, mut b) = (game(), game());
     for p in &mut b.world.market.prices {
@@ -274,13 +278,14 @@ fn real_gdp_counts_value_added_once_at_base_prices() {
     // can change how much service work is bought; compare the goods part.
     let services = |sim: &Simulation| {
         let share = statecraft_sim::services::LABOUR_SHARE;
-        (Money::from(sim.world.countries[east].report.service_workers) * 2 * 1_000 + share - 1)
-            / share
+        let c = &sim.world.countries[east];
+        Money::from(c.report.service_workers) * 2 * Money::from(c.labour()) / share
     };
     if ma.produced == mb.produced {
-        assert_eq!(
-            ma.real_value_added - services(&a),
-            mb.real_value_added - services(&b)
+        let gap = (ma.real_value_added - services(&a)) - (mb.real_value_added - services(&b));
+        assert!(
+            gap.abs() <= services(&a).max(services(&b)) / 100 + 1,
+            "{gap}"
         );
         assert!(mb.value_added > ma.value_added);
     }

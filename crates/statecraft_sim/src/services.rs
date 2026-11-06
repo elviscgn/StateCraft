@@ -61,9 +61,13 @@ impl Simulation {
             c.report.service_wages += wages;
             c.report.service_workers = hired as u32;
             c.month.value_added += takings;
-            // At constant prices: the same work paid the base wage.
+            // At constant prices: what the work produces at the country's labour
+            // productivity, valued at the base wage, as goods output is valued
+            // at base prices. Counting every service worker as a base worker
+            // inflated real output in poor countries.
+            let labour = Money::from(c.labour());
             c.month.real_value_added +=
-                (hired * crate::economy::WAGE * 1_000 + LABOUR_SHARE - 1) / LABOUR_SHARE;
+                (hired * crate::economy::WAGE * labour + LABOUR_SHARE - 1) / LABOUR_SHARE;
         }
     }
 }
