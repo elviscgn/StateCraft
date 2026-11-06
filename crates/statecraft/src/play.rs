@@ -673,7 +673,21 @@ const CONTINENTS: [&str; 6] = [
     "South America",
     "Oceania",
 ];
-const METRICS: [&str; 4] = ["Real GDP", "GDP / person", "Nominal GDP", "Population"];
+const METRICS: [&str; 7] = [
+    "Real GDP",
+    "GDP / person",
+    "Nominal GDP",
+    "Population",
+    "Item price",
+    "Item output",
+    "Item exports",
+];
+/// First item metric in [`METRICS`].
+const ITEM_METRICS: usize = 4;
+/// The item the item graphs show: the one last chosen there or in the market.
+pub fn chart_good(nav: &crate::navigation::Navigation) -> Good {
+    nav.good.unwrap_or(Good::Wheat)
+}
 const PALETTE: [[u8; 3]; 8] = [
     [221, 166, 63],
     [79, 181, 143],
@@ -765,10 +779,17 @@ pub fn graphs(
     handle: &Handle<Image>,
 ) {
     let chosen = chosen_series(nav, w);
-    let metric_index = nav.chart_metric.min(3) as usize;
+    let metric_index = (nav.chart_metric as usize).min(METRICS.len() - 1);
+    let good = chart_good(nav);
+    let item = metric_index >= ITEM_METRICS;
+    let title = if item {
+        format!("{} · {}", METRICS[metric_index], good.name())
+    } else {
+        METRICS[metric_index].to_string()
+    };
     section(
         parent,
-        METRICS[metric_index],
+        &title,
         Some(format!("{} recorded months", w.history.len())),
     );
     parent
@@ -791,28 +812,109 @@ pub fn graphs(
                 );
             }
         });
+    if item {
+        // Step through every item; the market's choice carries over.
+        parent
+            .spawn(Node {
+                column_gap: px(8),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|r| {
+                crate::ui::control(
+                    r,
+                    "◀ Previous item",
+                    Action::ChartGood(false),
+                    Val::Auto,
+                    crate::ui::Style::Segment,
+                    None,
+                    None,
+                );
+                label(
+                    r,
+                    format!(
+                        "{} ({}/{})",
+                        good.name(),
+                        good.index() + 1,
+                        statecraft_sim::GOOD_COUNT
+                    ),
+                    14.,
+                    INK,
+                );
+                crate::ui::control(
+                    r,
+                    "Next item ▶",
+                    Action::ChartGood(true),
+                    Val::Auto,
+                    crate::ui::Style::Segment,
+                    None,
+                    None,
+                );
+            });
+    }
     // Every line: name, colour and (month day, value).
-    let lines: Vec<Line> = chosen
-        .iter()
-        .enumerate()
-        .map(|(k, code)| {
-            let (name, group) = members(w, *code);
-            let points = history::series(w, &group)
-                .into_iter()
-                .filter_map(|p| {
-                    let v = match metric_index {
-                        0 => p.real as f64,
-                        1 if p.people > 0 => p.real as f64 / p.people as f64,
-                        2 => p.nominal as f64,
-                        3 if p.people > 0 => p.people as f64,
-                        _ => return None,
-                    };
-                    Some((p.day, v))
-                })
-                .collect();
-            (name, PALETTE[k % PALETTE.len()], points)
-        })
-        .collect();
+    let g = good.index();
+    let lines: Vec<Line> = if metric_index == ITEM_METRICS {
+        // One world price: US dollars a tonne (a Crown a kilotonne is $50 a tonne).
+        let usd = statecraft_sim::calibration::USD_PER_CROWN as f64 / 1_000.;
+        vec![(
+            "World price $/t".into(),
+            PALETTE[0],
+            w.history
+                .iter()
+                .map(|m| (m.day, m.prices[g] as f64 * usd))
+                .collect(),
+        )]
+    } else if item {
+        // Kilotonnes a month made or exported by each chosen group.
+        chosen
+            .iter()
+            .enumerate()
+            .map(|(k, code)| {
+                let (name, group) = members(w, *code);
+                let points = w
+                    .history
+                    .iter()
+                    .map(|m| {
+                        let table = if metric_index == ITEM_METRICS + 1 {
+                            &m.produced
+                        } else {
+                            &m.exported
+                        };
+                        let kt: u64 = group
+                            .iter()
+                            .filter_map(|c| table.get(c.0 as usize))
+                            .map(|t| t[g])
+                            .sum();
+                        (m.day, kt as f64)
+                    })
+                    .collect();
+                (name, PALETTE[k % PALETTE.len()], points)
+            })
+            .collect()
+    } else {
+        chosen
+            .iter()
+            .enumerate()
+            .map(|(k, code)| {
+                let (name, group) = members(w, *code);
+                let points = history::series(w, &group)
+                    .into_iter()
+                    .filter_map(|p| {
+                        let v = match metric_index {
+                            0 => p.real as f64,
+                            1 if p.people > 0 => p.real as f64 / p.people as f64,
+                            2 => p.nominal as f64,
+                            3 if p.people > 0 => p.people as f64,
+                            _ => return None,
+                        };
+                        Some((p.day, v))
+                    })
+                    .collect();
+                (name, PALETTE[k % PALETTE.len()], points)
+            })
+            .collect()
+    };
     let first = w.history.first().map_or(0, |m| m.day);
     let last = w.history.last().map_or(0, |m| m.day).max(first + 1);
     let top = lines
@@ -968,7 +1070,11 @@ pub fn graphs(
     chips(parent, "Countries", countries);
     label(
         parent,
-        "Each point is a twelve-month rolling rate. Continents add their members' GDP and people, so per-person lines are population-weighted. Up to eight colours repeat.",
+        if item {
+            "Item graphs show each month: the world price in US dollars a tonne, or the kilotonnes the chosen world, continents and countries made or exported. Pick an item here or in the market."
+        } else {
+            "Each point is a twelve-month rolling rate. Continents add their members' GDP and people, so per-person lines are population-weighted. Up to eight colours repeat."
+        },
         12.,
         MUTED,
     );
