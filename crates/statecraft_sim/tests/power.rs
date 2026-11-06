@@ -105,3 +105,13 @@ fn selected_generation_is_paid_completed_and_valid_after_retirement() {
         persistence::validate(&s.world).unwrap();
     }
 }
+
+#[test]
+fn grid_fuel_is_an_intermediate_cost_in_goods_value_added() {
+    let mut s = generator(PowerKind::Coal, 1);
+    s.step();
+    let c = &s.world.countries[0];
+    assert_eq!(c.report.power_fuel, [1, 0]);
+    assert_eq!(c.month.value_added, -s.world.market.prices[Good::Coal]);
+    assert_eq!(c.month.real_value_added, -Good::Coal.base_price());
+}

@@ -686,6 +686,8 @@ impl Simulation {
                     self.scratch.local_committed[owner][g] -= u64::from(*used);
                 }
             }
+            c.report.power_fuel[0] += burned[Good::Coal];
+            c.report.power_fuel[1] += burned[Good::NaturalGas];
             let power = p.power_output;
             let mut plans = PerGood::splat(0);
             let mut causes = PerGood::splat(Bottleneck::Idle);
