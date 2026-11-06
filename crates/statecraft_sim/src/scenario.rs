@@ -159,6 +159,8 @@ pub fn small_world() -> World {
                     grid_level: 0,
                     schools: 0,
                     universities: 0,
+                    ports: 0,
+                    coastal: false,
                     industries: PerGood::from_industries(industries),
                     construction: None,
                     status: PerGood::splat(Bottleneck::Idle),
@@ -197,6 +199,7 @@ pub fn small_world() -> World {
     })
     .collect();
     World {
+        land_borders: vec![],
         local_freight: None,
         people_per_resident: 1,
         map: MapKind::Prototype,
@@ -214,6 +217,7 @@ pub fn small_world() -> World {
                 travel_days: 2,
                 enabled: true,
                 last_volume: 0,
+                sea: false,
             },
             TradeRoute {
                 a: CountryId(0),
@@ -222,6 +226,7 @@ pub fn small_world() -> World {
                 travel_days: 3,
                 enabled: true,
                 last_volume: 0,
+                sea: false,
             },
             TradeRoute {
                 a: CountryId(1),
@@ -230,6 +235,7 @@ pub fn small_world() -> World {
                 travel_days: 2,
                 enabled: true,
                 last_volume: 0,
+                sea: false,
             },
         ],
         shipments: Vec::with_capacity(128),

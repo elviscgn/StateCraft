@@ -2980,7 +2980,7 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
             &nation.name,
             format!(
                 "{} a day · {} days transit",
-                statecraft_sim::calibration::tonnes(u64::from(route.capacity)),
+                statecraft_sim::calibration::tonnes(u64::from(w.lane_capacity(route))),
                 route.travel_days
             ),
             INK,
@@ -3578,6 +3578,7 @@ pub fn workspace(
                                     ),
                                 ],
                                 Some(1) => vec![
+                                    crate::construction::Tool::Facility(Build::Port),
                                     crate::construction::Tool::Route(
                                         crate::construction::RouteKind::Road,
                                     ),

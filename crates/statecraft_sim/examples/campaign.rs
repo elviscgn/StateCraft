@@ -61,6 +61,7 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
                         Build::Grid => (450, p.grid_level),
                         Build::School => (600, p.schools),
                         Build::University => (1_800, p.universities),
+                        Build::Port => (1_200, p.ports),
                     };
                     Ok((base * (1 + i64::from(level)) * i64::from(c.wage) + 999) / 1_000)
                 } else {
@@ -71,7 +72,7 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
             };
             let value = match build {
                 Build::Grid if p.status.contains(&Bottleneck::Power) => 1_000,
-                Build::Grid | Build::School | Build::University => 0,
+                Build::Grid | Build::School | Build::University | Build::Port => 0,
                 Build::Industry(i) => {
                     let r = i.recipe();
                     let margin = enterprise::batch_margin(w, i, z);

@@ -29,6 +29,42 @@ pub fn peak_earth_world() -> World {
         c.household_cash = 100_000_000;
         c.stock = PerGood::splat(STOCK_CAPACITY);
     }
+    // A finite starting construction kit prevents the island start from needing
+    // sea imports to build the very port that authorizes those imports.
+    if let Some(c) = w.countries.iter_mut().find(|c| c.name == "Zanzibar") {
+        for (g, q) in Build::Port.materials(0).iter().enumerate() {
+            c.stock[g] = c.stock[g].max(*q);
+        }
+    }
+    for c in &w.countries {
+        if c.name == "Zanzibar" || crate::development::profile(&c.name).is_none() {
+            continue;
+        }
+        let capacity: u32 = w
+            .routes
+            .iter()
+            .filter(|r| r.sea && (r.a == c.id || r.b == c.id))
+            .map(|r| r.capacity)
+            .sum();
+        let port = w
+            .provinces
+            .iter()
+            .filter(|p| p.owner == c.id && p.coastal)
+            .max_by_key(|p| {
+                (
+                    w.settlements
+                        .iter()
+                        .filter(|s| s.province == p.id)
+                        .map(|s| s.population)
+                        .sum::<u32>(),
+                    std::cmp::Reverse(p.id.0),
+                )
+            })
+            .map(|p| p.id);
+        if let Some(id) = port {
+            w.provinces[id.0 as usize].ports = capacity.div_ceil(PORT_STEP) as u16;
+        }
+    }
     for r in w.routes.clone() {
         crate::geopolitics::adjust(&mut w, r.a, r.b, 10);
     }
@@ -156,6 +192,19 @@ pub fn earth_world() -> World {
             grid_level: 0,
             schools: 0,
             universities: 0,
+            ports: 0,
+            coastal: p.geometry.iter().flat_map(|g| &g.rings).flatten().any(|v| {
+                [-0.08, 0.0, 0.08].iter().any(|dx| {
+                    [-0.08, 0.0, 0.08].iter().any(|dy| {
+                        let lon = f64::from(v[0]) / 1_000_000.0 + dx;
+                        let lat = f64::from(v[1]) / 1_000_000.0 + dy;
+                        let height = crate::terrain::metres(lon, lat);
+                        // Regional dry-land relief clamps the ocean to zero.
+                        height < 0.0
+                            || (height == 0.0 && crate::terrain::global_metres(lon, lat) < 0.0)
+                    })
+                })
+            }),
             industries: PerGood::from_industries([
                 u16::from(p.fertile),
                 u16::from(p.iron_deposit > 0),
@@ -170,6 +219,20 @@ pub fn earth_world() -> World {
             workers_used: 0,
             neglected: PerGood::splat(0),
         })
+        .collect();
+    let mut borders = std::collections::BTreeSet::new();
+    for (i, neighbours) in province_adjacency(&w.provinces).iter().enumerate() {
+        for neighbour in neighbours {
+            let a = w.provinces[i].owner;
+            let b = w.provinces[neighbour.0 as usize].owner;
+            if a != b {
+                borders.insert(if a.0 < b.0 { (a.0, b.0) } else { (b.0, a.0) });
+            }
+        }
+    }
+    w.land_borders = borders
+        .into_iter()
+        .map(|(a, b)| (CountryId(a), CountryId(b)))
         .collect();
     w.settlements = crate::development::settlements();
     w.people_per_resident = crate::development::PEOPLE_PER_RESIDENT;
@@ -269,7 +332,44 @@ pub fn earth_world() -> World {
                 travel_days: (d / 8.).ceil().clamp(2., 30.) as u8,
                 enabled: true,
                 last_volume: 0,
+                sea: w.sea_between(CountryId(i as u16), CountryId(j as u16)),
             });
+        }
+    }
+    // A finite starting construction kit prevents the island start from needing
+    // sea imports to build the very port that authorizes those imports.
+    if let Some(c) = w.countries.iter_mut().find(|c| c.name == "Zanzibar") {
+        for (g, q) in Build::Port.materials(0).iter().enumerate() {
+            c.stock[g] = c.stock[g].max(*q);
+        }
+    }
+    for c in &w.countries {
+        if c.name == "Zanzibar" || crate::development::profile(&c.name).is_none() {
+            continue;
+        }
+        let capacity: u32 = w
+            .routes
+            .iter()
+            .filter(|r| r.sea && (r.a == c.id || r.b == c.id))
+            .map(|r| r.capacity)
+            .sum();
+        let port = w
+            .provinces
+            .iter()
+            .filter(|p| p.owner == c.id && p.coastal)
+            .max_by_key(|p| {
+                (
+                    w.settlements
+                        .iter()
+                        .filter(|s| s.province == p.id)
+                        .map(|s| s.population)
+                        .sum::<u32>(),
+                    std::cmp::Reverse(p.id.0),
+                )
+            })
+            .map(|p| p.id);
+        if let Some(id) = port {
+            w.provinces[id.0 as usize].ports = capacity.div_ceil(PORT_STEP) as u16;
         }
     }
     for r in w.routes.clone() {

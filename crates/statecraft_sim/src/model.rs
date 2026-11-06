@@ -32,12 +32,16 @@ pub enum Build {
     /// Lecture halls and laboratories for advanced and technical training.
     /// They teach only as far as the workforce already supplies skilled staff.
     University,
+    /// Quays, cranes and warehouses: sea lanes carry trade only between ports.
+    Port,
 }
+/// Sea trade one port level handles a day, in kilotonnes (25,000 t).
+pub const PORT_STEP: u32 = 25;
 impl Build {
     /// Every industry in catalogue order, then the local grid, schools and
     /// universities.
-    pub const ALL: [Self; INDUSTRY_COUNT + 3] = {
-        let mut out = [Self::Grid; INDUSTRY_COUNT + 3];
+    pub const ALL: [Self; INDUSTRY_COUNT + 4] = {
+        let mut out = [Self::Grid; INDUSTRY_COUNT + 4];
         let mut i = 0;
         while i < INDUSTRY_COUNT {
             out[i] = Self::Industry(Industry::ALL[i]);
@@ -45,6 +49,7 @@ impl Build {
         }
         out[INDUSTRY_COUNT + 1] = Self::School;
         out[INDUSTRY_COUNT + 2] = Self::University;
+        out[INDUSTRY_COUNT + 3] = Self::Port;
         out
     };
     pub fn name(self) -> &'static str {
@@ -53,6 +58,7 @@ impl Build {
             Self::Grid => "Local grid (+24 MW)",
             Self::School => "Schools",
             Self::University => "University",
+            Self::Port => "Port",
         }
     }
     /// [`Self::materials`] on a map: the prototype fixtures keep their original
@@ -77,6 +83,13 @@ impl Build {
                 (Good::Lumber, 4),
                 (Good::Steel, 2),
                 (Good::Furniture, 2),
+            ]),
+            // Quays, cranes and sheds.
+            Self::Port => PerGood::with(&[
+                (Good::Concrete, 8),
+                (Good::Steel, 6),
+                (Good::Cement, 4),
+                (Good::Tools, 2),
             ]),
             Self::University => PerGood::with(&[
                 (Good::Concrete, 6),
@@ -291,6 +304,13 @@ pub struct Province {
     /// [`crate::society::UNIVERSITY_SEATS`] residents of student age.
     #[serde(default)]
     pub universities: u16,
+    /// Installed port levels; each handles [`PORT_STEP`] of sea trade a day.
+    /// Older saves load with none, and with every lane treated as overland.
+    #[serde(default)]
+    pub ports: u16,
+    /// On the sea: only coastal provinces can build ports.
+    #[serde(default)]
+    pub coastal: bool,
     pub status: PerGood<Bottleneck>,
     pub last_batches: PerGood<u32>,
     pub energy_used: u32,
@@ -321,6 +341,11 @@ pub struct TradeRoute {
     pub travel_days: u8,
     pub enabled: bool,
     pub last_volume: u32,
+    /// Between countries with no land border: it carries trade only as far as
+    /// both countries' ports allow (see [`World::lane_capacity`]). Older saves
+    /// load every lane as overland.
+    #[serde(default)]
+    pub sea: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -374,6 +399,11 @@ pub enum MapKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct World {
+    /// Pairs of countries that share a land border (lower id first), recorded
+    /// when the Earth world is built; lanes between any other pair go by sea.
+    /// Empty in older saves, where every lane stays overland.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub land_borders: Vec<(CountryId, CountryId)>,
     /// Opt-in bounded local inventory mode. Absent in legacy campaigns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_freight: Option<crate::provincial_freight::FreightWorld>,
@@ -421,6 +451,7 @@ impl Province {
             Build::Grid => self.grid_level,
             Build::School => self.schools,
             Build::University => self.universities,
+            Build::Port => self.ports,
         }
     }
 }
@@ -556,6 +587,38 @@ impl World {
         target.map(|n| n.min(STOCK_CAPACITY / 2))
     }
 
+    /// Whether a lane between two countries goes by sea: they share no land
+    /// border and both have a coast. A landlocked country trades overland
+    /// through its neighbours, so its lanes need no port.
+    pub fn sea_between(&self, a: CountryId, b: CountryId) -> bool {
+        if self.land_borders.is_empty() {
+            return false;
+        }
+        let pair = if a.0 <= b.0 { (a, b) } else { (b, a) };
+        let coast = |c: CountryId| self.provinces.iter().any(|p| p.owner == c && p.coastal);
+        !self.land_borders.contains(&pair) && coast(a) && coast(b)
+    }
+    /// Sea trade a country's ports handle a day, in kilotonnes.
+    pub fn port_capacity(&self, country: CountryId) -> u32 {
+        self.provinces
+            .iter()
+            .filter(|p| p.owner == country)
+            .map(|p| u32::from(p.ports) * PORT_STEP)
+            .sum()
+    }
+    /// What a lane carries a day: its own capacity, and for a sea lane no more
+    /// than the smaller of the two countries' ports handle. Without a port at
+    /// either end a sea lane carries nothing. Each lane is checked on its own:
+    /// a port serving several lanes is not divided between them.
+    pub fn lane_capacity(&self, route: &TradeRoute) -> u32 {
+        if !route.sea {
+            return route.capacity;
+        }
+        route
+            .capacity
+            .min(self.port_capacity(route.a))
+            .min(self.port_capacity(route.b))
+    }
     /// Real people represented by a country's residents.
     pub fn people(&self, country: CountryId) -> u64 {
         u64::from(self.population(country)) * u64::from(self.people_per_resident)
@@ -683,6 +746,12 @@ impl World {
                 (450, p.grid_level)
             }
             Build::School => (600, p.schools),
+            Build::Port => {
+                if !p.coastal {
+                    return Err("Ports can be built only on the coast".into());
+                }
+                (1_200, p.ports)
+            }
             Build::University => {
                 let s = &self.countries[p.owner.0 as usize].society;
                 if s.active && s.skills < crate::society::UNIVERSITY_SKILLS {
