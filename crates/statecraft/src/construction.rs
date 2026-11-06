@@ -186,6 +186,8 @@ pub struct Pending {
     pub point: Point,
     pub rotation: u8,
 }
+type ProvinceSignature = (statecraft_sim::PerGood<u16>, [u32; 10], Option<Build>, u8);
+
 #[derive(Resource, Default)]
 pub struct Construction {
     pub layout: Layout,
@@ -198,7 +200,7 @@ pub struct Construction {
     pub moving: Option<u64>,
     pub reason: String,
     pub revision: u64,
-    signature: Vec<(statecraft_sim::PerGood<u16>, [u32; 10], Option<Build>, u8)>,
+    signature: Vec<ProvinceSignature>,
     owner: Option<CountryId>,
     scene_revision: u64,
 }
