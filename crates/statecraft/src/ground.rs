@@ -2077,10 +2077,11 @@ mod tests {
         assert_ne!(congo, led);
         let land = Land::from_world_for(&world, congo);
         assert_eq!(land.viewed, Some(congo));
-        assert!(land
-            .islands
-            .iter()
-            .any(|i| world.provinces[i.province.0 as usize].owner == congo));
+        assert!(
+            land.islands
+                .iter()
+                .any(|i| world.provinces[i.province.0 as usize].owner == congo)
+        );
         assert!(land.towns.iter().any(|town| town.owner == congo));
         assert_eq!(world.player(), led, "inspection must not change government");
     }

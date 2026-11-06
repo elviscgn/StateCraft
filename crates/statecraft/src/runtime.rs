@@ -1804,14 +1804,20 @@ mod panel_acceptance {
         let foreign = app.world().resource::<Game>().inspected_country();
         let led = app.world().resource::<Game>().sim.world.player();
         assert_ne!(foreign, led);
-        app.world_mut().resource_mut::<Intents>().0.push(Action::Scene(true));
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::Scene(true));
         app.update();
         let visit = app.world().resource::<Game>();
         assert!(visit.detail);
         assert_eq!(visit.ground_country, foreign);
         assert_eq!(visit.sim.world.player(), led);
         assert_eq!(visit.sim.world, world_before);
-        app.world_mut().resource_mut::<Intents>().0.push(Action::Scene(false));
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::Scene(false));
         app.update();
         let back = app.world().resource::<Game>();
         assert!(!back.detail);
