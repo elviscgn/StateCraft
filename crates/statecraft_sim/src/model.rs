@@ -658,6 +658,14 @@ impl World {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
+    /// The treasury buys goods abroad at the world price, shipped to one of the
+    /// buyer's provinces: how a state imports capital goods.
+    Purchase {
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+        amount: u32,
+    },
     SetAutoFreight {
         actor: CountryId,
         enabled: bool,

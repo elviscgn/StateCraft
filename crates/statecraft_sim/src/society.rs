@@ -25,9 +25,13 @@ const SKILLS_DAYS: i64 = 1_825;
 const SKILLS_FADE_DAYS: i64 = 7_300;
 const HEALTH_DAYS: i64 = 730;
 const INSTITUTIONS_DAYS: i64 = 2_920;
-/// Effective Crowns per day per 1,000 residents at which a service reaches half of
-/// its ceiling; returns diminish above that.
-const HALF_FUNDED: i64 = 4;
+/// Staff (teachers, nurses, officials) per 1,000 residents at which a service's
+/// funded level is half of full; returns diminish above that but never stop.
+/// Rich countries employ about 15–20 teachers per 1,000 people.
+const HALF_STAFF: i64 = 8;
+/// Workers in steel and tool works who count as one trainer: apprenticeship and
+/// on-the-job experience in advanced industry.
+const APPRENTICES: i64 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Society {
@@ -117,6 +121,25 @@ impl Society {
     /// to households; this only decides how much was services, how much was
     /// diverted, and updates the stocks.
     pub fn fund(&mut self, disbursement: i64, residents: u32, wage: u32) -> ServiceDay {
+        self.fund_with(disbursement, residents, wage, 0)
+    }
+    /// [`Self::fund`] with `industrial` workers employed in steel and tool works,
+    /// whose on-the-job training adds to schooling.
+    ///
+    /// - **Purchasing power:** Crowns become staff at the national daily wage.
+    /// - **Government effectiveness:** the corrupt share (1 − institutions) is
+    ///   diverted; governance spending raises institutions, so it is improvable.
+    /// - **Training capacity:** skills grow toward their funded level faster the
+    ///   more skilled the workforce already is, because skilled people teach: a
+    ///   country at 20% skills closes the gap about half as fast as one at 80%.
+    /// - **Retention:** skills fade four times slower than they are built.
+    pub fn fund_with(
+        &mut self,
+        disbursement: i64,
+        residents: u32,
+        wage: u32,
+        industrial: u32,
+    ) -> ServiceDay {
         let mut day = ServiceDay::default();
         if !self.active {
             return day;
@@ -124,23 +147,43 @@ impl Society {
         let honest = i64::from(self.institutions.min(PPM));
         let residents = i64::from(residents.max(1));
         let wage = i64::from(wage.max(1));
-        let mut update = |stock: &mut u32, share: u16, grow: i64, fade: i64| {
+        let ppm = i64::from(PPM);
+        // A day of staff costs the national wage: two Crowns at base.
+        let daily_pay = 2 * wage;
+        let mut update = |stock: &mut u32, share: u16, extra: i64, grow: i64, fade: i64| {
             let spend = disbursement.max(0) * i64::from(share) / 1_000;
-            let effective = spend * honest / i64::from(PPM);
+            let effective = spend * honest / ppm;
             day.spent += spend;
             day.diverted += spend - effective;
-            // Effective funding per thousand residents, in base-wage Crowns.
-            let per_thousand = effective * 1_000 * 1_000 / residents / wage;
-            let target = i64::from(PPM) * per_thousand / (per_thousand + HALF_FUNDED);
+            // Staff per thousand residents, in thousandths of a person.
+            let staff = effective * 1_000 * 1_000 * 1_000 / daily_pay / residents + extra;
+            let target = ppm * staff / (staff + HALF_STAFF * 1_000);
             let now = i64::from(*stock);
             let days = if target < now { fade } else { grow };
-            *stock = (now + (target - now) / days).clamp(0, i64::from(PPM)) as u32;
+            *stock = (now + (target - now) / days).clamp(0, ppm) as u32;
         };
-        update(&mut self.skills, self.education, SKILLS_DAYS, SKILLS_FADE_DAYS);
-        update(&mut self.health, self.healthcare, HEALTH_DAYS, HEALTH_DAYS);
+        let trainers = i64::from(industrial) * 1_000 * 1_000 / APPRENTICES / residents;
+        // Training capacity: a quarter of the pace comes from any school system,
+        // the rest grows with the skills of the people who teach.
+        let capacity = SKILLS_DAYS * ppm / (ppm / 4 + i64::from(self.skills.min(PPM)) * 3 / 4);
+        update(
+            &mut self.skills,
+            self.education,
+            trainers,
+            capacity,
+            SKILLS_FADE_DAYS,
+        );
+        update(
+            &mut self.health,
+            self.healthcare,
+            0,
+            HEALTH_DAYS,
+            HEALTH_DAYS,
+        );
         update(
             &mut self.institutions,
             self.governance,
+            0,
             INSTITUTIONS_DAYS,
             INSTITUTIONS_DAYS,
         );

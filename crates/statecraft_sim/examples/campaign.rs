@@ -2,10 +2,13 @@
 //!
 //! `cargo run -p statecraft_sim --example campaign -- <years> [active|passive] [COUNTRY] [SAVE_DIR]`
 //!
-//! Prints yearly figures for five reference countries. With `active`, a scripted
-//! Zanzibar player funds education, builds what it can afford, follows the skills
-//! ladder with its priority industry and expands full lanes; otherwise the player
-//! is passive. `COUNTRY` is the nation led (default Zanzibar; the script plays
+//! Prints yearly figures for five reference countries, each year's money flows
+//! (wages, sales, trade, dividends, equity, public spending, profits sent home,
+//! foreign investment, storage) and why plants stand idle. With `active`, a
+//! scripted player puts 55% of public spending into schooling, keeps a treasury
+//! reserve, builds the project with the best annual return at today's prices,
+//! co-funds its most profitable industry and expands full lanes; otherwise the
+//! player is passive. `COUNTRY` is the nation led (default Zanzibar; the script plays
 //! whichever is led); with `SAVE_DIR` the final world is written to
 //! `SAVE_DIR/checkpoint.json` for the native app's `--save-dir`.
 use statecraft_sim::*;
@@ -13,6 +16,10 @@ use std::time::Instant;
 
 const WATCH: [&str; 5] = ["Zanzibar", "Congo", "Arabia", "Eastasia", "Rhenmark"];
 
+/// An industrialisation strategy, using only commands a player has: school
+/// hard with honest government, spend revenue promptly, import capital goods
+/// (steel and tools) for each project and inputs for waiting plants, build what
+/// pays best, add grid where power binds and expand full lanes.
 fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
     let w = &sim.world;
     let c = &w.countries[z.0 as usize];
@@ -22,36 +29,49 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
         .filter(|p| p.owner == z)
         .map(|p| p.id)
         .collect();
+    // Inputs for plants waiting on them: four days' worth, bought abroad.
+    let mut orders: Vec<(ProvinceId, Good, u32)> = vec![];
+    for province in &provinces {
+        let p = &w.provinces[province.0 as usize];
+        for i in Industry::ALL {
+            if let Bottleneck::Input(g) = p.status[i.index()] {
+                let need = i.recipe().inputs[g.index()] * u32::from(p.industries[i.index()]) * 16;
+                orders.push((*province, g, need.min(lanes::PURCHASE_MAX)));
+            }
+        }
+    }
     // The best project by annual return at today's prices and wages: four
-    // batches a day at the current margin, against the quoted cost. Only plants
-    // whose inputs are in the province's warehouse and that have power.
+    // batches a day at the current margin against the quoted cost.
     let mut best: Option<(i64, ProvinceId, Build)> = None;
     for province in &provinces {
         let p = &w.provinces[province.0 as usize];
-        let stock = w.province_stock(*province);
         for build in Build::ALL {
-            let Ok(cost) = w.build_quote(z, *province, build) else {
+            // Price and site only: materials can be imported.
+            let Ok(cost) = w.build_check(z, *province, build, 0).or_else(|e| {
+                if e.starts_with("Requires") && e.ends_with("t Steel") || e.ends_with("t Tools") {
+                    // Quote without materials: same formula as build_check.
+                    let (base, level) = match build {
+                        Build::Industry(i) => (i.recipe().cost, p.industries[i.index()]),
+                        Build::Grid => (450, p.grid_level),
+                    };
+                    Ok((base * (1 + i64::from(level)) * i64::from(c.wage) + 999) / 1_000)
+                } else {
+                    Err(e)
+                }
+            }) else {
                 continue;
             };
-            if c.treasury - cost < 300 {
-                continue;
-            }
             let value = match build {
                 Build::Grid if p.status.contains(&Bottleneck::Power) => 1_000,
                 Build::Grid => 0,
                 Build::Industry(i) => {
                     let r = i.recipe();
                     let margin = enterprise::batch_margin(w, i, z);
-                    let inputs = r
-                        .inputs
-                        .iter()
-                        .enumerate()
-                        .all(|(g, q)| *q == 0 || stock[g] >= q * 4);
                     let power = p.energy_used + r.energy * 4 <= p.energy;
-                    if margin <= 0 || !inputs || !power {
+                    if margin <= 0 || !power {
                         0
                     } else {
-                        margin * 4 * 365 * 100 / cost
+                        margin * 4 * 365 * 100 / cost.max(1)
                     }
                 }
             };
@@ -66,21 +86,46 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
         .filter(|i| c.society.skills >= i.skill_required())
         .max_by_key(|i| enterprise::batch_margin(w, **i, z))
         .copied();
-    let policy = c.policy.clone();
     let _ = sim.command(Command::SetPolicy {
         actor: z,
-        tax: 200,
-        spending_days: 90,
-        tariff: policy.tariff,
+        // A protective tariff keeps the starting savings from leaving as
+        // consumer imports; state purchases of capital goods pay none.
+        tax: 300,
+        spending_days: 30,
+        tariff: 500,
         foreign_investment: true,
         priority,
     });
+    for (province, good, amount) in orders {
+        let _ = sim.command(Command::Purchase {
+            actor: z,
+            province,
+            good,
+            amount,
+        });
+    }
     if let Some((_, province, build)) = best {
-        let _ = sim.command(Command::Build {
+        let built = sim.command(Command::Build {
             actor: z,
             province,
             build,
         });
+        if let Err(e) = built
+            && e.starts_with("Requires")
+            && !e.contains("treasury")
+        {
+            // Import the project's steel and tools; build when they land.
+            for (g, q) in build.materials().into_iter().enumerate() {
+                if q > 0 {
+                    let _ = sim.command(Command::Purchase {
+                        actor: z,
+                        province,
+                        good: Good::ALL[g],
+                        amount: q,
+                    });
+                }
+            }
+        }
     }
     if let Some(route) = sim
         .world
@@ -156,9 +201,9 @@ fn main() {
     if active {
         sim.command(Command::SetPublicServices {
             actor: z,
-            education: 450,
-            healthcare: 250,
-            governance: 200,
+            education: 600,
+            healthcare: 150,
+            governance: 250,
         })
         .unwrap();
     }
@@ -205,7 +250,10 @@ fn main() {
             "== year {year} ({:.0}s) · world GDP {}/yr real {} · prices {:?} · wages min/median/max {}/{}/{}‰ · largest household balance {}% of money · {} lanes, {} companies ({} foreign), {} wars",
             t.elapsed().as_secs_f32(),
             world_gdp,
-            w.countries.iter().map(|c| history::yearly_real_gdp(w, c.id)).sum::<i64>(),
+            w.countries
+                .iter()
+                .map(|c| history::yearly_real_gdp(w, c.id))
+                .sum::<i64>(),
             w.market.prices,
             wages[0],
             wages[wages.len() / 2],
@@ -277,7 +325,19 @@ fn main() {
         }
         println!(
             "  flows/yr  {:<9} {:>9} {:>9} {:>9} {:>9} {:>8} {:>9} {:>8} {:>9} {:>8} {:>8} {:>8} {:>7} | tools wanted/bought, food unmet",
-            "", "dMoney", "wages", "sales", "exports", "imports", "dividend", "equity", "public", "repat", "fdi-in", "invest", "storage"
+            "",
+            "dMoney",
+            "wages",
+            "sales",
+            "exports",
+            "imports",
+            "dividend",
+            "equity",
+            "public",
+            "repat",
+            "fdi-in",
+            "invest",
+            "storage"
         );
         for i in show {
             let (c, f) = (&w.countries[i], &flows[i]);
@@ -287,9 +347,24 @@ fn main() {
             let fdi = d - (f.exports - f.imports - f.repatriated + f.foreign_income);
             println!(
                 "            {:<9} {:>9} {:>9} {:>9} {:>9} {:>8} {:>9} {:>8} {:>9} {:>8} {:>8} {:>8} {:>7} | {}/{} {} | t in {:?} out {:?}",
-                c.name, d, f.wages, f.sales, f.exports, f.imports, f.dividends, f.equity, f.public,
-                f.repatriated - f.foreign_income, fdi, f.private_investment, f.storage,
-                f.wanted_tools, f.bought_tools, f.unmet_food, f.imported, f.exported
+                c.name,
+                d,
+                f.wages,
+                f.sales,
+                f.exports,
+                f.imports,
+                f.dividends,
+                f.equity,
+                f.public,
+                f.repatriated - f.foreign_income,
+                fdi,
+                f.private_investment,
+                f.storage,
+                f.wanted_tools,
+                f.bought_tools,
+                f.unmet_food,
+                f.imported,
+                f.exported
             );
         }
         // Why plants stand idle: bottleneck counts by industry in two countries.
@@ -315,7 +390,10 @@ fn main() {
                 *t += s;
             }
         }
-        println!("  world stocks {stocks:?} · world demand bids {:?} supply offers {:?}", w.market.demand, w.market.supply);
+        println!(
+            "  world stocks {stocks:?} · world demand bids {:?} supply offers {:?}",
+            w.market.demand, w.market.supply
+        );
         for n in w.news.iter().rev().take(3) {
             println!("  news day {}: {}", n.day, n.text);
         }

@@ -243,6 +243,11 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         .unwrap();
     let route = sim.world.local_freight.as_ref().unwrap().links()[link].clone();
     let (tools, steel) = (route.a, route.b);
+    // Plants run against open orders: Congo's households keep asking for more
+    // tools than its warehouses hold, so the tool works runs whenever it has steel.
+    let want = |sim: &mut Simulation| {
+        sim.world.countries[actor.0 as usize].demand[Good::Tools.index()] = 20_000;
+    };
     let money = sim.world.total_money();
     let initial = sim.world.total_goods();
     sim.command(Command::Build {
@@ -272,7 +277,10 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         build: Build::Industry(Industry::SteelWorks),
     })
     .unwrap();
-    sim.advance(8);
+    for _ in 0..8 {
+        want(&mut sim);
+        sim.step();
+    }
     assert_eq!(
         sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
         0
@@ -289,14 +297,19 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     let mut restored =
         Simulation::new(persistence::decode(&persistence::encode(&sim.world).unwrap()).unwrap());
     for day in 1..=route.travel_days {
+        want(&mut sim);
+        want(&mut restored);
         sim.step();
         restored.step();
         assert_eq!(sim.world, restored.world);
         assert_eq!(
             sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
-            u32::from(day == route.travel_days)
+            u32::from(day == route.travel_days),
+            "day {day}: {:?}",
+            sim.world.provinces[tools.0 as usize].status[Industry::ToolWorks.index()]
         );
     }
+    want(&mut sim);
     sim.step();
     assert_eq!(
         sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
@@ -310,7 +323,10 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     .unwrap();
     sim.dispatch_local(actor, steel, tools, Good::Steel, 10)
         .unwrap();
-    sim.advance(route.travel_days);
+    for _ in 0..route.travel_days {
+        want(&mut sim);
+        sim.step();
+    }
     // One level runs as many batches as Congo's institutions sustain (fewer than the
     // prototype's four at tier 0).
     let capacity = sim.world.countries[actor.0 as usize]
