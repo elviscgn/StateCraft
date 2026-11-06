@@ -83,6 +83,13 @@ pub struct Navigation {
     pub good: Option<Good>,
     pub activity: bool,
     pub summary_hidden: bool,
+    /// Rankings › Graphs: `0` real GDP, `1` per person, `2` nominal, `3` population.
+    pub chart_metric: u8,
+    /// Chosen chart lines ([`crate::play::SERIES_WORLD`], continents, countries);
+    /// `None` until the player first changes the default selection.
+    pub chart_series: Option<Vec<u16>>,
+    /// Rankings › GDP order: `0` total real GDP, `1` per person.
+    pub gdp_sort: u8,
 }
 impl Navigation {
     pub fn page(&self) -> Option<Page> {
@@ -107,6 +114,8 @@ impl Navigation {
             self.screen = Some(screen);
             self.tab = tab;
         }
+        // A management panel and the build catalogue never cover each other.
+        self.catalogue = None;
         self.peek = false;
     }
     pub fn rail_screen(&self) -> Option<Screen> {
@@ -155,5 +164,14 @@ mod tests {
         assert_eq!(nav.rail_screen(), Some(Screen::Economy));
         nav.close();
         assert!(nav.history.is_empty());
+    }
+    #[test]
+    fn opening_a_panel_closes_the_build_catalogue() {
+        let mut nav = Navigation {
+            catalogue: Some(0),
+            ..default()
+        };
+        nav.open(Screen::Economy);
+        assert_eq!(nav.catalogue, None);
     }
 }

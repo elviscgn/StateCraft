@@ -71,7 +71,7 @@ includes warehouses and transit exactly once. Existing local production, househo
 consumption and construction all use this authority. Enterprise/household/treasury
 accounts remain national aggregates with real counterparties; there is no provincial
 sale or freight fee. Starter endowments, the ore deposit and power budgets are
-explicit scenario inputs, not tick income. Power is a fixed local MWh/day budget;
+explicit scenario inputs, not tick income. Power is a fixed local capacity in MW;
 there is no fuelled generator or physical electric grid in this slice.
 
 Links are authored direct corridors between the neighbouring prototype provinces.

@@ -281,7 +281,7 @@ fn dot(parent: &mut ChildSpawnerCommands, color: Color) {
         BackgroundColor(color),
     ));
 }
-fn control(
+pub(crate) fn control(
     parent: &mut ChildSpawnerCommands,
     title: &str,
     action: Action,
@@ -1295,7 +1295,10 @@ pub fn refresh(
             set_display(&mut node, nav.activity);
         }
         if catalogue {
-            set_display(&mut node, game.detail && nav.catalogue.is_some());
+            set_display(
+                &mut node,
+                game.detail && nav.catalogue.is_some() && (nav.screen.is_none() || nav.peek),
+            );
         }
     }
     for mut node in &mut flags {
@@ -1355,6 +1358,14 @@ pub fn people(n: u64) -> String {
         1_000_000_000.. => short(n as f64 / 1e9, "B"),
         1_000_000.. => short(n as f64 / 1e6, "M"),
         _ => number(n as i64),
+    }
+}
+/// Generating capacity: each running batch draws its recipe's megawatts.
+pub fn power(mw: u32) -> String {
+    if mw >= 1_000 {
+        format!("{:.1} GW", f64::from(mw) / 1_000.)
+    } else {
+        format!("{mw} MW")
     }
 }
 pub fn number(n: i64) -> String {
@@ -1418,6 +1429,11 @@ pub fn button_colors(
                 nav.catalogue == Some(tab) && (nav.screen.is_none() || nav.peek)
             }
             Action::Tab(tab) => nav.tab == tab,
+            Action::ChartMetric(m) => nav.chart_metric == m,
+            Action::GdpSort(s) => nav.gdp_sort == s,
+            Action::ChartSeries(code) => {
+                crate::play::chosen_series(&nav, &game.sim.world).contains(&code)
+            }
             Action::Scene(local) => game.detail == local,
             Action::Speed(speed) => !clock.paused && clock.speed == speed,
             Action::MapMode(mode) => style.mode == mode,
@@ -1677,10 +1693,16 @@ fn province_rows(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             });
     }
 }
-fn today(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Game) {
+fn today(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    icons: &Icons,
+    game: &Game,
+    briefing: &mut crate::play::Briefing,
+) {
     let c = &w.countries[game.inspected_country().0 as usize];
     if c.id == w.player() {
-        crate::play::adviser(parent, w, icons);
+        crate::play::adviser(parent, w, icons, briefing);
     }
     let provinces: Vec<_> = w.provinces.iter().filter(|p| p.owner == c.id).collect();
     let installed: usize = provinces
@@ -1741,7 +1763,7 @@ fn today(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
                     .map(|p| p.energy_used)
                     .sum::<u32>()
                     .to_string(),
-                "MWh",
+                "MW",
                 INK,
             );
         });
@@ -2330,7 +2352,7 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 ledger(
                     right,
                     "Energy",
-                    format!("{} / {} MWh", p.energy_used, p.energy),
+                    format!("{} / {}", power(p.energy_used), power(p.energy)),
                     INK,
                 );
                 ledger(
@@ -2989,7 +3011,14 @@ fn tabs(screen: Screen) -> &'static [&'static str] {
         Screen::Military => &["Forces"],
         Screen::Technology => &["Capabilities"],
         Screen::Skills => &["Country upgrades"],
-        Screen::Rankings => &["Treasury", "Resources", "Exports", "Population", "GDP"],
+        Screen::Rankings => &[
+            "Treasury",
+            "Resources",
+            "Exports",
+            "Population",
+            "GDP",
+            "Graphs",
+        ],
     }
 }
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -2999,6 +3028,9 @@ pub fn workspace(
     nav: Res<Navigation>,
     icons: Res<Icons>,
     fonts: Res<MapFonts>,
+    mut images: Option<ResMut<Assets<Image>>>,
+    mut chart: Local<Option<Handle<Image>>>,
+    mut briefing: Local<crate::play::Briefing>,
     roots: Query<(
         Entity,
         Has<Workspace>,
@@ -3014,6 +3046,7 @@ pub fn workspace(
             Option<u8>,
             (u16, bool),
             bool,
+            (u8, Option<Vec<u16>>, u8),
         )>,
     >,
 ) {
@@ -3023,6 +3056,7 @@ pub fn workspace(
         nav.catalogue,
         (game.selected.0, game.province_picked),
         nav.activity,
+        (nav.chart_metric, nav.chart_series.clone(), nav.gdp_sort),
     );
     if last.as_ref() == Some(&key) {
         return;
@@ -3038,7 +3072,7 @@ pub fn workspace(
                     if let Some(screen) = nav.screen {
                         match screen {
                             Screen::Economy | Screen::Trade | Screen::Companies => match nav.tab {
-                                0 => today(parent, w, &icons, &game),
+                                0 => today(parent, w, &icons, &game, &mut briefing),
                                 1 => production(parent, w, &icons, &game),
                                 2 => markets(parent, w, &nav, &icons, &game),
                                 3 => trade(parent, w, &icons, &game),
@@ -3055,7 +3089,17 @@ pub fn workspace(
                             }
                             Screen::Military => crate::play::military(parent, w, &game.sim),
                             Screen::Rankings if nav.tab == 4 => {
-                                crate::play::output_rankings(parent, w)
+                                crate::play::output_rankings(parent, w, &nav, &icons)
+                            }
+                            Screen::Rankings if nav.tab == 5 => {
+                                if let Some(images) = images.as_deref_mut() {
+                                    let handle = chart
+                                        .get_or_insert_with(|| {
+                                            images.add(crate::play::blank_chart())
+                                        })
+                                        .clone();
+                                    crate::play::graphs(parent, w, &nav, images, &handle)
+                                }
                             }
                             Screen::Rankings => rankings(parent, w, nav.tab, &icons, &game),
                         }
@@ -3915,11 +3959,11 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             parent,
             &p.name,
             Some(format!(
-                "{} workers used / {} available · {} / {} MWh",
+                "{} workers used / {} available · {} / {}",
                 p.workers_used,
                 w.workers(p.id),
-                p.energy_used,
-                p.energy
+                power(p.energy_used),
+                power(p.energy)
             )),
         );
         button(
@@ -3972,7 +4016,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             label(
                 parent,
                 format!(
-                    "{} ×{}: {} batches · {} · {} workers + {} MWh/batch",
+                    "{} ×{}: {} batches · {} · {} workers + {} MW a batch",
                     r.name, p.industries[i], p.last_batches[i], p.status[i], r.workers, r.energy
                 ),
                 13.,
@@ -4312,15 +4356,34 @@ mod rankings_panel {
             assert!(text.contains("(you)"));
             assert!(!text.contains("GDP /"), "tab {tab} shows a GDP figure");
         }
+        // Tab 4 ranks GDP from goods production, measured from recorded months.
+        {
+            let mut game = app.world_mut().resource_mut::<Game>();
+            game.sim.advance(60);
+            game.revision += 1;
+        }
         app.world_mut()
             .resource_mut::<Navigation>()
             .open_tab(Screen::Rankings, 4);
         app.update();
-        // Tab 4 ranks GDP from goods production, measured from recorded months.
         let text = texts(&mut app);
-        assert!(text.contains("GDP"), "{text}");
+        assert!(text.contains("Per 1M people"), "{text}");
+        assert!(text.contains("Developed") || text.contains("Developing"));
         for c in &world.countries {
             assert!(text.contains(&c.name), "GDP tab is missing {}", c.name);
+        }
+        // Tab 5 offers every nation and continent as a chart line.
+        app.init_resource::<Assets<Image>>();
+        app.world_mut()
+            .resource_mut::<Navigation>()
+            .open_tab(Screen::Rankings, 5);
+        app.update();
+        let text = texts(&mut app);
+        for name in ["World", "Africa", "Europe", "Oceania"] {
+            assert!(text.contains(name), "graphs miss {name}");
+        }
+        for c in &world.countries {
+            assert!(text.contains(&c.name), "graphs miss {}", c.name);
         }
     }
 }
