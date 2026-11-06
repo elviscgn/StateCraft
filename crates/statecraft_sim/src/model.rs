@@ -157,9 +157,12 @@ pub enum Build {
     /// Classrooms: seats that let funded teachers train more pupils at once.
     /// A school without paid teachers trains nobody (see [`crate::Society`]).
     School,
+    /// Lecture halls and laboratories for advanced and technical training.
+    /// They teach only as far as the workforce already supplies skilled staff.
+    University,
 }
 impl Build {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Industry(Industry::Farm),
         Self::Industry(Industry::Mine),
         Self::Industry(Industry::FoodWorks),
@@ -167,18 +170,21 @@ impl Build {
         Self::Industry(Industry::ToolWorks),
         Self::Grid,
         Self::School,
+        Self::University,
     ];
     pub fn name(self) -> &'static str {
         match self {
             Self::Industry(i) => i.recipe().name,
             Self::Grid => "Local grid (+24 MWh)",
             Self::School => "Schools",
+            Self::University => "University",
         }
     }
     pub fn materials(self) -> Inventory {
         match self {
             Self::Industry(Industry::Farm) => [0, 0, 0, 0, 2],
             Self::School => [0, 0, 0, 4, 1],
+            Self::University => [0, 0, 0, 6, 3],
             _ => [0, 0, 0, 6, 2],
         }
     }
@@ -333,6 +339,10 @@ pub struct Province {
     /// residents of school age. Older saves load with none.
     #[serde(default)]
     pub schools: u16,
+    /// Installed university levels; each enrols
+    /// [`crate::society::UNIVERSITY_SEATS`] residents of student age.
+    #[serde(default)]
+    pub universities: u16,
     pub status: [Bottleneck; INDUSTRY_COUNT],
     pub last_batches: [u32; INDUSTRY_COUNT],
     pub energy_used: u32,
@@ -633,6 +643,16 @@ impl World {
                 (450, p.grid_level)
             }
             Build::School => (600, p.schools),
+            Build::University => {
+                let s = &self.countries[p.owner.0 as usize].society;
+                if s.active && s.skills < crate::society::UNIVERSITY_SKILLS {
+                    return Err(format!(
+                        "Universities need {}% national skills to staff",
+                        crate::society::UNIVERSITY_SKILLS / 10_000
+                    ));
+                }
+                (1_800, p.universities)
+            }
         };
         if level >= MAX_LEVEL {
             return Err("Maximum installed capacity reached (10 units)".into());

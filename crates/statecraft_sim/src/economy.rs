@@ -259,6 +259,12 @@ impl Simulation {
                         }
                         p.schools -= 1;
                     }
+                    Build::University => {
+                        if p.universities == 0 {
+                            return Err("No university to close".into());
+                        }
+                        p.universities -= 1;
+                    }
                 }
             }
             Command::Build {
@@ -534,6 +540,7 @@ impl Simulation {
                     p.grid_level += 1;
                 }
                 Build::School => p.schools += 1,
+                Build::University => p.universities += 1,
             }
             p.construction = None;
         }
@@ -1629,6 +1636,7 @@ impl Simulation {
         // School-age residents in classrooms: seats, capped by each province's
         // own school-age population (a fifth of residents).
         let mut seated = vec![0_u32; self.world.countries.len()];
+        let mut enrolled = vec![0_u32; self.world.countries.len()];
         for (p, local) in self
             .world
             .provinces
@@ -1637,6 +1645,9 @@ impl Simulation {
         {
             seated[p.owner.0 as usize] += (u32::from(p.schools) * crate::society::SCHOOL_SEATS)
                 .min(crate::society::school_age(*local));
+            enrolled[p.owner.0 as usize] += (u32::from(p.universities)
+                * crate::society::UNIVERSITY_SEATS)
+                .min(crate::society::student_age(*local));
         }
         for p in &self.world.provinces {
             let c = &self.world.countries[p.owner.0 as usize];
@@ -1648,22 +1659,28 @@ impl Simulation {
                     );
             }
         }
-        for (((c, residents), industrial), seated) in self
+        for ((((c, residents), industrial), seated), enrolled) in self
             .world
             .countries
             .iter_mut()
             .zip(&self.scratch.population)
             .zip(industrial)
             .zip(seated)
+            .zip(enrolled)
         {
             // A transparent sixty-day disbursement budget recirculates tax receipts.
             // Part pays for education, healthcare and governance (public-sector pay);
             // the rest is household transfers. All of it reaches households: services
             // build skills, health and institutions, not manufactured GDP or money.
             let disbursement = c.treasury / Money::from(c.policy.spending_days.max(1));
-            let services =
-                c.society
-                    .fund_with(disbursement, *residents, c.wage, industrial, seated);
+            let services = c.society.fund_with(
+                disbursement,
+                *residents,
+                c.wage,
+                industrial,
+                seated,
+                enrolled,
+            );
             c.treasury -= disbursement;
             c.household_cash += disbursement;
             c.report.public_services = services.spent;
@@ -1696,7 +1713,7 @@ impl Simulation {
                         Build::Grid => 0,
                         // The planner funds teachers through the budget; it does
                         // not yet weigh classrooms against industry.
-                        Build::School => 0,
+                        Build::School | Build::University => 0,
                         Build::Industry(i) => {
                             let r = i.recipe();
                             let g = r.output.index();

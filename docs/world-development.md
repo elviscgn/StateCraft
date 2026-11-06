@@ -138,6 +138,17 @@ Each stock is in parts per million and starts from the country's development tie
   slower than an honest state with the same schools. Abstractions and limits:
   schools have no upkeep beyond teachers, AI planners do not build them yet, and a
   very populous province cannot seat all its pupils within 10 levels.
+- **Universities (buildable).** `Build::University` costs 1,800 Crowns per level
+  (same level and wage scaling) plus 6 t steel and 3 t tools, and can be built only
+  at 40% national skills or more, because lecturers come from an educated
+  workforce. Each level enrols 5 student-age residents (about 50,000 students on
+  Earth), capped by the province's student-age population (a twentieth of its
+  residents). The share enrolled adds to the same pace term as school seats, but
+  weighted by national skills, so lecture halls help a skilled country more. The
+  bonus from schools and universities together can at most triple the pace.
+  Universities pay their lecturers from the education budget: they add no budget,
+  staff or funded level of their own, and without an education share they train
+  nobody.
 - **Experience.** Every ten workers in steel and tool works count as one trainer.
   Industrialising builds skills on the job as well as in school.
 - **Retention.** Skills fade four times slower than they are built (twenty years),

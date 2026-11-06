@@ -154,6 +154,7 @@ pub fn small_world() -> World {
                     energy,
                     grid_level: 0,
                     schools: 0,
+                    universities: 0,
                     industries,
                     construction: None,
                     status: [Bottleneck::Idle; INDUSTRY_COUNT],
