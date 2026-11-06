@@ -95,6 +95,20 @@ pub(crate) fn establish(w: &mut World) {
                 .max_by_key(|p| (w.reserve(p.id, resource), std::cmp::Reverse(p.id.0)))
                 .map(|p| p.id);
             if let Some(id) = site {
+                let p = &w.provinces[id.0 as usize];
+                let labour = w.countries[ci].labour();
+                let jobs: u32 = Industry::ALL
+                    .into_iter()
+                    .filter(|i| *i != Industry::Mine)
+                    .map(|i| {
+                        u32::from(p.industries[i.index()])
+                            * 4
+                            * crate::society::workers_per_batch(i.recipe().workers, labour)
+                    })
+                    .sum();
+                let free = w.workers(id).saturating_sub(jobs);
+                let room = free
+                    / (4 * crate::society::workers_per_batch(industry.recipe().workers, labour));
                 let p = &mut w.provinces[id.0 as usize];
                 let batches =
                     crate::society::batches_for(1, w.countries[ci].society.capacity_permille())
@@ -102,7 +116,8 @@ pub(crate) fn establish(w: &mut World) {
                 let extra = daily
                     .div_ceil(industry.recipe().output_amount * batches)
                     .min(u32::from(MAX_LEVEL));
-                p.industries[industry.index()] = p.industries[industry.index()].max(extra as u16);
+                let target = extra.min(u32::from(p.industries[industry.index()]) + room);
+                p.industries[industry.index()] = p.industries[industry.index()].max(target as u16);
             }
         }
     }

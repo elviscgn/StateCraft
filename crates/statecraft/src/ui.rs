@@ -2477,10 +2477,9 @@ impl ProvinceValue {
                 .to_string(),
             Self::Workers => p.workers_used.to_string(),
             Self::Energy => format!(
-                "{} used / {} available / {} installed",
+                "{} / {}",
                 power(p.energy_used),
-                power(if w.day == 0 { p.energy } else { p.power_output }),
-                power(p.energy)
+                power(if w.day == 0 { p.energy } else { p.power_output })
             ),
             Self::Iron => statecraft_sim::calibration::tonnes((i64::from(p.iron_deposit)) as u64),
             Self::Industry(i) => format!("{} · {}", p.industries[i.index()], p.status[i.index()]),
@@ -3587,6 +3586,8 @@ pub fn workspace(
                                 ],
                                 Some(1) => vec![
                                     crate::construction::Tool::Facility(Build::Port),
+                                    crate::construction::Tool::Facility(Build::IndustrialPark),
+                                    crate::construction::Tool::Facility(Build::RoadAccess),
                                     crate::construction::Tool::Route(
                                         crate::construction::RouteKind::Road,
                                     ),
@@ -3626,6 +3627,16 @@ pub fn workspace(
                                             })
                                             .collect();
                                         let needs = format!("Uses {}", needs.join(", "));
+                                        let needs = match build {
+                                            Build::PowerPlant(kind) => match kind.fuel() {
+                                                Some(fuel) => format!("{needs} · burns {} daily; fuel shortages reduce output", fuel.name().to_lowercase()),
+                                                None => format!("{needs} · no fuel required"),
+                                            },
+                                            Build::Port => format!("{needs} · {} of daily sea trade capacity per lane", statecraft_sim::calibration::tonnes(u64::from(statecraft_sim::PORT_STEP))),
+                                            Build::IndustrialPark => format!("{needs} · attracts funded private plants; needs road access and power"),
+                                            Build::RoadAccess => format!("{needs} · services industrial park sites"),
+                                            _ => needs,
+                                        };
                                         match w.build_quote(w.player(), game.selected, build) {
                                             Ok(cost) => (
                                                 format!(

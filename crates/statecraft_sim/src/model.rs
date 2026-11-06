@@ -35,14 +35,16 @@ pub enum Build {
     University,
     /// Quays, cranes and warehouses: sea lanes carry trade only between ports.
     Port,
+    IndustrialPark,
+    RoadAccess,
 }
 /// Sea trade one port level handles a day, in kilotonnes (25,000 t).
 pub const PORT_STEP: u32 = 25;
 impl Build {
     /// Every industry in catalogue order, then the local grid, schools and
     /// universities.
-    pub const ALL: [Self; INDUSTRY_COUNT + 8] = {
-        let mut out = [Self::Grid; INDUSTRY_COUNT + 8];
+    pub const ALL: [Self; INDUSTRY_COUNT + 10] = {
+        let mut out = [Self::Grid; INDUSTRY_COUNT + 10];
         let mut i = 0;
         while i < INDUSTRY_COUNT {
             out[i] = Self::Industry(Industry::ALL[i]);
@@ -55,6 +57,8 @@ impl Build {
         out[INDUSTRY_COUNT + 5] = Self::PowerPlant(crate::PowerKind::Gas);
         out[INDUSTRY_COUNT + 6] = Self::PowerPlant(crate::PowerKind::Solar);
         out[INDUSTRY_COUNT + 7] = Self::PowerPlant(crate::PowerKind::Wind);
+        out[INDUSTRY_COUNT + 8] = Self::IndustrialPark;
+        out[INDUSTRY_COUNT + 9] = Self::RoadAccess;
         out
     };
     pub fn name(self) -> &'static str {
@@ -65,6 +69,8 @@ impl Build {
             Self::School => "Schools",
             Self::University => "University",
             Self::Port => "Port",
+            Self::IndustrialPark => "Industrial park (8 private plant levels)",
+            Self::RoadAccess => "Road access",
         }
     }
     /// [`Self::materials`] on a map: the prototype fixtures keep their original
@@ -82,6 +88,15 @@ impl Build {
     pub fn materials(self, level: u16) -> Inventory {
         match self {
             Self::Industry(i) => crate::goods::materials(i, level),
+            Self::IndustrialPark => PerGood::with(&[
+                (Good::Concrete, 6),
+                (Good::Steel, 4),
+                (Good::Tools, 2),
+                (Good::ElectricalCables, 2),
+            ]),
+            Self::RoadAccess => {
+                PerGood::with(&[(Good::Concrete, 4), (Good::Lumber, 2), (Good::Tools, 2)])
+            }
             Self::PowerPlant(kind) => PerGood::with(&[
                 (Good::Steel, 4),
                 (Good::ElectricalCables, 2),
@@ -339,6 +354,11 @@ pub struct Province {
     /// Older saves load with none, and with every lane treated as overland.
     #[serde(default)]
     pub ports: u16,
+    #[serde(default)]
+    pub industrial_parks: u16,
+    /// Site access, separate from inter-province corridor capacity.
+    #[serde(default)]
+    pub road_access: u16,
     /// On the sea: only coastal provinces can build ports.
     #[serde(default)]
     pub coastal: bool,
@@ -484,6 +504,8 @@ impl Province {
             Build::School => self.schools,
             Build::University => self.universities,
             Build::Port => self.ports,
+            Build::IndustrialPark => self.industrial_parks,
+            Build::RoadAccess => self.road_access,
         }
     }
 }
@@ -790,6 +812,21 @@ impl World {
                 (450, p.grid_level)
             }
             Build::School => (600, p.schools),
+            Build::RoadAccess => {
+                if p.road_access > 0 {
+                    return Err("Road access is already installed".into());
+                }
+                (300, p.road_access)
+            }
+            Build::IndustrialPark => {
+                if p.road_access == 0 {
+                    return Err("Industrial parks need road access".into());
+                }
+                if p.energy == 0 || (self.day > 0 && p.power_output == 0) {
+                    return Err("Industrial parks need available grid power".into());
+                }
+                (900, p.industrial_parks)
+            }
             Build::Port => {
                 if !p.coastal {
                     return Err("Ports can be built only on the coast".into());

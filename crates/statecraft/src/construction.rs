@@ -198,7 +198,7 @@ pub struct Construction {
     pub moving: Option<u64>,
     pub reason: String,
     pub revision: u64,
-    signature: Vec<(statecraft_sim::PerGood<u16>, u16, Option<Build>, u8)>,
+    signature: Vec<(statecraft_sim::PerGood<u16>, [u32; 10], Option<Build>, u8)>,
     owner: Option<CountryId>,
     scene_revision: u64,
 }
@@ -415,7 +415,18 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
         .map(|p| {
             (
                 p.industries,
-                p.grid_level,
+                [
+                    u32::from(p.grid_level),
+                    u32::from(p.schools),
+                    u32::from(p.universities),
+                    u32::from(p.ports),
+                    u32::from(p.industrial_parks),
+                    u32::from(p.road_access),
+                    p.generation[0],
+                    p.generation[1],
+                    p.generation[2],
+                    p.generation[3],
+                ],
                 p.construction.as_ref().map(|c| c.build),
                 p.construction.as_ref().map_or(0, |c| c.days_left),
             )
@@ -448,6 +459,8 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
             Build::School,
             Build::University,
             Build::Port,
+            Build::IndustrialPark,
+            Build::RoadAccess,
             Build::PowerPlant(statecraft_sim::PowerKind::Coal),
             Build::PowerPlant(statecraft_sim::PowerKind::Gas),
             Build::PowerPlant(statecraft_sim::PowerKind::Solar),
@@ -455,11 +468,14 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
         ]) {
             let target = match build {
                 Build::Industry(i) => usize::from(p.industries[i.index()]),
-                Build::Grid => usize::from(p.grid_level),
+                Build::Grid => usize::from(p.grid_level)
+                    .saturating_sub((p.generation.iter().sum::<u32>() / 24) as usize),
                 Build::PowerPlant(k) => (p.generation[k.index()] / 24) as usize,
                 Build::School => usize::from(p.schools),
                 Build::University => usize::from(p.universities),
                 Build::Port => usize::from(p.ports),
+                Build::IndustrialPark => usize::from(p.industrial_parks),
+                Build::RoadAccess => usize::from(p.road_access),
             };
             let mut existing = state
                 .layout

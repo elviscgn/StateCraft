@@ -158,6 +158,8 @@ pub fn validate(world: &World) -> Result<(), String> {
                 .any(|n| u32::from(*n) >= crate::power::FUEL_MW_DAYS)
             || p.power_output > p.energy
             || p.grid_level > MAX_LEVEL
+            || p.industrial_parks > MAX_LEVEL
+            || p.road_access > 1
             || p.ports > MAX_LEVEL
             || (p.ports > 0 && !p.coastal)
             || p.schools > MAX_LEVEL
@@ -197,10 +199,13 @@ pub fn validate(world: &World) -> Result<(), String> {
                 Build::School => p.schools,
                 Build::University => p.universities,
                 Build::Port => p.ports,
+                Build::IndustrialPark => p.industrial_parks,
+                Build::RoadAccess => p.road_access,
                 Build::Industry(i) => p.industries[i.index()],
             };
             if !(1..=5).contains(&job.days_left)
                 || level >= MAX_LEVEL
+                || (job.build == Build::RoadAccess && p.road_access > 0)
                 || (job.build == Build::Port && !p.coastal)
                 || (matches!(job.build, Build::Grid | Build::PowerPlant(_)) && p.energy > 9_976)
                 || (job.build == Build::Industry(Industry::Farm) && !p.fertile)

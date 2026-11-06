@@ -63,6 +63,8 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
                         Build::School => (600, p.schools),
                         Build::University => (1_800, p.universities),
                         Build::Port => (1_200, p.ports),
+                        Build::IndustrialPark => (900, p.industrial_parks),
+                        Build::RoadAccess => (300, p.road_access),
                     };
                     Ok((base * (1 + i64::from(level)) * i64::from(c.wage) + 999) / 1_000)
                 } else {
@@ -77,7 +79,9 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
                 | Build::PowerPlant(_)
                 | Build::School
                 | Build::University
-                | Build::Port => 0,
+                | Build::Port
+                | Build::IndustrialPark
+                | Build::RoadAccess => 0,
                 Build::Industry(i) => {
                     let r = i.recipe();
                     let margin = enterprise::batch_margin(w, i, z);

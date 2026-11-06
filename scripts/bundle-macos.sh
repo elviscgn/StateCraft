@@ -7,7 +7,7 @@ if [ "$(uname -s)" != Darwin ]; then
 fi
 profile=release
 case "${1:-}" in
-    --debug) profile=debug; cargo build --locked -p statecraft ;;
+    --debug) profile=debug; cargo build --locked -j 2 -p statecraft ;;
     "") cargo build --locked --release -p statecraft ;;
     *) echo "Usage: $0 [--debug]" >&2; exit 2 ;;
 esac

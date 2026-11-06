@@ -118,6 +118,21 @@ fn main() {
                 (c.household_cash + c.industry_cash + c.treasury) / 1000,
                 trade[ci] / 1000,
             );
+            if std::env::var_os("POWER").is_some() {
+                let (available, installed) = w
+                    .provinces
+                    .iter()
+                    .filter(|p| p.owner == c.id)
+                    .fold((0_u32, 0_u32), |(a, b), p| {
+                        (a + p.power_output, b + p.energy)
+                    });
+                let stock = w.country_stock(c.id);
+                println!(
+                    "      {name} power {available}/{installed} MW · coal {} · gas {}",
+                    calibration::tonnes(stock[Good::Coal]),
+                    calibration::tonnes(stock[Good::NaturalGas])
+                );
+            }
         }
         if std::env::var("PLANTS").is_ok() {
             let c = w.countries.iter().find(|c| c.name == "Laurentia").unwrap();
