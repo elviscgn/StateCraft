@@ -190,18 +190,19 @@ pub fn earth_world() -> World {
     // Richer states tax more of their economies (about 15% of spending in the
     // poorest to 35% in the richest), which funds their public services.
     for c in &mut w.countries {
-        let tier = crate::development::profile(&c.name).map_or(2, |p| p.tier());
+        let tier = crate::development::profile(&c.name).map_or(0, |p| p.tier());
         c.policy.tax = Society::tax_for_tier(tier);
     }
     crate::development::establish(&mut w);
     // Productivity starts from each country's development tier, then follows funding.
     for c in &mut w.countries {
-        let tier = crate::development::profile(&c.name).map_or(2, |p| p.tier());
+        let tier = crate::development::profile(&c.name).map_or(0, |p| p.tier());
         c.society = Society::for_tier(tier);
-        // Pay starts at what workers produce, so unit labour costs start equal.
-        c.wage = c
-            .society
-            .labour_permille()
+        // Pay starts at four-fifths of what workers produce, about the real
+        // labour share of output and where the labour market settles, so unit
+        // labour costs start equal and wages do not fall a fifth in the first
+        // months.
+        c.wage = (c.society.labour_permille() * 4 / 5)
             .clamp(crate::economy::WAGE_RANGE.0, crate::economy::WAGE_RANGE.1);
     }
     // Standing forces follow the authored military posture; neighbours with a lane

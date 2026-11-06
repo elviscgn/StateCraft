@@ -9,7 +9,8 @@
 #![allow(clippy::collapsible_if)] // diagnostic sections are toggled independently
 use statecraft_sim::*;
 
-const WATCH: [&str; 6] = [
+const WATCH: [&str; 7] = [
+    "Zanzibar",
     "Laurentia",
     "Rhenmark",
     "Eastasia",
@@ -420,6 +421,15 @@ fn main() {
             Good::Clothing.base_price(),
             Good::Tools.base_price()
         );
+        let dev = rankings::development(w);
+        for n in WATCH {
+            let c = w.countries.iter().find(|c| c.name == n).unwrap();
+            print!(
+                "{n}={} ",
+                dev.get(c.id.0 as usize).map_or("-", |d| d.income.name())
+            );
+        }
+        println!();
         let p = &w.market.prices;
         println!(
             "      prices bread {} wheat {} flour {} steel {} tools {} cars {} · wars {}",

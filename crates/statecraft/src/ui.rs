@@ -3472,6 +3472,19 @@ pub fn workspace(
                     let mut industries: Vec<(bool, Industry)> = Industry::ALL
                         .into_iter()
                         .filter(|i| i.output().category() == category)
+                        // Leave out works this province can never host: mines
+                        // without a deposit and farms without farmland. What it
+                        // could build later (skills, materials, money) still shows.
+                        .filter(|i| {
+                            let p = &w.provinces[game.selected.0 as usize];
+                            match i.source() {
+                                statecraft_sim::goods::Source::Land => p.fertile,
+                                statecraft_sim::goods::Source::Deposit(kind) => {
+                                    w.reserve(game.selected, kind) > 0
+                                }
+                                _ => true,
+                            }
+                        })
                         .map(|i| {
                             (
                                 w.build_quote(w.player(), game.selected, Build::Industry(i))
