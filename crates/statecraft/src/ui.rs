@@ -3306,6 +3306,8 @@ pub fn workspace(
                         .spawn(Node {
                             width: percent(100),
                             column_gap: px(12),
+                            row_gap: px(12),
+                            flex_wrap: FlexWrap::Wrap,
                             ..default()
                         })
                         .with_children(|cards| {
@@ -3331,6 +3333,10 @@ pub fn workspace(
                                     .map(|(_, i)| {
                                         crate::construction::Tool::Facility(Build::Industry(*i))
                                     })
+                                    .chain([
+                                        crate::construction::Tool::Facility(Build::School),
+                                        crate::construction::Tool::Facility(Build::University),
+                                    ])
                                     .collect(),
                             };
                             let unit = &w.countries[w.player().0 as usize].currency;
@@ -3338,10 +3344,7 @@ pub fn workspace(
                                 let (detail, note, ok) = match tool {
                                     crate::construction::Tool::Facility(build) => {
                                         let p = &w.provinces[game.selected.0 as usize];
-                                        let level = match build {
-                                            Build::Industry(i) => p.industries[i.index()],
-                                            Build::Grid => p.grid_level,
-                                        };
+                                        let level = p.level_of(build);
                                         let needs: Vec<String> = build
                                             .materials_on(w.map, level)
                                             .iter()
@@ -3362,7 +3365,13 @@ pub fn workspace(
                                                     number(cost),
                                                     statecraft_sim::BUILD_DAYS
                                                 ),
-                                                needs,
+                                                if build == Build::University {
+                                                    format!("{needs} · needs skilled lecturers")
+                                                } else if build == Build::School {
+                                                    format!("{needs} · teachers come from the education budget")
+                                                } else {
+                                                    needs
+                                                },
                                                 true,
                                             ),
                                             Err(e) => (e, needs, false),
@@ -3384,7 +3393,7 @@ pub fn workspace(
                                         Style::Button,
                                         Node {
                                             flex_grow: 1.,
-                                            flex_basis: px(0),
+                                            flex_basis: px(200),
                                             height: px(100),
                                             padding: UiRect::all(px(12)),
                                             flex_direction: FlexDirection::Column,
@@ -4160,10 +4169,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 let quote = w.build_quote(w.player(), p.id, build);
                 let text = match quote {
                     Ok(cost) => {
-                        let level = match build {
-                            Build::Industry(i) => p.industries[i.index()],
-                            Build::Grid => p.grid_level,
-                        };
+                        let level = p.level_of(build);
                         let materials: Vec<String> = build
                             .materials_on(w.map, level)
                             .iter()

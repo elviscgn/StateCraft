@@ -387,3 +387,41 @@ checkpoints, screenshots/gallery, reproduction scripts, check logs and a review
 brief for another agent. It excludes build caches, the executable bundle, Git
 history and unrelated `.DS_Store` data. Each delivered file has a SHA256 entry;
 ZIP integrity is checked after writing. No performance claims are inferred.
+
+
+## Schools/catalogue merge recovery (6 November 2026)
+
+Recovered the interrupted merge of the schools branch into `claude/rankings-graphs`.
+Schools and universities retain paid construction, provincial materials and seat
+counts, while education retains national skill multipliers. Updated the construction
+regression to consume the actual catalogue materials and compare exact save/load
+continuation while a school is under construction. Classroom tests cover funded
+progress, no education funding, convergence and university staffing requirements.
+
+Earth household basic tool demand is now one unit per 2,000 residents per day,
+rounded up. The small prototype retains its original basket, stock targets and
+short recipes; its freight/construction experiments continue to test those rules.
+The recipe catalogue is compiled into an immutable indexed table.
+
+A three-second macOS `sample` of the one-year passive Earth campaign identified
+repeated linear warehouse searches inside `replenish_provinces` as the dominant
+sampled stack. `World::province_stock` now uses the existing direct warehouse
+lookup, retaining its fallback for sparse/reordered fixtures. One-year checkpoints
+before and after this lookup substitution compared byte-for-byte equal with `cmp`.
+This establishes unchanged output for that campaign, not a general performance
+bound. Sampling and short native checks establish no minimum FPS, power, thermal
+or long-session guarantee.
+
+Native checks use isolated directories under `/tmp/statecraft-takeover-*`.
+The command smoke reported `STATECRAFT_SMOKE_OK` at day 5; a rendered Ground
+capture and the rankings graph at day 365 were visually inspected. The latter
+reported `STATECRAFT_STILL_OK`. Existing user saves and the running user session
+were not modified. Logs, captures and diagnostic checkpoints are temporary local
+artifacts, not packaged regression fixtures.
+
+Final verification: `cargo fmt --all --check`,
+`cargo test --workspace --locked` (**157 passed, 2 ignored**), and
+`cargo clippy --workspace --all-targets --locked -- -D warnings` all passed.
+`./scripts/bundle-macos.sh --debug` rebuilt and signed the arm64 bundle. The final
+`--smoke --save-dir /tmp/statecraft-takeover-smoke-verified` run passed at day 5,
+checksum `d1bdd71d8b5f5fec`.

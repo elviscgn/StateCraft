@@ -260,6 +260,18 @@ impl Simulation {
                         p.grid_level -= 1;
                         p.energy -= 24;
                     }
+                    Build::School => {
+                        if p.schools == 0 {
+                            return Err("No schools to close".into());
+                        }
+                        p.schools -= 1;
+                    }
+                    Build::University => {
+                        if p.universities == 0 {
+                            return Err("No university to close".into());
+                        }
+                        p.universities -= 1;
+                    }
                 }
             }
             Command::Build {
@@ -272,12 +284,7 @@ impl Simulation {
                 c.treasury -= price;
                 // Aggregate domestic contractors are included in the enterprise account.
                 c.industry_cash += price;
-                let level = match build {
-                    Build::Industry(i) => {
-                        self.world.provinces[province.0 as usize].industries[i.index()]
-                    }
-                    Build::Grid => self.world.provinces[province.0 as usize].grid_level,
-                };
+                let level = self.world.provinces[province.0 as usize].level_of(build);
                 for (g, material) in build
                     .materials_on(self.world.map, level)
                     .into_iter()
@@ -545,6 +552,8 @@ impl Simulation {
                     p.energy += 24;
                     p.grid_level += 1;
                 }
+                Build::School => p.schools += 1,
+                Build::University => p.universities += 1,
             }
             p.construction = None;
         }
@@ -1012,7 +1021,7 @@ impl Simulation {
         for c in &self.world.countries {
             let ci = c.id.0 as usize;
             let pop = self.scratch.population[ci];
-            let mut t = crate::households::basic_needs(pop);
+            let mut t = crate::households::basic_needs_on(pop, self.world.map);
             for v in t.iter_mut() {
                 *v *= 4;
             }
@@ -1757,6 +1766,22 @@ impl Simulation {
     fn fiscal_budget(&mut self) {
         // Workers in steel and tool works today: on-the-job training.
         let mut industrial = vec![0_u32; self.world.countries.len()];
+        // School-age residents in classrooms: seats, capped by each province's
+        // own school-age population (a fifth of residents).
+        let mut seated = vec![0_u32; self.world.countries.len()];
+        let mut enrolled = vec![0_u32; self.world.countries.len()];
+        for (p, local) in self
+            .world
+            .provinces
+            .iter()
+            .zip(&self.scratch.local_population)
+        {
+            seated[p.owner.0 as usize] += (u32::from(p.schools) * crate::society::SCHOOL_SEATS)
+                .min(crate::society::school_age(*local));
+            enrolled[p.owner.0 as usize] += (u32::from(p.universities)
+                * crate::society::UNIVERSITY_SEATS)
+                .min(crate::society::student_age(*local));
+        }
         for p in &self.world.provinces {
             let c = &self.world.countries[p.owner.0 as usize];
             for i in [Industry::SteelWorks, Industry::ToolWorks] {
@@ -1767,12 +1792,14 @@ impl Simulation {
                     );
             }
         }
-        for ((c, residents), industrial) in self
+        for ((((c, residents), industrial), seated), enrolled) in self
             .world
             .countries
             .iter_mut()
             .zip(&self.scratch.population)
             .zip(industrial)
+            .zip(seated)
+            .zip(enrolled)
         {
             // A transparent sixty-day disbursement budget recirculates tax receipts.
             // Part pays for education, healthcare and governance (public-sector pay);
@@ -1789,6 +1816,8 @@ impl Simulation {
                 *residents,
                 c.wage,
                 industrial,
+                seated,
+                enrolled,
                 teaching,
                 clean,
             );
@@ -1823,6 +1852,9 @@ impl Simulation {
                     let score = match build {
                         Build::Grid if p.status.contains(&Bottleneck::Power) => 10_000 / cost,
                         Build::Grid => 0,
+                        // The planner funds teachers through the budget; it does
+                        // not yet weigh classrooms against industry.
+                        Build::School | Build::University => 0,
                         Build::Industry(i) => {
                             let r = i.recipe_on(self.world.map);
                             let g = r.output.index();

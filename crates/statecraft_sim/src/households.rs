@@ -44,7 +44,7 @@ pub const BASKET: [(Good, u32); 4] = [
 ];
 
 /// Necessities per day: food, a garment per 400 residents, LPG per 600 and a
-/// tool per 500.
+/// tool per 2,000.
 pub fn basic_needs(residents: u32) -> Inventory {
     let mut need = Inventory::default();
     let mut food = 0;
@@ -57,7 +57,16 @@ pub fn basic_needs(residents: u32) -> Inventory {
     need[Good::Bread] += total.saturating_sub(food);
     need[Good::Clothing] = residents.div_ceil(400);
     need[Good::Lpg] = residents.div_ceil(600);
-    need[Good::Tools] = residents.div_ceil(500);
+    need[Good::Tools] = residents.div_ceil(2_000);
+    need
+}
+
+/// Prototype fixtures retain the original tool basket alongside their short recipes.
+pub(crate) fn basic_needs_on(residents: u32, map: MapKind) -> Inventory {
+    let mut need = basic_needs(residents);
+    if map == MapKind::Prototype {
+        need[Good::Tools] = residents.div_ceil(500);
+    }
     need
 }
 
@@ -76,6 +85,7 @@ pub fn needs(
 ) -> Vec<(Good, u32)> {
     let mut need = basic_needs(residents);
     if !discretionary {
+        // Preserve the small prototype's original basket.
         let food = residents.div_ceil(100);
         return vec![(Good::Bread, food), (Good::Tools, residents.div_ceil(500))];
     }
