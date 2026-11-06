@@ -1,5 +1,40 @@
 # Verification record
 
+## Ports, generation and industrial parks — 6 November 2026
+
+- Ports, power choices and industrial parks were committed separately on `main`.
+  A separate storage change disables development debug information and incremental
+  caches; the bundle script uses two build jobs and replaces executables by rename.
+- Final required checks passed: `cargo fmt --all --check`,
+  `cargo test --workspace --locked -j 2` (**183 passed, zero failed, four ignored**),
+  and `cargo clippy --workspace --all-targets --locked -j 2 -- -D warnings`.
+  Regressions cover sea/land access, paid port and generator construction, fuel
+  shortages, renewable output, saved fuel remainders, intermediate fuel costs,
+  serviced park preference, capacity, payments and exact save continuation.
+- Final `econ-probe` runs completed in order at 30, 360 and 1,800 days (the example's
+  one/five model years). Every month validates the checkpoint and reconciles each
+  good including transit, production, inputs, consumption, construction and spoilage;
+  total money remains constant. No twenty-year run of these new rules was performed.
+  At day 1,800 available/installed power was 10,540/10,560 MW in Laurentia,
+  5,744/5,744 MW in Rhenmark and 67,740/71,744 MW in Eastasia. Passive Zanzibar,
+  which never builds its port, runs out of gas and falls to 10/32 MW: new fuel
+  shortages are physical, not patched with free imports.
+- `./scripts/bundle-macos.sh --debug` built and signed the final native bundle.
+  The packaged mechanics build passed an isolated native `--smoke`; after the
+  final GDP-reporting correction, the final executable also completed an isolated
+  native capture. Logistics and Energy catalogue screenshots were inspected for
+  readable controls, material requirements, port availability and generation choices.
+  A fresh persistent campaign was opened in `saves/ports-power-parks-20261106`.
+- Measured with `du -sh`: main `target` **2.7 GB**, packaged application **188 MB**
+  (previously measured 58 GB and 681 MB respectively). These are artifact sizes,
+  not estimates of other worktrees or system caches. Short native captures do not
+  establish sustained FPS, temperature, energy use or long-session performance.
+
+Local logs and inspected images are in
+`artifacts/local/ports-power-parks-2026-11-06/` (ignored generated artifacts).
+See [architecture](architecture.md#ports) for model limits and
+[build storage](build-storage.md) for the debugger/rebuild tradeoff.
+
 ## Retained UI and twenty-year campaign — 6 November 2026
 
 Read the [full performance and economy report](performance-2026-11-06.md) for
