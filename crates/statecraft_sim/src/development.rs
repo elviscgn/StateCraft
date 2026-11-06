@@ -44,6 +44,13 @@ impl Profile {
             _ => 4,
         }
     }
+    /// Permille of the working-age population employed in farming, mining and
+    /// industry, by tier: roughly the agriculture-plus-industry employment share
+    /// from low-income (~75%) to the richest economies (~22%). The rest work in
+    /// services. Rounded calibration figures, not a statistic of any country.
+    pub fn goods_share_permille(&self) -> u32 {
+        [750, 550, 450, 300, 220][usize::from(self.tier())]
+    }
     pub fn has(&self, tags: &[&str]) -> bool {
         self.strengths.iter().any(|s| tags.contains(&s.as_str()))
     }
@@ -77,6 +84,12 @@ pub fn profiles() -> &'static [Profile] {
         .countries
     })
 }
+/// [`Profile::goods_share_permille`] for a country, or all of the labour force
+/// where no profile exists (the prototype fixtures).
+pub fn goods_share(name: &str) -> u32 {
+    profile(name).map_or(1_000, Profile::goods_share_permille)
+}
+
 pub fn profile(name: &str) -> Option<&'static Profile> {
     profiles().iter().find(|p| p.name == name)
 }
@@ -390,7 +403,12 @@ pub(crate) fn establish(w: &mut World) {
     for s in &w.settlements {
         residents[s.province.0 as usize] += s.population;
     }
-    let mut spare: Vec<u32> = residents.iter().map(|r| r / 2).collect();
+    // Starting industry is sized to the goods-producing share of the labour force.
+    let mut spare: Vec<u32> = residents
+        .iter()
+        .zip(&w.provinces)
+        .map(|(r, p)| r / 2 * goods_share(&w.countries[p.owner.0 as usize].name) / 1_000)
+        .collect();
     let fertile: Vec<bool> = w.provinces.iter().map(|p| p.fertile).collect();
     let mut present = vec![Vec::new(); w.provinces.len()];
     for d in &w.deposits {
