@@ -52,10 +52,15 @@ pub const NEGLECT_ROUNDS: u8 = 3;
 /// Days between maintenance rounds; each installed level then uses its upkeep
 /// good ([`crate::goods::maintenance`]).
 pub const MAINTENANCE_DAYS: u64 = 120;
+/// Days of household goods spending retailers hold cash for.
+const RETAIL_DAYS: Money = 5;
+
 #[derive(Default)]
 pub(crate) struct Scratch {
     /// Enterprise cash each country's firms keep for wages and food imports.
     pub(crate) capital_target: Vec<Money>,
+    /// Today's household budget for services, set when goods are bought.
+    pub(crate) service_budget: Vec<Money>,
     /// Of that, five days of wages. Firms never spend it abroad.
     pub(crate) payroll: Vec<Money>,
     /// Domestic payroll credit (Earth): how far firms may overdraw to pay wages.
@@ -427,6 +432,7 @@ impl Simulation {
         self.dividends();
         self.army_upkeep();
         self.fiscal_budget();
+        self.household_income();
         crate::history::tally(&mut self.world);
         let open = self.world.local_freight.is_none() || self.world.provincial_campaign();
         // Campaign rules run on Earth; prototype worlds keep their original economy.
@@ -486,6 +492,8 @@ impl Simulation {
         self.scratch.local_output.fill(PerGood::splat(0));
         self.scratch.population.resize(count, 0);
         self.scratch.population.fill(0);
+        self.scratch.service_budget.resize(count, 0);
+        self.scratch.service_budget.fill(0);
         self.scratch.routes.resize(count * count, None);
         self.scratch.routes.fill(None);
         for (index, route) in self.world.routes.iter().enumerate() {
@@ -889,10 +897,23 @@ impl Simulation {
                 PerGood::with(&crate::households::needs(population, 0, 0, &prices, earth));
             // Only unmet necessities fall back to bread, not luxury meal plans.
             let mut short = 0;
+            let budget = if earth {
+                let total = crate::households::spending(c.income, c.household_cash);
+                let basket: Money = Good::ALL
+                    .iter()
+                    .map(|g| Money::from(basic[*g]) * prices[*g])
+                    .sum();
+                let spare = (total - basket).max(0);
+                let goods = spare * Money::from(crate::development::goods_share(&c.name)) / 1_000;
+                self.scratch.service_budget[index] = spare - goods;
+                goods
+            } else {
+                0
+            };
             for (good, need) in crate::households::planned_needs(
                 population,
                 c.household_cash,
-                c.report.wages,
+                budget,
                 &prices,
                 earth,
                 &mut c.purchase_plans,
@@ -947,10 +968,24 @@ impl Simulation {
             let basic: Inventory =
                 PerGood::with(&crate::households::needs(population, 0, 0, &prices, earth));
             let mut short = 0;
+            let budget = if earth {
+                let total = crate::households::spending(country.income, country.household_cash);
+                let basket: Money = Good::ALL
+                    .iter()
+                    .map(|g| Money::from(basic[*g]) * prices[*g])
+                    .sum();
+                let spare = (total - basket).max(0);
+                let goods =
+                    spare * Money::from(crate::development::goods_share(&country.name)) / 1_000;
+                self.scratch.service_budget[index] = spare - goods;
+                goods
+            } else {
+                0
+            };
             for (good, need) in crate::households::planned_needs(
                 population,
                 country.household_cash,
-                country.report.wages,
+                budget,
                 &prices,
                 earth,
                 &mut country.purchase_plans,
@@ -1784,6 +1819,30 @@ impl Simulation {
         }
     }
 
+    /// Households' usual income: a thirty-day average of what reached them today
+    /// (wages, service pay, dividends, public pay and transfers, soldiers' pay).
+    fn household_income(&mut self) {
+        if self.world.map != MapKind::Earth {
+            return;
+        }
+        for c in &mut self.world.countries {
+            let r = &c.report;
+            let today = r.wages
+                + r.service_wages
+                + r.dividends
+                + r.public_transfers
+                + r.public_services
+                + r.military;
+            // The first observed day seeds the average rather than averaging
+            // up from nothing.
+            if c.income == 0 {
+                c.income = today;
+            } else {
+                c.income += (today - c.income) / 30;
+            }
+        }
+    }
+
     fn dividends(&mut self) {
         let earth = self.world.map == MapKind::Earth;
         for (ci, c) in self.world.countries.iter_mut().enumerate() {
@@ -1797,12 +1856,13 @@ impl Simulation {
             // Owners receive realised operating profits. Retaining profits forever
             // without an investment model would drain all household purchasing power.
             let mut dividend = profit.max(0).min(c.industry_cash.max(0));
-            // Cash beyond three times the working reserve that firms neither need
-            // nor can invest profitably goes back to their owners, a thirtieth a
-            // day, instead of sitting idle while households cannot buy.
+            // Weekly investment spends cash above twice the working reserve on
+            // the best projects. What it leaves there found no profitable use, so
+            // it goes back to owners, a fifteenth a day, instead of sitting idle
+            // while households cannot buy. The reserve itself is never paid out.
             if earth {
                 let reserve = self.scratch.capital_target.get(ci).copied().unwrap_or(0);
-                dividend += ((c.industry_cash - dividend) - reserve * 3).max(0) / 30;
+                dividend += ((c.industry_cash - dividend) - reserve * 2).max(0) / 15;
             }
             c.industry_cash -= dividend;
             c.household_cash += dividend;
@@ -1876,6 +1936,14 @@ impl Simulation {
                     })
                     .sum::<Money>()
                     .min(c.household_cash)
+                    // Retailers finance a few days of sales, not every purchase
+                    // households are still saving up for.
+                    .min(
+                        c.income.max(0)
+                            * RETAIL_DAYS
+                            * Money::from(crate::development::goods_share(&c.name))
+                            / 1_000,
+                    )
             } else {
                 0
             };

@@ -27,6 +27,7 @@ pub fn small_world() -> World {
         army: Army::default(),
         wage: 1_000,
         month: Default::default(),
+        income: 0,
         demand: PerGood::splat(0),
         purchase_plans: PerGood::splat(0),
         public_project: None,

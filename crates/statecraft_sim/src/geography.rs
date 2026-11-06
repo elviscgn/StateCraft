@@ -125,6 +125,7 @@ pub fn earth_world() -> World {
             army: Army::default(),
             wage: 1_000,
             month: Default::default(),
+            income: 0,
             demand: PerGood::splat(0),
             purchase_plans: PerGood::splat(0),
             public_project: None,
@@ -185,6 +186,12 @@ pub fn earth_world() -> World {
             p.iron_deposit = iron.iter().map(|d| d.quantity).sum::<u64>() as u32;
             p.industries[Industry::Mine.index()] = 1;
         }
+    }
+    // Richer states tax more of their economies (about 15% of spending in the
+    // poorest to 35% in the richest), which funds their public services.
+    for c in &mut w.countries {
+        let tier = crate::development::profile(&c.name).map_or(2, |p| p.tier());
+        c.policy.tax = Society::tax_for_tier(tier);
     }
     crate::development::establish(&mut w);
     // Productivity starts from each country's development tier, then follows funding.

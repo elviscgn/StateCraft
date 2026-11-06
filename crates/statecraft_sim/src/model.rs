@@ -237,6 +237,10 @@ pub struct Country {
     /// Production and exports accumulated since the last monthly snapshot.
     #[serde(default)]
     pub month: crate::history::Tally,
+    /// Households' usual daily income (a thirty-day average), which sets their
+    /// spending on Earth. A record, not a money account.
+    #[serde(default)]
+    pub income: Money,
     /// Household purchases wanted on the last day (need plus discretionary
     /// spending). Retailers stock what customers asked for, so this sets the
     /// consumer part of warehouse targets and import orders.
