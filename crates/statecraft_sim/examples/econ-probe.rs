@@ -6,6 +6,7 @@
 //! labour productivity, health and skills, where money sits (households, firms,
 //! treasury, as days of national income), employment and service jobs, plus
 //! world food and steel prices. Diagnostic only: it issues no commands.
+#![allow(clippy::collapsible_if)] // diagnostic sections are toggled independently
 use statecraft_sim::*;
 
 const WATCH: [&str; 6] = [
