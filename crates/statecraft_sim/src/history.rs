@@ -71,6 +71,11 @@ pub(crate) fn tally(w: &mut World) {
         month.real_value_added -= real;
     }
     for c in &mut w.countries {
+        for (index, fuel) in [Good::Coal, Good::NaturalGas].into_iter().enumerate() {
+            let used = Money::from(c.report.power_fuel[index]);
+            c.month.value_added -= used * prices[fuel];
+            c.month.real_value_added -= used * fuel.base_price();
+        }
         for g in 0..GOOD_COUNT {
             c.month.produced[g] += u64::from(c.report.produced[g]);
             c.month.exported[g] += u64::from(c.report.exported[g]);

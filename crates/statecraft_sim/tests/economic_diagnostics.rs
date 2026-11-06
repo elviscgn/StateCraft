@@ -254,6 +254,9 @@ fn real_gdp_counts_value_added_once_at_base_prices() {
                     batches * (Money::from(r.output_amount) * r.output.base_price() - inputs);
             }
         }
+        for (index, fuel) in [Good::Coal, Good::NaturalGas].into_iter().enumerate() {
+            expected -= Money::from(c.report.power_fuel[index]) * fuel.base_price();
+        }
         // Plus the day's services at constant prices: their work at the base
         // wage, scaled by labour productivity. Productivity moves slightly after
         // services run (public services update health), so the service part is

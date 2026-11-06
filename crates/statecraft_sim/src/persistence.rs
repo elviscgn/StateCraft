@@ -71,6 +71,12 @@ pub fn validate(world: &World) -> Result<(), String> {
     let valid_point = |p: &[i32; 2]| p.iter().all(|v| (-100_000..=100_000).contains(v));
     let valid_money = |value| (0..=1_000_000_000_000_i64).contains(&value);
     for (index, c) in world.countries.iter().enumerate() {
+        if c.report.power_fuel.iter().any(|q| {
+            u64::from(*q)
+                > world.provinces.len() as u64 * (10_000 / crate::power::FUEL_MW_DAYS as u64 + 1)
+        }) {
+            return fail("daily grid fuel report");
+        }
         if c.id.0 as usize != index
             || !valid_name(&c.name)
             || !valid_name(&c.currency)

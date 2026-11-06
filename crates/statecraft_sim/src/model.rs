@@ -201,6 +201,9 @@ impl fmt::Display for Bottleneck {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CountryReport {
+    /// Whole fuel units burned for grid generation today: coal, natural gas.
+    #[serde(default)]
+    pub power_fuel: [u32; 2],
     pub produced: Inventory,
     pub household_consumed: Inventory,
     pub unmet_food: u32,

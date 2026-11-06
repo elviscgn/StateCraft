@@ -350,6 +350,10 @@ fuel before industrial production and loses unavailable output. One integer
 kilotonne of coal or gas supplies 240 MW-days: an authored conversion, not a measured
 heat rate. Unspent MW-days persist, so small plants do not round up fuel consumption
 every day. Burned fuel enters the existing recipe-input conservation ledger.
+Grid fuel is also deducted from nominal and real goods value added at the same
+closing/base prices as other intermediate inputs. The report does not assign an
+invented sale price or GDP contribution to electricity itself.
+
 Power output is staged before industrial recipes, so today's extraction cannot
 fuel today's generation. Grid topology and the existing energy allocation remain.
 
