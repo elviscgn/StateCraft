@@ -408,6 +408,8 @@ impl Simulation {
         if self.world.map == MapKind::Earth {
             self.inventory_costs();
         }
+        // After every goods purchase and import has settled today's household cash.
+        self.services();
         self.company_profits();
         self.dividends();
         self.army_upkeep();
@@ -1541,6 +1543,7 @@ impl Simulation {
     /// created: wages only change what firms pay.
     fn labour_market(&mut self) {
         let n = self.world.countries.len();
+        let earth = self.world.map == MapKind::Earth;
         let prices = self.world.market.prices;
         let mut cash = vec![0_u32; n];
         let mut short = vec![0_u32; n];
@@ -1574,7 +1577,14 @@ impl Simulation {
             sorted[sorted.len() / 2]
         };
         for (ci, c) in self.world.countries.iter_mut().enumerate() {
-            let employed = u64::from(c.report.workers) * 10 / workforce[ci].max(1);
+            // Goods and service jobs against the whole labour force on Earth.
+            let employed = if earth {
+                let all = u64::from(self.scratch.population.get(ci).copied().unwrap_or(0) / 2);
+                (u64::from(c.report.workers) + u64::from(c.report.service_workers)) * 10
+                    / all.max(1)
+            } else {
+                u64::from(c.report.workers) * 10 / workforce[ci].max(1)
+            };
             let money = c.treasury + c.industry_cash + c.household_cash;
             let opening = c.month.opening_money;
             // The month's external balance: money changes only through
@@ -1760,7 +1770,8 @@ impl Simulation {
                 - c.report.wages
                 - c.report.tax
                 - c.report.tariffs
-                - c.report.storage_costs;
+                - c.report.storage_costs
+                + (c.report.service_sales - c.report.service_wages);
             // Owners receive realised operating profits. Retaining profits forever
             // without an investment model would drain all household purchasing power.
             let mut dividend = profit.max(0).min(c.industry_cash.max(0));

@@ -190,6 +190,14 @@ pub struct CountryReport {
     /// Warehouse pay for stock held above twice the working buffer.
     #[serde(default)]
     pub storage_costs: Money,
+    /// Households' service purchases today, the wages they paid and the service
+    /// workers employed (see [`crate::services`]).
+    #[serde(default)]
+    pub service_sales: Money,
+    #[serde(default)]
+    pub service_wages: Money,
+    #[serde(default)]
+    pub service_workers: u32,
     /// What households wanted to buy today (need plus discretionary spending),
     /// whether or not the goods were in their warehouses.
     #[serde(default)]
