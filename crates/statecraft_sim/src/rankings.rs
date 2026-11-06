@@ -118,3 +118,91 @@ pub fn places(list: &[Standing], measure: Measure) -> Vec<usize> {
     }
     out
 }
+
+/// Income group by real GDP per person, World Bank style. The World Bank fixes
+/// thresholds in dollars; here each is the same multiple of the world average it
+/// was in FY2025 (low ≤ 1,145, lower-middle ≤ 4,515, upper-middle ≤ 14,005 against a
+/// world GNI of about 13,100 per person), so groups stay meaningful as output grows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Income {
+    Low,
+    LowerMiddle,
+    UpperMiddle,
+    High,
+}
+impl Income {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Low => "Low income",
+            Self::LowerMiddle => "Lower-middle income",
+            Self::UpperMiddle => "Upper-middle income",
+            Self::High => "High income",
+        }
+    }
+}
+/// Threshold per-mille of the world average for lower-middle, upper-middle and high.
+pub const INCOME_PERMILLE: [i128; 3] = [87, 345, 1_069];
+/// Steel and tool works must add this share of goods value to count as industrialised.
+pub const INDUSTRIAL_PERMILLE: i64 = 250;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Development {
+    pub country: CountryId,
+    /// Real GDP over the last twelve recorded months per million people.
+    pub per_million: Money,
+    pub income: Income,
+    /// Steel and tool works' share of real goods value added, in per-mille.
+    pub heavy_permille: i64,
+    pub industrialised: bool,
+}
+impl Development {
+    /// High income and industrialised is developed; everything else is developing,
+    /// and low-income countries are the least developed.
+    pub const fn status(&self) -> &'static str {
+        match (self.income, self.industrialised) {
+            (Income::High, true) => "Developed",
+            (Income::Low, _) => "Least developed",
+            (_, true) => "Industrialising",
+            _ => "Developing",
+        }
+    }
+}
+
+/// Every country's income group and industrial standing, in country order. Empty
+/// until the first month is recorded.
+pub fn development(w: &World) -> Vec<Development> {
+    if w.history.is_empty() {
+        return vec![];
+    }
+    let n = w.countries.len();
+    let real: Vec<Money> = (0..n)
+        .map(|i| crate::history::yearly_real_gdp(w, CountryId(i as u16)))
+        .collect();
+    let people: Vec<u64> = (0..n).map(|i| w.people(CountryId(i as u16))).collect();
+    let world = i128::from(real.iter().sum::<Money>().max(0)) * 1_000_000
+        / i128::from(people.iter().sum::<u64>().max(1));
+    (0..n)
+        .map(|i| {
+            let id = CountryId(i as u16);
+            let per = i128::from(real[i].max(0)) * 1_000_000 / i128::from(people[i].max(1));
+            let income = match per * 1_000 / world.max(1) {
+                x if x >= INCOME_PERMILLE[2] => Income::High,
+                x if x >= INCOME_PERMILLE[1] => Income::UpperMiddle,
+                x if x >= INCOME_PERMILLE[0] => Income::LowerMiddle,
+                _ => Income::Low,
+            };
+            let heavy = if real[i] > 0 {
+                crate::history::yearly_heavy_industry(w, id) * 1_000 / real[i]
+            } else {
+                0
+            };
+            Development {
+                country: id,
+                per_million: per as Money,
+                income,
+                heavy_permille: heavy,
+                industrialised: heavy >= INDUSTRIAL_PERMILLE,
+            }
+        })
+        .collect()
+}

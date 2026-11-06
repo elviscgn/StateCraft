@@ -128,7 +128,9 @@ impl Options {
                             "skills",
                             "rankings",
                             "rankings-resources",
-                            "rankings-untracked"
+                            "rankings-untracked",
+                            "rankings-gdp",
+                            "rankings-graphs"
                         ]
                         .contains(&screen.as_str()),
                         "unknown capture screen"
@@ -384,6 +386,12 @@ pub struct Telemetry {
 pub enum Action {
     Panel(crate::navigation::Screen),
     Tab(u8),
+    /// Rankings › Graphs metric.
+    ChartMetric(u8),
+    /// Add or remove one chart line.
+    ChartSeries(u16),
+    /// Rankings › GDP order.
+    GdpSort(u8),
     Market(statecraft_sim::Good),
     Scene(bool),
     DismissCountry,
@@ -584,6 +592,18 @@ pub fn apply_intents(
         match action {
             Action::Panel(screen) => navigation.open(screen),
             Action::Tab(tab) => navigation.tab = tab,
+            Action::ChartMetric(m) => navigation.chart_metric = m,
+            Action::GdpSort(s) => navigation.gdp_sort = s,
+            Action::ChartSeries(code) => {
+                let chosen = navigation
+                    .chart_series
+                    .get_or_insert_with(|| crate::play::default_series(&game.sim.world));
+                if let Some(i) = chosen.iter().position(|c| *c == code) {
+                    chosen.remove(i);
+                } else {
+                    chosen.push(code);
+                }
+            }
             Action::Market(good) => {
                 navigation.open_tab(crate::navigation::Screen::Economy, 2);
                 navigation.good = Some(good);

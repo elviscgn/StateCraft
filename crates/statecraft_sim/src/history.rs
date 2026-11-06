@@ -44,6 +44,9 @@ pub struct Snapshot {
     pub value_added: Vec<Money>,
     #[serde(default)]
     pub real_value_added: Vec<Money>,
+    /// People in owned settlements when the month closed. Empty in older saves.
+    #[serde(default)]
+    pub population: Vec<u64>,
 }
 
 #[allow(clippy::needless_range_loop)] // four arrays share the good index
@@ -87,6 +90,9 @@ pub(crate) fn snapshot(w: &mut World) {
             .countries
             .iter()
             .map(|c| c.month.real_value_added)
+            .collect(),
+        population: (0..w.countries.len())
+            .map(|i| w.people(CountryId(i as u16)))
             .collect(),
     };
     for c in &mut w.countries {
@@ -137,4 +143,77 @@ pub fn yearly_real_gdp(w: &World, c: CountryId) -> Money {
         )
     });
     if count == 0 { 0 } else { sum * 12 / count }
+}
+
+/// One month of a chart series: twelve-month rolling annual rates (fewer months
+/// early on, annualised) for a group of countries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Point {
+    pub day: u64,
+    pub real: Money,
+    pub nominal: Money,
+    /// People when the month closed; zero when the save predates the record.
+    pub people: u64,
+}
+
+/// Rolling annual GDP for the summed members, one point per recorded month.
+pub fn series(w: &World, members: &[CountryId]) -> Vec<Point> {
+    let sum = |v: &Vec<Money>| -> Money {
+        members
+            .iter()
+            .map(|c| v.get(c.0 as usize).copied().unwrap_or(0))
+            .sum()
+    };
+    let monthly: Vec<(Money, Money)> = w
+        .history
+        .iter()
+        .map(|m| (sum(&m.real_value_added), sum(&m.value_added)))
+        .collect();
+    w.history
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let window = &monthly[i.saturating_sub(11)..=i];
+            let n = window.len() as Money;
+            Point {
+                day: m.day,
+                real: window.iter().map(|x| x.0).sum::<Money>() * 12 / n,
+                nominal: window.iter().map(|x| x.1).sum::<Money>() * 12 / n,
+                people: members
+                    .iter()
+                    .map(|c| m.population.get(c.0 as usize).copied().unwrap_or(0))
+                    .sum(),
+            }
+        })
+        .collect()
+}
+
+/// Real value added of steel and tool works over the last twelve recorded months,
+/// recovered from tonnes produced and the fixed recipes (each good has one maker).
+pub fn yearly_heavy_industry(w: &World, c: CountryId) -> Money {
+    let months: Vec<_> = w.history.iter().rev().take(12).collect();
+    if months.is_empty() {
+        return 0;
+    }
+    let mut total = 0;
+    for m in &months {
+        let made = m
+            .produced
+            .get(c.0 as usize)
+            .copied()
+            .unwrap_or([0; GOOD_COUNT]);
+        for i in [Industry::SteelWorks, Industry::ToolWorks] {
+            let r = i.recipe();
+            let tonnes = made[r.output.index()];
+            let batches = Money::from((tonnes / u64::from(r.output_amount)) as u32);
+            let used: Money = r
+                .inputs
+                .iter()
+                .enumerate()
+                .map(|(g, q)| Money::from(*q) * Good::ALL[g].base_price())
+                .sum();
+            total += tonnes as Money * r.output.base_price() - batches * used;
+        }
+    }
+    total * 12 / months.len() as Money
 }

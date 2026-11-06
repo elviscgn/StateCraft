@@ -430,54 +430,605 @@ pub fn intelligence(parent: &mut ChildSpawnerCommands, w: &World, good: Good) {
     }
 }
 
-/// Rankings › GDP: value added from goods production, every nation, ranked by
-/// real GDP (constant base prices) so falling prices do not read as collapse.
-pub fn output_rankings(parent: &mut ChildSpawnerCommands, w: &World) {
+/// Rankings › GDP: real goods GDP, GDP per person and development status for every
+/// nation, ordered by total or per person.
+pub fn output_rankings(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    nav: &crate::navigation::Navigation,
+    icons: &Icons,
+) {
+    use statecraft_sim::rankings;
     let n = w.countries.len();
-    let gdp: Vec<i64> = (0..n)
-        .map(|i| history::yearly_gdp(w, CountryId(i as u16)))
-        .collect();
     let real: Vec<i64> = (0..n)
         .map(|i| history::yearly_real_gdp(w, CountryId(i as u16)))
         .collect();
-    let output: Vec<i64> = (0..n)
-        .map(|i| history::yearly_output(w, CountryId(i as u16)))
+    let nominal: Vec<i64> = (0..n)
+        .map(|i| history::yearly_gdp(w, CountryId(i as u16)))
         .collect();
+    let dev = rankings::development(w);
     section(
         parent,
-        "GDP from goods production · yearly rate",
+        "GDP and development · yearly rate",
         Some(format!("{} recorded months", w.history.len().min(12))),
     );
+    if dev.is_empty() {
+        label(
+            parent,
+            "GDP is measured monthly. The first figures appear after day 30.",
+            14.,
+            INK2,
+        );
+        return;
+    }
     label(
         parent,
-        "Real GDP: output of farms, mines and works less the inputs they used, valued at constant base prices, so it moves only with quantities. Nominal GDP uses the month's world prices. Services, construction and government are not counted, so rich economies are understated. History begins after the first 30 days.",
+        "Real GDP values farm, mine and works output less inputs at constant base prices, so only quantities move it. Per 1M people is real GDP per million residents (GDP per capita × 1,000,000). Services, construction and government are not counted.",
         12.,
         MUTED,
     );
+    let mut counts = [0_usize; 4];
+    for d in &dev {
+        counts[match d.status() {
+            "Developed" => 0,
+            "Industrialising" => 1,
+            "Developing" => 2,
+            _ => 3,
+        }] += 1;
+    }
+    parent
+        .spawn(Node {
+            width: percent(100),
+            column_gap: px(10),
+            flex_wrap: FlexWrap::Wrap,
+            ..default()
+        })
+        .with_children(|r| {
+            for (name, count, color) in [
+                ("Developed", counts[0], POS),
+                ("Industrialising", counts[1], ACCENT),
+                ("Developing", counts[2], INK2),
+                ("Least developed", counts[3], WARM),
+            ] {
+                metric(r, name, count.to_string(), "nations", color);
+            }
+        });
+    label(
+        parent,
+        format!(
+            "Income groups follow the World Bank's method, set relative to the world's average real GDP per person: low below {:.1}%, lower-middle from {:.1}%, upper-middle from {:.1}%, high from {:.1}%. Industrialised: steel and tool works add at least {}% of goods value. Developed = high income and industrialised.",
+            rankings::INCOME_PERMILLE[0] as f64 / 10.,
+            rankings::INCOME_PERMILLE[0] as f64 / 10.,
+            rankings::INCOME_PERMILLE[1] as f64 / 10.,
+            rankings::INCOME_PERMILLE[2] as f64 / 10.,
+            rankings::INDUSTRIAL_PERMILLE / 10,
+        ),
+        12.,
+        MUTED,
+    );
+    parent
+        .spawn(Node {
+            column_gap: px(6),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|r| {
+            label(r, "Order by", 12., MUTED);
+            for (i, name) in ["Real GDP", "Per person"].iter().enumerate() {
+                crate::ui::control(
+                    r,
+                    name,
+                    Action::GdpSort(i as u8),
+                    Val::Auto,
+                    crate::ui::Style::Segment,
+                    None,
+                    None,
+                );
+            }
+        });
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by_key(|i| (std::cmp::Reverse(real[*i]), *i));
-    let people = |i: usize| w.people(CountryId(i as u16)).max(1);
+    if nav.gdp_sort == 1 {
+        order.sort_by_key(|i| (std::cmp::Reverse(dev[*i].per_million), *i));
+    } else {
+        order.sort_by_key(|i| (std::cmp::Reverse(real[*i]), *i));
+    }
+    let header = ["Real GDP", "Per 1M people", "Nominal", "Status"];
+    let widths = [96., 104., 96., 128.];
+    table_row(parent, false, |row| {
+        row.spawn(Node {
+            flex_grow: 1.,
+            ..default()
+        })
+        .with_children(|c| {
+            label(c, "Nation", 12., MUTED);
+        });
+        for (k, (name, width)) in header.iter().zip(widths).enumerate() {
+            cell(row, width, |c| {
+                let active = (k == 0 && nav.gdp_sort == 0) || (k == 1 && nav.gdp_sort == 1);
+                label(c, *name, 12., if active { ACCENT } else { MUTED });
+            });
+        }
+    });
     for (place, i) in order.into_iter().enumerate() {
         let c = &w.countries[i];
+        let d = &dev[i];
         let you = c.id == w.player();
-        ledger(
+        table_row(parent, you, |row| {
+            row.spawn(Node {
+                width: px(24),
+                flex_shrink: 0.,
+                ..default()
+            })
+            .with_children(|p| {
+                bold(
+                    p,
+                    (place + 1).to_string(),
+                    14.,
+                    if place < 3 { ACCENT } else { MUTED },
+                );
+            });
+            flag(row, icons, &c.flag, 26.);
+            row.spawn(Node {
+                flex_grow: 1.,
+                flex_basis: px(0),
+                flex_direction: FlexDirection::Column,
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|name| {
+                bold(
+                    name,
+                    if you {
+                        format!("{} (you)", c.name)
+                    } else {
+                        c.name.clone()
+                    },
+                    14.,
+                    INK,
+                );
+                label(
+                    name,
+                    format!(
+                        "{} · heavy industry {}%",
+                        d.income.name(),
+                        d.heavy_permille.max(0) / 10
+                    ),
+                    12.,
+                    MUTED,
+                );
+            });
+            let strong = |c: &mut ChildSpawnerCommands, text: String, on: bool| {
+                if on {
+                    bold(c, text, 14., INK);
+                } else {
+                    label(c, text, 13., INK2);
+                }
+            };
+            cell(row, widths[0], |c| {
+                strong(c, number(real[i]), nav.gdp_sort == 0)
+            });
+            cell(row, widths[1], |c| {
+                strong(c, number(d.per_million), nav.gdp_sort == 1)
+            });
+            cell(row, widths[2], |c| {
+                label(c, number(nominal[i]), 13., INK2);
+            });
+            cell(row, widths[3], |c| {
+                bold(
+                    c,
+                    d.status(),
+                    13.,
+                    match d.status() {
+                        "Developed" => POS,
+                        "Industrialising" => ACCENT,
+                        "Developing" => INK2,
+                        _ => WARM,
+                    },
+                );
+            });
+        });
+    }
+}
+
+fn table_row(
+    parent: &mut ChildSpawnerCommands,
+    highlight: bool,
+    build: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                min_height: px(if highlight { 50. } else { 30. }),
+                padding: UiRect::axes(px(6), px(6)),
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                border: UiRect::bottom(px(1)),
+                ..default()
+            },
+            BackgroundColor(if highlight { CARD } else { Color::NONE }),
+            BorderColor::all(LINE),
+        ))
+        .with_children(build);
+}
+fn cell(row: &mut ChildSpawnerCommands, width: f32, build: impl FnOnce(&mut ChildSpawnerCommands)) {
+    row.spawn(Node {
+        width: px(width),
+        flex_shrink: 0.,
+        justify_content: JustifyContent::FlexEnd,
+        ..default()
+    })
+    .with_children(build);
+}
+
+/// Chart line code for the whole world; continents follow, countries start at 100.
+pub const SERIES_WORLD: u16 = 0;
+const SERIES_COUNTRY: u16 = 100;
+const CONTINENTS: [&str; 6] = [
+    "Africa",
+    "Asia",
+    "Europe",
+    "North America",
+    "South America",
+    "Oceania",
+];
+const METRICS: [&str; 4] = ["Real GDP", "GDP per 1M people", "Nominal GDP", "Population"];
+const PALETTE: [[u8; 3]; 8] = [
+    [221, 166, 63],
+    [79, 181, 143],
+    [231, 135, 92],
+    [110, 160, 230],
+    [200, 120, 210],
+    [230, 210, 110],
+    [120, 210, 220],
+    [240, 237, 230],
+];
+const CHART: (u32, u32) = (1600, 640);
+/// One chart line: name, colour and (day, value) points.
+type Line = (String, [u8; 3], Vec<(u64, f64)>);
+
+/// The catalog continent of each country; empty off the Earth map.
+fn continent(w: &World, c: CountryId) -> Option<&'static str> {
+    let catalog = statecraft_sim::geography::earth_catalog();
+    (w.map == statecraft_sim::MapKind::Earth && catalog.countries.len() == w.countries.len())
+        .then(|| catalog.countries[c.0 as usize].region.as_str())
+}
+pub fn default_series(w: &World) -> Vec<u16> {
+    let me = w.player();
+    let mut out = vec![SERIES_WORLD];
+    if let Some(i) = continent(w, me).and_then(|r| CONTINENTS.iter().position(|c| *c == r)) {
+        out.push(1 + i as u16);
+    }
+    out.push(SERIES_COUNTRY + me.0);
+    out
+}
+pub fn chosen_series(nav: &crate::navigation::Navigation, w: &World) -> Vec<u16> {
+    nav.chart_series
+        .clone()
+        .unwrap_or_else(|| default_series(w))
+}
+fn members(w: &World, code: u16) -> (String, Vec<CountryId>) {
+    let all = w.countries.iter().map(|c| c.id);
+    match code {
+        SERIES_WORLD => ("World".into(), all.collect()),
+        c if c >= SERIES_COUNTRY => {
+            let id = CountryId(c - SERIES_COUNTRY);
+            (w.countries[id.0 as usize].name.clone(), vec![id])
+        }
+        c => {
+            let name = CONTINENTS[(c - 1) as usize];
+            (
+                name.into(),
+                all.filter(|id| continent(w, *id) == Some(name)).collect(),
+            )
+        }
+    }
+}
+pub fn blank_chart() -> Image {
+    Image::new_fill(
+        bevy::render::render_resource::Extent3d {
+            width: CHART.0,
+            height: CHART.1,
+            depth_or_array_layers: 1,
+        },
+        bevy::render::render_resource::TextureDimension::D2,
+        &[0, 0, 0, 0],
+        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+        bevy::asset::RenderAssetUsages::default(),
+    )
+}
+fn short(v: f64) -> String {
+    match v.abs() {
+        x if x >= 1e9 => format!("{:.1}B", v / 1e9),
+        x if x >= 1e6 => format!("{:.1}M", v / 1e6),
+        x if x >= 1e4 => format!("{:.0}k", v / 1e3),
+        _ => format!("{v:.0}"),
+    }
+}
+
+/// Rankings › Graphs: one line per chosen world, continent or country, drawn into
+/// one reused image from the monthly history.
+pub fn graphs(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    nav: &crate::navigation::Navigation,
+    images: &mut Assets<Image>,
+    handle: &Handle<Image>,
+) {
+    let chosen = chosen_series(nav, w);
+    let metric_index = nav.chart_metric.min(3) as usize;
+    section(
+        parent,
+        METRICS[metric_index],
+        Some(format!("{} recorded months", w.history.len())),
+    );
+    parent
+        .spawn(Node {
+            column_gap: px(6),
+            row_gap: px(6),
+            flex_wrap: FlexWrap::Wrap,
+            ..default()
+        })
+        .with_children(|r| {
+            for (i, name) in METRICS.iter().enumerate() {
+                crate::ui::control(
+                    r,
+                    name,
+                    Action::ChartMetric(i as u8),
+                    Val::Auto,
+                    crate::ui::Style::Segment,
+                    None,
+                    None,
+                );
+            }
+        });
+    // Every line: name, colour and (month day, value).
+    let lines: Vec<Line> = chosen
+        .iter()
+        .enumerate()
+        .map(|(k, code)| {
+            let (name, group) = members(w, *code);
+            let points = history::series(w, &group)
+                .into_iter()
+                .filter_map(|p| {
+                    let v = match metric_index {
+                        0 => p.real as f64,
+                        1 if p.people > 0 => p.real as f64 * 1e6 / p.people as f64,
+                        2 => p.nominal as f64,
+                        3 if p.people > 0 => p.people as f64,
+                        _ => return None,
+                    };
+                    Some((p.day, v))
+                })
+                .collect();
+            (name, PALETTE[k % PALETTE.len()], points)
+        })
+        .collect();
+    let first = w.history.first().map_or(0, |m| m.day);
+    let last = w.history.last().map_or(0, |m| m.day).max(first + 1);
+    let top = lines
+        .iter()
+        .flat_map(|l| l.2.iter().map(|p| p.1))
+        .fold(0_f64, f64::max);
+    let top = nice(top.max(1.));
+    draw(images, handle, &lines, first, last, top);
+    // The chart: image with axis labels laid over it.
+    parent
+        .spawn(Node {
+            width: percent(100),
+            height: px(320),
+            margin: UiRect::top(px(4)),
+            ..default()
+        })
+        .with_children(|frame| {
+            frame.spawn((
+                ImageNode::new(handle.clone()),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(56),
+                    right: px(0),
+                    top: px(0),
+                    bottom: px(22),
+                    ..default()
+                },
+            ));
+            for k in 0..=4 {
+                let v = top * f64::from(4 - k) / 4.;
+                frame
+                    .spawn(Node {
+                        position_type: PositionType::Absolute,
+                        left: px(0),
+                        width: px(50),
+                        top: percent(f64::from(k) * 93.0 / 4.0 - 2.0),
+                        justify_content: JustifyContent::FlexEnd,
+                        ..default()
+                    })
+                    .with_children(|t| {
+                        label(t, short(v), 11., MUTED);
+                    });
+            }
+            let years = (last - first) as f64 / 360.;
+            let step = if years > 12. {
+                5.
+            } else if years > 4. {
+                2.
+            } else {
+                1.
+            };
+            let mut year = (first as f64 / 360.).ceil().max(1.);
+            while year * 360. <= last as f64 {
+                let x = (year * 360. - first as f64) / (last - first) as f64;
+                frame
+                    .spawn(Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent((5. + x * 93.) as f32),
+                        bottom: px(0),
+                        ..default()
+                    })
+                    .with_children(|t| {
+                        label(t, format!("Year {year:.0}"), 11., MUTED);
+                    });
+                year += step;
+            }
+        });
+    if w.history.len() < 2 {
+        label(
             parent,
-            &format!(
-                "{}. {}{}",
-                place + 1,
-                c.name,
-                if you { " (you)" } else { "" }
-            ),
-            format!(
-                "real {} · per million people {} · nominal {} · gross output {}",
-                number(real[i]),
-                number((real[i] as i128 * 1_000_000 / people(i) as i128) as i64),
-                number(gdp[i]),
-                number(output[i])
-            ),
-            if you { ACCENT } else { INK },
+            "Lines appear once two months are recorded (day 60).",
+            13.,
+            INK2,
         );
     }
+    // Legend with the latest value.
+    parent
+        .spawn(Node {
+            width: percent(100),
+            column_gap: px(16),
+            row_gap: px(6),
+            flex_wrap: FlexWrap::Wrap,
+            ..default()
+        })
+        .with_children(|r| {
+            for (name, color, points) in &lines {
+                r.spawn(Node {
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|item| {
+                    item.spawn((
+                        Node {
+                            width: px(14),
+                            height: px(4),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb_u8(color[0], color[1], color[2])),
+                    ));
+                    label(
+                        item,
+                        format!(
+                            "{name} {}",
+                            points.last().map_or("—".into(), |p| short(p.1))
+                        ),
+                        13.,
+                        INK,
+                    );
+                });
+            }
+        });
+    let chips = |parent: &mut ChildSpawnerCommands, title: &str, codes: Vec<(u16, String)>| {
+        label(parent, title, 12., MUTED);
+        parent
+            .spawn(Node {
+                width: percent(100),
+                column_gap: px(6),
+                row_gap: px(6),
+                flex_wrap: FlexWrap::Wrap,
+                ..default()
+            })
+            .with_children(|r| {
+                for (code, name) in codes {
+                    crate::ui::control(
+                        r,
+                        &name,
+                        Action::ChartSeries(code),
+                        Val::Auto,
+                        crate::ui::Style::Segment,
+                        None,
+                        None,
+                    );
+                }
+            });
+    };
+    let mut regions = vec![(SERIES_WORLD, "World".to_string())];
+    if continent(w, w.player()).is_some() {
+        regions.extend(
+            CONTINENTS
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (1 + i as u16, c.to_string())),
+        );
+    }
+    chips(parent, "World and continents (summed)", regions);
+    let mut countries: Vec<(u16, String)> = w
+        .countries
+        .iter()
+        .map(|c| (SERIES_COUNTRY + c.id.0, c.name.clone()))
+        .collect();
+    countries.sort_by(|a, b| a.1.cmp(&b.1));
+    chips(parent, "Countries", countries);
+    label(
+        parent,
+        "Each point is a twelve-month rolling rate. Continents add their members' GDP and people, so per-person lines are population-weighted. Up to eight colours repeat.",
+        12.,
+        MUTED,
+    );
+}
+
+/// Round up to 1, 2 or 5 × a power of ten for tidy gridlines.
+fn nice(v: f64) -> f64 {
+    let p = 10_f64.powf(v.log10().floor());
+    [1., 2., 2.5, 5., 10.]
+        .iter()
+        .map(|m| m * p)
+        .find(|x| *x >= v)
+        .unwrap_or(10. * p)
+}
+
+fn draw(
+    images: &mut Assets<Image>,
+    handle: &Handle<Image>,
+    lines: &[Line],
+    first: u64,
+    last: u64,
+    top: f64,
+) {
+    let Some(mut image) = images.get_mut(handle) else {
+        return;
+    };
+    let (width, height) = (CHART.0 as i32, CHART.1 as i32);
+    let mut px = vec![0_u8; (width * height * 4) as usize];
+    let mut put = |x: i32, y: i32, c: [u8; 3], a: u8| {
+        if x >= 0 && y >= 0 && x < width && y < height {
+            let i = ((y * width + x) * 4) as usize;
+            px[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], a]);
+        }
+    };
+    for k in 0..=4 {
+        let y = (height - 2) * k / 4 + 1;
+        for x in 0..width {
+            put(x, y, [70, 68, 62], 255);
+        }
+    }
+    let to_xy = |day: u64, v: f64| {
+        (
+            ((day - first) as f64 / (last - first) as f64 * f64::from(width - 8) + 4.) as i32,
+            (f64::from(height - 4) * (1. - v / top) + 2.) as i32,
+        )
+    };
+    for (_, color, points) in lines {
+        let mut dot = |x: i32, y: i32| {
+            for dy in -3..=3 {
+                for dx in -3..=3 {
+                    if dx * dx + dy * dy <= 9 {
+                        put(x + dx, y + dy, *color, 255);
+                    }
+                }
+            }
+        };
+        for pair in points.windows(2) {
+            let (a, b) = (to_xy(pair[0].0, pair[0].1), to_xy(pair[1].0, pair[1].1));
+            let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).max(1);
+            for s in 0..=steps {
+                dot(a.0 + (b.0 - a.0) * s / steps, a.1 + (b.1 - a.1) * s / steps);
+            }
+        }
+        if let [only] = points.as_slice() {
+            let (x, y) = to_xy(only.0, only.1);
+            dot(x, y);
+        }
+    }
+    image.data = Some(px);
 }
 
 /// Diplomacy › Relations: one row and a set of actions per foreign country.
@@ -809,7 +1360,7 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
                 label(
                     t,
                     format!(
-                        "Makes {} t {} from {} · {} workers, {} MWh a batch",
+                        "Makes {} t {} from {} · {} workers, {} MW a batch",
                         i.recipe().output_amount,
                         i.recipe().output.name().to_lowercase(),
                         if inputs.is_empty() {
@@ -854,19 +1405,63 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
 }
 
 /// Today: the adviser's reading of the player's economy, from real bottlenecks.
-pub fn adviser(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
+/// How long a tip stays on the briefing after its condition was last seen.
+pub const TIP_DAYS: u64 = 30;
+/// The adviser's memory: each topic keeps its latest wording and the last day it
+/// applied, so a condition that flickers day to day reads as one steady tip.
+#[derive(Default)]
+pub struct Briefing {
+    country: Option<CountryId>,
+    day: u64,
+    topics: std::collections::BTreeMap<&'static str, (String, u64)>,
+}
+impl Briefing {
+    fn update(&mut self, w: &World, today: Vec<(&'static str, String)>) -> Vec<String> {
+        if self.country != Some(w.player()) || w.day < self.day {
+            self.topics.clear();
+            self.country = Some(w.player());
+        }
+        self.day = w.day;
+        for (topic, text) in today {
+            self.topics.insert(topic, (text, w.day));
+        }
+        self.topics.retain(|_, (_, seen)| w.day - *seen <= TIP_DAYS);
+        // Current problems first, then the ones fixed most recently.
+        let mut out: Vec<_> = self.topics.iter().collect();
+        out.sort_by_key(|(topic, (_, seen))| (std::cmp::Reverse(*seen), **topic));
+        out.into_iter()
+            .map(|(_, (text, seen))| {
+                if *seen == w.day {
+                    text.clone()
+                } else {
+                    format!("{text} (last seen {} days ago)", w.day - seen)
+                }
+            })
+            .collect()
+    }
+}
+pub fn adviser(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    icons: &Icons,
+    briefing: &mut Briefing,
+) {
     let me = w.player();
     let c = &w.countries[me.0 as usize];
-    let mut tips: Vec<String> = vec![];
+    let mut tips: Vec<(&'static str, String)> = vec![];
     if c.report.unmet_food > 0 {
-        tips.push(format!(
-            "{} t of food went unbought today. Build farms and food works, or import food.",
-            c.report.unmet_food
+        tips.push((
+            "food",
+            format!(
+                "{} t of food went unbought today. Build farms and food works, or import food.",
+                c.report.unmet_food
+            ),
         ));
     }
-    let mut seen = [false; 9];
+    let mut seen = [false; 6];
     for p in w.provinces.iter().filter(|p| p.owner == me) {
         for (i, status) in p.status.iter().enumerate() {
+            const TOPICS: [&str; 6] = ["power", "labour", "cash", "input", "storage", "loss"];
             let (k, text) = match status {
                 Bottleneck::Power => (
                     0,
@@ -922,31 +1517,39 @@ pub fn adviser(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
             };
             if !seen[k] {
                 seen[k] = true;
-                tips.push(text);
+                tips.push((TOPICS[k], text));
             }
         }
     }
     let s = &c.society;
     if let Some(next) = Industry::ALL.iter().find(|i| s.skills < i.skill_required()) {
-        tips.push(format!(
-            "{} need {}% national skills (now {}%). Raise education in Country › Budget.",
-            next.recipe().name,
-            next.skill_required() / 10_000,
-            s.skills / 10_000
+        tips.push((
+            "skills",
+            format!(
+                "{} need {}% national skills (now {}%). Raise education in Country › Budget.",
+                next.recipe().name,
+                next.skill_required() / 10_000,
+                s.skills / 10_000
+            ),
         ));
     }
     if c.report.imports > c.report.exports * 2 && c.report.imports > 0 {
-        tips.push(
+        tips.push((
+            "imports",
             "Imports far exceed exports today. A tariff (Country › Budget) keeps savings at home; the treasury still imports steel, tools and ore tariff-free from a province's panel.".into(),
-        );
+        ));
     }
     if c.treasury < 1_000 {
-        tips.push("The treasury is low. Slow the spending pace or raise the sales tax.".into());
+        tips.push((
+            "treasury",
+            "The treasury is low. Slow the spending pace or raise the sales tax.".into(),
+        ));
     }
     if !c.policy.foreign_investment {
-        tips.push(
+        tips.push((
+            "foreign",
             "Foreign companies are closed out. Welcoming them brings jobs and construction.".into(),
-        );
+        ));
     }
     if let Some(r) = w
         .routes
@@ -954,11 +1557,15 @@ pub fn adviser(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
         .find(|r| (r.a == me || r.b == me) && r.last_volume >= r.capacity)
     {
         let other = if r.a == me { r.b } else { r.a };
-        tips.push(format!(
-            "The lane to {} is full. Expand it in Diplomacy.",
-            name(w, other)
+        tips.push((
+            "lane",
+            format!(
+                "The lane to {} is full. Expand it in Diplomacy.",
+                name(w, other)
+            ),
         ));
     }
+    let mut tips = briefing.update(w, tips);
     if tips.is_empty() {
         tips.push("Plants are running. Look for the next industry to build in Provinces, or new markets in Diplomacy.".into());
     }

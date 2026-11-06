@@ -32,7 +32,7 @@ advance the calendar by changing an animation.
 
 One step is one economic day. Frame time only schedules whole steps. All economic
 quantities are integer tonnes, prices and balances are indivisible credits, energy
-is MWh/day, and employment is workers used in daily batches. Province map coordinates
+is MW of capacity (each running batch draws its recipe's MW), and employment is workers used in daily batches. Province map coordinates
 are fixed-point hundredths; only rendering converts them to floats. This deliberately
 sacrifices fractional recipe precision for a small, inspectable initial model. A
 future finer quantity unit can retain integer accounting; increasing tick frequency

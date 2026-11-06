@@ -74,7 +74,7 @@ pub struct Recipe {
     pub output: Good,
     pub output_amount: u32,
     pub workers: u32,
-    pub energy: u32, // MWh per daily batch
+    pub energy: u32, // MW of capacity drawn by each running batch
     pub cost: Money,
 }
 impl Industry {
@@ -167,7 +167,7 @@ impl Build {
     pub fn name(self) -> &'static str {
         match self {
             Self::Industry(i) => i.recipe().name,
-            Self::Grid => "Local grid (+24 MWh)",
+            Self::Grid => "Local grid (+24 MW)",
         }
     }
     pub fn materials(self) -> Inventory {

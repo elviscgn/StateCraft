@@ -1,5 +1,5 @@
 use statecraft_sim::rankings::{Measure, places, ranked, standings};
-use statecraft_sim::{CountryId, Simulation, earth_world};
+use statecraft_sim::{CountryId, Money, Simulation, earth_world, history, rankings};
 
 #[test]
 fn standings_add_up_to_the_world_and_follow_province_ownership() {
@@ -101,4 +101,43 @@ fn equal_figures_share_a_place() {
     );
     let list = ranked(&w, Measure::Treasury);
     assert!(places(&list, Measure::Treasury).iter().all(|p| *p == 1));
+}
+
+#[test]
+fn development_and_chart_series_read_the_monthly_record() {
+    let mut sim = Simulation::new(earth_world());
+    assert!(rankings::development(&sim.world).is_empty());
+    sim.advance(60);
+    let w = &sim.world;
+    let all: Vec<CountryId> = w.countries.iter().map(|c| c.id).collect();
+    let world = history::series(w, &all);
+    assert_eq!(world.len(), w.history.len());
+    // Summed lines equal the sum of their members, month by month.
+    let parts: Vec<_> = all.iter().map(|c| history::series(w, &[*c])).collect();
+    for (m, p) in world.iter().enumerate() {
+        assert_eq!(p.real, parts.iter().map(|s| s[m].real).sum::<Money>());
+        assert_eq!(p.people, parts.iter().map(|s| s[m].people).sum::<u64>());
+        assert!(p.people > 0, "snapshots record population");
+    }
+    let dev = rankings::development(w);
+    assert_eq!(dev.len(), w.countries.len());
+    for d in &dev {
+        let real = history::yearly_real_gdp(w, d.country);
+        assert!(d.heavy_permille <= 1_000 || real <= 0);
+        assert_eq!(
+            d.industrialised,
+            d.heavy_permille >= rankings::INDUSTRIAL_PERMILLE
+        );
+        if d.status() == "Developed" {
+            assert_eq!(d.income, rankings::Income::High);
+        }
+    }
+    // Income groups are ordered by GDP per person.
+    for a in &dev {
+        for b in &dev {
+            if a.per_million > b.per_million {
+                assert!(a.income >= b.income);
+            }
+        }
+    }
 }

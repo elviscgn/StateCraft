@@ -87,7 +87,8 @@ fn main() {
             "skills" => navigation.open(Screen::Skills),
             "rankings" => navigation.open(Screen::Rankings),
             "rankings-resources" => navigation.open_tab(Screen::Rankings, 1),
-            "rankings-untracked" => navigation.open_tab(Screen::Rankings, 4),
+            "rankings-untracked" | "rankings-gdp" => navigation.open_tab(Screen::Rankings, 4),
+            "rankings-graphs" => navigation.open_tab(Screen::Rankings, 5),
             "provinces" => navigation.open(Screen::Provinces),
             name => navigation.open_tab(
                 Screen::Economy,
@@ -200,7 +201,12 @@ fn main() {
         )
         .add_systems(
             Update,
-            (ui::workspace, ui::scrolling).chain().after(ui::refresh),
+            // Rebuilt panels must be styled in the same frame: colours, weights and
+            // labels applied a frame later showed as a flicker on every tick.
+            (ui::workspace, ui::scrolling)
+                .chain()
+                .after(ui::refresh)
+                .before(ui::button_colors),
         )
         .add_systems(Update, earth_acceptance::run.after(ui::workspace))
         .add_systems(Update, measure.before(camera::control))
