@@ -185,7 +185,7 @@ pub fn tonnes(kt: u64) -> String {
     let t = kt.saturating_mul(1_000);
     if t >= 10_000_000 {
         let tenths = t / 100_000;
-        if tenths % 10 == 0 {
+        if tenths.is_multiple_of(10) {
             format!("{} million t", tenths / 10)
         } else {
             format!("{}.{} million t", tenths / 10, tenths % 10)
@@ -194,7 +194,7 @@ pub fn tonnes(kt: u64) -> String {
         let digits = t.to_string();
         let mut out = String::new();
         for (i, ch) in digits.chars().enumerate() {
-            if i > 0 && (digits.len() - i) % 3 == 0 {
+            if i > 0 && (digits.len() - i).is_multiple_of(3) {
                 out.push(',');
             }
             out.push(ch);
