@@ -8,6 +8,7 @@ mod model;
 pub mod persistence;
 pub mod progress;
 mod scenario;
+pub mod services;
 
 pub use economy::{Simulation, StepTimings};
 pub use model::*;
