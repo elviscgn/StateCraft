@@ -254,6 +254,9 @@ fn real_gdp_counts_value_added_once_at_base_prices() {
                     batches * (Money::from(r.output_amount) * r.output.base_price() - inputs);
             }
         }
+        // Plus the day's services at constant prices: their work at the base wage.
+        let share = statecraft_sim::services::LABOUR_SHARE;
+        expected += (Money::from(c.report.service_workers) * 2 * 1_000 + share - 1) / share;
         assert_eq!(c.month.real_value_added, expected, "{}", c.name);
     }
     let (mut a, mut b) = (game(), game());
@@ -267,8 +270,18 @@ fn real_gdp_counts_value_added_once_at_base_prices() {
         &a.world.countries[east].month,
         &b.world.countries[east].month,
     );
+    // Services hire from what households have left after goods, so dearer goods
+    // can change how much service work is bought; compare the goods part.
+    let services = |sim: &Simulation| {
+        let share = statecraft_sim::services::LABOUR_SHARE;
+        (Money::from(sim.world.countries[east].report.service_workers) * 2 * 1_000 + share - 1)
+            / share
+    };
     if ma.produced == mb.produced {
-        assert_eq!(ma.real_value_added, mb.real_value_added);
+        assert_eq!(
+            ma.real_value_added - services(&a),
+            mb.real_value_added - services(&b)
+        );
         assert!(mb.value_added > ma.value_added);
     }
 }

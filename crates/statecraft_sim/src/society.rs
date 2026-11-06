@@ -99,9 +99,37 @@ impl Society {
         }
     }
     /// Labour productivity in permille: 1,000 is the neutral prototype worker.
-    /// Ranges from 400 (no skills, poor health) to 1,600.
+    ///
+    /// Earth societies follow a curve through the five development tiers' starting
+    /// skills and health, calibrated to real output per worker: about $3,000 a year
+    /// in the poorest economies to $130,000 in the richest, a 43-fold spread. A
+    /// worker resident at the base wage (2 Crowns a day) stands for about 5,000
+    /// workers, so at [`crate::calibration::USD_PER_CROWN`] the prototype worker
+    /// produces about $7,300 a year and the tiers sit near 411, 1,507, 3,836, 8,767
+    /// and 17,808‰.
+    /// Between tiers it is linear; beyond the last it keeps rising at the last
+    /// tier's slope. Inactive (prototype) societies keep the original 400-1,600 rule.
     pub fn labour_permille(&self) -> u32 {
-        400 + self.skills.min(PPM) / 1_250 + self.health.min(PPM) / 2_500
+        let index = self.skills.min(PPM) / 1_250 + self.health.min(PPM) / 2_500;
+        if !self.active {
+            return 400 + index;
+        }
+        const CURVE: [(u32, u32); 6] = [
+            (0, 200),
+            (296, 411),
+            (484, 1_507),
+            (688, 3_836),
+            (880, 8_767),
+            (1_040, 17_808),
+        ];
+        let (x1, y1) = CURVE[5];
+        if index >= x1 {
+            let (x0, y0) = CURVE[4];
+            return y1 + (index - x1) * (y1 - y0) / (x1 - x0);
+        }
+        let k = CURVE.iter().rposition(|&(x, _)| x <= index).unwrap_or(0);
+        let ((x0, y0), (x1, y1)) = (CURVE[k], CURVE[k + 1]);
+        y0 + (index - x0) * (y1 - y0) / (x1 - x0)
     }
     /// Batches per installed level, in permille of the prototype's four.
     /// Ranges from 700 (no working institutions) to 1,300.

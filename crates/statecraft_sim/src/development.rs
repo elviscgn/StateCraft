@@ -333,8 +333,9 @@ fn place(
     hosts: &dyn Fn(usize, Industry) -> bool,
     industry: Industry,
     levels: u32,
+    labour: u32,
 ) -> u32 {
-    let per_level = 4 * industry.recipe().workers;
+    let per_level = 4 * crate::society::workers_per_batch(industry.recipe().workers, labour);
     for placed in 0..levels {
         let host = owned
             .iter()
@@ -365,6 +366,7 @@ fn chain(
     good: Good,
     daily: u32,
     depth: u32,
+    labour: u32,
 ) {
     if good.tier() > ceiling || daily == 0 {
         return;
@@ -378,6 +380,7 @@ fn chain(
         hosts,
         industry,
         daily.div_ceil(r.output_amount * 4),
+        labour,
     );
     if depth >= 4 {
         return;
@@ -392,6 +395,7 @@ fn chain(
             input,
             placed * 4 * q,
             depth + 1,
+            labour,
         );
     }
 }
@@ -422,6 +426,8 @@ pub(crate) fn establish(w: &mut World) {
             continue;
         };
         let tier = usize::from(profile.tier());
+        // Crews are sized at the country's starting productivity.
+        let labour = crate::Society::for_tier(profile.tier()).labour_permille();
         let owned: Vec<usize> = (0..w.provinces.len())
             .filter(|&i| w.provinces[i].owner.0 as usize == c)
             .collect();
@@ -439,7 +445,7 @@ pub(crate) fn establish(w: &mut World) {
             spare[i] = spare[i].saturating_sub(
                 u32::from(p.industries[Industry::Mine.index()])
                     * 4
-                    * Industry::Mine.recipe().workers,
+                    * crate::society::workers_per_batch(Industry::Mine.recipe().workers, labour),
             );
         }
         // Food first: the share of households' food ration domestic producers meet,
@@ -457,6 +463,7 @@ pub(crate) fn establish(w: &mut World) {
                 good,
                 daily,
                 0,
+                labour,
             );
         }
         // Then industry by specialism, sized for the whole country so large plants
@@ -479,7 +486,9 @@ pub(crate) fn establish(w: &mut World) {
         // most workers to spare; simpler works fill in around them.
         wanted.sort_by_key(|(g, _)| (std::cmp::Reverse(g.tier()), g.index()));
         for (good, weight) in wanted {
-            let per = 4 * Industry(good).recipe().workers * total.max(1);
+            let per = 4
+                * crate::society::workers_per_batch(Industry(good).recipe().workers, labour)
+                * total.max(1);
             let levels =
                 (u64::from(jobs) * u64::from(weight) * 2 / u64::from(per)).div_ceil(2) as u32;
             let daily = levels * 4 * good.recipe_output();
@@ -492,6 +501,7 @@ pub(crate) fn establish(w: &mut World) {
                 good,
                 daily,
                 0,
+                labour,
             );
         }
         let mut bill = 0;
@@ -564,7 +574,19 @@ pub(crate) fn establish(w: &mut World) {
             *have = (*have).max(want).min(STOCK_CAPACITY);
         }
         country.industry_cash = country.industry_cash.max(bill * WAGE_DAYS);
-        country.household_cash = country.household_cash.max(bill * WAGE_DAYS / 2);
+        // Households also hold enough to keep the service labour force employed at
+        // the starting wage (they spend a tenth of their cash a day on services,
+        // which returns as service pay; see `crate::services`).
+        let service_pay =
+            Money::from(people / 2) * Money::from(1_000 - profile.goods_share_permille()) / 1_000
+                * crate::economy::WAGE
+                * Money::from(labour)
+                / 1_000;
+        let services = service_pay * 10_000
+            / (1_000 - Money::from(profile.goods_share_permille())).max(1)
+            * 1_000
+            / crate::services::LABOUR_SHARE;
+        country.household_cash = country.household_cash.max(bill * WAGE_DAYS / 2 + services);
         country.treasury = country.treasury.max(bill * WAGE_DAYS / 3);
     }
 }
