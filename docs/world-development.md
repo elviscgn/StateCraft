@@ -115,9 +115,17 @@ Each stock is in parts per million and starts from the country's development tie
 - **Corruption** is the share of each service budget equal to 1 − institutions.
   That share is paid as rents and builds nothing.
 - **Stock update.** Each stock relaxes toward a funded level of
-  `effective Crowns per 1,000 residents ÷ (that + 4)`. The time constant is five
-  years for skills, two for health and eight for institutions, so unfunded stocks
-  decay. The player sets shares in Country › Budget (`Command::SetPublicServices`).
+  `effective funding per 1,000 residents ÷ (that + 4)`. Funding is measured in
+  base-wage Crowns: Crowns × 1000 ÷ the national wage level. Services are mostly
+  people paid the national wage, so the same share of a deflated economy buys the
+  same schooling. Before this, skills collapsed with nominal prices: Eastasia fell
+  from 71% to 12% and Congo to 0%. The time constants are:
+  - skills: five years to grow, twenty to fade, because skills are carried by the
+    workforce and fade only as trained workers retire;
+  - health: two years either way;
+  - institutions: eight years either way.
+
+  The player sets shares in Country › Budget (`Command::SetPublicServices`).
 - **Compatibility.** Legacy saves and the prototype world are neutral (100%) and
   static.
 

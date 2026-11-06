@@ -252,6 +252,10 @@ pub struct CountryReport {
     /// Warehouse pay for stock held above twice the working buffer.
     #[serde(default)]
     pub storage_costs: Money,
+    /// What households wanted to buy today (need plus discretionary spending),
+    /// whether or not the goods were in their warehouses.
+    #[serde(default)]
+    pub wanted: Inventory,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -287,6 +291,11 @@ pub struct Country {
     /// Production and exports accumulated since the last monthly snapshot.
     #[serde(default)]
     pub month: crate::history::Tally,
+    /// Household purchases wanted on the last day (need plus discretionary
+    /// spending). Retailers stock what customers asked for, so this sets the
+    /// consumer part of warehouse targets and import orders.
+    #[serde(default)]
+    pub demand: Inventory,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -465,13 +474,17 @@ impl World {
     /// Three days of recipe inputs, four of household purchases and a small
     /// construction reserve. These targets are not stock or guaranteed demand.
     pub fn province_target(&self, id: ProvinceId) -> Inventory {
-        let p = &self.provinces[id.0 as usize];
         let population: u32 = self
             .settlements
             .iter()
             .filter(|s| s.province == id)
             .map(|s| s.population)
             .sum();
+        self.province_target_for(id, population)
+    }
+    /// [`Self::province_target`] for a province whose residents are already counted.
+    pub fn province_target_for(&self, id: ProvinceId, population: u32) -> Inventory {
+        let p = &self.provinces[id.0 as usize];
         let mut target = [
             0,
             population.div_ceil(100) * 4,
@@ -480,6 +493,11 @@ impl World {
             6 + population.div_ceil(500) * 4,
         ];
         for i in Industry::ALL {
+            // Firms do not stock inputs for plants that lose money at today's
+            // prices and wages (campaign rule): those plants are not running.
+            if self.map == MapKind::Earth && p.status[i.index()] == Bottleneck::Unprofitable {
+                continue;
+            }
             for (g, quantity) in i.recipe().inputs.iter().enumerate() {
                 target[g] += quantity * u32::from(p.industries[i.index()]) * 4 * 3;
             }
@@ -608,7 +626,12 @@ impl World {
         if level >= MAX_LEVEL {
             return Err("Maximum installed capacity reached (10 units)".into());
         }
-        let price = cost * (1 + i64::from(level));
+        // The Crown price is construction labour (materials are the physical
+        // steel and tools below), so it follows the host's national wage level:
+        // building is cheaper where labour is cheaper, and stays the same real
+        // cost when wages and prices fall together.
+        let wage = Money::from(self.countries[p.owner.0 as usize].wage);
+        let price = ((cost * (1 + i64::from(level)) * wage + 999) / 1_000).max(1);
         let stock = match &self.local_freight {
             Some(freight) => {
                 &freight

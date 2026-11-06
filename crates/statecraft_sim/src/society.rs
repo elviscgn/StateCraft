@@ -19,6 +19,10 @@ use serde::{Deserialize, Serialize};
 pub const PPM: u32 = 1_000_000;
 /// Days for a stock to close about 63% of the gap to its funded level.
 const SKILLS_DAYS: i64 = 1_825;
+/// Skills are carried by the workforce, so they fade only as trained workers
+/// retire and techniques age: about a twentieth of the gap a year, four times
+/// slower than schooling builds them.
+const SKILLS_FADE_DAYS: i64 = 7_300;
 const HEALTH_DAYS: i64 = 730;
 const INSTITUTIONS_DAYS: i64 = 2_920;
 /// Effective Crowns per day per 1,000 residents at which a service reaches half of
@@ -104,29 +108,42 @@ impl Society {
         self.governance = governance;
         Ok(())
     }
-    /// One day of services out of `disbursement` Crowns for `residents` residents.
-    /// The caller pays the whole disbursement to households; this only decides how
-    /// much was services, how much was diverted, and updates the stocks.
-    pub fn fund(&mut self, disbursement: i64, residents: u32) -> ServiceDay {
+    /// One day of services out of `disbursement` Crowns for `residents` residents
+    /// at a national wage level (permille of base). Services are mostly people,
+    /// teachers, nurses and officials paid the national wage, so what a Crown buys
+    /// is measured in wage terms: when wages halve, the same budget employs twice
+    /// the staff. Funding therefore follows the real share of the economy a country
+    /// spends, not its nominal price level. The caller pays the whole disbursement
+    /// to households; this only decides how much was services, how much was
+    /// diverted, and updates the stocks.
+    pub fn fund(&mut self, disbursement: i64, residents: u32, wage: u32) -> ServiceDay {
         let mut day = ServiceDay::default();
         if !self.active {
             return day;
         }
         let honest = i64::from(self.institutions.min(PPM));
         let residents = i64::from(residents.max(1));
-        let mut update = |stock: &mut u32, share: u16, days: i64| {
+        let wage = i64::from(wage.max(1));
+        let mut update = |stock: &mut u32, share: u16, grow: i64, fade: i64| {
             let spend = disbursement.max(0) * i64::from(share) / 1_000;
             let effective = spend * honest / i64::from(PPM);
             day.spent += spend;
             day.diverted += spend - effective;
-            let per_thousand = effective * 1_000 / residents;
+            // Effective funding per thousand residents, in base-wage Crowns.
+            let per_thousand = effective * 1_000 * 1_000 / residents / wage;
             let target = i64::from(PPM) * per_thousand / (per_thousand + HALF_FUNDED);
             let now = i64::from(*stock);
+            let days = if target < now { fade } else { grow };
             *stock = (now + (target - now) / days).clamp(0, i64::from(PPM)) as u32;
         };
-        update(&mut self.skills, self.education, SKILLS_DAYS);
-        update(&mut self.health, self.healthcare, HEALTH_DAYS);
-        update(&mut self.institutions, self.governance, INSTITUTIONS_DAYS);
+        update(&mut self.skills, self.education, SKILLS_DAYS, SKILLS_FADE_DAYS);
+        update(&mut self.health, self.healthcare, HEALTH_DAYS, HEALTH_DAYS);
+        update(
+            &mut self.institutions,
+            self.governance,
+            INSTITUTIONS_DAYS,
+            INSTITUTIONS_DAYS,
+        );
         day
     }
 }
@@ -168,13 +185,13 @@ mod tests {
         s.set_shares(0, 0, 0).unwrap();
         let before = s;
         for _ in 0..365 {
-            s.fund(1_000, 10_000);
+            s.fund(1_000, 10_000, 1_000);
         }
         assert!(s.skills < before.skills && s.health < before.health);
         let mut g = Society::for_tier(0);
         let start = g.skills;
         for _ in 0..365 {
-            let day = g.fund(1_000, 1_000);
+            let day = g.fund(1_000, 1_000, 1_000);
             assert!(day.diverted > 0 && day.diverted < day.spent);
         }
         assert!(g.skills > start);

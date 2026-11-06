@@ -56,9 +56,9 @@ pub fn validate(world: &World) -> Result<(), String> {
                 .flag
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-            || ![c.treasury, c.industry_cash, c.household_cash]
-                .into_iter()
-                .all(valid_money)
+            || ![c.treasury, c.household_cash].into_iter().all(valid_money)
+            // Firms may owe their domestic payroll credit.
+            || !(-1_000_000_000_000..=1_000_000_000_000).contains(&c.industry_cash)
             || c.stock.iter().any(|s| *s > STOCK_CAPACITY)
         {
             return fail("country ID, name, currency, accounts or stocks");

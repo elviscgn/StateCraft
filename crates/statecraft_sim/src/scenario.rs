@@ -27,6 +27,7 @@ pub fn small_world() -> World {
         army: Army::default(),
         wage: 1_000,
         month: Default::default(),
+            demand: [0; GOOD_COUNT],
     })
     .collect();
     // Adjacent polygons share exact border coordinates. Coastline leaves wide ocean margins.
