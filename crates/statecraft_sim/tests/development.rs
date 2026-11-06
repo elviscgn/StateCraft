@@ -87,11 +87,18 @@ fn starting_capital_reflects_development_and_never_exceeds_labour() {
             .map(|i| levels(&w, c, *i))
             .sum::<u32>()
     };
-    // Rhenmark has sophisticated industry despite modest domestic ore.
-    assert!(
-        at_least("Rhenmark", Tier::Advanced) > 10
-            && levels(&w, country(&w, "Rhenmark"), Industry::Mine) < 10
-    );
+    // Rhenmark has sophisticated industry despite modest domestic ore: far more of
+    // its starting jobs are in advanced works than in its (low-labour) iron mines.
+    let jobs = |name, industry: Industry| {
+        levels(&w, country(&w, name), industry) * industry.recipe().workers
+    };
+    let advanced_jobs: u32 = Industry::ALL
+        .iter()
+        .filter(|i| i.tier() >= Tier::Advanced)
+        .map(|i| jobs("Rhenmark", *i))
+        .sum();
+    assert!(at_least("Rhenmark", Tier::Advanced) > 10);
+    assert!(advanced_jobs > 4 * jobs("Rhenmark", Industry::Mine));
     // Congo has the geology but not the manufacturing.
     assert_eq!(at_least("Congo", Tier::Industrial), 0);
     assert!(extraction("Congo") > 10);

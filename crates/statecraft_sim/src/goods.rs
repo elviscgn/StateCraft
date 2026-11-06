@@ -655,13 +655,13 @@ const fn recipe_spec(g: Good) -> Recipe {
     use ResourceType as R;
     use Source::{Deposit as D, Land, Quarry};
     match g {
-        IronOre => site("Iron mine", g, D(R::IronOre), &[], 4, 10, 2, 450),
+        IronOre => site("Iron mine", g, D(R::IronOre), &[], 5, 3, 2, 450),
         CopperOre => site("Copper mine", g, D(R::Copper), &[], 3, 10, 3, 500),
         Bauxite => site("Bauxite mine", g, D(R::Bauxite), &[], 4, 8, 2, 450),
-        Coal => site("Coal mine", g, D(R::Coal), &[], 5, 12, 2, 450),
+        Coal => site("Coal mine", g, D(R::Coal), &[], 5, 3, 2, 450),
         CrudeOil => site("Oil field", g, D(R::CrudeOil), &[], 4, 8, 3, 700),
         NaturalGas => site("Gas field", g, D(R::NaturalGas), &[], 4, 6, 3, 700),
-        Limestone => site("Limestone quarry", g, Quarry, &[], 5, 6, 1, 300),
+        Limestone => site("Limestone quarry", g, Quarry, &[], 5, 1, 1, 300),
         Sand => site("Sand pit", g, Quarry, &[], 6, 4, 1, 200),
         SilicaQuartz => site("Quartz quarry", g, D(R::Silica), &[], 3, 6, 1, 350),
         TimberLogs => site("Forestry camp", g, Land, &[], 4, 6, 0, 250),
@@ -707,18 +707,20 @@ const fn recipe_spec(g: Good) -> Recipe {
         CrudeIron => works(
             "Blast furnace",
             g,
-            &[(IronOre, 3), (Coal, 2), (Limestone, 1)],
-            2,
-            12,
+            // Per tonne of pig iron: 1.5 t ore, 0.75 t coal as coke, 0.25 t flux.
+            &[(IronOre, 6), (Coal, 3), (Limestone, 1)],
+            4,
+            1,
             4,
             700,
         ),
         Steel => works(
             "Steel works",
             g,
-            &[(CrudeIron, 2), (Coal, 1)],
-            2,
-            15,
+            // About a tonne of hot metal per tonne of basic-oxygen steel.
+            &[(CrudeIron, 4), (Coal, 1)],
+            4,
+            1,
             6,
             800,
         ),
@@ -847,13 +849,14 @@ const fn recipe_spec(g: Good) -> Recipe {
             2,
             700,
         ),
-        Tools => works("Tool works", g, &[(Steel, 2)], 1, 12, 4, 1_100),
+        Tools => works("Tool works", g, &[(Steel, 1)], 1, 15, 4, 1_100),
         MechanicalComponents => works(
             "Components works",
             g,
-            &[(Steel, 2), (CrudeIron, 1)],
-            2,
-            12,
+            // Forgings and castings: 0.8 t steel and 0.4 t cast iron per tonne.
+            &[(Steel, 4), (CrudeIron, 2)],
+            5,
+            15,
             4,
             1_000,
         ),
@@ -1161,8 +1164,8 @@ const fn recipe_spec(g: Good) -> Recipe {
             8,
             2_600,
         ),
-        RailwayTracks => works("Rail mill", g, &[(Steel, 3)], 2, 8, 4, 800),
-        IndustrialPipes => works("Pipe works", g, &[(Steel, 2), (Plastics, 1)], 2, 8, 3, 800),
+        RailwayTracks => works("Rail mill", g, &[(Steel, 5)], 5, 1, 4, 800),
+        IndustrialPipes => works("Pipe works", g, &[(Steel, 4)], 4, 3, 3, 800),
         Bicycles => works(
             "Bicycle factory",
             g,
@@ -1211,9 +1214,10 @@ const fn recipe_spec(g: Good) -> Recipe {
         FreightWagons => works(
             "Wagon works",
             g,
-            &[(Steel, 4), (MechanicalComponents, 2)],
-            1,
-            14,
+            // A wagon is mostly structural steel with bogies and couplers.
+            &[(Steel, 4), (MechanicalComponents, 1)],
+            5,
+            20,
             4,
             1_500,
         ),
