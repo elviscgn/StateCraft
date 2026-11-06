@@ -126,6 +126,8 @@ pub fn earth_world() -> World {
             wage: 1_000,
             month: Default::default(),
             demand: PerGood::splat(0),
+            purchase_plans: PerGood::splat(0),
+            public_project: None,
             progress: Default::default(),
         })
         .collect();

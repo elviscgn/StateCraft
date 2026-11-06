@@ -9,6 +9,14 @@ const VERSION: u8 = 1;
 const LIMIT: u32 = 1_000_000;
 pub(crate) const MAX_DAY: u32 = 10_000_000;
 
+/// Transient BFS workspace, deliberately outside the saved FreightWorld.
+/// Clear only visited warehouses, retaining allocations between standing orders.
+#[derive(Default)]
+pub(crate) struct PathSearch {
+    previous: Vec<Option<(usize, usize)>>,
+    queue: Vec<usize>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Warehouse {
@@ -212,23 +220,42 @@ impl FreightWorld {
         from: ProvinceId,
         to: ProvinceId,
     ) -> Option<Vec<usize>> {
+        self.path_with_scratch(edges, actor, from, to, &mut PathSearch::default())
+    }
+    pub(crate) fn path_with_scratch(
+        &self,
+        edges: &[Vec<(usize, usize)>],
+        actor: CountryId,
+        from: ProvinceId,
+        to: ProvinceId,
+        search: &mut PathSearch,
+    ) -> Option<Vec<usize>> {
         let src = self.warehouse(from)?;
         let dst = self.warehouse(to)?;
         if src == dst || self.warehouses[src].owner != actor || self.warehouses[dst].owner != actor
         {
             return None;
         }
-        let mut previous = vec![None; edges.len()];
-        let mut queue = std::collections::VecDeque::from([src]);
+        for &at in &search.queue {
+            search.previous[at] = None;
+        }
+        search.previous.resize(edges.len(), None);
+        search.queue.clear();
+        let previous = &mut search.previous;
+        let queue = &mut search.queue;
+        queue.push(src);
         previous[src] = Some((src, usize::MAX));
-        while let Some(at) = queue.pop_front() {
+        let mut cursor = 0;
+        while cursor < queue.len() {
+            let at = queue[cursor];
+            cursor += 1;
             if at == dst {
                 break;
             }
             for &(next, link) in &edges[at] {
                 if previous[next].is_none() {
                     previous[next] = Some((at, link));
-                    queue.push_back(next);
+                    queue.push(next);
                 }
             }
         }
@@ -564,5 +591,105 @@ impl FreightWorld {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod path_search_tests {
+    use super::*;
+
+    // The original allocation-per-search BFS is an independent equivalence oracle.
+    fn reference(edges: &[Vec<(usize, usize)>], src: usize, dst: usize) -> Option<Vec<usize>> {
+        if src == dst {
+            return None;
+        }
+        let mut previous = vec![None; edges.len()];
+        let mut queue = std::collections::VecDeque::from([src]);
+        previous[src] = Some((src, usize::MAX));
+        while let Some(at) = queue.pop_front() {
+            if at == dst {
+                break;
+            }
+            for &(next, link) in &edges[at] {
+                if previous[next].is_none() {
+                    previous[next] = Some((at, link));
+                    queue.push_back(next);
+                }
+            }
+        }
+        previous[dst]?;
+        let mut path = vec![];
+        let mut at = dst;
+        while at != src {
+            let (prev, link) = previous[at]?;
+            path.push(link);
+            at = prev;
+        }
+        path.reverse();
+        Some(path)
+    }
+
+    #[test]
+    fn reused_search_matches_original_bfs_after_graph_and_owner_changes() {
+        // Noncontiguous IDs exercise the warehouse lookup fallback too.
+        let ids: Vec<_> = (0..12).map(|i| ProvinceId(i * 2)).collect();
+        let warehouses = ids
+            .iter()
+            .map(|&province| Warehouse {
+                province,
+                owner: CountryId(0),
+                capacity: 20,
+                stock: PerGood::splat(10),
+            })
+            .collect();
+        let mut links = vec![];
+        for a in 0..ids.len() {
+            for b in a + 1..ids.len() {
+                if b == a + 1 || b == a + 3 {
+                    links.push(Link {
+                        a: ids[a],
+                        b: ids[b],
+                        capacity: 5,
+                        travel_days: 2,
+                        used: 0,
+                    });
+                }
+            }
+        }
+        let mut world = FreightWorld::new(warehouses, links).unwrap();
+        let mut search = PathSearch::default();
+        for stage in 0..4 {
+            if stage == 1 {
+                world.set_link_open(CountryId(0), 0, false).unwrap();
+            }
+            if stage == 2 {
+                for link in &mut world.links {
+                    link.used = link.capacity;
+                }
+            }
+            if stage == 3 {
+                for link in &mut world.links {
+                    link.used = 0;
+                }
+                world.warehouses[3].owner = CountryId(1);
+            }
+            let graph = world.open_graph();
+            for (a, &from) in ids.iter().enumerate() {
+                for (b, &to) in ids.iter().enumerate().rev() {
+                    let expected = if world.warehouses[a].owner != CountryId(0)
+                        || world.warehouses[b].owner != CountryId(0)
+                    {
+                        None
+                    } else {
+                        reference(&graph, a, b)
+                    };
+                    assert_eq!(
+                        world.path_with_scratch(&graph, CountryId(0), from, to, &mut search),
+                        expected,
+                        "stage {stage}: {a} -> {b}"
+                    );
+                }
+            }
+        }
     }
 }

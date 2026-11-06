@@ -164,7 +164,7 @@ updates at most 60 Hz (VSync on top, so a 120 Hz display is not driven at 120), 
 motion; paused World and unfocused idle retain low-frequency updates. F10 explicitly enables uncapped continuous benchmarking.
 
 Development builds are the normal way to run StateCraft (`cargo build -j 2`; the dev
-profile compiles our crates at opt-level 1 and dependencies at 3). Measured hot spots
+profile compiles the native shell at opt-level 1, simulation at 3 and dependencies at 3). Measured hot spots
 fixed for them: the World map linked settlement roads with an O(n³) search (2 min
 45 s at startup for 6,143 settlements; now O(n²), well under a second); camera
 framing on entering Ground built a complete second `Land` (relief, rivers, town plans)
@@ -178,6 +178,17 @@ backlog deferrals. Timing includes no render work in headless mode. Neither upda
 FPS nor a short run measures GPU present latency, thermal behavior, power draw or
 long-session comfort; use Instruments/Metal System Trace on a developed world for
 those questions. The [verification record](verification.md) reports actual checks.
+
+Management panels now retain their live UI trees. Existing builders describe a
+staging tree; a presentation-only adapter patches changed authored properties and
+adds/removes changing rows, leaving live focus, scrolling and computed layout in
+place. Hidden views skip publication and refresh when reopened. This adapter still
+allocates staging entities and formatted strings; it is not allocation-free data
+binding. Unchanged visibility/colours avoid invalidating live layout every frame.
+Freight pathfinding reuses transient BFS buffers without changing stable search
+order or saved state. The [6 November measurements](performance-2026-11-06.md)
+record entity churn, wall-time variability, remaining simulation hitches and an
+exactly matching twenty-year continuation.
 
 ## Saves, assets and dependency choices
 

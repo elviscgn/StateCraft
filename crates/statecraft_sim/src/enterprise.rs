@@ -324,7 +324,10 @@ impl Simulation {
             let investor = CountryId(ii as u16);
             let c = &self.world.countries[ii];
             let abroad = !c.society.active || c.society.skills >= 500_000;
-            let spare = c.household_cash - Money::from(self.scratch.population[ii]) * 10;
+            let purchase_intentions = c.purchase_plans.iter().sum::<Money>() / 100;
+            let spare = c.household_cash
+                - purchase_intentions
+                - Money::from(self.scratch.population[ii]) * 10;
             // Two percent of spare savings a week: about two-thirds a year at most.
             let budget = spare / 50;
             if budget < 500 {

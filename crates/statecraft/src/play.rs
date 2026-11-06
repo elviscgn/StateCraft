@@ -424,7 +424,10 @@ pub fn intelligence(parent: &mut ChildSpawnerCommands, w: &World, good: Good) {
         section(
             parent,
             "Month-end world price",
-            Some(format!("now {} Crowns / t", w.market.prices[good.index()])),
+            Some(format!(
+                "now {} Crowns / unit",
+                w.market.prices[good.index()]
+            )),
         );
         bars(parent, &prices, POS);
     }
@@ -463,7 +466,7 @@ pub fn output_rankings(
     }
     label(
         parent,
-        "Real GDP values farm, mine and works output less inputs at constant base prices, so only quantities move it. Per 1M people is real GDP per million residents (GDP per capita × 1,000,000). Services, construction and government are not counted.",
+        "Real GDP values farm, mine and works output less inputs at constant base prices, so only quantities move it. GDP / person is annual real goods GDP divided by the actual population, in Crowns per person. Services, construction and government are not counted.",
         12.,
         MUTED,
     );
@@ -532,7 +535,7 @@ pub fn output_rankings(
     } else {
         order.sort_by_key(|i| (std::cmp::Reverse(real[*i]), *i));
     }
-    let header = ["Real GDP", "Per 1M people", "Nominal", "Status"];
+    let header = ["Real GDP", "GDP / person", "Nominal", "Status"];
     let widths = [96., 104., 96., 128.];
     table_row(parent, false, |row| {
         row.spawn(Node {
@@ -608,7 +611,11 @@ pub fn output_rankings(
                 strong(c, number(real[i]), nav.gdp_sort == 0)
             });
             cell(row, widths[1], |c| {
-                strong(c, number(d.per_million), nav.gdp_sort == 1)
+                strong(
+                    c,
+                    per_person(real[i], w.people(w.countries[i].id)),
+                    nav.gdp_sort == 1,
+                )
             });
             cell(row, widths[2], |c| {
                 label(c, number(nominal[i]), 13., INK2);
@@ -672,7 +679,7 @@ const CONTINENTS: [&str; 6] = [
     "South America",
     "Oceania",
 ];
-const METRICS: [&str; 4] = ["Real GDP", "GDP per 1M people", "Nominal GDP", "Population"];
+const METRICS: [&str; 4] = ["Real GDP", "GDP / person", "Nominal GDP", "Population"];
 const PALETTE: [[u8; 3]; 8] = [
     [221, 166, 63],
     [79, 181, 143],
@@ -737,11 +744,18 @@ pub fn blank_chart() -> Image {
         bevy::asset::RenderAssetUsages::default(),
     )
 }
+pub(crate) fn per_person(gdp: i64, people: u64) -> String {
+    if people == 0 {
+        return "—".into();
+    }
+    format!("{:.4}", gdp as f64 / people as f64)
+}
 fn short(v: f64) -> String {
     match v.abs() {
         x if x >= 1e9 => format!("{:.1}B", v / 1e9),
         x if x >= 1e6 => format!("{:.1}M", v / 1e6),
         x if x >= 1e4 => format!("{:.0}k", v / 1e3),
+        x if x > 0. && x < 1. => format!("{v:.4}"),
         _ => format!("{v:.0}"),
     }
 }
@@ -793,7 +807,7 @@ pub fn graphs(
                 .filter_map(|p| {
                     let v = match metric_index {
                         0 => p.real as f64,
-                        1 if p.people > 0 => p.real as f64 * 1e6 / p.people as f64,
+                        1 if p.people > 0 => p.real as f64 / p.people as f64,
                         2 => p.nominal as f64,
                         3 if p.people > 0 => p.people as f64,
                         _ => return None,
@@ -810,7 +824,7 @@ pub fn graphs(
         .iter()
         .flat_map(|l| l.2.iter().map(|p| p.1))
         .fold(0_f64, f64::max);
-    let top = nice(top.max(1.));
+    let top = nice(top.max(if metric_index == 1 { 0.0001 } else { 1. }));
     draw(images, handle, &lines, first, last, top);
     // The chart: image with axis labels laid over it.
     parent
@@ -1096,7 +1110,7 @@ pub fn diplomacy(
                     tags.push("sanctions you".into());
                 }
                 if let Some(l) = lane {
-                    tags.push(format!("lane {} t/day", w.routes[l].capacity));
+                    tags.push(format!("lane {} units/day", w.routes[l].capacity));
                 }
                 tags.push(format!("{} divisions", c.army.divisions));
                 label(t, tags.join(" · "), 11., if war { WARM } else { MUTED });
@@ -1174,7 +1188,7 @@ pub fn diplomacy(
                         let (cost, _) = lanes::open_cost(lanes::travel_days(w, me, c.id));
                         button(
                             b,
-                            &format!("Open lane ({cost} + 4 t steel)"),
+                            &format!("Open lane ({cost} + 4 units steel)"),
                             Action::OpenLane(id),
                             Val::Auto,
                             None,
@@ -1244,7 +1258,7 @@ pub fn military(parent: &mut ChildSpawnerCommands, w: &World, sim: &statecraft_s
             label(
                 t,
                 format!(
-                    "Each: {} Crowns, 3 t steel and 2 t tools; {} Crowns a day; 1 t tools a month per 4 divisions",
+                    "Each: {} Crowns, 3 units steel and 2 units tools; {} Crowns a day; 1 unit of tools a month per 4 divisions",
                     geopolitics::DIVISION_COST,
                     geopolitics::DIVISION_PAY
                 ),
@@ -1355,7 +1369,7 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
                 label(
                     t,
                     format!(
-                        "Makes {} t {} from {} · {} workers, {} MW a batch",
+                        "Makes {} units {} from {} · {} workers, {} MW a batch",
                         i.recipe().output_amount,
                         i.recipe().output.name().to_lowercase(),
                         if inputs.is_empty() {
@@ -1448,7 +1462,7 @@ pub fn adviser(
         tips.push((
             "food",
             format!(
-                "{} t of food went unbought today. Build farms and food works, or import food.",
+                "{} units of food went unbought today. Build farms and food works, or import food.",
                 c.report.unmet_food
             ),
         ));
@@ -1697,5 +1711,17 @@ pub fn national_skills(parent: &mut ChildSpawnerCommands, w: &World, _icons: &Ic
                 button(r, "+", Action::NationalSkill(*skill, true), px(40.), None);
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod clarity_tests {
+    use super::*;
+    #[test]
+    fn capita_uses_real_people_and_retains_small_values() {
+        assert_eq!(per_person(100_000, 2_000_000), "0.0500");
+        assert_eq!(per_person(5_000_000, 1_000), "5000.0000");
+        assert_eq!(per_person(100, 0), "—");
+        assert_eq!(short(0.0123), "0.0123");
     }
 }

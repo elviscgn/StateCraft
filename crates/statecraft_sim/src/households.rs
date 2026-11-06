@@ -116,3 +116,89 @@ pub fn needs(
     );
     out
 }
+
+/// A purchase plan is an intention backed by existing savings, in hundredths of
+/// a Crown, not another money account. Rebase it against actual available cash
+/// daily; settlement still pays the real seller from household_cash.
+pub fn planned_needs(
+    residents: u32,
+    cash: Money,
+    wages: Money,
+    prices: &PerGood<Money>,
+    discretionary: bool,
+    plans: &mut PerGood<Money>,
+) -> Vec<(Good, u32)> {
+    if !discretionary {
+        return needs(residents, cash, wages, prices, false);
+    }
+    let mut out = needs(residents, 0, 0, prices, true);
+    let basket: Money = out.iter().map(|(g, q)| Money::from(*q) * prices[*g]).sum();
+    let capacity = (cash - (basket + wages.max(0)) * 30).max(0) * 100;
+    let total: Money = plans.iter().sum();
+    if total > capacity {
+        for value in plans.iter_mut() {
+            *value = (i128::from(*value) * i128::from(capacity) / i128::from(total)) as Money;
+        }
+    }
+    let held: Money = plans.iter().sum();
+    let daily = ((capacity - held) / 100 / 30).max(0);
+    for (g, share) in DISCRETIONARY {
+        plans[g] += daily * share;
+        let units = (plans[g] / (prices[g].max(1) * 100)).min(Money::from(u32::MAX / 4)) as u32;
+        if let Some((_, q)) = out.iter_mut().find(|(good, _)| *good == g) {
+            *q += units;
+        } else {
+            out.push((g, units));
+        }
+    }
+    out
+}
+
+pub fn settle_plan(plans: &mut PerGood<Money>, good: Good, bought: u32, basic: u32, price: Money) {
+    let spent = Money::from(bought.saturating_sub(basic)) * price * 100;
+    plans[good] = plans[good].saturating_sub(spent).max(0);
+}
+
+#[cfg(test)]
+mod purchase_plan_tests {
+    use super::*;
+    #[test]
+    fn expensive_purchases_accumulate_real_savings_instead_of_rounding_to_zero() {
+        let prices = *crate::goods::base_prices();
+        let mut plans = PerGood::default();
+        let mut ordered = false;
+        for _ in 0..180 {
+            let orders = planned_needs(220, 100_000, 0, &prices, true, &mut plans);
+            if orders.iter().any(|(g, q)| *g == Good::Computers && *q > 0) {
+                ordered = true;
+                break;
+            }
+        }
+        assert!(
+            ordered,
+            "a computer must become affordable over several daily budgets"
+        );
+        let before = plans[Good::Computers];
+        settle_plan(&mut plans, Good::Computers, 1, 0, prices[Good::Computers]);
+        assert_eq!(
+            before - plans[Good::Computers],
+            prices[Good::Computers] * 100
+        );
+        let _ = planned_needs(220, 0, 0, &prices, true, &mut plans);
+        assert!(
+            plans.iter().all(|v| *v == 0),
+            "lost cash cancels unfunded intentions"
+        );
+    }
+    #[test]
+    fn planned_value_never_exceeds_available_cash_and_subcredits_are_kept() {
+        let prices = *crate::goods::base_prices();
+        let mut plans = PerGood::default();
+        for day in 0..90 {
+            let cash = if day < 45 { 100_000 } else { 1_000 };
+            let _ = planned_needs(100, cash, 0, &prices, true, &mut plans);
+            assert!(plans.iter().all(|v| *v >= 0));
+            assert!(plans.iter().sum::<Money>() <= cash * 100);
+        }
+    }
+}

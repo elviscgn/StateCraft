@@ -21,6 +21,11 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
+# The full Earth economy is also latency-sensitive in the native debug bundle.
+# Keep renderer/shell rebuilds at level 1, but optimize the headless rules crate.
+[profile.dev.package.statecraft_sim]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

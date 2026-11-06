@@ -19,6 +19,7 @@ mod performance;
 mod play;
 mod props;
 mod region;
+mod retained_ui;
 mod runtime;
 mod scatter;
 mod scene;
@@ -26,6 +27,7 @@ mod settlements;
 mod surface;
 mod towns;
 mod ui;
+mod ui_review;
 mod worldtiles;
 
 use bevy::{
@@ -248,6 +250,9 @@ fn main() {
                 .after(ground::sync)
                 .after(apply_intents),
         );
+    app.add_observer(ui::activate);
+    app.init_resource::<ui_review::Review>()
+        .add_systems(Update, ui_review::capture.after(ui::workspace));
     kenney::register(&mut app);
     kit::register(&mut app);
     app.init_resource::<props::Props>();

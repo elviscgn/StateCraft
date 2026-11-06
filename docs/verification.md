@@ -1,5 +1,41 @@
 # Verification record
 
+## Retained UI and twenty-year campaign — 6 November 2026
+
+Read the [full performance and economy report](performance-2026-11-06.md) for
+measurement scope, before/after UI timings, demand/price diagnosis and remaining
+simulation latency.
+
+- Worked on `main`; no Industrialise changes, runtime network access or economic
+  balance changes. Management panels now patch retained live entities, skip hidden
+  publication and bound running economic refresh to 4 Hz. Unchanged visibility
+  no longer invalidates layout. Freight BFS retains transient search buffers.
+- Required checks passed: fmt, workspace tests (**162 passed, zero failures, three
+  ignored**), and clippy with `-D warnings`. The ignored UI profiler was run
+  explicitly. Regression tests cover text, focus, scrolling, commands, disabled
+  activation, layout change detection and reference-BFS equivalence.
+- Three full passive Zanzibar/Earth runs reached day 7,300 with byte-identical
+  checkpoints, checksum `1d652925dde16ac8`. The latter two runs reconcile all goods
+  including spoilage every year, conserve 9,621,488 Crowns, validate saves and
+  verify full-World equality after a year-ten save/reload and 30-day continuation.
+- `./scripts/bundle-macos.sh --debug` rebuilt and signed
+  `dist/StateCraft.app`. The first rebuilt bundle's isolated `--smoke` exited zero
+  with its command/save/renderer checks. The final bundle was launched in
+  `/tmp/statecraft-final-ui-review`; native screenshots were inspected for Economy
+  Today and Logistics over Ground. A direct native still of the completed
+  day-7,300 checkpoint also passed its pixel/readback check and was visually
+  inspected (`artifacts/local/performance-2026-11-06/economy-year20.png`). This is
+  a short visual inspection, not a sustained-performance measurement.
+- An **extra** `--earth-economy-smoke` run fails its existing `Congo corridor`
+  assertion before issuing commands: the current campaign no longer has the
+  assumed spoke with both an iron mine and steelworks. This script was not
+  rewritten or the world altered to satisfy it. The headless Earth logistics
+  tests use a newer scenario path and pass. A second capture-enabled small-world
+  smoke was stopped while backgrounded: its focus guard prevented progression.
+  The ordinary smoke above and direct still captures are separate evidence.
+- `statecraft-headless --earth --days 7 --runs 2` reproduced checksum
+  `e9714fbe4f344506`, with phase timing output and no changes to saved rules.
+
 ## Eight minerals added — 5 November 2026
 
 - New resource types, appended to the enum so saved names are unchanged: Platinum,

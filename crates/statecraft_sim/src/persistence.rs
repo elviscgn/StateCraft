@@ -74,6 +74,8 @@ pub fn validate(world: &World) -> Result<(), String> {
             || !(if world.map == MapKind::Earth { -1_000_000_000_000 } else { 0 }
                 ..=1_000_000_000_000)
                 .contains(&c.industry_cash)
+            || c.public_project.is_some_and(|(p,_)| usize::from(p.0) >= world.provinces.len())
+            || c.purchase_plans.iter().any(|v| !(0..=100_000_000_000_000).contains(v))
             || c.stock.iter().any(|s| *s > STOCK_CAPACITY)
         {
             return fail("country ID, name, currency, accounts or stocks");

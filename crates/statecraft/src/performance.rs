@@ -59,6 +59,8 @@ fn sample_frames(
 
 #[derive(Component)]
 struct Counter;
+#[derive(Component)]
+struct CounterFrame;
 fn setup_overlay(mut commands: Commands) {
     commands
         .spawn((
@@ -75,6 +77,7 @@ fn setup_overlay(mut commands: Commands) {
             BackgroundColor(crate::ui::CARD.with_alpha(0.92)),
             BorderColor::all(crate::ui::LINE),
             GlobalZIndex(20),
+            CounterFrame,
         ))
         .with_children(|p| {
             p.spawn((
@@ -95,7 +98,19 @@ fn overlay(
     options: Res<crate::runtime::Options>,
     rig: Res<crate::camera::Rig>,
     mut labels: Query<&mut Text, With<Counter>>,
+    nav: Res<crate::navigation::Navigation>,
+    mut frames: Query<&mut Node, With<CounterFrame>>,
 ) {
+    for mut frame in &mut frames {
+        let display = if nav.catalogue.is_some() || nav.screen.is_some() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if frame.display != display {
+            frame.display = display;
+        }
+    }
     let value = if options.still() {
         "— FPS · still capture".into()
     } else if telemetry.fps <= 0. {

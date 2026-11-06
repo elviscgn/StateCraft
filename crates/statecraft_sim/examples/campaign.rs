@@ -221,6 +221,8 @@ fn main() {
         .unwrap();
     }
     let money = sim.world.total_money();
+    let initial_goods = sim.world.total_goods();
+    let mut ticks = Vec::new();
     let t = Instant::now();
     println!(
         "{lead} player: {}",
@@ -238,14 +240,38 @@ fn main() {
             if active && day % 7 == 0 {
                 play_zanzibar(&mut sim, z);
             }
+            let tick = Instant::now();
             sim.step();
+            ticks.push(tick.elapsed().as_nanos() as u64);
             for (f, c) in flows.iter_mut().zip(&sim.world.countries) {
                 f.add(&c.report);
             }
         }
         let w = &sim.world;
         assert_eq!(w.total_money(), money);
+        let goods = w.total_goods();
+        for g in 0..GOOD_COUNT {
+            assert_eq!(
+                initial_goods[g] + w.ledger.produced[g],
+                goods[g]
+                    + w.ledger.recipe_inputs[g]
+                    + w.ledger.consumed[g]
+                    + w.ledger.spoiled[g]
+                    + w.ledger.construction[g],
+                "year {year}: {} conservation",
+                Good::ALL[g].name()
+            );
+        }
         persistence::validate(w).expect("valid world");
+        if year == 10 {
+            let mut resumed =
+                Simulation::new(persistence::decode(&persistence::encode(w).unwrap()).unwrap());
+            let mut control = Simulation::new(w.clone());
+            resumed.advance(30);
+            control.advance(30);
+            assert_eq!(resumed.world, control.world, "year ten save continuation");
+            println!("  year ten: exact 30-day save continuation verified");
+        }
         let world_gdp: i64 = w
             .countries
             .iter()
@@ -410,6 +436,19 @@ fn main() {
         for n in w.news.iter().rev().take(3) {
             println!("  news day {}: {}", n.day, n.text);
         }
+    }
+    ticks.sort_unstable();
+    if !ticks.is_empty() {
+        let ms = |percent: usize| ticks[(ticks.len() - 1) * percent / 100] as f64 / 1_000_000.;
+        println!(
+            "FINAL day={} checksum={:016x} money={} tick_ms p50={:.3} p95={:.3} max={:.3}; yearly money/goods/save validation passed",
+            sim.world.day,
+            sim.world.checksum(),
+            sim.world.total_money(),
+            ms(50),
+            ms(95),
+            ms(100)
+        );
     }
     if let Some(dir) = save {
         let path = std::path::Path::new(&dir).join("checkpoint.json");
