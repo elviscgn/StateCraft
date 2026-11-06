@@ -426,8 +426,22 @@ impl Industry {
                 workers: 10,
                 ..r
             },
+            // The prototype fixtures keep their original batch sizes and crews; the
+            // Earth catalogue is calibrated separately (see `crate::calibration`).
             (MapKind::Prototype, Good::Steel) => Recipe {
                 inputs: &[(Good::IronOre, 3)],
+                output_amount: 2,
+                workers: 15,
+                ..r
+            },
+            (MapKind::Prototype, Good::IronOre) => Recipe {
+                output_amount: 4,
+                workers: 10,
+                ..r
+            },
+            (MapKind::Prototype, Good::Tools) => Recipe {
+                inputs: &[(Good::Steel, 2)],
+                workers: 12,
                 ..r
             },
             _ => r,

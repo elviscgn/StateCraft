@@ -286,7 +286,8 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
         0
     );
-    sim.dispatch_local(actor, steel, tools, Good::Steel, 2)
+    // One tonne of steel is exactly one tool batch.
+    sim.dispatch_local(actor, steel, tools, Good::Steel, 1)
         .unwrap();
     sim.command(Command::SetLocalLink {
         actor,
