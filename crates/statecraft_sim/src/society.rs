@@ -25,10 +25,12 @@ const SKILLS_DAYS: i64 = 1_825;
 const SKILLS_FADE_DAYS: i64 = 7_300;
 const HEALTH_DAYS: i64 = 730;
 const INSTITUTIONS_DAYS: i64 = 2_920;
-/// Staff (teachers, nurses, officials) per 1,000 residents at which a service's
-/// funded level is half of full; returns diminish above that but never stop.
-/// Rich countries employ about 15–20 teachers per 1,000 people.
-const HALF_STAFF: i64 = 8;
+/// Publicly funded staff (teachers, nurses, officials) per 1,000 residents at
+/// which a service's funded level is half of full; returns diminish above that
+/// but never stop. Rich countries publicly fund about 25 health workers per
+/// 1,000 people (health 0.88) and the poorest about 1.5 (0.30): both sit on this
+/// curve with a half-point of 4.
+const HALF_STAFF: i64 = 4;
 /// Workers in steel and tool works who count as one trainer: apprenticeship and
 /// on-the-job experience in advanced industry.
 const APPRENTICES: i64 = 10;
@@ -93,10 +95,17 @@ impl Society {
             skills: [220_000, 380_000, 560_000, 720_000, 860_000][t],
             health: [300_000, 450_000, 600_000, 760_000, 880_000][t],
             institutions: [280_000, 400_000, 520_000, 680_000, 820_000][t],
-            education: 250,
-            healthcare: 200,
-            governance: 150,
+            education: [60, 80, 100, 130, 200][t],
+            healthcare: [100, 110, 120, 160, 240][t],
+            governance: [90, 90, 90, 110, 150][t],
         }
+    }
+    /// Starting sales tax by tier, permille. With [`Self::for_tier`]'s service
+    /// shares this funds about the tier's starting skills, health and institutions
+    /// at 85% employment (see `HALF_STAFF`); the rest of the disbursement is
+    /// transfers. Poorer, more corrupt states fund less and lose more to rents.
+    pub fn tax_for_tier(tier: u8) -> u16 {
+        [150, 180, 220, 280, 350][usize::from(tier.min(4))]
     }
     /// Labour productivity in permille: 1,000 is the neutral prototype worker.
     ///

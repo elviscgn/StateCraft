@@ -2,8 +2,8 @@
 //!
 //! Each Earth country's labour force (half its residents) splits into a
 //! goods-producing share ([`crate::development::Profile::goods_share_permille`])
-//! and services. After buying goods, households spend a tenth of their remaining
-//! cash a day on services, times the services share of the labour force, so a
+//! and services. Households spend the services share of their discretionary
+//! budget ([`crate::households::spending`] less necessities) on services, so a
 //! country whose people mostly work in services also spends mostly on them. They pay firms; firms hire
 //! service workers at the national wage, up to the service labour force, and pay
 //! [`LABOUR_SHARE`] of the takings as wages. The rest is profit and reaches
@@ -37,7 +37,7 @@ impl Simulation {
             }
             let residents = self.scratch.population.get(ci).copied().unwrap_or(0);
             let workforce = Money::from(residents / 2) * (1_000 - share) / 1_000;
-            let wanted = c.household_cash.max(0) * (1_000 - share) / 10_000;
+            let wanted = self.scratch.service_budget.get(ci).copied().unwrap_or(0);
             let pay = pay_milli(c.wage).max(1);
             // Sales tax at the national rate, as on goods: firms keep the rest.
             let keep = 1_000 - Money::from(c.policy.tax).min(900);

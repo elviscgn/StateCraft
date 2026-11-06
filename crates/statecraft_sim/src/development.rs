@@ -122,12 +122,19 @@ pub(crate) fn settlements() -> Vec<Settlement> {
 const EMPLOYED: [u32; 5] = [4, 6, 14, 26, 40];
 /// Share of household food demand that domestic farms and food works can meet at the
 /// start, by tier, in percent. Rich importers and poor, hungry countries stay below 100.
+/// Percent of households' starting manufactures budget made at home.
+const HOME_MADE: Money = 70;
 const FED: [u32; 5] = [75, 85, 95, 95, 90];
 /// Share of industrial power demand the starting grid covers, by tier, in percent.
 const POWERED: [u32; 5] = [55, 70, 85, 100, 110];
-/// Starting daily capacity of a domestic freight corridor, by tier, in tonnes: roads,
-/// rail and handling a more developed country already has.
+/// Minimum starting daily capacity of a domestic freight corridor, by tier, in
+/// kilotonnes: roads, rail and handling a more developed country already has.
 const FREIGHT: [u32; 5] = [12, 18, 28, 40, 52];
+/// Starting corridor capacity per thousand residents of the two provinces it
+/// joins, by tier, in kilotonnes a day. Food alone is ten per thousand
+/// residents (1 kg a person); real freight moves several times food's tonnage,
+/// more in industrial economies, and much of it between provinces.
+const FREIGHT_PER_THOUSAND: [u32; 5] = [25, 35, 50, 70, 90];
 /// Days of wages each actor starts with, so new capital is not idle on day one.
 const WAGE_DAYS: Money = 12;
 
@@ -466,6 +473,27 @@ pub(crate) fn establish(w: &mut World) {
                 labour,
             );
         }
+        // Consumer manufactures sized to what households buy at the starting
+        // wage: the goods share of full-employment income, split in the household
+        // spending shares, of which [`HOME_MADE`] percent is made at home and the
+        // rest left to trade. Without this, specialisms decided what was made and
+        // households' manufactures budgets found nothing to buy.
+        let income = Money::from(people / 2) * crate::economy::WAGE * Money::from(labour) / 1_000;
+        let manufactures = income * Money::from(profile.goods_share_permille()) / 1_000;
+        for (good, share) in crate::households::DISCRETIONARY {
+            let units = manufactures * share / 100 * HOME_MADE / 100 / good.base_price().max(1);
+            chain(
+                &mut w.provinces,
+                &owned,
+                &mut spare,
+                &hosts,
+                ceiling,
+                good,
+                units.min(Money::from(u32::MAX)) as u32,
+                0,
+                labour,
+            );
+        }
         // Then industry by specialism, sized for the whole country so large plants
         // are not rounded away. Every country makes some basic manufactures.
         let jobs = people / 2 * EMPLOYED[tier] / 100;
@@ -573,21 +601,32 @@ pub(crate) fn establish(w: &mut World) {
         for (have, want) in country.stock.iter_mut().zip(stock) {
             *have = (*have).max(want).min(STOCK_CAPACITY);
         }
-        country.industry_cash = country.industry_cash.max(bill * WAGE_DAYS);
-        // Households also hold enough to keep the service labour force employed at
-        // the starting wage (they spend a tenth of their cash a day on services,
-        // which returns as service pay; see `crate::services`).
+        // Opening balances are sized to the economy at the starting wage, so the
+        // money stock fits the calibrated productivity rather than forcing wages
+        // and prices to deflate until it does. Service pay is for the whole
+        // service labour force.
         let service_pay =
             Money::from(people / 2) * Money::from(1_000 - profile.goods_share_permille()) / 1_000
                 * crate::economy::WAGE
                 * Money::from(labour)
                 / 1_000;
-        let services = service_pay * 10_000
-            / (1_000 - Money::from(profile.goods_share_permille())).max(1)
-            * 1_000
-            / crate::services::LABOUR_SHARE;
-        country.household_cash = country.household_cash.max(bill * WAGE_DAYS / 2 + services);
-        country.treasury = country.treasury.max(bill * WAGE_DAYS / 3);
+        // Households' daily income at full employment: goods payroll and service
+        // takings (service pay plus the profit owners receive as dividends).
+        let income = bill + service_pay * 1_000 / crate::services::LABOUR_SHARE;
+        // Firms hold their goods working buffer and a few days of service payroll;
+        // households their savings cushion; the treasury the taxes it disburses
+        // over its spending period.
+        country.industry_cash = country
+            .industry_cash
+            .max(bill * WAGE_DAYS + service_pay * 5);
+        country.household_cash = country
+            .household_cash
+            .max(income * crate::households::SAVINGS_DAYS);
+        country.treasury = country.treasury.max(
+            income * Money::from(country.policy.tax) / 1_000
+                * Money::from(country.policy.spending_days),
+        );
+        country.income = income;
     }
 }
 
@@ -600,9 +639,17 @@ pub(crate) fn equip_links(w: &mut World) {
         .map(|c| profile(&c.name).map_or(0, |p| usize::from(p.tier())))
         .collect();
     let owners: Vec<usize> = w.provinces.iter().map(|p| p.owner.0 as usize).collect();
+    let mut residents = vec![0_u64; w.provinces.len()];
+    for s in &w.settlements {
+        residents[s.province.0 as usize] += u64::from(s.population);
+    }
     if let Some(freight) = &mut w.local_freight {
         for link in freight.links_mut() {
-            link.capacity = link.capacity.max(FREIGHT[tiers[owners[link.a.0 as usize]]]);
+            let tier = tiers[owners[link.a.0 as usize]];
+            let served = residents[link.a.0 as usize] + residents[link.b.0 as usize];
+            let sized = (served * u64::from(FREIGHT_PER_THOUSAND[tier]) / 1_000)
+                .min(u64::from(u32::MAX)) as u32;
+            link.capacity = link.capacity.max(FREIGHT[tier]).max(sized);
         }
     }
 }

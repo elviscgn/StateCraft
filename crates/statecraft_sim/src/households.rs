@@ -3,10 +3,11 @@
 //! Necessities are fixed per resident: a food ration spread over the food goods,
 //! clothing, cooking fuel and basic tools. Food not found in one form is sought as
 //! bread (the staple), so a country without a creamery eats bread instead of
-//! starving. Above a buffer of about a month of income, households spend a
-//! thirtieth of their spare cash a day on manufactures in fixed value shares;
-//! goods dearer than a share's budget are simply not bought that day, so cars and
-//! smartphones arrive only as households grow richer.
+//! starving. On Earth households spend from their usual income ([`spending`]):
+//! after necessities, the rest goes to services and manufactures in the
+//! proportions the country's labour force works in them, and manufactures in
+//! fixed value shares; dear goods are saved up for, so cars and smartphones
+//! arrive only as households grow richer.
 use crate::*;
 
 /// Food units per 10,000 residents a day, by form (sums to 100: one unit per hundred).
@@ -75,6 +76,28 @@ pub fn is_food(g: Good) -> bool {
     FOOD.iter().any(|(f, _)| *f == g)
 }
 
+/// Days of income households aim to hold as savings.
+pub const SAVINGS_DAYS: Money = 30;
+
+/// Total consumer spending today: usual income, plus a ninetieth of savings
+/// above (or minus a ninetieth of the shortfall below) a cushion of
+/// [`SAVINGS_DAYS`] of income. Spending follows income rather than the cash
+/// stock, so a money stock of any size circulates; the cushion keeps saving
+/// from accumulating without bound or spending from running savings dry.
+/// Households do not save beyond the cushion: with no lender to pass savings to
+/// investors, a permanent saving rate would only withdraw demand (the paradox of
+/// thrift) until the economy shrank to fit it.
+/// Without an income record (a fresh or legacy world) a thirtieth of cash stands in.
+pub fn spending(income: Money, cash: Money) -> Money {
+    let cash = cash.max(0);
+    let income = if income > 0 {
+        income
+    } else {
+        cash / SAVINGS_DAYS
+    };
+    (income + (cash - income * SAVINGS_DAYS) / 90).clamp(0, cash)
+}
+
 /// Daily purchases in order: food (bread last), then the other goods. On the
 /// prototype maps households buy only food and tools.
 pub fn needs(
@@ -124,17 +147,17 @@ pub fn needs(
 pub fn planned_needs(
     residents: u32,
     cash: Money,
-    wages: Money,
+    budget: Money,
     prices: &PerGood<Money>,
     discretionary: bool,
     plans: &mut PerGood<Money>,
 ) -> Vec<(Good, u32)> {
     if !discretionary {
-        return needs(residents, cash, wages, prices, false);
+        return needs(residents, cash, 0, prices, false);
     }
     let mut out = needs(residents, 0, 0, prices, true);
-    let basket: Money = out.iter().map(|(g, q)| Money::from(*q) * prices[*g]).sum();
-    let capacity = (cash - (basket + wages.max(0)) * 30).max(0) * 100;
+    // Saved-up intentions never exceed what households actually hold.
+    let capacity = cash.max(0) * 100;
     let total: Money = plans.iter().sum();
     if total > capacity {
         for value in plans.iter_mut() {
@@ -142,7 +165,7 @@ pub fn planned_needs(
         }
     }
     let held: Money = plans.iter().sum();
-    let daily = ((capacity - held) / 100 / 30).max(0);
+    let daily = budget.max(0).min((capacity - held).max(0) / 100);
     for (g, share) in DISCRETIONARY {
         plans[g] += daily * share;
         let units = (plans[g] / (prices[g].max(1) * 100)).min(Money::from(u32::MAX / 4)) as u32;
@@ -164,12 +187,26 @@ pub fn settle_plan(plans: &mut PerGood<Money>, good: Good, bought: u32, basic: u
 mod purchase_plan_tests {
     use super::*;
     #[test]
+    fn spending_follows_income_and_closes_gaps_to_the_savings_cushion() {
+        // At the cushion households spend exactly their income: no hoarding.
+        assert_eq!(spending(1_000, 1_000 * SAVINGS_DAYS), 1_000);
+        // Above it they run savings down, below it they rebuild them.
+        assert!(spending(1_000, 60_000) > 1_000);
+        assert!(spending(1_000, 10_000) < 1_000);
+        // Never more than they hold, never negative.
+        assert_eq!(spending(1_000_000, 500), 500);
+        assert_eq!(spending(1_000, -5), 0);
+        // Without an income record a thirtieth of savings stands in.
+        assert_eq!(spending(0, 3_000), 100);
+    }
+
+    #[test]
     fn expensive_purchases_accumulate_real_savings_instead_of_rounding_to_zero() {
         let prices = *crate::goods::base_prices();
         let mut plans = PerGood::default();
         let mut ordered = false;
         for _ in 0..180 {
-            let orders = planned_needs(220, 100_000, 0, &prices, true, &mut plans);
+            let orders = planned_needs(220, 100_000, 100_000 / 30, &prices, true, &mut plans);
             if orders.iter().any(|(g, q)| *g == Good::Computers && *q > 0) {
                 ordered = true;
                 break;
