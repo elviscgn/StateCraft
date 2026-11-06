@@ -35,7 +35,9 @@ cp assets/art/manifest.json "$notices/StateCraft-art-provenance.json"
 cp assets/world/ATTRIBUTION.md assets/world/credits.txt "$notices/"
 cp assets/world/source-nations.geojson assets/world/earth.json assets/world/reference-labels.json assets/world/earth-terrain.jpg assets/world/earth-raster-provenance.json "$geography/assets/world/"
 cp scripts/import-earth.py scripts/prepare-region.py scripts/geography-requirements.txt "$geography/scripts/"
-cp "target/$profile/statecraft" "$bundle/Contents/MacOS/statecraft"
+# Keep the old executable inode intact if a campaign is currently running.
+cp "target/$profile/statecraft" "$bundle/Contents/MacOS/statecraft.next"
+mv -f "$bundle/Contents/MacOS/statecraft.next" "$bundle/Contents/MacOS/statecraft"
 cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
