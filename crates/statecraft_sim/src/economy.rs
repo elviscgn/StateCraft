@@ -479,8 +479,21 @@ impl Simulation {
             self.scratch.routes[a * count + b] = Some(index);
             self.scratch.routes[b * count + a] = Some(index);
         }
+        // Only the goods-producing share of the labour force works in the modelled
+        // farms, mines and works; the rest are in services (see
+        // `development::Profile::goods_share_permille`). Full share off Earth.
+        let share: Vec<u32> = if self.world.map == MapKind::Earth {
+            self.world
+                .countries
+                .iter()
+                .map(|c| crate::development::goods_share(&c.name))
+                .collect()
+        } else {
+            vec![1_000; count]
+        };
         for s in &self.world.settlements {
-            self.scratch.workers[s.province.0 as usize] += s.population / 2;
+            let owner = self.world.provinces[s.province.0 as usize].owner.0 as usize;
+            self.scratch.workers[s.province.0 as usize] += s.population / 2 * share[owner] / 1_000;
             self.scratch.local_population[s.province.0 as usize] += s.population;
             self.scratch.population
                 [self.world.provinces[s.province.0 as usize].owner.0 as usize] += s.population;

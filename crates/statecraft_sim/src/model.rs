@@ -555,11 +555,19 @@ impl World {
             .map(|s| s.population)
             .sum()
     }
+    /// Goods-sector labour force of a province: half its residents, times the
+    /// owner's goods-producing share on Earth (the rest work in services).
     pub fn workers(&self, province: ProvinceId) -> u32 {
+        let share = if self.map == MapKind::Earth {
+            let owner = self.provinces[province.0 as usize].owner.0 as usize;
+            crate::development::goods_share(&self.countries[owner].name)
+        } else {
+            1_000
+        };
         self.settlements
             .iter()
             .filter(|s| s.province == province)
-            .map(|s| s.population / 2)
+            .map(|s| s.population / 2 * share / 1_000)
             .sum()
     }
     pub fn household_demand(&self, country: CountryId) -> Inventory {
