@@ -125,6 +125,7 @@ pub fn earth_world() -> World {
             army: Army::default(),
             wage: 1_000,
             month: Default::default(),
+            demand: [0; GOOD_COUNT],
         })
         .collect();
     w.provinces = catalog

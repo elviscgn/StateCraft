@@ -17,6 +17,9 @@ use crate::economy::wage_bill;
 use crate::*;
 use serde::{Deserialize, Serialize};
 
+/// A province's private projects by industry: (cost, score) when viable.
+pub type Candidates = [Option<(Money, Money)>; INDUSTRY_COUNT];
+
 /// Days of today's operating margin a private project must repay its cost within.
 pub const PAYBACK_DAYS: Money = 365;
 
@@ -149,7 +152,15 @@ impl Simulation {
 
     /// Buys a private project: construction pay to the host's households, materials
     /// at market price from the host's firms, a priority subsidy from the treasury.
-    fn start_private(&mut self, investor: CountryId, province: ProvinceId, industry: Industry) {
+    /// `savings` projects are paid by the investor's households (savers buying
+    /// shares); the others by its firms' retained cash.
+    fn start_private(
+        &mut self,
+        investor: CountryId,
+        province: ProvinceId,
+        industry: Industry,
+        savings: bool,
+    ) {
         let w = &mut self.world;
         let build = Build::Industry(industry);
         let know_how = if w.provinces[province.0 as usize].owner == investor {
@@ -174,7 +185,7 @@ impl Simulation {
             0
         };
         let share = cost - subsidy;
-        if know_how == 0 {
+        if !savings {
             if w.countries[ii].industry_cash < share {
                 return;
             }
@@ -231,8 +242,29 @@ impl Simulation {
         }
     }
 
+    /// Every province's private projects this week, as (cost, score) by industry:
+    /// what [`Self::private_score`] rates them, which does not depend on who
+    /// invests. `know_how` is what a foreign company brings. Computed once per
+    /// weekly pass instead of once per investor, which made the scan quadratic.
+    pub(crate) fn project_candidates(&self, know_how: u32) -> Vec<Candidates> {
+        self.world
+            .provinces
+            .iter()
+            .map(|p| {
+                Industry::ALL.map(|i| {
+                    let cost = self
+                        .world
+                        .build_check(p.owner, p.id, Build::Industry(i), know_how)
+                        .ok()?;
+                    let score = self.private_score(p, i, cost);
+                    (score > 0).then_some((cost, score))
+                })
+            })
+            .collect()
+    }
+
     /// Weekly: each country's firms reinvest enterprise cash above a reserve at home.
-    pub(crate) fn invest_private(&mut self) {
+    pub(crate) fn invest_private(&mut self, home: &mut [Candidates]) {
         for ci in 0..self.world.countries.len() {
             let c = &self.world.countries[ci];
             let reserve = self.scratch.capital_target.get(ci).copied().unwrap_or(0) * 2;
@@ -248,37 +280,38 @@ impl Simulation {
                 .filter(|p| p.owner.0 as usize == ci)
             {
                 for i in Industry::ALL {
-                    let Ok(cost) = self.world.build_check(c.id, p.id, Build::Industry(i), 0) else {
+                    let Some((cost, mut score)) = home[p.id.0 as usize][i.index()] else {
                         continue;
                     };
                     if cost > budget {
                         continue;
                     }
-                    let mut score = self.private_score(p, i, cost);
                     if c.policy.priority == Some(i) {
                         score = score * 3 / 2;
                     }
-                    if score > 0 && best.is_none_or(|b| score > b.0) {
+                    if best.is_none_or(|b| score > b.0) {
                         best = Some((score, p.id, i));
                     }
                 }
             }
             if let Some((_, province, industry)) = best {
-                self.start_private(CountryId(ci as u16), province, industry);
+                self.start_private(CountryId(ci as u16), province, industry, false);
+                home[province.0 as usize] = [None; INDUSTRY_COUNT];
             }
         }
     }
 
-    /// Weekly: countries with large household savings invest abroad.
-    pub(crate) fn invest_foreign(&mut self) {
+    /// Weekly: household savings above a cushion buy the best project at home or
+    /// abroad. Home projects are preferred (savers know their own market, and
+    /// foreign ventures need managers: half of full national skills), so savings
+    /// build domestic companies first and go abroad when returns there are
+    /// clearly better.
+    pub(crate) fn invest_foreign(&mut self, home: &mut [Candidates], foreign: &mut [Candidates]) {
         let n = self.world.countries.len();
         for ii in 0..n {
             let investor = CountryId(ii as u16);
-            // Multinationals need managers at home: half of full national skills.
             let c = &self.world.countries[ii];
-            if c.society.active && c.society.skills < 500_000 {
-                continue;
-            }
+            let abroad = !c.society.active || c.society.skills >= 500_000;
             let spare = c.household_cash - Money::from(self.scratch.population[ii]) * 10;
             // Two percent of spare savings a week: about two-thirds a year at most.
             let budget = spare / 50;
@@ -289,36 +322,39 @@ impl Simulation {
             for p in &self.world.provinces {
                 let host = p.owner;
                 let hc = &self.world.countries[host.0 as usize];
-                if host == investor
-                    || !hc.policy.foreign_investment
-                    || !crate::policy::may_trade(&self.world, investor, host)
-                    || crate::geopolitics::relation(&self.world, investor, host) < -20
+                let domestic = host == investor;
+                if !domestic
+                    && (!abroad
+                        || !hc.policy.foreign_investment
+                        || !crate::policy::may_trade(&self.world, investor, host)
+                        || crate::geopolitics::relation(&self.world, investor, host) < -20)
                 {
                     continue;
                 }
+                let table = if domestic { &home } else { &foreign };
                 for i in Industry::ALL {
-                    let Ok(cost) = self.world.build_check(
-                        investor,
-                        p.id,
-                        Build::Industry(i),
-                        crate::geopolitics::KNOW_HOW,
-                    ) else {
+                    let Some((cost, mut score)) = table[p.id.0 as usize][i.index()] else {
                         continue;
                     };
                     if cost > budget {
                         continue;
                     }
-                    let mut score = self.private_score(p, i, cost);
+                    // Home preference: a domestic project needs half the return.
+                    if domestic {
+                        score *= 2;
+                    }
                     if hc.policy.priority == Some(i) {
                         score = score * 3 / 2;
                     }
-                    if score > 0 && best.is_none_or(|b| score > b.0) {
+                    if best.is_none_or(|b| score > b.0) {
                         best = Some((score, p.id, i));
                     }
                 }
             }
             if let Some((_, province, industry)) = best {
-                self.start_private(investor, province, industry);
+                self.start_private(investor, province, industry, true);
+                home[province.0 as usize] = [None; INDUSTRY_COUNT];
+                foreign[province.0 as usize] = [None; INDUSTRY_COUNT];
             }
         }
     }

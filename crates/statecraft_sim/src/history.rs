@@ -21,6 +21,10 @@ pub struct Tally {
     /// goods production (services and construction are not counted).
     #[serde(default)]
     pub value_added: Money,
+    /// The same value added at constant base prices ([`Good::base_price`]): real
+    /// output, comparable across years and countries whatever prices do.
+    #[serde(default)]
+    pub real_value_added: Money,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,20 +37,26 @@ pub struct Snapshot {
     pub output: Vec<Money>,
     #[serde(default)]
     pub value_added: Vec<Money>,
+    #[serde(default)]
+    pub real_value_added: Vec<Money>,
 }
 
 #[allow(clippy::needless_range_loop)] // four arrays share the good index
 pub(crate) fn tally(w: &mut World) {
     let prices = w.market.prices;
     for p in &w.provinces {
-        let mut used: Money = 0;
+        let (mut used, mut real) = (0, 0);
         for i in Industry::ALL {
             let r = i.recipe();
             for (g, q) in r.inputs.iter().enumerate() {
-                used += Money::from(p.last_batches[i.index()] * q) * prices[g];
+                let tonnes = Money::from(p.last_batches[i.index()] * q);
+                used += tonnes * prices[g];
+                real += tonnes * Good::ALL[g].base_price();
             }
         }
-        w.countries[p.owner.0 as usize].month.value_added -= used;
+        let month = &mut w.countries[p.owner.0 as usize].month;
+        month.value_added -= used;
+        month.real_value_added -= real;
     }
     for c in &mut w.countries {
         for g in 0..GOOD_COUNT {
@@ -54,6 +64,8 @@ pub(crate) fn tally(w: &mut World) {
             c.month.exported[g] += u64::from(c.report.exported[g]);
             c.month.output += Money::from(c.report.produced[g]) * prices[g];
             c.month.value_added += Money::from(c.report.produced[g]) * prices[g];
+            c.month.real_value_added +=
+                Money::from(c.report.produced[g]) * Good::ALL[g].base_price();
         }
     }
 }
@@ -66,6 +78,11 @@ pub(crate) fn snapshot(w: &mut World) {
         exported: w.countries.iter().map(|c| c.month.exported).collect(),
         output: w.countries.iter().map(|c| c.month.output).collect(),
         value_added: w.countries.iter().map(|c| c.month.value_added).collect(),
+        real_value_added: w
+            .countries
+            .iter()
+            .map(|c| c.month.real_value_added)
+            .collect(),
     };
     for c in &mut w.countries {
         c.month = Tally::default();
@@ -95,6 +112,19 @@ pub fn yearly_gdp(w: &World, c: CountryId) -> Money {
     let (sum, count) = months.fold((0, 0), |(s, n), m| {
         (
             s + m.value_added.get(c.0 as usize).copied().unwrap_or(0),
+            n + 1,
+        )
+    });
+    if count == 0 { 0 } else { sum * 12 / count }
+}
+
+/// Real GDP per year: value added at constant base prices over the last twelve
+/// recorded months. Price changes do not move it; only quantities do.
+pub fn yearly_real_gdp(w: &World, c: CountryId) -> Money {
+    let months = w.history.iter().rev().take(12);
+    let (sum, count) = months.fold((0, 0), |(s, n), m| {
+        (
+            s + m.real_value_added.get(c.0 as usize).copied().unwrap_or(0),
             n + 1,
         )
     });

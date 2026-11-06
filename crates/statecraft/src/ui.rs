@@ -2757,11 +2757,11 @@ fn progress(parent: &mut ChildSpawnerCommands, screen: Screen) {
 pub(crate) const UNTRACKED: [(&str, &str); 4] = [
     (
         "GDP",
-        "Needs national accounts: each producer's value added after the intermediate goods it uses, plus construction, depreciation and the services the economy does not model yet.",
+        "The GDP tab measures goods production only (value added after intermediate goods, real and nominal). Full national accounts also need construction, depreciation and the services the economy does not model yet.",
     ),
     (
         "GDP per capita",
-        "Needs GDP. Starting populations are already calibrated to the country profiles.",
+        "The GDP tab shows goods GDP per million people; it understates economies rich in services.",
     ),
     (
         "Damage dealt, total",
@@ -2968,7 +2968,7 @@ fn rankings(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons
     }
     label(
         parent,
-        "GDP, GDP per capita and damage are under Not yet tracked.",
+        "Goods GDP is on the GDP tab. Damage is under Not yet tracked.",
         12.,
         MUTED,
     );

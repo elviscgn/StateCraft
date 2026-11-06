@@ -430,11 +430,15 @@ pub fn intelligence(parent: &mut ChildSpawnerCommands, w: &World, good: Good) {
     }
 }
 
-/// Rankings › GDP: value added from goods production, every nation.
+/// Rankings › GDP: value added from goods production, every nation, ranked by
+/// real GDP (constant base prices) so falling prices do not read as collapse.
 pub fn output_rankings(parent: &mut ChildSpawnerCommands, w: &World) {
     let n = w.countries.len();
     let gdp: Vec<i64> = (0..n)
         .map(|i| history::yearly_gdp(w, CountryId(i as u16)))
+        .collect();
+    let real: Vec<i64> = (0..n)
+        .map(|i| history::yearly_real_gdp(w, CountryId(i as u16)))
         .collect();
     let output: Vec<i64> = (0..n)
         .map(|i| history::yearly_output(w, CountryId(i as u16)))
@@ -446,12 +450,12 @@ pub fn output_rankings(parent: &mut ChildSpawnerCommands, w: &World) {
     );
     label(
         parent,
-        "Output of farms, mines and works at the month's world prices, less the inputs they used. Services, construction and government are not counted, so rich economies are understated. History begins after the first 30 days.",
+        "Real GDP: output of farms, mines and works less the inputs they used, valued at constant base prices, so it moves only with quantities. Nominal GDP uses the month's world prices. Services, construction and government are not counted, so rich economies are understated. History begins after the first 30 days.",
         12.,
         MUTED,
     );
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by_key(|i| (std::cmp::Reverse(gdp[*i]), *i));
+    order.sort_by_key(|i| (std::cmp::Reverse(real[*i]), *i));
     let people = |i: usize| w.people(CountryId(i as u16)).max(1);
     for (place, i) in order.into_iter().enumerate() {
         let c = &w.countries[i];
@@ -465,9 +469,10 @@ pub fn output_rankings(parent: &mut ChildSpawnerCommands, w: &World) {
                 if you { " (you)" } else { "" }
             ),
             format!(
-                "{} · per million people {} · gross output {}",
+                "real {} · per million people {} · nominal {} · gross output {}",
+                number(real[i]),
+                number((real[i] as i128 * 1_000_000 / people(i) as i128) as i64),
                 number(gdp[i]),
-                number((gdp[i] as i128 * 1_000_000 / people(i) as i128) as i64),
                 number(output[i])
             ),
             if you { ACCENT } else { INK },
@@ -896,6 +901,15 @@ pub fn adviser(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
                         g.name().to_lowercase()
                     ),
                 ),
+                Bottleneck::Unprofitable => (
+                    5,
+                    format!(
+                        "{} in {} loses money at world prices. Wages ({}% of base) fall while people are idle; meanwhile build what pays.",
+                        Industry::ALL[i].recipe().name,
+                        p.name,
+                        c.wage / 10
+                    ),
+                ),
                 Bottleneck::Storage => (
                     4,
                     format!(
@@ -920,6 +934,11 @@ pub fn adviser(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
             next.skill_required() / 10_000,
             s.skills / 10_000
         ));
+    }
+    if c.report.imports > c.report.exports * 2 && c.report.imports > 0 {
+        tips.push(
+            "Imports far exceed exports today. Firms only buy abroad from cash above five days of payroll; export more or make at home what you import.".into(),
+        );
     }
     if c.treasury < 1_000 {
         tips.push("The treasury is low. Slow the spending pace or raise the sales tax.".into());
