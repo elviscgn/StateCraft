@@ -218,6 +218,13 @@ pub struct Country {
     /// consumer part of warehouse targets and import orders.
     #[serde(default)]
     pub demand: Inventory,
+    /// Intended discretionary purchases, in hundredths of a Crown. These are
+    /// not cash accounts; actual savings bound and pay every purchase.
+    #[serde(default)]
+    pub purchase_plans: PerGood<Money>,
+    /// A legal, budgeted public project waiting for its material deliveries.
+    #[serde(default)]
+    pub public_project: Option<(ProvinceId, Build)>,
     /// National experience and skill allocation.
     #[serde(default)]
     pub progress: crate::progress::Progress,
@@ -308,6 +315,13 @@ pub struct Market {
     pub prices: PerGood<Money>,
     pub supply: Inventory,
     pub demand: Inventory,
+    /// Intended discretionary purchases, in hundredths of a Crown. These are
+    /// not cash accounts; actual savings bound and pay every purchase.
+    #[serde(default)]
+    pub purchase_plans: PerGood<Money>,
+    /// A legal, budgeted public project waiting for its material deliveries.
+    #[serde(default)]
+    pub public_project: Option<(ProvinceId, Build)>,
     pub traded: Inventory,
 }
 
@@ -563,9 +577,9 @@ impl World {
         }
         Ok(price)
     }
-    /// Everything about a project except who pays: site, capacity, skills (less
-    /// `know_how` for foreign companies) and materials in the province's warehouse.
-    pub fn build_check(
+    /// Legal site, capacity, skill checks and labour price, without requiring
+    /// delivered materials. Planning only: build_check still gates execution.
+    pub fn build_site_quote(
         &self,
         actor: CountryId,
         province: ProvinceId,
@@ -643,6 +657,18 @@ impl World {
                 .reduction(crate::progress::NationalSkill::Construction),
         );
         let price = ((cost * (1 + i64::from(level)) * wage * builder / 1_000 + 999) / 1_000).max(1);
+        Ok(price)
+    }
+    /// Construction still requires all materials; planning quotes never authorize building.
+    pub fn build_check(
+        &self,
+        actor: CountryId,
+        province: ProvinceId,
+        build: Build,
+        know_how: u32,
+    ) -> Result<Money, String> {
+        let price = self.build_site_quote(actor, province, build, know_how)?;
+        let p = &self.provinces[province.0 as usize];
         let stock = match &self.local_freight {
             Some(freight) => {
                 &freight

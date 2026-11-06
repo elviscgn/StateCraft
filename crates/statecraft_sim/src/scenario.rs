@@ -28,6 +28,8 @@ pub fn small_world() -> World {
         wage: 1_000,
         month: Default::default(),
         demand: PerGood::splat(0),
+        purchase_plans: PerGood::splat(0),
+        public_project: None,
         progress: Default::default(),
     })
     .collect();
@@ -234,6 +236,8 @@ pub fn small_world() -> World {
             prices: PerGood(Good::ALL.map(Good::base_price)),
             supply: PerGood::splat(0),
             demand: PerGood::splat(0),
+            purchase_plans: PerGood::splat(0),
+            public_project: None,
             traded: PerGood::splat(0),
         },
         ledger: Ledger::default(),

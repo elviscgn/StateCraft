@@ -1480,7 +1480,7 @@ mod tests {
         }
     }
     #[test]
-    fn every_good_has_a_use() {
+    fn known_unmodelled_end_uses_are_explicit() {
         let mut used = [false; GOOD_COUNT];
         for g in Good::ALL {
             for &(i, _) in recipe(g).inputs {
@@ -1491,13 +1491,56 @@ mod tests {
             }
             used[maintenance(Industry(g)).0.index()] = true;
         }
-        let unused: Vec<_> = Good::ALL
-            .iter()
-            .filter(|g| !used[g.index()])
-            .map(|g| g.name())
-            .collect();
-        // Final goods are bought by households, the state or the military.
-        println!("final goods: {unused:?}");
+        for build in crate::Build::ALL {
+            for level in [0, 3, 10] {
+                for (i, q) in build
+                    .materials_on(crate::MapKind::Earth, level)
+                    .iter()
+                    .enumerate()
+                {
+                    used[i] |= *q > 0;
+                }
+            }
+        }
+        for (g, _) in crate::households::FOOD {
+            used[g.index()] = true;
+        }
+        for (g, _) in crate::households::DISCRETIONARY {
+            used[g.index()] = true;
+        }
+        for (g, _, _) in crate::geopolitics::EQUIPMENT {
+            used[g.index()] = true;
+        }
+        for g in [
+            Good::Lpg,
+            Good::Tools,
+            Good::Clothing,
+            Good::InfantryWeapons,
+            Good::Ammunition,
+            Good::Diesel,
+        ] {
+            used[g.index()] = true;
+        }
+        let unused: Vec<_> = Good::ALL.into_iter().filter(|g| !used[g.index()]).collect();
+        // These catalogue entries still lack operating end buyers. Do not
+        // silently call a printed list proof that every good has a consumer.
+        assert_eq!(
+            unused,
+            vec![
+                Good::JetFuel,
+                Good::NuclearFuel,
+                Good::Lubricants,
+                Good::MedicalSupplies,
+                Good::SolarPanels,
+                Good::WindTurbines,
+                Good::RailwayTracks,
+                Good::Buses,
+                Good::Locomotives,
+                Good::FreightWagons,
+                Good::CargoShips,
+                Good::CargoAircraft
+            ]
+        );
     }
     #[test]
     fn saves_pad_short_lists_and_old_industry_names_load() {

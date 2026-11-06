@@ -382,7 +382,7 @@ pub struct Telemetry {
     pub smoke_captures: u8,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Panel(crate::navigation::Screen),
     Tab(u8),
@@ -1525,6 +1525,7 @@ pub fn frame_settlement(
 
 #[allow(clippy::too_many_arguments)]
 pub fn capture_still(
+    review: Res<crate::ui_review::Review>,
     options: Res<Options>,
     surface: Res<crate::scene::CaptureSurface>,
     mut started: Local<Option<Instant>>,
@@ -1536,7 +1537,7 @@ pub fn capture_still(
     mut commands: Commands,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
 ) {
-    if options.smoke || options.capture.is_none() || *requested {
+    if review.active() || options.smoke || options.capture.is_none() || *requested {
         return;
     }
     // The finite still workflow owns its framing; interactive play is unchanged.

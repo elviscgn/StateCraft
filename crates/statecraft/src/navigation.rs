@@ -143,7 +143,7 @@ impl Navigation {
         self.peek = false;
     }
     pub fn panel_width(&self, size: Vec2) -> f32 {
-        (size.x - 176. - 340.).clamp(480., 880.)
+        (size.x - 176. - 16.).clamp(480., 880.)
     }
     pub fn covers(&self, p: Vec2, size: Vec2) -> bool {
         p.x < 176.

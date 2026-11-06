@@ -64,6 +64,7 @@ pub(crate) struct Scratch {
     pub(crate) provincial_incoming: Vec<Inventory>,
     pub(crate) provincial_targets: Vec<Inventory>,
     pub(crate) routes: Vec<Option<usize>>,
+    freight_path: crate::provincial_freight::PathSearch,
 }
 
 /// Wall-clock diagnostics live outside the saved, deterministic World.
@@ -852,14 +853,18 @@ impl Simulation {
         let earth = self.world.map == MapKind::Earth;
         for (index, c) in self.world.countries.iter_mut().enumerate() {
             let population = self.scratch.population[index];
-            // Food the other forms could not supply is sought as bread.
+            c.demand.fill(0);
+            let basic: Inventory =
+                PerGood::with(&crate::households::needs(population, 0, 0, &prices, earth));
+            // Only unmet necessities fall back to bread, not luxury meal plans.
             let mut short = 0;
-            for (good, need) in crate::households::needs(
+            for (good, need) in crate::households::planned_needs(
                 population,
                 c.household_cash,
                 c.report.wages,
                 &prices,
                 earth,
+                &mut c.purchase_plans,
             ) {
                 let need = if good == Good::Bread {
                     need + short
@@ -879,6 +884,13 @@ impl Simulation {
                 c.treasury += tax;
                 c.report.sales += paid;
                 c.report.tax += tax;
+                crate::households::settle_plan(
+                    &mut c.purchase_plans,
+                    good,
+                    amount,
+                    basic[g],
+                    price,
+                );
                 c.report.household_consumed[g] = amount;
                 c.report.wanted[g] = need;
                 c.demand[g] = need;
@@ -886,7 +898,7 @@ impl Simulation {
                 if good == Good::Bread {
                     c.report.unmet_food = need - amount;
                 } else if crate::households::is_food(good) {
-                    short += need - amount;
+                    short += basic[g].saturating_sub(amount);
                 }
             }
         }
@@ -900,13 +912,17 @@ impl Simulation {
         let earth = self.world.map == MapKind::Earth;
         for (index, country) in self.world.countries.iter_mut().enumerate() {
             let population = self.scratch.population[index];
+            country.demand.fill(0);
+            let basic: Inventory =
+                PerGood::with(&crate::households::needs(population, 0, 0, &prices, earth));
             let mut short = 0;
-            for (good, need) in crate::households::needs(
+            for (good, need) in crate::households::planned_needs(
                 population,
                 country.household_cash,
                 country.report.wages,
                 &prices,
                 earth,
+                &mut country.purchase_plans,
             ) {
                 let need = if good == Good::Bread {
                     need + short
@@ -948,6 +964,13 @@ impl Simulation {
                 country.treasury += tax;
                 country.report.sales += paid;
                 country.report.tax += tax;
+                crate::households::settle_plan(
+                    &mut country.purchase_plans,
+                    good,
+                    bought,
+                    basic[g],
+                    price,
+                );
                 country.report.household_consumed[g] = bought;
                 country.report.wanted[g] = need;
                 country.demand[g] = need;
@@ -955,7 +978,7 @@ impl Simulation {
                 if good == Good::Bread {
                     country.report.unmet_food = need - bought;
                 } else if crate::households::is_food(good) {
-                    short += need - bought;
+                    short += basic[g].saturating_sub(bought);
                 }
             }
         }
@@ -977,6 +1000,7 @@ impl Simulation {
             // basic need already in the targets, in each province by population.
             // Without this, rich households' spending on manufactures that are not
             // made at home never became an import order, and the money stayed idle.
+            let mut allocated_population = vec![0_u64; self.world.countries.len()];
             for (p, target) in self
                 .world
                 .provinces
@@ -987,11 +1011,15 @@ impl Simulation {
                 let population = self.scratch.population[ci];
                 let residents = u64::from(population.max(1));
                 let local = u64::from(self.scratch.local_population[p.id.0 as usize]);
+                let before = allocated_population[ci];
+                allocated_population[ci] += local;
                 let basic = crate::households::basic_needs(population);
                 for g in Good::ALL {
                     let extra =
                         self.world.countries[ci].demand[g.index()].saturating_sub(basic[g.index()]);
-                    let share = (u64::from(extra) * local * 4 / residents) as u32;
+                    let total = u64::from(extra) * 4;
+                    let share =
+                        (total * (before + local) / residents - total * before / residents) as u32;
                     target[g.index()] = (target[g.index()] + share).min(STOCK_CAPACITY / 2);
                 }
             }
@@ -1014,6 +1042,31 @@ impl Simulation {
                 let target = &mut self.scratch.provincial_targets[pi];
                 for (g, q) in wanted.into_iter().enumerate() {
                     target[g] = (target[g] + q).min(STOCK_CAPACITY / 2);
+                }
+            }
+        }
+        for country in &self.world.countries {
+            if let Some((province, build)) = country.public_project {
+                let p = &self.world.provinces[province.0 as usize];
+                if p.owner != country.id || p.construction.is_some() {
+                    continue;
+                }
+                if let Ok(cost) = self.world.build_site_quote(country.id, province, build, 0) {
+                    let need = self.project_goods(province, build);
+                    let stock = self.world.province_stock(province);
+                    let materials: Money = need
+                        .iter()
+                        .enumerate()
+                        .map(|(g, q)| {
+                            Money::from(q.saturating_sub(stock[g])) * self.world.market.prices[g]
+                        })
+                        .sum();
+                    if country.treasury >= cost + materials + 500 {
+                        let target = &mut self.scratch.provincial_targets[province.0 as usize];
+                        for g in Good::ALL {
+                            target[g] = target[g].max(need[g]).min(STOCK_CAPACITY / 2);
+                        }
+                    }
                 }
             }
         }
@@ -1144,7 +1197,13 @@ impl Simulation {
                         continue;
                     }
                     let f = self.world.local_freight.as_ref().expect("campaign");
-                    let Some(path) = f.path_in(&graph, owner, from, to) else {
+                    let Some(path) = f.path_with_scratch(
+                        &graph,
+                        owner,
+                        from,
+                        to,
+                        &mut self.scratch.freight_path,
+                    ) else {
                         continue;
                     };
                     let capacity = path
@@ -1741,7 +1800,30 @@ impl Simulation {
             } else {
                 capacity * 5
             };
+            // Retailers need cash to acquire goods before households can buy
+            // them. Fund only whole-unit purchase intentions not already covered
+            // by national stock or paid inbound cargo, from owners' real savings.
+            let retail = if earth {
+                let c = &self.world.countries[ci];
+                let stock = self.world.country_stock(c.id);
+                crate::households::DISCRETIONARY
+                    .iter()
+                    .map(|(g, _)| {
+                        let price = self.world.market.prices[*g].max(1);
+                        let ordered = (c.purchase_plans[*g] / (price * 100)) as u64;
+                        let covered = stock[*g] + u64::from(self.scratch.incoming[ci][*g]);
+                        ordered
+                            .saturating_sub(covered)
+                            .min(i64::MAX as u64 / price as u64) as Money
+                            * price
+                    })
+                    .sum::<Money>()
+                    .min(c.household_cash)
+            } else {
+                0
+            };
             let target = wages
+                + retail
                 + Money::from(self.scratch.population[ci].div_ceil(100))
                     * self.world.market.prices[Good::Bread.index()]
                     * 2;
@@ -1835,13 +1917,133 @@ impl Simulation {
         }
     }
 
+    fn project_goods(&self, province: ProvinceId, build: Build) -> Inventory {
+        let p = &self.world.provinces[province.0 as usize];
+        let mut goods = build.materials_on(self.world.map, p.level_of(build));
+        if let Build::Industry(i) = build {
+            for &(g, q) in i.recipe_on(self.world.map).inputs {
+                goods[g] += q * 4;
+            }
+        }
+        goods
+    }
+
+    fn procure_public_project(&mut self, actor: CountryId, province: ProvinceId, build: Build) {
+        let Ok(cost) = self.world.build_site_quote(actor, province, build, 0) else {
+            return;
+        };
+        let materials = self.project_goods(province, build);
+        for good in Good::ALL {
+            let stock = self.world.province_stock(province)[good];
+            let incoming = self
+                .world
+                .province_incoming(province, good)
+                .min(u64::from(u32::MAX)) as u32;
+            let mut missing = materials[good].saturating_sub(stock.saturating_add(incoming));
+            if missing == 0 {
+                continue;
+            }
+            let suppliers: Vec<_> = self
+                .world
+                .provinces
+                .iter()
+                .filter(|p| p.owner == actor && p.id != province)
+                .map(|p| p.id)
+                .collect();
+            for from in suppliers {
+                let spare = self.world.province_stock(from)[good]
+                    .saturating_sub(self.world.province_target(from)[good]);
+                let amount = missing.min(spare);
+                if amount > 0
+                    && self
+                        .dispatch_local(actor, from, province, good, amount)
+                        .is_ok()
+                {
+                    missing -= amount;
+                }
+                if missing == 0 {
+                    break;
+                }
+            }
+            if missing > 0 && self.world.provincial_campaign() {
+                let cash = (self.world.countries[actor.0 as usize].treasury - cost - 500).max(0);
+                let amount = missing.min(
+                    (cash / self.world.market.prices[good].max(1))
+                        .min(i64::from(crate::lanes::PURCHASE_MAX)) as u32,
+                );
+                if amount > 0 {
+                    let _ = self.command(Command::Purchase {
+                        actor,
+                        province,
+                        good,
+                        amount,
+                    });
+                }
+            }
+        }
+        if materials
+            .iter()
+            .enumerate()
+            .any(|(g, q)| self.world.province_stock(province)[g] < *q)
+        {
+            return;
+        }
+        if self
+            .command(Command::Build {
+                actor,
+                province,
+                build,
+            })
+            .is_ok()
+        {
+            self.world.countries[actor.0 as usize].public_project = None;
+        }
+    }
+
     fn invest_ai(&mut self) {
+        // Observe actual surplus goods before scoring start-up inputs. A new
+        // plant need not already own inputs nobody had reason to send there.
+        let mut surplus = vec![PerGood::splat(0_u64); self.world.countries.len()];
+        if let Some(f) = &self.world.local_freight {
+            for house in f.warehouses() {
+                if self.world.besieged(house.province) {
+                    continue;
+                }
+                let target = self.world.province_target(house.province);
+                for g in Good::ALL {
+                    surplus[house.owner.0 as usize][g] +=
+                        u64::from(house.stock[g].saturating_sub(target[g]));
+                }
+            }
+        }
+
         for ci in 0..self.world.countries.len() {
             let c = &self.world.countries[ci];
             if !c.ai || c.treasury < 1_500 {
                 continue;
             }
             let actor = c.id;
+            let mut accessible = surplus[ci];
+            for (seller, goods) in surplus.iter().enumerate() {
+                if seller == ci
+                    || !self.world.countries[seller].trade_open
+                    || !crate::policy::may_trade(&self.world, actor, CountryId(seller as u16))
+                {
+                    continue;
+                }
+                let connected = self.world.routes.iter().any(|r| {
+                    r.enabled
+                        && ((r.a == actor && r.b.0 as usize == seller)
+                            || (r.b == actor && r.a.0 as usize == seller))
+                });
+                if connected {
+                    for g in Good::ALL {
+                        accessible[g] += goods[g];
+                    }
+                }
+            }
+            let previous = c.public_project;
+            let mut viable_previous = None;
             let mut best: Option<(Money, ProvinceId, Build)> = None;
             for p in &self.world.provinces {
                 if p.owner != actor || p.construction.is_some() {
@@ -1849,10 +2051,18 @@ impl Simulation {
                 }
                 let stock = self.world.province_stock(p.id);
                 for build in Build::ALL {
-                    let Ok(cost) = self.world.build_quote(actor, p.id, build) else {
+                    let Ok(cost) = self.world.build_site_quote(actor, p.id, build, 0) else {
                         continue;
                     };
-                    if c.treasury - cost < 500 {
+                    let materials = self.project_goods(p.id, build);
+                    let material_cost: Money = materials
+                        .iter()
+                        .enumerate()
+                        .map(|(g, q)| {
+                            Money::from(q.saturating_sub(stock[g])) * self.world.market.prices[g]
+                        })
+                        .sum();
+                    if c.treasury - cost - material_cost < 500 {
                         continue;
                     }
                     let score = match build {
@@ -1873,7 +2083,15 @@ impl Simulation {
                                 self.scratch.targets[ci][g]
                                     .saturating_sub(c.stock[g] + self.scratch.incoming[ci][g])
                             };
-                            let viable = r.inputs.iter().all(|&(g, input)| stock[g] >= input * 4);
+                            let viable = crate::enterprise::batch_margin(&self.world, i, actor) > 0
+                                && r.inputs.iter().all(|&(g, input)| {
+                                    u64::from(stock[g])
+                                        + u64::from(
+                                            self.scratch.provincial_incoming[p.id.0 as usize][g],
+                                        )
+                                        + accessible[g]
+                                        >= u64::from(input) * 4
+                                });
                             if viable && p.energy_used + r.energy * 4 <= p.energy {
                                 Money::from(shortage.min(r.output_amount * 4))
                                     * self.world.market.prices[g]
@@ -1884,19 +2102,143 @@ impl Simulation {
                             }
                         }
                     };
+                    if score > 0 && previous == Some((p.id, build)) {
+                        viable_previous = previous;
+                    }
                     if score > 0 && best.as_ref().is_none_or(|b| score > b.0) {
                         best = Some((score, p.id, build));
                     }
                 }
             }
-            if let Some((_, province, build)) = best {
-                // The planner cannot bypass ownership, cash, materials or build time.
-                let _ = self.command(Command::Build {
-                    actor,
-                    province,
-                    build,
-                });
+            let chosen = viable_previous.or_else(|| best.map(|(_, p, b)| (p, b)));
+            self.world.countries[ci].public_project = chosen;
+            if let Some((province, build)) = chosen {
+                self.procure_public_project(actor, province, build);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod procurement_tests {
+    use super::*;
+    #[test]
+    fn retail_working_capital_is_paid_by_owners_not_created() {
+        let mut sim = Simulation::new(crate::earth_world());
+        sim.step();
+        let ci = 0;
+        let price = sim.world.market.prices[Good::Computers];
+        let c = &mut sim.world.countries[ci];
+        c.household_cash += c.industry_cash;
+        c.industry_cash = 0;
+        c.purchase_plans[Good::Computers] = price * 200;
+        let mut control = Simulation::new(sim.world.clone());
+        control.scratch = Scratch::default();
+        control.world.countries[ci].purchase_plans.fill(0);
+        // Rebuild the same derived phase data without economic mutations.
+        control.scratch.population = sim.scratch.population.clone();
+        control.scratch.incoming = sim.scratch.incoming.clone();
+        let money = sim.world.total_money();
+        let before = sim.world.countries[ci].household_cash;
+        sim.working_capital();
+        control.working_capital();
+        let c = &sim.world.countries[ci];
+        assert_eq!(sim.world.total_money(), money);
+        assert_eq!(before - c.household_cash, c.report.equity);
+        assert_eq!(c.industry_cash, c.report.equity);
+        assert!(sim.scratch.capital_target[ci] > control.scratch.capital_target[ci]);
+    }
+    #[test]
+    fn a_budgeted_project_pays_for_missing_goods_waits_and_uses_the_build_validator() {
+        let mut world = crate::earth_world();
+        let actor = world
+            .countries
+            .iter()
+            .find(|c| c.name == "Zanzibar")
+            .unwrap()
+            .id;
+        world.choose_nation(actor).unwrap();
+        let province = world
+            .provinces
+            .iter()
+            .find(|p| p.owner == actor && p.fertile)
+            .unwrap()
+            .id;
+        let build = Build::Industry(Industry::Farm);
+        let legal = world.build_site_quote(actor, province, build, 0).unwrap();
+        assert!(legal > 0);
+        // Move existing lumber out of the project warehouse; do not create stock.
+        let other = world
+            .local_freight
+            .as_ref()
+            .unwrap()
+            .warehouses()
+            .iter()
+            .find(|h| h.owner != actor && h.stock[Good::Lumber] < 1900)
+            .unwrap()
+            .province;
+        let freight = world.local_freight.as_mut().unwrap();
+        let removed = freight.warehouse_mut(province).unwrap().stock[Good::Lumber];
+        freight.warehouse_mut(province).unwrap().stock[Good::Lumber] = 0;
+        freight.warehouse_mut(other).unwrap().stock[Good::Lumber] += removed;
+        world.countries[actor.0 as usize].public_project = Some((province, build));
+        let money = world.total_money();
+        let goods = world.total_goods();
+        let mut sim = Simulation::new(world);
+        assert!(
+            sim.command(Command::Build {
+                actor,
+                province,
+                build
+            })
+            .is_err()
+        );
+        let treasury = sim.world.countries[actor.0 as usize].treasury;
+        sim.procure_public_project(actor, province, build);
+        assert!(
+            sim.world.provinces[province.0 as usize]
+                .construction
+                .is_none()
+        );
+        assert!(sim.world.countries[actor.0 as usize].treasury < treasury);
+        let arrival = sim
+            .world
+            .shipments
+            .iter()
+            .filter(|s| s.to_province == Some(province) && s.good == Good::Lumber)
+            .map(|s| s.arrives)
+            .max()
+            .expect("paid material cargo");
+        sim.advance(arrival as u32);
+        sim.procure_public_project(actor, province, build);
+        assert!(
+            sim.world.provinces[province.0 as usize]
+                .construction
+                .is_some()
+        );
+        assert!(
+            sim.world.countries[actor.0 as usize]
+                .public_project
+                .is_none()
+        );
+        assert_eq!(sim.world.total_money(), money);
+        let now = sim.world.total_goods();
+        for g in Good::ALL {
+            assert_eq!(
+                goods[g] + sim.world.ledger.produced[g],
+                now[g]
+                    + sim.world.ledger.consumed[g]
+                    + sim.world.ledger.recipe_inputs[g]
+                    + sim.world.ledger.construction[g]
+                    + sim.world.ledger.spoiled[g]
+            );
+        }
+        crate::persistence::validate(&sim.world).unwrap();
+        let mut resumed = Simulation::new(
+            crate::persistence::decode(&crate::persistence::encode(&sim.world).unwrap()).unwrap(),
+        );
+        sim.advance(9);
+        resumed.advance(9);
+        assert_eq!(sim.world, resumed.world);
     }
 }

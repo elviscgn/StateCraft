@@ -5,7 +5,7 @@ fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help") {
         println!(
-            "statecraft-headless [--days N] [--runs N] [--copies 1..32] [--closed] [--no-ai] [--load FILE] [--save FILE]\nTimes each daily tick; reports p50/p95/max microseconds and deterministic checksum."
+            "statecraft-headless [--days N] [--runs N] [--earth | --copies 1..32] [--closed] [--no-ai] [--load FILE] [--save FILE]\n--earth uses the normal Earth campaign with passive Zanzibar leadership.\nTimes each daily tick; reports p50/p95/max microseconds, mean phase times and deterministic checksum."
         );
         return Ok(());
     }
@@ -16,10 +16,12 @@ fn main() -> Result<(), String> {
     let mut save = None;
     let mut closed = false;
     let mut no_ai = false;
+    let mut earth = false;
     let mut index = 0;
     while index < args.len() {
         let arg = &args[index];
         match arg.as_str() {
+            "--earth" => earth = true,
             "--closed" => closed = true,
             "--no-ai" => no_ai = true,
             "--days" | "--runs" | "--load" | "--save" | "--copies" => {
@@ -52,8 +54,22 @@ fn main() -> Result<(), String> {
     if load.is_some() && copies != 1 {
         return Err("--copies cannot be combined with --load".into());
     }
+    if earth && (load.is_some() || copies != 1) {
+        return Err("--earth cannot be combined with --load or --copies".into());
+    }
     let mut initial = match load {
         Some(path) => persistence::load(&path)?,
+        None if earth => {
+            let mut world = statecraft_sim::earth_world();
+            let nation = world
+                .countries
+                .iter()
+                .find(|c| c.name == "Zanzibar")
+                .expect("Earth Zanzibar")
+                .id;
+            world.choose_nation(nation)?;
+            world
+        }
         None => statecraft_sim::stress_world(copies)?,
     };
     if no_ai {
@@ -64,6 +80,9 @@ fn main() -> Result<(), String> {
     let mut samples = Vec::with_capacity(days as usize * runs as usize);
     let mut checksum = None;
     let mut result = None;
+    let mut production = std::time::Duration::ZERO;
+    let mut market = std::time::Duration::ZERO;
+    let mut total = std::time::Duration::ZERO;
     let start = Instant::now();
     for _ in 0..runs {
         let mut sim = Simulation::new(initial.clone());
@@ -77,6 +96,9 @@ fn main() -> Result<(), String> {
             let tick = Instant::now();
             sim.step();
             samples.push(tick.elapsed().as_nanos() as u64);
+            production += sim.timings.production;
+            market += sim.timings.market;
+            total += sim.timings.total;
         }
         persistence::validate(&sim.world)?;
         let current = sim.world.checksum();
@@ -89,6 +111,12 @@ fn main() -> Result<(), String> {
     let wall = start.elapsed();
     samples.sort_unstable();
     let percentile = |percent: usize| samples[(samples.len() - 1) * percent / 100] as f64 / 1_000.0;
+    println!(
+        "mean phase µs: production {:.2}, market/freight {:.2}, other {:.2}",
+        production.as_secs_f64() * 1_000_000. / samples.len() as f64,
+        market.as_secs_f64() * 1_000_000. / samples.len() as f64,
+        total.saturating_sub(production + market).as_secs_f64() * 1_000_000. / samples.len() as f64,
+    );
     println!(
         "{} days × {} runs | elapsed {:.3}s | tick µs: p50 {:.2}, p95 {:.2}, max {:.2}",
         days,
