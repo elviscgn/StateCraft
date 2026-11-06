@@ -765,7 +765,11 @@ pub fn update(
 ) {
     if keys.just_pressed(KeyCode::KeyP) {
         // Cycle through all World modes, including geological Resources.
-        style.mode = if (1..=5).contains(&style.mode) { style.mode % 5 + 1 } else { 1 };
+        style.mode = if (1..=5).contains(&style.mode) {
+            style.mode % 5 + 1
+        } else {
+            1
+        };
         style.bucket = -1;
     }
     let blend = if game.detail {

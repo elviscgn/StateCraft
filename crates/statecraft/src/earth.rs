@@ -87,7 +87,10 @@ pub fn province_resource_totals(world: &World, province: ProvinceId) -> Vec<(Res
             totals.push((deposit.resource_type, deposit.quantity));
         }
     }
-    totals.sort_by(|a, b| b.1.cmp(&a.1).then(resource_name(a.0).cmp(resource_name(b.0))));
+    totals.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then(resource_name(a.0).cmp(resource_name(b.0)))
+    });
     totals
 }
 
@@ -122,7 +125,10 @@ pub fn resource_coverage(
                 if filter.is_some_and(|f| f != *kind) {
                     continue;
                 }
-                let max = maxima.iter().find(|(k, _)| k == kind).map_or(1, |(_, n)| *n);
+                let max = maxima
+                    .iter()
+                    .find(|(k, _)| k == kind)
+                    .map_or(1, |(_, n)| *n);
                 let strength = (*amount as f64 / max.max(1) as f64) as f32;
                 if strongest.is_none_or(|(_, score, total)| {
                     strength > score || (strength == score && *amount > total)
@@ -167,9 +173,11 @@ pub fn pick_resource(
         .deposits
         .iter()
         .enumerate()
-        .filter(|(_, d)| d.quantity > 0
-            && d.discovery != statecraft_sim::natural::DiscoveryState::Undiscovered
-            && filter.is_none_or(|f| f == d.resource_type))
+        .filter(|(_, d)| {
+            d.quantity > 0
+                && d.discovery != statecraft_sim::natural::DiscoveryState::Undiscovered
+                && filter.is_none_or(|f| f == d.resource_type)
+        })
         .filter_map(|(index, deposit)| {
             let mut q = geo(deposit.position);
             q.x = crate::camera::nearest_copy(q.x, hit.x);
@@ -777,12 +785,23 @@ pub fn update(
     mut meshes: ResMut<Assets<Mesh>>,
     mut edges: Query<&mut Mesh3d, With<EarthBorders>>,
     mut selected_edges: Query<&mut Mesh3d, (With<EarthSelection>, Without<EarthBorders>)>,
-    mut markers: Query<(&EarthMarker, &mut Transform, &mut Visibility), (Without<EarthPatch>, Without<EarthResource>)>,
+    mut markers: Query<
+        (&EarthMarker, &mut Transform, &mut Visibility),
+        (Without<EarthPatch>, Without<EarthResource>),
+    >,
     mut resources: Query<
         (&EarthResource, &mut Transform, &mut Visibility),
         (Without<EarthPatch>, Without<EarthMarker>, Without<SeaLanes>),
     >,
-    mut lanes: Query<&mut Visibility, (With<SeaLanes>, Without<EarthMarker>, Without<EarthPatch>, Without<EarthResource>)>,
+    mut lanes: Query<
+        &mut Visibility,
+        (
+            With<SeaLanes>,
+            Without<EarthMarker>,
+            Without<EarthPatch>,
+            Without<EarthResource>,
+        ),
+    >,
 ) {
     if !enabled(&game.sim.world) {
         return;
@@ -1012,7 +1031,11 @@ pub fn update(
             && style
                 .resource_filter
                 .is_none_or(|kind| kind == deposit.resource_type);
-        visibility.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
+        visibility.set_if_neq(if show {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
     for (marker, mut t, mut v) in &mut markers {
         let scale = (rig.distance * 0.06).clamp(0.2, 6.);
@@ -1101,7 +1124,10 @@ mod tests {
         let at = geo(w.deposits[copper].position);
         let found = pick_resource(&w, at, 0.6, Some(ResourceType::Copper)).unwrap();
         assert_eq!(w.deposits[found].resource_type, ResourceType::Copper);
-        assert_eq!(pick_resource(&w, at, 0.6, Some(ResourceType::Uranium)), None);
+        assert_eq!(
+            pick_resource(&w, at, 0.6, Some(ResourceType::Uranium)),
+            None
+        );
         let owner = w.provinces[w.deposits[found].province.0 as usize].owner;
         assert_ne!(owner, w.player());
     }
@@ -1141,14 +1167,22 @@ mod tests {
         let copper = resource_coverage(&w, Some(ResourceType::Copper));
         let iron = resource_coverage(&w, Some(ResourceType::IronOre));
         assert_eq!(copper.len(), w.provinces.len());
-        assert_eq!(copper[province.0 as usize].map(|(kind, _)| kind), Some(ResourceType::Copper));
+        assert_eq!(
+            copper[province.0 as usize].map(|(kind, _)| kind),
+            Some(ResourceType::Copper)
+        );
         assert!(copper[province.0 as usize].unwrap().1 > 0.);
         assert!(copper.iter().flatten().all(|(kind, strength)| {
             *kind == ResourceType::Copper && *strength > 0. && *strength <= 1.
         }));
         for p in &w.provinces {
-            if !w.deposits.iter().any(|d| d.province == p.id && d.resource_type == ResourceType::IronOre && d.quantity > 0) {
-                assert!(iron[p.id.0 as usize].is_none(), "iron placeholder cannot colour a province");
+            if !w.deposits.iter().any(|d| {
+                d.province == p.id && d.resource_type == ResourceType::IronOre && d.quantity > 0
+            }) {
+                assert!(
+                    iron[p.id.0 as usize].is_none(),
+                    "iron placeholder cannot colour a province"
+                );
             }
         }
         let old_owner = w.provinces[province.0 as usize].owner;
@@ -1195,9 +1229,12 @@ mod tests {
                 Visibility::Hidden,
             ))
             .id();
-        app.world_mut().resource_mut::<crate::landscape::MapStyle>().mode = 5;
-        app.world_mut().resource_mut::<crate::landscape::MapStyle>().resource_filter =
-            Some(ResourceType::Copper);
+        app.world_mut()
+            .resource_mut::<crate::landscape::MapStyle>()
+            .mode = 5;
+        app.world_mut()
+            .resource_mut::<crate::landscape::MapStyle>()
+            .resource_filter = Some(ResourceType::Copper);
         app.update();
         let coloured_handle = app
             .world()
@@ -1217,8 +1254,9 @@ mod tests {
         );
         assert_ne!(copper_color, resource_province_color(None));
 
-        app.world_mut().resource_mut::<crate::landscape::MapStyle>().resource_filter =
-            Some(ResourceType::Uranium);
+        app.world_mut()
+            .resource_mut::<crate::landscape::MapStyle>()
+            .resource_filter = Some(ResourceType::Uranium);
         app.update();
         let new_handle = app
             .world()
@@ -1226,7 +1264,10 @@ mod tests {
             .unwrap()
             .0
             .clone();
-        assert_eq!(coloured_handle, new_handle, "filter should recolour cached material");
+        assert_eq!(
+            coloured_handle, new_handle,
+            "filter should recolour cached material"
+        );
         let uranium_coverage = resource_coverage(
             &app.world().resource::<Game>().sim.world,
             Some(ResourceType::Uranium),
@@ -1242,7 +1283,9 @@ mod tests {
             resource_province_color(uranium_coverage[copper_province.0 as usize]),
         );
 
-        app.world_mut().resource_mut::<crate::landscape::MapStyle>().mode = 1;
+        app.world_mut()
+            .resource_mut::<crate::landscape::MapStyle>()
+            .mode = 1;
         app.update();
         let political_handle = app
             .world()
@@ -1250,7 +1293,10 @@ mod tests {
             .unwrap()
             .0
             .clone();
-        assert_ne!(political_handle, coloured_handle, "political palette must be preserved");
+        assert_ne!(
+            political_handle, coloured_handle,
+            "political palette must be preserved"
+        );
     }
     #[test]
     fn resources_persist_in_wilderness_and_do_not_modify_the_economy() {
@@ -1314,8 +1360,13 @@ mod tests {
             app.world().get::<Visibility>(marker),
             Some(&Visibility::Inherited)
         );
-        assert_eq!(app.world().get::<Visibility>(resource), Some(&Visibility::Hidden));
-        app.world_mut().resource_mut::<crate::landscape::MapStyle>().mode = 5;
+        assert_eq!(
+            app.world().get::<Visibility>(resource),
+            Some(&Visibility::Hidden)
+        );
+        app.world_mut()
+            .resource_mut::<crate::landscape::MapStyle>()
+            .mode = 5;
         app.update();
         assert_eq!(
             app.world().get::<Visibility>(resource),
@@ -1327,7 +1378,10 @@ mod tests {
             app.world().get::<Visibility>(marker),
             Some(&Visibility::Hidden)
         );
-        assert_eq!(app.world().get::<Visibility>(resource), Some(&Visibility::Hidden));
+        assert_eq!(
+            app.world().get::<Visibility>(resource),
+            Some(&Visibility::Hidden)
+        );
     }
     #[test]
     fn real_elevation_and_projection_are_consistent() {

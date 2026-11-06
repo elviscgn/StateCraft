@@ -88,7 +88,6 @@ fn mining_depletes_geological_reserves_and_preserves_existing_accounting() {
     assert_eq!(sim.world, loaded.world);
 }
 
-
 #[test]
 fn global_resource_atlas_uses_real_province_geometry_not_country_bonuses() {
     let catalog = earth_catalog();
@@ -110,9 +109,11 @@ fn global_resource_atlas_uses_real_province_geometry_not_country_bonuses() {
         .iter()
         .position(|c| c.name == "Zanzibar")
         .unwrap() as u16;
-    assert!(!sites
-        .iter()
-        .any(|d| catalog.provinces[d.province.0 as usize].owner == zanzibar));
+    assert!(
+        !sites
+            .iter()
+            .any(|d| catalog.provinces[d.province.0 as usize].owner == zanzibar)
+    );
 
     for resource in [
         ResourceType::IronOre,

@@ -74,7 +74,6 @@ pub(crate) fn consume_iron(deposits: &mut [Deposit], province: ProvinceId, amoun
     }
 }
 
-
 /// Curated, approximate districts used to establish geographical resource
 /// asymmetry on the full Earth map. These are not surveyed reserves.
 #[derive(Deserialize)]
