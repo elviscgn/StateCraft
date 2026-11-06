@@ -3192,6 +3192,7 @@ pub fn workspace(
                                     .map(|i| {
                                         crate::construction::Tool::Facility(Build::Industry(i))
                                     })
+                                    .chain([crate::construction::Tool::Facility(Build::School)])
                                     .collect(),
                             };
                             let unit = &w.countries[w.player().0 as usize].currency;
@@ -3205,7 +3206,12 @@ pub fn workspace(
                                                     number(cost),
                                                     statecraft_sim::BUILD_DAYS
                                                 ),
-                                                "Place anywhere on your dry land".to_string(),
+                                                if build == Build::School {
+                                                    "Classrooms: teachers come from the education budget"
+                                                        .to_string()
+                                                } else {
+                                                    "Place anywhere on your dry land".to_string()
+                                                },
                                                 true,
                                             ),
                                             Err(e) => (e, "Selected province".to_string(), false),
