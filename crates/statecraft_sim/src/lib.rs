@@ -1,5 +1,6 @@
 //! StateCraft's renderer-independent, deterministic economic simulation.
 
+pub mod calibration;
 pub mod economy;
 pub mod goods;
 pub mod households;
