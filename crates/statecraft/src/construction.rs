@@ -443,15 +443,16 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
         }
     }
     for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
-        for build in Industry::ALL
-            .into_iter()
-            .map(Build::Industry)
-            .chain([Build::Grid, Build::School])
-        {
+        for build in Industry::ALL.into_iter().map(Build::Industry).chain([
+            Build::Grid,
+            Build::School,
+            Build::University,
+        ]) {
             let target = match build {
                 Build::Industry(i) => usize::from(p.industries[i.index()]),
                 Build::Grid => usize::from(p.grid_level),
                 Build::School => usize::from(p.schools),
+                Build::University => usize::from(p.universities),
             };
             let mut existing = state
                 .layout

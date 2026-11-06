@@ -62,8 +62,8 @@ fn classrooms_never_raise_the_funded_level() {
     let mut seated = Society::for_tier(0);
     let mut bare = seated;
     for _ in 0..40_000 {
-        seated.fund_with(1_000, 1_000, 1_000, 0, 200);
-        bare.fund_with(1_000, 1_000, 1_000, 0, 0);
+        seated.fund_with(1_000, 1_000, 1_000, 0, 200, 0);
+        bare.fund_with(1_000, 1_000, 1_000, 0, 0, 0);
     }
     assert!(seated.skills.abs_diff(bare.skills) < 2_000);
     // Corruption diverts teacher pay, so a weak state gains less from the
@@ -73,8 +73,8 @@ fn classrooms_never_raise_the_funded_level() {
     let mut weak = Society::for_tier(0);
     weak.institutions = 200_000;
     for _ in 0..365 {
-        honest.fund_with(1_000, 1_000, 1_000, 0, 200);
-        weak.fund_with(1_000, 1_000, 1_000, 0, 200);
+        honest.fund_with(1_000, 1_000, 1_000, 0, 200, 0);
+        weak.fund_with(1_000, 1_000, 1_000, 0, 200, 0);
     }
     assert!(honest.skills > weak.skills);
 }
@@ -147,4 +147,46 @@ fn building_a_school_costs_treasury_and_materials() {
     assert!(!raw.contains("\"schools\""));
     let back = persistence::decode(&raw).unwrap();
     assert!(back.provinces.iter().all(|p| p.schools == 0));
+}
+
+#[test]
+fn universities_need_skilled_lecturers() {
+    // The same lecture halls help a skilled country more than an unskilled one,
+    // and add nothing without an education budget.
+    let mut skilled = Society::for_tier(3);
+    let mut base = skilled;
+    for _ in 0..365 {
+        skilled.fund_with(2_000, 1_000, 1_000, 0, 0, 50);
+        base.fund_with(2_000, 1_000, 1_000, 0, 0, 0);
+    }
+    assert!(
+        skilled.skills > base.skills,
+        "{} vs {}",
+        skilled.skills,
+        base.skills
+    );
+    let mut unfunded = Society::for_tier(3);
+    unfunded.set_shares(0, 200, 150).unwrap();
+    let mut halls = unfunded;
+    for _ in 0..365 {
+        unfunded.fund_with(2_000, 1_000, 1_000, 0, 0, 0);
+        halls.fund_with(2_000, 1_000, 1_000, 0, 0, 50);
+    }
+    assert_eq!(unfunded.skills, halls.skills);
+}
+
+#[test]
+fn a_poorly_schooled_country_cannot_staff_a_university() {
+    let world = earth_world();
+    let congo = id(&world, "Congo");
+    let province = world
+        .provinces
+        .iter()
+        .find(|p| p.owner == congo)
+        .unwrap()
+        .id;
+    let err = world
+        .build_check(congo, province, Build::University, 0)
+        .unwrap_err();
+    assert!(err.contains("skills"), "{err}");
 }

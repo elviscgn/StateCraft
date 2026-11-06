@@ -35,6 +35,16 @@ const APPRENTICES: i64 = 10;
 /// School-age residents one installed school level seats. On the Earth map a
 /// resident is 10,000 people, so a level is about 200,000 pupils' classrooms.
 pub const SCHOOL_SEATS: u32 = 20;
+/// Student-age residents one university level enrols (about 50,000 students
+/// on the Earth map).
+pub const UNIVERSITY_SEATS: u32 = 5;
+/// National skills, in parts per million, below which a country cannot staff
+/// a university: lecturers come from an already-educated workforce.
+pub const UNIVERSITY_SKILLS: u32 = 400_000;
+/// Residents of university age who could study: about a twentieth.
+pub fn student_age(residents: u32) -> u32 {
+    residents / 20
+}
 /// Residents of school age: about a fifth of the population.
 pub fn school_age(residents: u32) -> u32 {
     residents / 5
@@ -128,7 +138,7 @@ impl Society {
     /// to households; this only decides how much was services, how much was
     /// diverted, and updates the stocks.
     pub fn fund(&mut self, disbursement: i64, residents: u32, wage: u32) -> ServiceDay {
-        self.fund_with(disbursement, residents, wage, 0, 0)
+        self.fund_with(disbursement, residents, wage, 0, 0, 0)
     }
     /// [`Self::fund`] with `industrial` workers employed in steel and tool works,
     /// whose on-the-job training adds to schooling.
@@ -146,6 +156,12 @@ impl Society {
     ///   the teacher budget is generous, but only as far as paid teachers fill
     ///   them: they never raise the funded level itself. Without teachers (or
     ///   when corruption diverts their pay) a school trains nobody.
+    /// - **Universities:** `enrolled` students in built universities add the
+    ///   same kind of pace, but only in proportion to the skills of the
+    ///   workforce that staffs them, so a poorly educated country gains little
+    ///   from lecture halls it cannot fill with lecturers. Their lecturers are
+    ///   paid from the same education budget; universities add no budget, staff
+    ///   or funded level of their own.
     pub fn fund_with(
         &mut self,
         disbursement: i64,
@@ -153,6 +169,7 @@ impl Society {
         wage: u32,
         industrial: u32,
         seated: u32,
+        enrolled: u32,
     ) -> ServiceDay {
         let mut day = ServiceDay::default();
         if !self.active {
@@ -165,7 +182,11 @@ impl Society {
         // A day of staff costs the national wage: two Crowns at base.
         let daily_pay = 2 * wage;
         let pupils = i64::from(school_age(residents as u32).max(1));
-        let classrooms = (i64::from(seated) * ppm / pupils).min(ppm);
+        let students = i64::from(student_age(residents as u32).max(1));
+        let lecturers = i64::from(self.skills.min(PPM));
+        // Seats per million pupils, universities weighted by who can teach.
+        let classrooms = (i64::from(seated) * ppm / pupils).min(ppm)
+            + (i64::from(enrolled) * ppm / students).min(ppm) * lecturers / ppm;
         let mut update =
             |stock: &mut u32, share: u16, extra: i64, seats: i64, base: i64, fade: i64| {
                 let spend = disbursement.max(0) * i64::from(share) / 1_000;

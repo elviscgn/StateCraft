@@ -3192,7 +3192,10 @@ pub fn workspace(
                                     .map(|i| {
                                         crate::construction::Tool::Facility(Build::Industry(i))
                                     })
-                                    .chain([crate::construction::Tool::Facility(Build::School)])
+                                    .chain([
+                                        crate::construction::Tool::Facility(Build::School),
+                                        crate::construction::Tool::Facility(Build::University),
+                                    ])
                                     .collect(),
                             };
                             let unit = &w.countries[w.player().0 as usize].currency;
@@ -3206,7 +3209,10 @@ pub fn workspace(
                                                     number(cost),
                                                     statecraft_sim::BUILD_DAYS
                                                 ),
-                                                if build == Build::School {
+                                                if build == Build::University {
+                                                    "Advanced training: needs skilled lecturers"
+                                                        .to_string()
+                                                } else if build == Build::School {
                                                     "Classrooms: teachers come from the education budget"
                                                         .to_string()
                                                 } else {

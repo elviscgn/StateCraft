@@ -353,8 +353,8 @@ fn industrial_work_adds_to_skills() {
     let mut school = Society::for_tier(1);
     let mut works = school;
     for _ in 0..1_000 {
-        school.fund_with(500, 10_000, 500, 0, 0);
-        works.fund_with(500, 10_000, 500, 1_500, 0);
+        school.fund_with(500, 10_000, 500, 0, 0, 0);
+        works.fund_with(500, 10_000, 500, 1_500, 0, 0);
     }
     assert!(works.skills > school.skills);
 }

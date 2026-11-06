@@ -151,6 +151,7 @@ pub fn earth_world() -> World {
             energy: 32,
             grid_level: 0,
             schools: 0,
+            universities: 0,
             industries: [
                 u16::from(p.fertile),
                 u16::from(p.iron_deposit > 0),

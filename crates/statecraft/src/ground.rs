@@ -2256,6 +2256,14 @@ pub fn facility_sites(w: &World, land: &Land) -> Vec<(ProvinceId, Build, Vec2)> 
             let desired = center + Vec2::new(-1.6 - f32::from(k) * 0.6, -0.8);
             result.push((p.id, Build::School, land.nearest_open(desired, p.id, 0.21)));
         }
+        for k in 0..p.universities.min(2) {
+            let desired = center + Vec2::new(1.6 + f32::from(k) * 0.7, -0.9);
+            result.push((
+                p.id,
+                Build::University,
+                land.nearest_open(desired, p.id, 0.21),
+            ));
+        }
         if p.grid_level > 0 {
             result.push((
                 p.id,
@@ -2275,6 +2283,7 @@ pub fn model_key(build: Build) -> &'static str {
         Build::Industry(Industry::ToolWorks) => "tools-works",
         Build::Grid => "power",
         Build::School => "urban-building-f",
+        Build::University => "urban-building-h",
     }
 }
 pub fn setup(
