@@ -1917,19 +1917,6 @@ pub fn national_skills(parent: &mut ChildSpawnerCommands, w: &World, _icons: &Ic
     }
 }
 
-#[cfg(test)]
-mod clarity_tests {
-    use super::*;
-    #[test]
-    fn capita_uses_real_people_and_retains_small_values() {
-        // 0.05 Crowns a person is $2,500 at the calibration rate.
-        assert_eq!(per_person(100_000, 2_000_000), "$2,500");
-        assert_eq!(per_person(5_000_000, 1_000), "$250,000,000");
-        assert_eq!(per_person(100, 0), "—");
-        assert_eq!(short(0.0123), "0.0123");
-    }
-}
-
 /// Country › Inventory: everything the nation holds, makes, uses and trades,
 /// one row per item, most valuable stock first, with what it is short of on top.
 pub fn inventory(parent: &mut ChildSpawnerCommands, w: &World, c: CountryId) {
@@ -2078,5 +2065,18 @@ pub fn inventory(parent: &mut ChildSpawnerCommands, w: &World, c: CountryId) {
                 label(c, price_per_tonne(prices[i]), 13., INK2);
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod clarity_tests {
+    use super::*;
+    #[test]
+    fn capita_uses_real_people_and_retains_small_values() {
+        // 0.05 Crowns a person is $2,500 at the calibration rate.
+        assert_eq!(per_person(100_000, 2_000_000), "$2,500");
+        assert_eq!(per_person(5_000_000, 1_000), "$250,000,000");
+        assert_eq!(per_person(100, 0), "—");
+        assert_eq!(short(0.0123), "0.0123");
     }
 }

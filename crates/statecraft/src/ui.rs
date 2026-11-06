@@ -1955,7 +1955,7 @@ fn today(
                             icons,
                             good,
                             statecraft_sim::calibration::tonnes(
-                                (w.country_stock(c.id)[good.index()]) as u64,
+                                w.country_stock(c.id)[good.index()],
                             ),
                             INK,
                         );
@@ -2331,7 +2331,7 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                         right,
                         icons,
                         g,
-                        statecraft_sim::calibration::tonnes((stocks[g.index()]) as u64),
+                        statecraft_sim::calibration::tonnes(stocks[g.index()]),
                         INK,
                     );
                 }
@@ -2592,7 +2592,7 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                             format!(
                                 "{:?} · {}",
                                 site.resource_type,
-                                statecraft_sim::calibration::tonnes(site.quantity as u64)
+                                statecraft_sim::calibration::tonnes(site.quantity)
                             ),
                             INK,
                         );
@@ -2881,7 +2881,7 @@ fn markets(
                 ledger(
                     detail,
                     "Available",
-                    statecraft_sim::calibration::tonnes((w.country_stock(c.id)[i]) as u64),
+                    statecraft_sim::calibration::tonnes(w.country_stock(c.id)[i]),
                     INK,
                 );
                 ledger(
@@ -3782,7 +3782,7 @@ fn world_summary(
             ledger(
                 parent,
                 crate::earth::resource_name(*kind),
-                statecraft_sim::calibration::tonnes((*amount) as u64),
+                statecraft_sim::calibration::tonnes(*amount),
                 INK,
             );
         }
@@ -3816,7 +3816,7 @@ fn world_summary(
         ledger(
             parent,
             "Size",
-            statecraft_sim::calibration::tonnes((site.quantity) as u64),
+            statecraft_sim::calibration::tonnes(site.quantity),
             INK,
         );
         use statecraft_sim::natural::DiscoveryState;
