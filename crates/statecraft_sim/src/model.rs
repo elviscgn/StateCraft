@@ -90,12 +90,28 @@ impl Build {
                 (Good::ElectricalCables, 2),
                 (Good::Tools, 1),
             ]),
-            Self::Grid => PerGood::with(&[
-                (Good::Steel, 4),
-                (Good::ElectricalCables, 2),
-                (Good::Generators, 1),
-                (Good::Transformers, 1),
-            ]),
+            // Generation then rotates through thermal sets, solar arrays and
+            // wind farms, each tied in through a transformer.
+            Self::Grid => match level % 3 {
+                2 => PerGood::with(&[
+                    (Good::Steel, 4),
+                    (Good::ElectricalCables, 2),
+                    (Good::Generators, 1),
+                    (Good::Transformers, 1),
+                ]),
+                0 => PerGood::with(&[
+                    (Good::Steel, 2),
+                    (Good::ElectricalCables, 2),
+                    (Good::SolarPanels, 4),
+                    (Good::Transformers, 1),
+                ]),
+                _ => PerGood::with(&[
+                    (Good::Steel, 4),
+                    (Good::ElectricalCables, 2),
+                    (Good::WindTurbines, 1),
+                    (Good::Transformers, 1),
+                ]),
+            },
         }
     }
 }
@@ -506,6 +522,9 @@ impl World {
                 // What the next maintenance round of the province's plants needs.
                 let (g, q) = crate::goods::maintenance(i);
                 target[g] += q * level;
+                if let Some((g, q)) = crate::goods::lubrication(i) {
+                    target[g] += q * level;
+                }
             }
         }
         target.map(|n| n.min(STOCK_CAPACITY / 2))

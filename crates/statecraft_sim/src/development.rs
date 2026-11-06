@@ -536,6 +536,9 @@ pub(crate) fn establish(w: &mut World) {
                 // One maintenance round for what is installed.
                 let (g, q) = crate::goods::maintenance(industry);
                 stock[g] += q * level;
+                if let Some((g, q)) = crate::goods::lubrication(industry) {
+                    stock[g] += q * level;
+                }
             }
         }
         let country = &mut w.countries[c];

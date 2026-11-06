@@ -1682,10 +1682,24 @@ impl Simulation {
                 };
                 let need = u32::from(levels) * per;
                 let tools = good.index();
+                let lube = if w.map == MapKind::Earth {
+                    crate::goods::lubrication(i)
+                } else {
+                    None
+                };
                 let stock = match &mut w.local_freight {
                     Some(f) => &mut f.warehouse_mut(id).expect("warehouse").stock,
                     None => &mut w.countries[owner.0 as usize].stock,
                 };
+                // Lubricant is used when stocked; going without it is not modelled
+                // as wear, so it never decides whether a plant is scrapped.
+                if let Some((g, per)) = lube {
+                    let n = u32::from(levels) * per;
+                    if stock[g.index()] >= n {
+                        stock[g.index()] -= n;
+                        w.ledger.construction[g.index()] += u64::from(n);
+                    }
+                }
                 if stock[tools] >= need {
                     stock[tools] -= need;
                     w.ledger.construction[tools] += u64::from(need);
