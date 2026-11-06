@@ -4426,14 +4426,38 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 };
                 button(parent, &text, Action::Build(build), Val::Auto, None);
             }
-            // Capital goods and inputs bought abroad by the treasury (no tariff).
-            for good in [Good::Steel, Good::Tools, Good::IronOre] {
+            // Materials bought abroad by the treasury (no tariff): steel and tools,
+            // plus whatever this province's next level of any building still lacks,
+            // in the amount the largest of those projects needs.
+            let stock = w.province_stock(p.id);
+            let mut short = statecraft_sim::Inventory::default();
+            for build in Build::ALL {
+                let needed = build.materials_on(w.map, p.level_of(build));
+                for g in Good::ALL {
+                    let gap = needed[g].saturating_sub(stock[g]);
+                    short[g] = short[g].max(gap);
+                }
+            }
+            short[Good::Steel] = short[Good::Steel].max(10);
+            short[Good::Tools] = short[Good::Tools].max(10);
+            label(parent, "Import materials for building here", 12., MUTED);
+            for good in Good::ALL {
+                let amount = short[good].min(statecraft_sim::lanes::PURCHASE_MAX);
+                if amount == 0 {
+                    continue;
+                }
                 let text = format!(
-                    "Import 10 kt {} · about {} from the treasury",
+                    "Import {amount} kt {} · about {} from the treasury",
                     good.name().to_lowercase(),
-                    money(w.market.prices[good.index()] * 10)
+                    money(w.market.prices[good.index()] * i64::from(amount))
                 );
-                button(parent, &text, Action::Purchase(good, 10), Val::Auto, None);
+                button(
+                    parent,
+                    &text,
+                    Action::Purchase(good, amount),
+                    Val::Auto,
+                    None,
+                );
             }
         }
     }

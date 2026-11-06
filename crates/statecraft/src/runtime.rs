@@ -393,6 +393,8 @@ pub enum Action {
     BuildPage(bool),
     /// Rankings › Graphs metric.
     ChartMetric(u8),
+    /// Item graphs: step to the next (`true`) or previous item.
+    ChartGood(bool),
     /// Add or remove one chart line.
     ChartSeries(u16),
     /// Rankings › GDP order.
@@ -598,6 +600,12 @@ pub fn apply_intents(
             Action::Panel(screen) => navigation.open(screen),
             Action::Tab(tab) => navigation.tab = tab,
             Action::ChartMetric(m) => navigation.chart_metric = m,
+            Action::ChartGood(next) => {
+                let i = crate::play::chart_good(&navigation).index();
+                let n = statecraft_sim::GOOD_COUNT;
+                let j = if next { (i + 1) % n } else { (i + n - 1) % n };
+                navigation.good = Some(statecraft_sim::Good::ALL[j]);
+            }
             Action::BuildCategory(c) => {
                 navigation.build_category = c;
                 navigation.build_page = 0;
