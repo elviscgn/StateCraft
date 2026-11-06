@@ -26,6 +26,7 @@ pub struct SettlementId(pub u16);
 pub enum Build {
     Industry(Industry),
     Grid,
+    PowerPlant(crate::PowerKind),
     /// Classrooms: seats that let funded teachers train more pupils at once.
     /// A school without paid teachers trains nobody (see [`crate::Society`]).
     School,
@@ -40,8 +41,8 @@ pub const PORT_STEP: u32 = 25;
 impl Build {
     /// Every industry in catalogue order, then the local grid, schools and
     /// universities.
-    pub const ALL: [Self; INDUSTRY_COUNT + 4] = {
-        let mut out = [Self::Grid; INDUSTRY_COUNT + 4];
+    pub const ALL: [Self; INDUSTRY_COUNT + 8] = {
+        let mut out = [Self::Grid; INDUSTRY_COUNT + 8];
         let mut i = 0;
         while i < INDUSTRY_COUNT {
             out[i] = Self::Industry(Industry::ALL[i]);
@@ -50,11 +51,16 @@ impl Build {
         out[INDUSTRY_COUNT + 1] = Self::School;
         out[INDUSTRY_COUNT + 2] = Self::University;
         out[INDUSTRY_COUNT + 3] = Self::Port;
+        out[INDUSTRY_COUNT + 4] = Self::PowerPlant(crate::PowerKind::Coal);
+        out[INDUSTRY_COUNT + 5] = Self::PowerPlant(crate::PowerKind::Gas);
+        out[INDUSTRY_COUNT + 6] = Self::PowerPlant(crate::PowerKind::Solar);
+        out[INDUSTRY_COUNT + 7] = Self::PowerPlant(crate::PowerKind::Wind);
         out
     };
     pub fn name(self) -> &'static str {
         match self {
             Self::Industry(i) => i.recipe().name,
+            Self::PowerPlant(kind) => kind.name(),
             Self::Grid => "Local grid (+24 MW)",
             Self::School => "Schools",
             Self::University => "University",
@@ -76,6 +82,23 @@ impl Build {
     pub fn materials(self, level: u16) -> Inventory {
         match self {
             Self::Industry(i) => crate::goods::materials(i, level),
+            Self::PowerPlant(kind) => PerGood::with(&[
+                (Good::Steel, 4),
+                (Good::ElectricalCables, 2),
+                (Good::Transformers, 1),
+                (
+                    match kind {
+                        crate::PowerKind::Solar => Good::SolarPanels,
+                        crate::PowerKind::Wind => Good::WindTurbines,
+                        _ => Good::Generators,
+                    },
+                    if kind == crate::PowerKind::Solar {
+                        4
+                    } else {
+                        1
+                    },
+                ),
+            ]),
             // Classrooms and lecture halls: building materials, plus computers
             // and furniture for a university.
             Self::School => PerGood::with(&[
@@ -294,6 +317,14 @@ pub struct Province {
     pub iron_deposit: u32,
     pub energy: u32,
     pub grid_level: u16,
+    /// MW by coal, gas, solar, wind. The remainder of energy is inherited generation.
+    #[serde(default)]
+    pub generation: [u32; 4],
+    /// Unspent MW-days from already consumed whole fuel units (coal, gas).
+    #[serde(default)]
+    pub fuel_credit: [u16; 2],
+    #[serde(default)]
+    pub power_output: u32,
     pub industries: PerGood<u16>,
     pub construction: Option<Construction>,
     /// Installed school levels; each seats [`crate::society::SCHOOL_SEATS`]
@@ -449,6 +480,7 @@ impl Province {
         match build {
             Build::Industry(i) => self.industries[i.index()],
             Build::Grid => self.grid_level,
+            Build::PowerPlant(k) => self.generation[k.index()].div_ceil(24) as u16,
             Build::School => self.schools,
             Build::University => self.universities,
             Build::Port => self.ports,
@@ -560,6 +592,9 @@ impl World {
     pub fn province_target_for(&self, id: ProvinceId, population: u32) -> Inventory {
         let p = &self.provinces[id.0 as usize];
         let mut target = crate::households::basic_needs_on(population, self.map).map(|n| n * 4);
+        for (index, fuel) in [Good::Coal, Good::NaturalGas].into_iter().enumerate() {
+            target[fuel] += (p.generation[index] * 4).div_ceil(crate::power::FUEL_MW_DAYS);
+        }
         target[Good::Steel] += 6;
         target[Good::Tools] += 6;
         for i in Industry::ALL {
@@ -739,7 +774,16 @@ impl World {
                 }
                 (i.recipe().cost, p.industries[i.index()])
             }
+            Build::PowerPlant(k) => {
+                if p.energy > 9_976 || p.grid_level >= MAX_LEVEL {
+                    return Err("Local energy budget limit reached".into());
+                }
+                (k.cost(), p.grid_level)
+            }
             Build::Grid => {
+                if self.map == MapKind::Earth {
+                    return Err("Choose coal, gas, solar or wind generation".into());
+                }
                 if p.energy > 9_976 {
                     return Err("Local energy budget limit reached".into());
                 }

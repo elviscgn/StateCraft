@@ -47,3 +47,6 @@ pub use geopolitics::{Act, Army, War};
 pub mod history;
 
 pub mod lanes;
+
+pub mod power;
+pub use power::PowerKind;

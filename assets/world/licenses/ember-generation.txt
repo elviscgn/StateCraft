@@ -1,0 +1,13 @@
+Electricity generation mix subset
+Copyright Ember. Licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+Source: Ember Yearly Electricity Data
+https://ember-energy.org/data/yearly-electricity-data/
+Retrieved 6 November 2026; observations for 2023.
+
+StateCraft modifications: selected countries, generation-weighted aggregation into
+explicit fictional-territory proxies, rounding to integer permille, and grouping
+sources other than coal/gas/solar/wind as inherited generation. See
+assets/world/generation-mixes.json for the source SHA-256 and area mapping, and
+scripts/import-generation-mixes.py for the offline transformation. These proxies
+are approximations, not exact statistics for the fictional territorial boundaries.

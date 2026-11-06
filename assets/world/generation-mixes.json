@@ -1,0 +1,468 @@
+{
+  "source": "Ember Yearly Electricity Data",
+  "url": "https://ember-energy.org/data/yearly-electricity-data/",
+  "download": "https://files.ember-energy.org/public-downloads/generation/outputs/release_generation_yearly_global.csv",
+  "licence": "CC-BY-4.0",
+  "retrieved": "2026-11-06",
+  "year": 2023,
+  "source_sha256": "08932763076fa781634371dd1b75d8156f76592710c7e984836ed56a663d5688",
+  "order": [
+    "coal",
+    "gas",
+    "solar",
+    "wind",
+    "other"
+  ],
+  "note": "Authored territorial proxies weighted by observed electricity generation, not exact fictional-boundary statistics. Both US territories use the US mix; Zanzibar uses Tanzania. Other includes nuclear, hydro, bioenergy, other renewables and other fossil; retained as inherited untyped generation, never relabelled solar/wind.",
+  "countries": {
+    "Zanzibar": {
+      "areas": [
+        "Tanzania (the United Republic of)"
+      ],
+      "permille": [
+        0,
+        698,
+        3,
+        0,
+        299
+      ]
+    },
+    "Swahilia": {
+      "areas": [
+        "Tanzania (the United Republic of)",
+        "Kenya",
+        "Uganda"
+      ],
+      "permille": [
+        0,
+        253,
+        26,
+        69,
+        652
+      ]
+    },
+    "Nubia": {
+      "areas": [
+        "Egypt",
+        "Sudan",
+        "Ethiopia"
+      ],
+      "permille": [
+        0,
+        706,
+        20,
+        26,
+        248
+      ]
+    },
+    "Congo": {
+      "areas": [
+        "Congo (DRC)",
+        "Congo"
+      ],
+      "permille": [
+        0,
+        182,
+        105,
+        0,
+        713
+      ]
+    },
+    "Sahelia": {
+      "areas": [
+        "Nigeria",
+        "Niger",
+        "Mali",
+        "Ghana"
+      ],
+      "permille": [
+        2,
+        638,
+        6,
+        0,
+        354
+      ]
+    },
+    "Zambezia": {
+      "areas": [
+        "Zambia",
+        "Zimbabwe",
+        "Mozambique",
+        "Malawi"
+      ],
+      "permille": [
+        127,
+        61,
+        5,
+        0,
+        807
+      ]
+    },
+    "Angola": {
+      "areas": [
+        "Angola"
+      ],
+      "permille": [
+        0,
+        88,
+        25,
+        0,
+        887
+      ]
+    },
+    "Kalaharia": {
+      "areas": [
+        "Namibia",
+        "Botswana"
+      ],
+      "permille": [
+        629,
+        0,
+        101,
+        4,
+        266
+      ]
+    },
+    "Azania": {
+      "areas": [
+        "South Africa"
+      ],
+      "permille": [
+        826,
+        0,
+        63,
+        50,
+        61
+      ]
+    },
+    "Madagascar": {
+      "areas": [
+        "Madagascar"
+      ],
+      "permille": [
+        206,
+        0,
+        32,
+        0,
+        762
+      ]
+    },
+    "Maghreb": {
+      "areas": [
+        "Algeria",
+        "Morocco",
+        "Tunisia",
+        "Libya"
+      ],
+      "permille": [
+        140,
+        745,
+        18,
+        36,
+        61
+      ]
+    },
+    "Anatolia": {
+      "areas": [
+        "T\u00fcrkiye"
+      ],
+      "permille": [
+        369,
+        208,
+        57,
+        106,
+        260
+      ]
+    },
+    "Arabia": {
+      "areas": [
+        "Saudi Arabia",
+        "United Arab Emirates"
+      ],
+      "permille": [
+        0,
+        648,
+        29,
+        3,
+        320
+      ]
+    },
+    "Persiara": {
+      "areas": [
+        "Iran"
+      ],
+      "permille": [
+        2,
+        769,
+        2,
+        3,
+        224
+      ]
+    },
+    "Hindustan": {
+      "areas": [
+        "India",
+        "Pakistan",
+        "Bangladesh"
+      ],
+      "permille": [
+        683,
+        74,
+        58,
+        40,
+        145
+      ]
+    },
+    "Turkestan": {
+      "areas": [
+        "Kazakhstan",
+        "Uzbekistan"
+      ],
+      "permille": [
+        392,
+        481,
+        12,
+        23,
+        92
+      ]
+    },
+    "Siberia": {
+      "areas": [
+        "Russia"
+      ],
+      "permille": [
+        183,
+        443,
+        2,
+        4,
+        368
+      ]
+    },
+    "Eastasia": {
+      "areas": [
+        "China"
+      ],
+      "permille": [
+        613,
+        32,
+        62,
+        94,
+        199
+      ]
+    },
+    "Mekong": {
+      "areas": [
+        "Thailand",
+        "Viet Nam",
+        "Myanmar",
+        "Cambodia",
+        "Lao PDR"
+      ],
+      "permille": [
+        316,
+        289,
+        65,
+        26,
+        304
+      ]
+    },
+    "Nusantara": {
+      "areas": [
+        "Indonesia",
+        "Malaysia",
+        "The Philippines"
+      ],
+      "permille": [
+        609,
+        198,
+        9,
+        2,
+        182
+      ]
+    },
+    "Albiora": {
+      "areas": [
+        "United Kingdom",
+        "Ireland"
+      ],
+      "permille": [
+        15,
+        360,
+        45,
+        292,
+        288
+      ]
+    },
+    "Iberonne": {
+      "areas": [
+        "France",
+        "Spain",
+        "Portugal"
+      ],
+      "permille": [
+        6,
+        124,
+        90,
+        152,
+        628
+      ]
+    },
+    "Rhenmark": {
+      "areas": [
+        "Germany",
+        "Poland",
+        "Netherlands",
+        "Belgium"
+      ],
+      "permille": [
+        266,
+        180,
+        117,
+        240,
+        197
+      ]
+    },
+    "Nordmark": {
+      "areas": [
+        "Norway",
+        "Sweden",
+        "Finland",
+        "Denmark"
+      ],
+      "permille": [
+        9,
+        8,
+        18,
+        190,
+        775
+      ]
+    },
+    "Danubria": {
+      "areas": [
+        "Romania",
+        "Hungary",
+        "Bulgaria",
+        "Greece"
+      ],
+      "permille": [
+        148,
+        189,
+        119,
+        115,
+        429
+      ]
+    },
+    "Borealia": {
+      "areas": [
+        "Canada"
+      ],
+      "permille": [
+        37,
+        165,
+        11,
+        64,
+        723
+      ]
+    },
+    "Cascadia": {
+      "areas": [
+        "United States"
+      ],
+      "permille": [
+        159,
+        425,
+        56,
+        99,
+        261
+      ]
+    },
+    "Laurentia": {
+      "areas": [
+        "United States"
+      ],
+      "permille": [
+        159,
+        425,
+        56,
+        99,
+        261
+      ]
+    },
+    "Meso-Cariba": {
+      "areas": [
+        "Mexico",
+        "Cuba"
+      ],
+      "permille": [
+        38,
+        639,
+        58,
+        52,
+        213
+      ]
+    },
+    "Andesia": {
+      "areas": [
+        "Chile",
+        "Peru",
+        "Colombia"
+      ],
+      "permille": [
+        101,
+        258,
+        86,
+        49,
+        506
+      ]
+    },
+    "Amazonia": {
+      "areas": [
+        "Brazil"
+      ],
+      "permille": [
+        19,
+        54,
+        72,
+        135,
+        720
+      ]
+    },
+    "Pampasia": {
+      "areas": [
+        "Argentina",
+        "Uruguay"
+      ],
+      "permille": [
+        12,
+        473,
+        23,
+        119,
+        373
+      ]
+    },
+    "Australis": {
+      "areas": [
+        "Australia"
+      ],
+      "permille": [
+        458,
+        171,
+        167,
+        116,
+        88
+      ]
+    },
+    "Moanara": {
+      "areas": [
+        "New Zealand"
+      ],
+      "permille": [
+        12,
+        78,
+        9,
+        82,
+        819
+      ]
+    }
+  }
+}

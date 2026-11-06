@@ -276,8 +276,18 @@ impl Simulation {
                         let p = &mut self.world.provinces[province.0 as usize];
                         p.industries[i.index()] -= 1;
                     }
+                    Build::PowerPlant(k) => {
+                        if p.grid_level == 0 || p.generation[k.index()] < 24 {
+                            return Err("No complete plant level to close".into());
+                        }
+                        p.generation[k.index()] -= 24;
+                        p.grid_level -= 1;
+                        p.energy -= 24;
+                    }
                     Build::Grid => {
-                        if p.grid_level == 0 || p.energy < 24 {
+                        if p.grid_level == 0
+                            || p.energy.saturating_sub(p.generation.iter().sum()) < 24
+                        {
                             return Err("No installed grid capacity to remove".into());
                         }
                         p.grid_level -= 1;
@@ -595,6 +605,11 @@ impl Simulation {
                         c.levels += 1;
                     }
                 }
+                Build::PowerPlant(k) => {
+                    p.energy += 24;
+                    p.grid_level += 1;
+                    p.generation[k.index()] += 24;
+                }
                 Build::Grid => {
                     p.energy += 24;
                     p.grid_level += 1;
@@ -641,6 +656,19 @@ impl Simulation {
             let owner = p.owner.0 as usize;
             let c = &mut self.world.countries[owner];
             let freight = &mut self.world.local_freight;
+            let stock = if let Some(f) = freight.as_mut() {
+                &mut f.warehouse_mut(p.id).expect("validated warehouse").stock
+            } else {
+                &mut c.stock
+            };
+            let burned = crate::power::dispatch(p, stock);
+            for (g, used) in burned.iter().enumerate() {
+                self.world.ledger.recipe_inputs[g] += u64::from(*used);
+                if campaign {
+                    self.scratch.local_committed[owner][g] -= u64::from(*used);
+                }
+            }
+            let power = p.power_output;
             let mut plans = PerGood::splat(0);
             let mut causes = PerGood::splat(Bottleneck::Idle);
             // Skills and health set workers per batch; institutions set batches per level.
@@ -812,7 +840,7 @@ impl Simulation {
                     Bottleneck::Labour,
                 );
                 if r.energy > 0 {
-                    limit(planned * p.energy / energy_demand.max(1), Bottleneck::Power);
+                    limit(planned * power / energy_demand.max(1), Bottleneck::Power);
                 }
                 limit(
                     ((c.industry_cash + credit) / pay(i, level)).clamp(0, i64::from(u32::MAX))
@@ -1169,6 +1197,9 @@ impl Simulation {
         }
         for p in &self.world.provinces {
             let target = &mut self.scratch.targets[p.owner.0 as usize];
+            for (index, fuel) in [Good::Coal, Good::NaturalGas].into_iter().enumerate() {
+                target[fuel] += (p.generation[index] * 4).div_ceil(crate::power::FUEL_MW_DAYS);
+            }
             for i in Industry::ALL {
                 let level = u32::from(p.industries[i.index()]);
                 if level == 0 {
@@ -2236,8 +2267,12 @@ impl Simulation {
                         continue;
                     }
                     let score = match build {
-                        Build::Grid if p.status.contains(&Bottleneck::Power) => 10_000 / cost,
-                        Build::Grid => 0,
+                        Build::Grid | Build::PowerPlant(_)
+                            if p.status.contains(&Bottleneck::Power) =>
+                        {
+                            10_000 / cost
+                        }
+                        Build::Grid | Build::PowerPlant(_) => 0,
                         // The planner funds teachers through the budget; it does
                         // not yet weigh classrooms against industry.
                         Build::School | Build::University | Build::Port => 0,

@@ -339,3 +339,25 @@ requiring a port to import its own construction materials would deadlock the isl
 start. This is an initial endowment counted in starting goods, not a recurring grant.
 Regional height assets clamp sea to zero; those samples fall back to the bundled
 global bathymetry for the negative-elevation shoreline check.
+
+## Generation on the provincial grid
+
+New grid levels offer coal, gas, solar or wind, each adding 24 MW. Solar and wind
+have higher construction prices; they use no fuel. Thermal generation reserves
+fuel before industrial production and loses unavailable output. One integer
+kilotonne of coal or gas supplies 240 MW-days: an authored conversion, not a measured
+heat rate. Unspent MW-days persist, so small plants do not round up fuel consumption
+every day. Burned fuel enters the existing recipe-input conservation ledger.
+Power output is staged before industrial recipes, so today's extraction cannot
+fuel today's generation. Grid topology and the existing energy allocation remain.
+
+Starting mixes use the offline 2023 Ember subset in `generation-mixes.json`, with
+explicit real-country proxies and CC BY 4.0 attribution. Hydro, nuclear and other
+sources remain inherited generation; no new hydro or nuclear construction is
+implemented. Solar and wind provide a constant daily budget; weather, storage,
+capacity factors, transmission losses and generation wages are not modelled.
+Starting fuel buffers and deposit-backed extraction capacity are sized once from
+thermal demand. Initial fuel is redistributed to generator provinces without
+creating goods. Thereafter fuel must be extracted or purchased and physically
+shipped using the same rules as other inputs. Legacy saves without typed MW retain
+their existing generation; no fuel or money is granted on load.
