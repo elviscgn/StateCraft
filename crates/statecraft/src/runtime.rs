@@ -388,6 +388,9 @@ pub enum Action {
     Tab(u8),
     /// Raise (`true`) or withdraw one level of a national skill.
     NationalSkill(statecraft_sim::progress::NationalSkill, bool),
+    /// Build catalogue: show a goods category's industries, or turn its page.
+    BuildCategory(u8),
+    BuildPage(bool),
     /// Rankings › Graphs metric.
     ChartMetric(u8),
     /// Add or remove one chart line.
@@ -595,6 +598,17 @@ pub fn apply_intents(
             Action::Panel(screen) => navigation.open(screen),
             Action::Tab(tab) => navigation.tab = tab,
             Action::ChartMetric(m) => navigation.chart_metric = m,
+            Action::BuildCategory(c) => {
+                navigation.build_category = c;
+                navigation.build_page = 0;
+            }
+            Action::BuildPage(next) => {
+                navigation.build_page = if next {
+                    navigation.build_page.saturating_add(1)
+                } else {
+                    navigation.build_page.saturating_sub(1)
+                };
+            }
             Action::GdpSort(s) => navigation.gdp_sort = s,
             Action::ChartSeries(code) => {
                 let chosen = navigation

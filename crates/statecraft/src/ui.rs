@@ -1424,6 +1424,7 @@ pub fn button_colors(
             }
             Action::Tab(tab) => nav.tab == tab,
             Action::ChartMetric(m) => nav.chart_metric == m,
+            Action::BuildCategory(c) => nav.build_category == c,
             Action::GdpSort(s) => nav.gdp_sort == s,
             Action::ChartSeries(code) => {
                 crate::play::chosen_series(&nav, &game.sim.world).contains(&code)
@@ -3067,7 +3068,7 @@ pub fn workspace(
             Option<u8>,
             (u16, bool),
             bool,
-            (u8, Option<Vec<u16>>, u8),
+            (u8, Option<Vec<u16>>, u8, u8, u8),
         )>,
     >,
 ) {
@@ -3077,7 +3078,13 @@ pub fn workspace(
         nav.catalogue,
         (game.selected.0, game.province_picked),
         nav.activity,
-        (nav.chart_metric, nav.chart_series.clone(), nav.gdp_sort),
+        (
+            nav.chart_metric,
+            nav.chart_series.clone(),
+            nav.gdp_sort,
+            nav.build_category,
+            nav.build_page,
+        ),
     );
     if last.as_ref() == Some(&key) {
         return;
@@ -3230,6 +3237,71 @@ pub fn workspace(
                                 None,
                             );
                         });
+                    // Industry: one goods category at a time, buildable plants first,
+                    // six cards a page.
+                    const PAGE: usize = 6;
+                    let industry_tab = !matches!(nav.catalogue, Some(1) | Some(2));
+                    let category = statecraft_sim::Category::ALL[usize::from(nav.build_category)
+                        .min(statecraft_sim::Category::ALL.len() - 1)];
+                    let mut industries: Vec<(bool, Industry)> = Industry::ALL
+                        .into_iter()
+                        .filter(|i| i.output().category() == category)
+                        .map(|i| {
+                            (
+                                w.build_quote(w.player(), game.selected, Build::Industry(i))
+                                    .is_ok(),
+                                i,
+                            )
+                        })
+                        .collect();
+                    industries.sort_by_key(|(ok, i)| (!ok, i.tier(), i.index()));
+                    let pages = industries.len().div_ceil(PAGE).max(1);
+                    let page = usize::from(nav.build_page).min(pages - 1);
+                    if industry_tab {
+                        parent
+                            .spawn(Node {
+                                width: percent(100),
+                                column_gap: px(4),
+                                row_gap: px(4),
+                                flex_wrap: FlexWrap::Wrap,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|chips| {
+                                for (i, c) in statecraft_sim::Category::ALL.iter().enumerate() {
+                                    control(
+                                        chips,
+                                        c.name(),
+                                        Action::BuildCategory(i as u8),
+                                        Val::Auto,
+                                        Style::Segment,
+                                        None,
+                                        None,
+                                    );
+                                }
+                                if pages > 1 {
+                                    control(
+                                        chips,
+                                        "‹",
+                                        Action::BuildPage(false),
+                                        px(28),
+                                        Style::Button,
+                                        None,
+                                        None,
+                                    );
+                                    label(chips, format!("{}/{pages}", page + 1), 12., MUTED);
+                                    control(
+                                        chips,
+                                        "›",
+                                        Action::BuildPage(true),
+                                        px(28),
+                                        Style::Button,
+                                        None,
+                                        None,
+                                    );
+                                }
+                            });
+                    }
                     parent
                         .spawn(Node {
                             width: percent(100),
@@ -3252,10 +3324,12 @@ pub fn workspace(
                                         crate::construction::RouteKind::Rail,
                                     ),
                                 ],
-                                _ => Industry::ALL
-                                    .into_iter()
-                                    .map(|i| {
-                                        crate::construction::Tool::Facility(Build::Industry(i))
+                                _ => industries
+                                    .iter()
+                                    .skip(page * PAGE)
+                                    .take(PAGE)
+                                    .map(|(_, i)| {
+                                        crate::construction::Tool::Facility(Build::Industry(*i))
                                     })
                                     .collect(),
                             };
@@ -3263,6 +3337,24 @@ pub fn workspace(
                             for tool in tools {
                                 let (detail, note, ok) = match tool {
                                     crate::construction::Tool::Facility(build) => {
+                                        let p = &w.provinces[game.selected.0 as usize];
+                                        let level = match build {
+                                            Build::Industry(i) => p.industries[i.index()],
+                                            Build::Grid => p.grid_level,
+                                        };
+                                        let needs: Vec<String> = build
+                                            .materials_on(w.map, level)
+                                            .iter()
+                                            .enumerate()
+                                            .filter(|(_, q)| **q > 0)
+                                            .map(|(g, q)| {
+                                                format!(
+                                                    "{q} {}",
+                                                    Good::ALL[g].name().to_lowercase()
+                                                )
+                                            })
+                                            .collect();
+                                        let needs = format!("Uses {}", needs.join(", "));
                                         match w.build_quote(w.player(), game.selected, build) {
                                             Ok(cost) => (
                                                 format!(
@@ -3270,10 +3362,10 @@ pub fn workspace(
                                                     number(cost),
                                                     statecraft_sim::BUILD_DAYS
                                                 ),
-                                                "Place anywhere on your dry land".to_string(),
+                                                needs,
                                                 true,
                                             ),
-                                            Err(e) => (e, "Selected province".to_string(), false),
+                                            Err(e) => (e, needs, false),
                                         }
                                     }
                                     crate::construction::Tool::Route(_) => (
@@ -3310,9 +3402,15 @@ pub fn workspace(
                                         ),
                                     ))
                                     .with_children(|p| {
-                                        bold(p, tool.name(), 14., INK);
+                                        let tint = match tool {
+                                            crate::construction::Tool::Facility(
+                                                Build::Industry(i),
+                                            ) => tier_color(i.tier()),
+                                            _ => INK,
+                                        };
+                                        bold(p, tool.name(), 14., tint);
                                         label(p, detail, 12., if ok { INK2 } else { WARM });
-                                        label(p, note, 12., MUTED);
+                                        label(p, note, 11., MUTED);
                                     });
                             }
                         });

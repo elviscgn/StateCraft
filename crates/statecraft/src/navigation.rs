@@ -90,6 +90,9 @@ pub struct Navigation {
     pub chart_series: Option<Vec<u16>>,
     /// Rankings › GDP order: `0` total real GDP, `1` per person.
     pub gdp_sort: u8,
+    /// Build catalogue › Industry: the goods category shown, and its page.
+    pub build_category: u8,
+    pub build_page: u8,
 }
 impl Navigation {
     pub fn page(&self) -> Option<Page> {
