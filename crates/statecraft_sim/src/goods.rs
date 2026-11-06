@@ -1445,6 +1445,16 @@ pub fn materials(i: Industry, level: u16) -> Inventory {
     PerGood::with(&m)
 }
 
+/// Lubricant each installed level of powered machinery uses per maintenance round.
+/// Unlike [`maintenance`], a missing supply only goes unconsumed: it never idles
+/// or scraps a plant, because the model has no wear rate tied to lubrication.
+pub fn lubrication(i: Industry) -> Option<(Good, u32)> {
+    match (i.source(), i.tier()) {
+        (Source::Land, _) | (_, Tier::Basic) => None,
+        _ => Some((Good::Lubricants, 1)),
+    }
+}
+
 /// What each installed level needs every maintenance round to keep running.
 pub fn maintenance(i: Industry) -> (Good, u32) {
     match (i.source(), i.tier()) {
@@ -1490,9 +1500,12 @@ mod tests {
                 used[i] |= q > 0;
             }
             used[maintenance(Industry(g)).0.index()] = true;
+            if let Some((l, _)) = lubrication(Industry(g)) {
+                used[l.index()] = true;
+            }
         }
         for build in crate::Build::ALL {
-            for level in [0, 3, 10] {
+            for level in [0, 2, 3, 4, 10] {
                 for (i, q) in build
                     .materials_on(crate::MapKind::Earth, level)
                     .iter()
@@ -1529,10 +1542,6 @@ mod tests {
             vec![
                 Good::JetFuel,
                 Good::NuclearFuel,
-                Good::Lubricants,
-                Good::MedicalSupplies,
-                Good::SolarPanels,
-                Good::WindTurbines,
                 Good::RailwayTracks,
                 Good::Buses,
                 Good::Locomotives,

@@ -22,10 +22,11 @@ pub const FOOD: [(Good, u32); 8] = [
     (Good::Bread, 40),
 ];
 /// Shares (percent) of discretionary spending by good.
-pub const DISCRETIONARY: [(Good, Money); 11] = [
+pub const DISCRETIONARY: [(Good, Money); 12] = [
     (Good::Clothing, 12),
     (Good::Furniture, 12),
-    (Good::Pharmaceuticals, 12),
+    (Good::Pharmaceuticals, 8),
+    (Good::MedicalSupplies, 4),
     (Good::HouseholdAppliances, 12),
     (Good::Petrol, 10),
     (Good::Smartphones, 10),
