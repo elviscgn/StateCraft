@@ -2070,6 +2070,10 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game:
 }
 fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons, game: &Game) {
     let c = &w.countries[game.inspected_country().0 as usize];
+    if tab == 4 {
+        crate::play::inventory(parent, w, c.id);
+        return;
+    }
     if tab == 2 {
         section(parent, &format!("People of {}", c.name), None);
         ledger(parent, "Population", people(w.people(c.id)), INK);
@@ -2331,6 +2335,15 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                         INK,
                     );
                 }
+                control(
+                    right,
+                    "See everything you have",
+                    Action::Tab(4),
+                    Val::Auto,
+                    Style::Primary,
+                    None,
+                    None,
+                );
                 control(
                     right,
                     "Open production",
@@ -3241,7 +3254,7 @@ fn tabs(screen: Screen) -> &'static [&'static str] {
             "Companies",
             "Logistics",
         ],
-        Screen::Country => &["Overview", "Budget", "People", "Economy"],
+        Screen::Country => &["Overview", "Budget", "People", "Economy", "Inventory"],
         Screen::Provinces => &["Provinces"],
         Screen::Diplomacy => &["Relations", "News"],
         Screen::Military => &["Forces"],

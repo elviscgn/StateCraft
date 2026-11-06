@@ -1929,3 +1929,154 @@ mod clarity_tests {
         assert_eq!(short(0.0123), "0.0123");
     }
 }
+
+/// Country › Inventory: everything the nation holds, makes, uses and trades,
+/// one row per item, most valuable stock first, with what it is short of on top.
+pub fn inventory(parent: &mut ChildSpawnerCommands, w: &World, c: CountryId) {
+    let country = &w.countries[c.0 as usize];
+    let r = &country.report;
+    let stock = w.country_stock(c);
+    let prices = &w.market.prices;
+    let t = |kt: u64| statecraft_sim::calibration::tonnes(kt);
+    let value: i64 = Good::ALL
+        .iter()
+        .map(|g| stock[g.index()] as i64 * prices[g.index()])
+        .sum();
+    section(
+        parent,
+        &format!("What {} has", country.name),
+        Some(format!("stock worth {}", money(value))),
+    );
+    label(
+        parent,
+        "Stock is held in your provinces' warehouses. Today's figures: made by your works, bought by households, and traded abroad. Select an item to open its market.",
+        12.,
+        MUTED,
+    );
+    // Shortages first: what households wanted today and could not buy.
+    let mut short: Vec<(Good, u32)> = Good::ALL
+        .into_iter()
+        .filter_map(|g| {
+            let gap = r.wanted[g.index()].saturating_sub(r.household_consumed[g.index()]);
+            (gap > 0).then_some((g, gap))
+        })
+        .collect();
+    short.sort_by_key(|(g, gap)| {
+        (
+            std::cmp::Reverse(i64::from(*gap) * prices[g.index()]),
+            g.index(),
+        )
+    });
+    if !short.is_empty() {
+        bold(parent, "Short of today", 14., WARM);
+        parent
+            .spawn(Node {
+                width: percent(100),
+                column_gap: px(6),
+                row_gap: px(6),
+                flex_wrap: FlexWrap::Wrap,
+                ..default()
+            })
+            .with_children(|chips| {
+                for (g, gap) in short.iter().take(12) {
+                    crate::ui::control(
+                        chips,
+                        &format!("{} · {} missing", g.name(), t(u64::from(*gap))),
+                        Action::Market(*g),
+                        Val::Auto,
+                        crate::ui::Style::Segment,
+                        None,
+                        None,
+                    );
+                }
+            });
+    }
+    let mut rows: Vec<Good> = Good::ALL
+        .into_iter()
+        .filter(|g| {
+            let i = g.index();
+            stock[i] > 0
+                || r.produced[i] > 0
+                || r.household_consumed[i] > 0
+                || r.imported[i] > 0
+                || r.exported[i] > 0
+        })
+        .collect();
+    rows.sort_by_key(|g| {
+        (
+            std::cmp::Reverse(stock[g.index()] as i64 * prices[g.index()]),
+            g.index(),
+        )
+    });
+    if rows.is_empty() {
+        label(
+            parent,
+            "Nothing in stock yet. Build works or import materials.",
+            14.,
+            INK2,
+        );
+        return;
+    }
+    let header = [
+        "In stock",
+        "Made today",
+        "Households",
+        "Imported",
+        "Exported",
+        "Price",
+    ];
+    let widths = [104., 96., 96., 88., 88., 96.];
+    table_row(parent, false, |row| {
+        row.spawn(Node {
+            flex_grow: 1.,
+            ..default()
+        })
+        .with_children(|c| {
+            label(c, "Item", 12., MUTED);
+        });
+        for (name, width) in header.iter().zip(widths) {
+            cell(row, width, |c| {
+                label(c, *name, 12., MUTED);
+            });
+        }
+    });
+    for g in rows {
+        let i = g.index();
+        table_row(parent, false, |row| {
+            row.spawn(Node {
+                flex_grow: 1.,
+                flex_basis: px(0),
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|name| {
+                crate::ui::control(
+                    name,
+                    g.name(),
+                    Action::Market(g),
+                    Val::Auto,
+                    crate::ui::Style::Ghost,
+                    None,
+                    None,
+                );
+            });
+            let figure = |row: &mut ChildSpawnerCommands, width: f32, kt: u64, color: Color| {
+                cell(row, width, |c| {
+                    if kt == 0 {
+                        label(c, "—", 13., MUTED);
+                    } else {
+                        label(c, t(kt), 13., color);
+                    }
+                });
+            };
+            figure(row, widths[0], stock[i], INK);
+            figure(row, widths[1], u64::from(r.produced[i]), POS);
+            figure(row, widths[2], u64::from(r.household_consumed[i]), INK2);
+            figure(row, widths[3], u64::from(r.imported[i]), INK2);
+            figure(row, widths[4], u64::from(r.exported[i]), INK2);
+            cell(row, widths[5], |c| {
+                label(c, price_per_tonne(prices[i]), 13., INK2);
+            });
+        });
+    }
+}
