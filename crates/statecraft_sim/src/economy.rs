@@ -10,17 +10,30 @@ pub(crate) fn wage_per_batch(workers: u32) -> Money {
 pub fn wage_bill(workers: u32, level: u32) -> Money {
     ((Money::from(workers) * WAGE * Money::from(level) + 999) / 1_000).max(1)
 }
-pub const WAGE_RANGE: (u32, u32) = (50, 5_000);
+pub const WAGE_RANGE: (u32, u32) = (10, 40_000);
+/// Pay for one batch of a recipe with `base` workers, by the work it takes: the
+/// base crew's labour at `labour` permille productivity, paid at national wage
+/// `level`. Unlike [`wage_bill`] of the rounded headcount, a productive economy
+/// whose crew rounds up to one worker still pays only for the work done. Equals
+/// `wage_bill(base, level)` for the neutral 1,000 worker. Never below one Crown.
+pub fn batch_pay(base: u32, labour: u32, level: u32) -> Money {
+    let cost = Money::from(base) * WAGE * Money::from(level);
+    let labour = Money::from(labour.max(1));
+    ((cost + labour - 1) / labour).max(1)
+}
 /// The lowest wage people accept, permille of base: subsistence (5%) for unskilled
-/// labour, rising with national skills because trained workers have other
-/// options (a fully skilled workforce asks 45% of base). It is a real wage: it
-/// scales with the cost of the household basket against base prices, so when
-/// world prices fall, so does what people need to be paid. Never below 5%.
+/// labour. On Earth it is a third of what a worker produces
+/// ([`crate::Society::labour_permille`]), rising to about half with full skills,
+/// because trained workers have other options. It is a real wage: it scales with
+/// the cost of the household basket against base prices, so when world prices
+/// fall, so does what people need to be paid. Prototype societies keep 5% of base.
 pub fn reservation_wage(society: &crate::Society, prices: &PerGood<Money>) -> u32 {
     if !society.active {
-        return WAGE_RANGE.0;
+        return 50;
     }
-    let real = Money::from(WAGE_RANGE.0 + society.skills.min(crate::society::PPM) / 2_500);
+    // A share of what a worker produces: a third, rising to about half with skills.
+    let share = Money::from(330 + society.skills.min(crate::society::PPM) / 6_000);
+    let real = Money::from(society.labour_permille()) * share / 1_000;
     (real * consumer_prices(prices) / 1_000).max(Money::from(WAGE_RANGE.0)) as u32
 }
 /// The basic household basket (see [`crate::households::BASKET`]) at today's
@@ -617,6 +630,9 @@ impl Simulation {
             let crew = |i: Industry| {
                 crate::society::workers_per_batch(i.recipe_on(self.world.map).workers, labour)
             };
+            let pay = |i: Industry, level: u32| {
+                batch_pay(i.recipe_on(self.world.map).workers, labour, level)
+            };
             let level = c.wage;
             let credit = self.scratch.credit.get(owner).copied().unwrap_or(0);
             // Prototype worlds keep their original rules.
@@ -639,7 +655,7 @@ impl Simulation {
                 // below wages plus inputs valued at what they would sell for.
                 let prices = &self.world.market.prices;
                 let margin = Money::from(r.output_amount) * prices[r.output.index()]
-                    - wage_bill(crew(i), level)
+                    - pay(i, level)
                     - r.inputs
                         .iter()
                         .map(|&(g, q)| Money::from(q) * prices[g])
@@ -742,8 +758,8 @@ impl Simulation {
                     );
                 }
                 limit(
-                    ((c.industry_cash + credit) / wage_bill(crew(i), level))
-                        .clamp(0, i64::from(u32::MAX)) as u32,
+                    ((c.industry_cash + credit) / pay(i, level)).clamp(0, i64::from(u32::MAX))
+                        as u32,
                     Bottleneck::Cash,
                 );
                 plans[i.index()] = batches;
@@ -780,8 +796,8 @@ impl Simulation {
                     limit(planned * p.energy / energy_demand.max(1), Bottleneck::Power);
                 }
                 limit(
-                    ((c.industry_cash + credit) / wage_bill(crew(i), level))
-                        .clamp(0, i64::from(u32::MAX)) as u32,
+                    ((c.industry_cash + credit) / pay(i, level)).clamp(0, i64::from(u32::MAX))
+                        as u32,
                     Bottleneck::Cash,
                 );
                 // Several industries can share an input (coal feeds blast furnaces,
@@ -835,7 +851,7 @@ impl Simulation {
                     _ => {}
                 }
                 let workers = batches * crew(i);
-                let wages = Money::from(batches) * wage_bill(crew(i), level);
+                let wages = Money::from(batches) * pay(i, level);
                 c.industry_cash -= wages;
                 c.household_cash += wages;
                 c.report.workers += workers;
@@ -1622,9 +1638,15 @@ impl Simulation {
                 // Recovery: firms with cash to spare and work for people bid pay up.
                 c.wage += c.wage / 20;
             }
-            c.wage = c
-                .wage
-                .clamp(reservation_wage(&c.society, &prices), WAGE_RANGE.1);
+            // Firms never pay more than a worker produces at base prices: on Earth
+            // the wage is capped at labour productivity.
+            let ceiling = if earth {
+                c.labour().max(WAGE_RANGE.0)
+            } else {
+                WAGE_RANGE.1
+            };
+            let floor = reservation_wage(&c.society, &prices).min(ceiling);
+            c.wage = c.wage.clamp(floor, ceiling);
         }
     }
 
@@ -1798,12 +1820,8 @@ impl Simulation {
                 let c = &self.world.countries[p.owner.0 as usize];
                 let labour = c.labour();
                 for i in Industry::ALL {
-                    let crew = crate::society::workers_per_batch(
-                        i.recipe_on(self.world.map).workers,
-                        labour,
-                    );
-                    running[p.owner.0 as usize] +=
-                        Money::from(p.last_batches[i.index()]) * wage_bill(crew, c.wage);
+                    running[p.owner.0 as usize] += Money::from(p.last_batches[i.index()])
+                        * batch_pay(i.recipe_on(self.world.map).workers, labour, c.wage);
                 }
             }
         }
@@ -1819,8 +1837,9 @@ impl Simulation {
                         .map(|i| {
                             Money::from(p.industries[i.index()])
                                 * 4
-                                * wage_bill(
+                                * batch_pay(
                                     i.recipe_on(self.world.map).workers,
+                                    self.world.countries[ci].labour(),
                                     self.world.countries[ci].wage,
                                 )
                         })

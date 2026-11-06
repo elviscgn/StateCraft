@@ -13,7 +13,6 @@
 //!
 //! Profit is a level's share of its province's batches at today's prices, less its
 //! wages and inputs. No profit, price or demand is invented.
-use crate::economy::wage_bill;
 use crate::*;
 use serde::{Deserialize, Serialize};
 
@@ -62,10 +61,9 @@ pub fn private_levels(w: &World, province: ProvinceId, industry: Industry) -> u1
 pub fn batch_margin(w: &World, industry: Industry, owner: CountryId) -> Money {
     let r = industry.recipe_on(w.map);
     let labour = w.countries[owner.0 as usize].labour();
-    let crew = crate::society::workers_per_batch(r.workers, labour);
     let prices = &w.market.prices;
     Money::from(r.output_amount) * prices[r.output.index()]
-        - wage_bill(crew, w.countries[owner.0 as usize].wage)
+        - crate::economy::batch_pay(r.workers, labour, w.countries[owner.0 as usize].wage)
         - r.inputs
             .iter()
             .map(|&(g, q)| Money::from(q) * prices[g])

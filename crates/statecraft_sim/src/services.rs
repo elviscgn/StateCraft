@@ -2,9 +2,9 @@
 //!
 //! Each Earth country's labour force (half its residents) splits into a
 //! goods-producing share ([`crate::development::Profile::goods_share_permille`])
-//! and services. Households buy services every day in proportion to their goods
-//! purchases, at the ratio of the two shares, so a country whose people mostly
-//! work in services also spends mostly on them. They pay firms; firms hire
+//! and services. After buying goods, households spend a tenth of their remaining
+//! cash a day on services, times the services share of the labour force, so a
+//! country whose people mostly work in services also spends mostly on them. They pay firms; firms hire
 //! service workers at the national wage, up to the service labour force, and pay
 //! [`LABOUR_SHARE`] of the takings as wages. The rest is profit and reaches
 //! owners through the ordinary dividend. Money only moves between existing
@@ -37,22 +37,26 @@ impl Simulation {
             }
             let residents = self.scratch.population.get(ci).copied().unwrap_or(0);
             let workforce = Money::from(residents / 2) * (1_000 - share) / 1_000;
-            let wanted = c.report.sales * (1_000 - share) / share.max(1);
+            let wanted = c.household_cash.max(0) * (1_000 - share) / 10_000;
             let pay = pay_milli(c.wage).max(1);
+            // Sales tax at the national rate, as on goods: firms keep the rest.
+            let keep = 1_000 - Money::from(c.policy.tax).min(900);
             // Workers the takings support at the wage, never more than exist, nor
             // more than households can pay for today.
-            let affordable = c.household_cash.max(0) * LABOUR_SHARE / 1_000;
-            let hired = (wanted * LABOUR_SHARE / pay)
-                .min(affordable * 1_000 / pay)
-                .clamp(0, workforce);
+            let budget = wanted.min(c.household_cash.max(0)) * keep / 1_000 * LABOUR_SHARE / 1_000;
+            let hired = (budget * 1_000 / pay).clamp(0, workforce);
             let wages = hired * pay / 1_000;
             if wages <= 0 {
                 continue;
             }
-            let takings = ((wages * 1_000 + LABOUR_SHARE - 1) / LABOUR_SHARE).min(c.household_cash);
+            let net = (wages * 1_000 + LABOUR_SHARE - 1) / LABOUR_SHARE;
+            let takings = ((net * 1_000 + keep - 1) / keep).min(c.household_cash);
+            let tax = takings - net;
             c.household_cash -= takings;
-            c.industry_cash += takings - wages;
+            c.treasury += tax;
+            c.industry_cash += net - wages;
             c.household_cash += wages;
+            c.report.tax += tax;
             c.report.service_sales += takings;
             c.report.service_wages += wages;
             c.report.service_workers = hired as u32;

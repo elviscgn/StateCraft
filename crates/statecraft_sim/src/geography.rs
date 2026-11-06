@@ -191,6 +191,11 @@ pub fn earth_world() -> World {
     for c in &mut w.countries {
         let tier = crate::development::profile(&c.name).map_or(2, |p| p.tier());
         c.society = Society::for_tier(tier);
+        // Pay starts at what workers produce, so unit labour costs start equal.
+        c.wage = c
+            .society
+            .labour_permille()
+            .clamp(crate::economy::WAGE_RANGE.0, crate::economy::WAGE_RANGE.1);
     }
     // Standing forces follow the authored military posture; neighbours with a lane
     // start on mildly friendly terms. Both then change only through play.

@@ -57,13 +57,15 @@ fn starting_capital_reflects_development_and_never_exceeds_labour() {
         residents[s.province.0 as usize] += s.population;
     }
     for p in &w.provinces {
+        // Crews at the owner's starting productivity, as the plants were sized.
+        let labour = w.countries[p.owner.0 as usize].labour();
+        let crew = |i: Industry| society::workers_per_batch(i.recipe().workers, labour);
         let jobs: u32 = Industry::ALL
             .iter()
-            .map(|i| u32::from(p.industries[i.index()]) * 4 * i.recipe().workers)
+            .map(|i| u32::from(p.industries[i.index()]) * 4 * crew(*i))
             .sum();
         // Mines are installed on deposits first and may exceed a thinly settled province.
-        let mine =
-            u32::from(p.industries[Industry::Mine.index()]) * 4 * Industry::Mine.recipe().workers;
+        let mine = u32::from(p.industries[Industry::Mine.index()]) * 4 * crew(Industry::Mine);
         assert!(
             jobs - mine <= residents[p.id.0 as usize] / 2,
             "{} over-employed",
