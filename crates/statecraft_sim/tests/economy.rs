@@ -101,33 +101,33 @@ fn wages_sales_trade_taxes_dividends_and_builds_conserve_all_money() {
 #[test]
 fn production_cannot_consume_same_day_upstream_output() {
     let mut sim = controlled();
-    sim.world.countries[0].stock[Good::Grain.index()] = 0;
+    sim.world.countries[0].stock[Good::Wheat.index()] = 0;
     sim.step();
     assert_eq!(
-        sim.world.countries[0].report.produced[Good::Grain.index()],
+        sim.world.countries[0].report.produced[Good::Wheat.index()],
         12
     );
     assert_eq!(
-        sim.world.countries[0].report.produced[Good::Food.index()],
+        sim.world.countries[0].report.produced[Good::Bread.index()],
         0
     );
     assert_eq!(
         sim.world.provinces[0].status[Industry::FoodWorks.index()],
-        Bottleneck::Input(Good::Grain)
+        Bottleneck::Input(Good::Wheat)
     );
     sim.step();
-    assert!(sim.world.countries[0].report.produced[Good::Food.index()] > 0);
+    assert!(sim.world.countries[0].report.produced[Good::Bread.index()] > 0);
 }
 
 #[test]
 fn production_requires_real_workers_and_electricity() {
     let mut sim = controlled();
-    sim.world.countries[0].stock[Good::Grain.index()] = 0;
+    sim.world.countries[0].stock[Good::Wheat.index()] = 0;
     sim.world.countries[0].stock[Good::Tools.index()] = 0;
     sim.world.provinces[0].energy = 0;
     sim.world.settlements[1].population = 0;
     sim.step();
-    assert_eq!(sim.world.countries[0].report.produced, [0; GOOD_COUNT]);
+    assert_eq!(sim.world.countries[0].report.produced, PerGood::splat(0));
     assert_eq!(
         sim.world.provinces[0].status[Industry::ToolWorks.index()],
         Bottleneck::Power
@@ -152,7 +152,7 @@ fn scarce_labour_and_power_are_shared_within_province() {
 #[test]
 fn input_starved_industries_do_not_reserve_workers_from_viable_production() {
     let mut sim = controlled();
-    sim.world.countries[0].stock[Good::Grain.index()] = 0;
+    sim.world.countries[0].stock[Good::Wheat.index()] = 0;
     sim.world.settlements[1].population = 40;
     sim.world.provinces[1].industries[Industry::FoodWorks.index()] = 10;
     sim.step();
@@ -170,15 +170,15 @@ fn input_starved_industries_do_not_reserve_workers_from_viable_production() {
 #[test]
 fn stockpile_and_incoming_reservations_bound_production() {
     let mut sim = controlled();
-    sim.world.countries[0].stock[Good::Grain.index()] = STOCK_CAPACITY;
+    sim.world.countries[0].stock[Good::Wheat.index()] = STOCK_CAPACITY;
     sim.world.provinces[0].industries[Industry::FoodWorks.index()] = 0;
     sim.step();
     assert_eq!(
-        sim.world.countries[0].report.produced[Good::Grain.index()],
+        sim.world.countries[0].report.produced[Good::Wheat.index()],
         0
     );
     assert_eq!(
-        sim.world.countries[0].stock[Good::Grain.index()],
+        sim.world.countries[0].stock[Good::Wheat.index()],
         STOCK_CAPACITY
     );
     assert_eq!(
@@ -218,7 +218,7 @@ fn trade_is_paid_at_departure_and_delivery_waits_for_arrival_day() {
 #[test]
 fn corridor_capacity_is_shared_and_no_new_trades_pass_a_closed_border() {
     let mut sim = inert();
-    sim.world.countries[1].stock = [100; GOOD_COUNT];
+    sim.world.countries[1].stock = PerGood::splat(100);
     sim.world.routes[0].capacity = 2;
     sim.step();
     assert!(sim.world.routes[0].last_volume <= 2);
@@ -347,7 +347,7 @@ fn ten_year_default_economy_still_transacts_and_owner_capital_is_funded() {
         sim.world
             .countries
             .iter()
-            .all(|c| c.report.unmet_food < sim.world.household_demand(c.id)[Good::Food.index()])
+            .all(|c| c.report.unmet_food < sim.world.household_demand(c.id)[Good::Bread.index()])
     );
     assert_eq!(sim.world.total_money(), initial_money);
     persistence::validate(&sim.world).unwrap();

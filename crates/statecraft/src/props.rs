@@ -309,7 +309,7 @@ pub fn generate(w: &World, land: &Land) -> BTreeMap<(i32, i32), Cell> {
                 let s = salt + u32::from(level) * 31 + industry.index() as u32 * 1009;
                 let yaw = (hash(s, 2, 2) * 4.).floor() * TAU / 4.;
                 let n = (s / 31) as usize;
-                match industry {
+                match family(industry) {
                     Industry::SteelWorks => {
                         if let Some(at) = l.spot(p.id, zone, 0.6, 0.09, s) {
                             l.put(STEEL[n % 3], at, yaw, 0.085, kind);
@@ -372,6 +372,7 @@ pub fn generate(w: &World, land: &Land) -> BTreeMap<(i32, i32), Cell> {
                             l.put("car/tractor", q, yaw, 0.026, kind);
                         }
                     }
+                    _ => {}
                 }
             }
         }
@@ -1349,6 +1350,19 @@ fn rail(l: &mut Layout, land: &Land, viewed: CountryId, tier: u8, harbours: &[Ve
             ],
         };
         consist(l, 0.15 + hash(n as u32, 5, 9) * 0.1, &passenger);
+    }
+}
+
+/// The prototype building family that stands in for an industry's model: farms,
+/// mines and quarries, light works, heavy works and engineering works.
+fn family(i: Industry) -> Industry {
+    use statecraft_sim::{Source, Tier};
+    match (i.source(), i.tier()) {
+        (Source::Land, _) => Industry::Farm,
+        (Source::Deposit(_) | Source::Quarry, _) => Industry::Mine,
+        (_, Tier::Basic) => Industry::FoodWorks,
+        (_, Tier::Industrial) => Industry::SteelWorks,
+        _ => Industry::ToolWorks,
     }
 }
 

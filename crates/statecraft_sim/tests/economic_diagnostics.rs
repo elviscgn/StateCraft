@@ -67,7 +67,7 @@ fn payroll_credit_keeps_an_illiquid_economy_working() {
     let c = &sim.world.countries[zi];
     assert!(c.report.workers > 0, "no one works on credit");
     assert!(
-        c.report.household_consumed[Good::Food.index()] > 0,
+        c.report.household_consumed[Good::Bread.index()] > 0,
         "no food bought"
     );
     assert_eq!(sim.world.total_money(), total);
@@ -248,8 +248,7 @@ fn real_gdp_counts_value_added_once_at_base_prices() {
                 let inputs: Money = r
                     .inputs
                     .iter()
-                    .enumerate()
-                    .map(|(g, q)| Money::from(*q) * Good::ALL[g].base_price())
+                    .map(|&(g, q)| Money::from(q) * g.base_price())
                     .sum();
                 expected +=
                     batches * (Money::from(r.output_amount) * r.output.base_price() - inputs);

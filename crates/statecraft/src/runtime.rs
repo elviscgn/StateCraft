@@ -386,6 +386,8 @@ pub struct Telemetry {
 pub enum Action {
     Panel(crate::navigation::Screen),
     Tab(u8),
+    /// Raise (`true`) or withdraw one level of a national skill.
+    NationalSkill(statecraft_sim::progress::NationalSkill, bool),
     /// Rankings › Graphs metric.
     ChartMetric(u8),
     /// Add or remove one chart line.
@@ -948,6 +950,22 @@ pub fn apply_intents(
                 let actor = game.sim.world.player();
                 game.notice = match game.sim.command(Command::UpgradeLocalLink { actor, link }) {
                     Ok(()) => "Paid corridor expansion complete: +2 tonnes/day.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::NationalSkill(skill, up) => {
+                let actor = game.sim.world.player();
+                game.notice = match game
+                    .sim
+                    .command(Command::AllocateSkill { actor, skill, up })
+                {
+                    Ok(()) => format!(
+                        "{} is now level {}.",
+                        skill.name(),
+                        game.sim.world.countries[actor.0 as usize]
+                            .progress
+                            .of(skill)
+                    ),
                     Err(e) => e,
                 };
             }

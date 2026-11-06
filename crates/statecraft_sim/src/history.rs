@@ -13,8 +13,8 @@ pub const MAX_SNAPSHOTS: usize = 600;
 /// Production and exports accumulated over the current month.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
-    pub produced: [u64; GOOD_COUNT],
-    pub exported: [u64; GOOD_COUNT],
+    pub produced: PerGood<u64>,
+    pub exported: PerGood<u64>,
     /// Value of production at the day's world prices, in Crowns.
     pub output: Money,
     /// Output value less the recipe inputs it used, at the same prices: GDP from
@@ -35,10 +35,10 @@ pub struct Tally {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub day: u64,
-    pub prices: [Money; GOOD_COUNT],
+    pub prices: PerGood<Money>,
     /// Per country, in country order.
-    pub produced: Vec<[u64; GOOD_COUNT]>,
-    pub exported: Vec<[u64; GOOD_COUNT]>,
+    pub produced: Vec<PerGood<u64>>,
+    pub exported: Vec<PerGood<u64>>,
     pub output: Vec<Money>,
     #[serde(default)]
     pub value_added: Vec<Money>,
@@ -55,11 +55,15 @@ pub(crate) fn tally(w: &mut World) {
     for p in &w.provinces {
         let (mut used, mut real) = (0, 0);
         for i in Industry::ALL {
-            let r = i.recipe();
-            for (g, q) in r.inputs.iter().enumerate() {
-                let tonnes = Money::from(p.last_batches[i.index()] * q);
+            let r = i.recipe_on(w.map);
+            let batches = p.last_batches[i.index()];
+            if batches == 0 {
+                continue;
+            }
+            for &(g, q) in r.inputs {
+                let tonnes = Money::from(batches * q);
                 used += tonnes * prices[g];
-                real += tonnes * Good::ALL[g].base_price();
+                real += tonnes * g.base_price();
             }
         }
         let month = &mut w.countries[p.owner.0 as usize].month;
@@ -201,16 +205,15 @@ pub fn yearly_heavy_industry(w: &World, c: CountryId) -> Money {
             .produced
             .get(c.0 as usize)
             .copied()
-            .unwrap_or([0; GOOD_COUNT]);
+            .unwrap_or(PerGood::splat(0));
         for i in [Industry::SteelWorks, Industry::ToolWorks] {
-            let r = i.recipe();
+            let r = i.recipe_on(w.map);
             let tonnes = made[r.output.index()];
             let batches = Money::from((tonnes / u64::from(r.output_amount)) as u32);
             let used: Money = r
                 .inputs
                 .iter()
-                .enumerate()
-                .map(|(g, q)| Money::from(*q) * Good::ALL[g].base_price())
+                .map(|&(g, q)| Money::from(q) * g.base_price())
                 .sum();
             total += tonnes as Money * r.output.base_price() - batches * used;
         }

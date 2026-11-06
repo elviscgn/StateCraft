@@ -372,13 +372,13 @@ pub fn intelligence(parent: &mut ChildSpawnerCommands, w: &World, good: Good) {
     for p in &w.provinces {
         endowment[p.owner.0 as usize] += match good {
             Good::IronOre => u64::from(p.iron_deposit),
-            Good::Grain | Good::Food => u64::from(p.fertile),
+            Good::Wheat | Good::Bread => u64::from(p.fertile),
             _ => 0,
         };
     }
     match good {
         Good::IronOre => ranking(parent, w, "Known iron reserves", &endowment, "t"),
-        Good::Grain | Good::Food => {
+        Good::Wheat | Good::Bread => {
             ranking(parent, w, "Farmland provinces", &endowment, "provinces")
         }
         _ => {}
@@ -1346,16 +1346,11 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
         row(parent, |r| {
             grow(r, |t| {
                 bold(t, i.recipe().name, 13., INK);
-                let inputs: Vec<String> = Good::ALL
+                let inputs: Vec<String> = i
+                    .recipe()
+                    .inputs
                     .iter()
-                    .filter(|g| i.recipe().inputs[g.index()] > 0)
-                    .map(|g| {
-                        format!(
-                            "{} t {}",
-                            i.recipe().inputs[g.index()],
-                            g.name().to_lowercase()
-                        )
-                    })
+                    .map(|(g, q)| format!("{q} {}", g.name().to_lowercase()))
                     .collect();
                 label(
                     t,
@@ -1603,4 +1598,104 @@ pub fn adviser(
                 }
             });
         });
+}
+
+/// Progress › Skills: national level, experience and skill-point allocation.
+pub fn national_skills(parent: &mut ChildSpawnerCommands, w: &World, _icons: &Icons) {
+    use statecraft_sim::progress::{
+        MAX_SKILL, NationalSkill, POINTS_PER_LEVEL, RESPEC_DAYS, xp_for,
+    };
+    let c = &w.countries[w.player().0 as usize];
+    let p = &c.progress;
+    let level = p.level();
+    section(
+        parent,
+        &format!("National level {level}"),
+        Some(format!("{} skill points available", p.available())),
+    );
+    let (lo, hi) = (xp_for(level), xp_for(level + 1));
+    label(
+        parent,
+        format!(
+            "{} / {} experience to level {}. Each level grants {POINTS_PER_LEVEL} points; level k of a skill costs k points. Experience comes once per achievement: a new industry, a new export market, workforce skills, growth in real GDP per person, grid build-out and territory taken.",
+            p.xp - lo,
+            hi - lo,
+            level + 1
+        ),
+        12.,
+        MUTED,
+    );
+    // Experience bar.
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                height: px(6),
+                ..default()
+            },
+            BackgroundColor(LINE),
+        ))
+        .with_children(|bar| {
+            bar.spawn((
+                Node {
+                    width: percent(((p.xp - lo) * 100 / (hi - lo).max(1)) as f32),
+                    height: percent(100),
+                    ..default()
+                },
+                BackgroundColor(ACCENT),
+            ));
+        });
+    let respec = if p.respec_ready(w.day) {
+        "Withdrawing a level opens a reset: you may withdraw more the same day, then not again for a year.".to_string()
+    } else {
+        format!(
+            "Reset available again on day {}.",
+            p.respec.unwrap_or(0) + RESPEC_DAYS
+        )
+    };
+    label(parent, respec, 12., INK2);
+    for (title, military) in [("Economy", false), ("Military", true)] {
+        section(parent, title, None);
+        for skill in NationalSkill::ALL
+            .iter()
+            .filter(|s| s.military() == military)
+        {
+            let k = p.of(*skill);
+            row(parent, |r| {
+                grow(r, |t| {
+                    bold(
+                        t,
+                        format!("{} · level {k} of {MAX_SKILL}", skill.name()),
+                        14.,
+                        if k > 0 { INK } else { INK2 },
+                    );
+                    label(t, skill.effect(), 12., MUTED);
+                    label(
+                        t,
+                        format!(
+                            "Now {}{}% · next level costs {} points",
+                            if matches!(
+                                skill,
+                                NationalSkill::Education
+                                    | NationalSkill::Logistics
+                                    | NationalSkill::Attack
+                                    | NationalSkill::Defence
+                                    | NationalSkill::Mobilisation
+                            ) {
+                                "+"
+                            } else {
+                                "−"
+                            },
+                            k * skill.per_level() / 10,
+                            k + 1
+                        ),
+                        12.,
+                        if k > 0 { POS } else { MUTED },
+                    );
+                });
+                button(r, "−", Action::NationalSkill(*skill, false), px(40.), None);
+                button(r, "+", Action::NationalSkill(*skill, true), px(40.), None);
+            });
+        }
+    }
 }

@@ -2,7 +2,7 @@
 //!
 //! Warehouses own all stocks after the validated campaign allocation.
 //! A link's capacity is shared by both directions and all goods within a day.
-use crate::{CountryId, GOOD_COUNT, Good, Inventory, ProvinceId};
+use crate::{CountryId, Good, Inventory, PerGood, ProvinceId};
 use serde::{Deserialize, Serialize};
 
 const VERSION: u8 = 1;
@@ -322,6 +322,10 @@ impl FreightWorld {
             .map(|c| u64::from(c.quantity))
             .sum()
     }
+    /// The province's warehouse (warehouses are stored in province order).
+    pub fn warehouse_at(&self, id: ProvinceId) -> Option<&Warehouse> {
+        Some(&self.warehouses[self.warehouse(id)?])
+    }
     pub(crate) fn warehouse_mut(&mut self, id: ProvinceId) -> Option<&mut Warehouse> {
         let index = self.warehouse(id)?;
         Some(&mut self.warehouses[index])
@@ -411,8 +415,8 @@ impl FreightWorld {
         self.warehouses[i].stock[output.index()] += amount;
         Ok(true)
     }
-    pub fn total_goods(&self) -> [u64; GOOD_COUNT] {
-        let mut totals = [0; GOOD_COUNT];
+    pub fn total_goods(&self) -> PerGood<u64> {
+        let mut totals = PerGood::splat(0);
         for w in &self.warehouses {
             for (total, stock) in totals.iter_mut().zip(w.stock) {
                 *total += u64::from(stock);
@@ -546,7 +550,7 @@ impl FreightWorld {
         }) {
             return Err("automatic freight owner".into());
         }
-        let mut incoming = vec![[0_u64; GOOD_COUNT]; self.warehouses.len()];
+        let mut incoming = vec![PerGood::splat(0_u64); self.warehouses.len()];
         for c in &self.cargo {
             incoming[self.warehouse(c.to).expect("validated")][c.good.index()] +=
                 u64::from(c.quantity);

@@ -140,28 +140,48 @@ impl Society {
         wage: u32,
         industrial: u32,
     ) -> ServiceDay {
+        self.fund_skilled(disbursement, residents, wage, industrial, 1_000, 1_000)
+    }
+    /// [`Self::fund_with`] under national skills: `teaching` (permille, at least
+    /// 1,000) multiplies what education staff achieve, and `clean` (permille, at
+    /// most 1,000) is the share of the corrupt portion that is still diverted.
+    pub fn fund_skilled(
+        &mut self,
+        disbursement: i64,
+        residents: u32,
+        wage: u32,
+        industrial: u32,
+        teaching: u32,
+        clean: u32,
+    ) -> ServiceDay {
         let mut day = ServiceDay::default();
         if !self.active {
             return day;
         }
-        let honest = i64::from(self.institutions.min(PPM));
+        let corrupt = i64::from(PPM - self.institutions.min(PPM)) * i64::from(clean) / 1_000;
+        let honest = i64::from(PPM) - corrupt;
         let residents = i64::from(residents.max(1));
         let wage = i64::from(wage.max(1));
         let ppm = i64::from(PPM);
         // A day of staff costs the national wage: two Crowns at base.
         let daily_pay = 2 * wage;
-        let mut update = |stock: &mut u32, share: u16, extra: i64, grow: i64, fade: i64| {
-            let spend = disbursement.max(0) * i64::from(share) / 1_000;
-            let effective = spend * honest / ppm;
-            day.spent += spend;
-            day.diverted += spend - effective;
-            // Staff per thousand residents, in thousandths of a person.
-            let staff = effective * 1_000 * 1_000 * 1_000 / daily_pay / residents + extra;
-            let target = ppm * staff / (staff + HALF_STAFF * 1_000);
-            let now = i64::from(*stock);
-            let days = if target < now { fade } else { grow };
-            *stock = (now + (target - now) / days).clamp(0, ppm) as u32;
-        };
+        // `quality` (permille) scales what the staff achieve: the Education skill
+        // for schooling, neutral for the other services.
+        let mut update =
+            |stock: &mut u32, share: u16, quality: u32, extra: i64, grow: i64, fade: i64| {
+                let spend = disbursement.max(0) * i64::from(share) / 1_000;
+                let effective = spend * honest / ppm;
+                day.spent += spend;
+                day.diverted += spend - effective;
+                // Staff per thousand residents, in thousandths of a person.
+                let staff = (effective * 1_000 * 1_000 * 1_000 / daily_pay / residents + extra)
+                    * i64::from(quality)
+                    / 1_000;
+                let target = ppm * staff / (staff + HALF_STAFF * 1_000);
+                let now = i64::from(*stock);
+                let days = if target < now { fade } else { grow };
+                *stock = (now + (target - now) / days).clamp(0, ppm) as u32;
+            };
         let trainers = i64::from(industrial) * 1_000 * 1_000 / APPRENTICES / residents;
         // Training capacity: a quarter of the pace comes from any school system,
         // the rest grows with the skills of the people who teach.
@@ -169,6 +189,7 @@ impl Society {
         update(
             &mut self.skills,
             self.education,
+            teaching,
             trainers,
             capacity,
             SKILLS_FADE_DAYS,
@@ -176,6 +197,7 @@ impl Society {
         update(
             &mut self.health,
             self.healthcare,
+            1_000,
             0,
             HEALTH_DAYS,
             HEALTH_DAYS,
@@ -183,6 +205,7 @@ impl Society {
         update(
             &mut self.institutions,
             self.governance,
+            1_000,
             0,
             INSTITUTIONS_DAYS,
             INSTITUTIONS_DAYS,

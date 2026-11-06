@@ -233,17 +233,6 @@ pub(crate) fn flag_for(
         ));
     }
 }
-fn line(parent: &mut ChildSpawnerCommands) {
-    parent.spawn((
-        Node {
-            width: percent(100),
-            height: px(1),
-            flex_shrink: 0.,
-            ..default()
-        },
-        BackgroundColor(LINE),
-    ));
-}
 pub(crate) fn section(parent: &mut ChildSpawnerCommands, title: &str, aside: Option<String>) {
     parent
         .spawn(Node {
@@ -1368,6 +1357,11 @@ pub fn power(mw: u32) -> String {
         format!("{mw} MW")
     }
 }
+/// The tier colour: white, yellow, aqua and light purple, slightly muted.
+pub fn tier_color(t: statecraft_sim::Tier) -> Color {
+    let [r, g, b] = t.colour();
+    Color::srgb_u8(r, g, b)
+}
 pub fn number(n: i64) -> String {
     let negative = n < 0;
     let s = n.unsigned_abs().to_string();
@@ -2455,7 +2449,7 @@ fn markets(
         return;
     }
     let c = &w.countries[game.inspected_country().0 as usize];
-    let good = nav.good.unwrap_or(Good::Grain);
+    let good = nav.good.unwrap_or(Good::Wheat);
     let i = good.index();
     parent
         .spawn(Node {
@@ -2471,51 +2465,66 @@ fn markets(
                 ..default()
             })
             .with_children(|table| {
-                section(table, "Goods market", Some("Global spot quotes".into()));
-                for g in Good::ALL {
-                    table
-                        .spawn((
-                            Node {
-                                width: percent(100),
-                                height: px(58),
-                                align_items: AlignItems::Center,
-                                justify_content: JustifyContent::SpaceBetween,
-                                border: UiRect::bottom(px(1)),
-                                ..default()
-                            },
-                            BorderColor::all(LINE),
-                        ))
-                        .with_children(|row| {
-                            row.spawn(Node {
-                                align_items: AlignItems::Center,
-                                column_gap: px(8),
-                                ..default()
-                            })
-                            .with_children(|name| {
-                                art(name, icons, crate::icons::good_art(g), 36., 36.);
-                                control(
-                                    name,
-                                    g.name(),
-                                    Action::Market(g),
-                                    px(124),
-                                    Style::Ghost,
-                                    None,
-                                    None,
+                section(
+                    table,
+                    "Goods market",
+                    Some(format!("{} goods · world spot prices", Good::ALL.len())),
+                );
+                for category in statecraft_sim::Category::ALL {
+                    bold(table, category.name(), 12., MUTED);
+                    for g in Good::ALL.into_iter().filter(|g| g.category() == category) {
+                        let price = w.market.prices[g.index()];
+                        let base = g.base_price();
+                        table
+                            .spawn((
+                                Node {
+                                    width: percent(100),
+                                    height: px(40),
+                                    align_items: AlignItems::Center,
+                                    column_gap: px(8),
+                                    border: UiRect::bottom(px(1)),
+                                    ..default()
+                                },
+                                BorderColor::all(LINE),
+                            ))
+                            .with_children(|row| {
+                                // The tier stripe: white, yellow, aqua, light purple.
+                                row.spawn((
+                                    Node {
+                                        width: px(4),
+                                        height: px(26),
+                                        flex_shrink: 0.,
+                                        ..default()
+                                    },
+                                    BackgroundColor(tier_color(g.tier())),
+                                ));
+                                art(row, icons, crate::icons::good_art(g), 26., 26.);
+                                row.spawn(Node {
+                                    flex_grow: 1.,
+                                    flex_basis: px(0),
+                                    overflow: Overflow::clip(),
+                                    ..default()
+                                })
+                                .with_children(|n| {
+                                    control(
+                                        n,
+                                        g.name(),
+                                        Action::Market(g),
+                                        Val::Auto,
+                                        Style::Ghost,
+                                        None,
+                                        None,
+                                    );
+                                });
+                                bold(row, number(price), 13., INK);
+                                label(
+                                    row,
+                                    format!("{:+}%", (price - base) * 100 / base.max(1)),
+                                    11.,
+                                    if price >= base { POS } else { WARM },
                                 );
                             });
-                            bold(
-                                row,
-                                format!("{} {}", w.market.prices[g.index()], c.currency),
-                                15.,
-                                INK,
-                            );
-                            label(
-                                row,
-                                format!("{} t traded", w.market.traded[g.index()]),
-                                12.,
-                                MUTED,
-                            );
-                        });
+                    }
                 }
             });
             cols.spawn((
@@ -2546,7 +2555,26 @@ fn markets(
                         })
                         .with_children(|t| {
                             bold(t, good.name(), 24., INK);
-                            label(t, "Current market · per tonne", 13., MUTED);
+                            bold(
+                                t,
+                                format!(
+                                    "{}{}",
+                                    good.tier().name(),
+                                    if good.strategic() {
+                                        " · strategic"
+                                    } else {
+                                        ""
+                                    }
+                                ),
+                                13.,
+                                tier_color(good.tier()),
+                            );
+                            label(
+                                t,
+                                format!("Base price {} · per unit", number(good.base_price())),
+                                12.,
+                                MUTED,
+                            );
                         });
                     });
                 bold(
@@ -2555,6 +2583,56 @@ fn markets(
                     28.,
                     INK,
                 );
+                let r = statecraft_sim::Industry(good).recipe_on(w.map);
+                let inputs: Vec<String> = r
+                    .inputs
+                    .iter()
+                    .map(|(g, q)| format!("{q} {}", g.name().to_lowercase()))
+                    .collect();
+                label(
+                    detail,
+                    format!(
+                        "Made in a {} from {} · {} workers, {} MW a batch, {} a batch",
+                        r.name.to_lowercase(),
+                        if inputs.is_empty() {
+                            "land, deposits and labour".into()
+                        } else {
+                            inputs.join(", ")
+                        },
+                        r.workers,
+                        r.energy,
+                        r.output_amount
+                    ),
+                    12.,
+                    INK2,
+                );
+                if let Some(month) = w.history.last() {
+                    let mut makers: Vec<(u64, &str)> = month
+                        .produced
+                        .iter()
+                        .zip(&w.countries)
+                        .map(|(made, c)| (made[i], c.name.as_str()))
+                        .filter(|(n, _)| *n > 0)
+                        .collect();
+                    makers.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+                    let total: u64 = makers.iter().map(|m| m.0).sum();
+                    section(
+                        detail,
+                        "Producers last month",
+                        Some(format!("{} countries", makers.len())),
+                    );
+                    if makers.is_empty() {
+                        label(detail, "No country made any.", 12., MUTED);
+                    }
+                    for (made, name) in makers.into_iter().take(5) {
+                        ledger(
+                            detail,
+                            name,
+                            format!("{} · {}%", number(made as i64), made * 100 / total.max(1)),
+                            INK,
+                        );
+                    }
+                }
                 section(detail, "Market orders", None);
                 ledger(detail, "Supply", format!("{} t", w.market.supply[i]), INK);
                 ledger(detail, "Demand", format!("{} t", w.market.demand[i]), INK);
@@ -2717,63 +2795,6 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
             MUTED,
         );
     }
-}
-fn progress(parent: &mut ChildSpawnerCommands, screen: Screen) {
-    let (title, description, items) = if screen == Screen::Skills {
-        (
-            "Country upgrades",
-            "Skills strengthen the country. National skill points and paid upgrade effects are not yet part of the current simulation.",
-            [
-                "Industrial capability",
-                "Logistics capability",
-                "Public administration",
-            ],
-        )
-    } else {
-        (
-            "National research",
-            "Research is separate from country skills. The current simulation does not yet issue research points or unlock technologies.",
-            [
-                "Production methods",
-                "Freight and infrastructure",
-                "Energy systems",
-            ],
-        )
-    };
-    section(parent, title, None);
-    label(parent, description, 14., INK2);
-    parent
-        .spawn(Node {
-            width: percent(100),
-            column_gap: px(16),
-            margin: UiRect::top(px(12)),
-            ..default()
-        })
-        .with_children(|cols| {
-            for name in items {
-                cols.spawn((
-                    Node {
-                        flex_grow: 1.,
-                        flex_basis: px(0),
-                        height: px(172),
-                        padding: UiRect::all(px(16)),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(12),
-                        border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(6)),
-                        ..default()
-                    },
-                    BackgroundColor(CARD),
-                    BorderColor::all(LINE),
-                ))
-                .with_children(|p| {
-                    bold(p, name, 15., INK);
-                    label(p, "Not yet available", 13., MUTED);
-                    line(p);
-                    label(p, "No points or effects have been granted.", 13., MUTED);
-                });
-            }
-        });
 }
 /// Statistics the leaderboard cannot show yet, and what each one is waiting for.
 pub(crate) const UNTRACKED: [(&str, &str); 4] = [
@@ -3081,7 +3102,7 @@ pub fn workspace(
                             },
                             Screen::Country => country(parent, w, nav.tab, &icons, &game),
                             Screen::Provinces => provinces(parent, w, &game),
-                            Screen::Skills => progress(parent, screen),
+                            Screen::Skills => crate::play::national_skills(parent, w, &icons),
                             Screen::Technology => crate::play::technology(parent, w),
                             Screen::Diplomacy if nav.tab == 1 => crate::play::news(parent, w),
                             Screen::Diplomacy => {
@@ -4022,20 +4043,17 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 13.,
                 INK,
             );
-            for good in Good::ALL {
-                if r.inputs[good.index()] > 0 {
-                    label(
-                        parent,
-                        format!(
-                            "Requires {} t {} per batch; {} t arriving",
-                            r.inputs[good.index()],
-                            good.name(),
-                            w.province_incoming(p.id, good)
-                        ),
-                        12.,
-                        MUTED,
-                    );
-                }
+            for &(good, q) in r.inputs {
+                label(
+                    parent,
+                    format!(
+                        "Requires {q} {} per batch; {} arriving",
+                        good.name(),
+                        w.province_incoming(p.id, good)
+                    ),
+                    12.,
+                    MUTED,
+                );
             }
         }
         // Uses the existing paid command and province construction timer.
@@ -4043,13 +4061,25 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             for build in Build::ALL {
                 let quote = w.build_quote(w.player(), p.id, build);
                 let text = match quote {
-                    Ok(cost) => format!(
-                        "Build {} · {} Crowns · {} steel + {} tools",
-                        build.name(),
-                        cost,
-                        build.materials()[Good::Steel.index()],
-                        build.materials()[Good::Tools.index()]
-                    ),
+                    Ok(cost) => {
+                        let level = match build {
+                            Build::Industry(i) => p.industries[i.index()],
+                            Build::Grid => p.grid_level,
+                        };
+                        let materials: Vec<String> = build
+                            .materials_on(w.map, level)
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, q)| **q > 0)
+                            .map(|(g, q)| format!("{q} {}", Good::ALL[g].name().to_lowercase()))
+                            .collect();
+                        format!(
+                            "Build {} · {} Crowns · {}",
+                            build.name(),
+                            cost,
+                            materials.join(", ")
+                        )
+                    }
                     Err(e) => format!("{} · {}", build.name(), e),
                 };
                 button(parent, &text, Action::Build(build), Val::Auto, None);

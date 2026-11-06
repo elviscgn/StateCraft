@@ -71,20 +71,44 @@ fn starting_capital_reflects_development_and_never_exceeds_labour() {
         );
         assert!(p.energy <= 32 + 24 * u32::from(MAX_LEVEL));
     }
-    let tools = |n| levels(&w, country(&w, n), Industry::ToolWorks);
+    let at_least = |name, tier: Tier| {
+        let c = country(&w, name);
+        Industry::ALL
+            .iter()
+            .filter(|i| i.tier() >= tier)
+            .map(|i| levels(&w, c, *i))
+            .sum::<u32>()
+    };
+    let extraction = |name| {
+        let c = country(&w, name);
+        Industry::ALL
+            .iter()
+            .filter(|i| matches!(i.source(), Source::Deposit(_)))
+            .map(|i| levels(&w, c, *i))
+            .sum::<u32>()
+    };
     // Rhenmark has sophisticated industry despite modest domestic ore.
-    assert!(tools("Rhenmark") > 10 && levels(&w, country(&w, "Rhenmark"), Industry::Mine) < 10);
+    assert!(
+        at_least("Rhenmark", Tier::Advanced) > 10
+            && levels(&w, country(&w, "Rhenmark"), Industry::Mine) < 10
+    );
     // Congo has the geology but not the manufacturing.
-    assert_eq!(tools("Congo"), 0);
-    assert!(levels(&w, country(&w, "Congo"), Industry::Mine) > 10);
-    assert!(tools("Eastasia") > tools("Laurentia") && tools("Laurentia") > tools("Hindustan"));
-    // The player starts as a near-blank slate: subsistence food and nothing else.
+    assert_eq!(at_least("Congo", Tier::Industrial), 0);
+    assert!(extraction("Congo") > 10);
+    // Eastasia leads the world in sophisticated manufacturing, and only the most
+    // advanced economies start with Frontier plants.
+    let advanced = |n| at_least(n, Tier::Advanced);
+    assert!(
+        advanced("Eastasia") > advanced("Laurentia")
+            && advanced("Laurentia") > advanced("Hindustan")
+    );
+    assert!(at_least("Eastasia", Tier::Frontier) > at_least("Laurentia", Tier::Frontier));
+    assert!(at_least("Cascadia", Tier::Frontier) > 0 && at_least("Hindustan", Tier::Frontier) == 0);
+    // The player starts as a near-blank slate: a few basic food plants.
     let z = country(&w, "Zanzibar");
-    assert_eq!(levels(&w, z, Industry::Farm), 1);
-    assert_eq!(levels(&w, z, Industry::FoodWorks), 1);
-    for i in [Industry::Mine, Industry::SteelWorks, Industry::ToolWorks] {
-        assert_eq!(levels(&w, z, i), 0, "{i:?}");
-    }
+    assert_eq!(at_least("Zanzibar", Tier::Industrial), 0);
+    let basic: u32 = Industry::ALL.iter().map(|i| levels(&w, z, *i)).sum();
+    assert!((1..=5).contains(&basic), "{basic}");
     assert!(
         w.provinces
             .iter()
@@ -120,8 +144,7 @@ fn simulated_output_ranks_like_the_gdp_targets() {
                 let inputs: i64 = r
                     .inputs
                     .iter()
-                    .enumerate()
-                    .map(|(g, n)| i64::from(*n) * w.market.prices[g])
+                    .map(|&(g, n)| i64::from(n) * w.market.prices[g])
                     .sum();
                 added[c.id.0 as usize] += batches * (out - inputs);
             }

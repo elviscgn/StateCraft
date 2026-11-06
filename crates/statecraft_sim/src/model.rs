@@ -1,14 +1,19 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub const GOOD_COUNT: usize = 5;
-pub const INDUSTRY_COUNT: usize = 5;
-pub const STOCK_CAPACITY: u32 = 2_000; // tonnes per good per national stockpile
-pub const MAX_LEVEL: u16 = 10;
+pub use crate::goods::{
+    Category, GOOD_COUNT, Good, INDUSTRY_COUNT, Industry, Inventory, Money, PerGood, Recipe,
+    Source, Tier,
+};
+pub const STOCK_CAPACITY: u32 = 2_000; // units per good per national stockpile
+/// A sanity bound on levels per industry per province, not a design cap: growth is
+/// limited by workers, power, materials and construction prices that rise with
+/// every level already installed.
+pub const MAX_LEVEL: u16 = 250;
+/// Levels the peak planning fixture installs.
+pub const PEAK_LEVEL: u16 = 10;
 pub const BUILD_DAYS: u8 = 5;
 pub const PLAYER: CountryId = CountryId(0);
-pub type Inventory = [u32; GOOD_COUNT];
-pub type Money = i64; // indivisible Crowns, the one world currency; every payment has a counterparty
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CountryId(pub u16);
@@ -18,162 +23,54 @@ pub struct ProvinceId(pub u16);
 pub struct SettlementId(pub u16);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[repr(usize)]
-pub enum Good {
-    Grain,
-    Food,
-    IronOre,
-    Steel,
-    Tools,
-}
-impl Good {
-    pub const ALL: [Self; GOOD_COUNT] = [
-        Self::Grain,
-        Self::Food,
-        Self::IronOre,
-        Self::Steel,
-        Self::Tools,
-    ];
-    pub const fn index(self) -> usize {
-        self as usize
-    }
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Grain => "Grain",
-            Self::Food => "Food",
-            Self::IronOre => "Iron ore",
-            Self::Steel => "Steel",
-            Self::Tools => "Tools",
-        }
-    }
-    pub const fn base_price(self) -> Money {
-        match self {
-            Self::Grain => 12,
-            Self::Food => 32,
-            Self::IronOre => 20,
-            Self::Steel => 48,
-            Self::Tools => 180,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[repr(usize)]
-pub enum Industry {
-    Farm,
-    Mine,
-    FoodWorks,
-    SteelWorks,
-    ToolWorks,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Recipe {
-    pub name: &'static str,
-    pub inputs: Inventory,
-    pub output: Good,
-    pub output_amount: u32,
-    pub workers: u32,
-    pub energy: u32, // MW of capacity drawn by each running batch
-    pub cost: Money,
-}
-impl Industry {
-    pub const ALL: [Self; INDUSTRY_COUNT] = [
-        Self::Farm,
-        Self::Mine,
-        Self::FoodWorks,
-        Self::SteelWorks,
-        Self::ToolWorks,
-    ];
-    pub const fn index(self) -> usize {
-        self as usize
-    }
-    /// National skills (ppm) a country needs before it can build more of this
-    /// industry. Domestic builders need the full level; foreign companies bring
-    /// managers and methods, so they need [`crate::geopolitics::KNOW_HOW`] less.
-    /// Existing plants keep running whatever the skills.
-    pub const fn skill_required(self) -> u32 {
-        match self {
-            Self::SteelWorks => 300_000,
-            Self::ToolWorks => 450_000,
-            _ => 0,
-        }
-    }
-    pub const fn recipe(self) -> Recipe {
-        match self {
-            Self::Farm => Recipe {
-                name: "Farm",
-                inputs: [0; 5],
-                output: Good::Grain,
-                output_amount: 3,
-                workers: 5,
-                energy: 0,
-                cost: 300,
-            },
-            Self::Mine => Recipe {
-                name: "Iron mine",
-                inputs: [0; 5],
-                output: Good::IronOre,
-                output_amount: 4,
-                workers: 10,
-                energy: 2,
-                cost: 450,
-            },
-            Self::FoodWorks => Recipe {
-                name: "Food works",
-                inputs: [3, 0, 0, 0, 0],
-                output: Good::Food,
-                output_amount: 2,
-                workers: 10,
-                energy: 2,
-                cost: 400,
-            },
-            Self::SteelWorks => Recipe {
-                name: "Steel works",
-                inputs: [0, 0, 3, 0, 0],
-                output: Good::Steel,
-                output_amount: 2,
-                workers: 15,
-                energy: 6,
-                cost: 800,
-            },
-            Self::ToolWorks => Recipe {
-                name: "Tool works",
-                inputs: [0, 0, 0, 2, 0],
-                output: Good::Tools,
-                output_amount: 1,
-                workers: 12,
-                energy: 4,
-                cost: 1_100,
-            },
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Build {
     Industry(Industry),
     Grid,
 }
 impl Build {
-    pub const ALL: [Self; 6] = [
-        Self::Industry(Industry::Farm),
-        Self::Industry(Industry::Mine),
-        Self::Industry(Industry::FoodWorks),
-        Self::Industry(Industry::SteelWorks),
-        Self::Industry(Industry::ToolWorks),
-        Self::Grid,
-    ];
+    /// Every industry in catalogue order, then the local grid.
+    pub const ALL: [Self; INDUSTRY_COUNT + 1] = {
+        let mut out = [Self::Grid; INDUSTRY_COUNT + 1];
+        let mut i = 0;
+        while i < INDUSTRY_COUNT {
+            out[i] = Self::Industry(Industry::ALL[i]);
+            i += 1;
+        }
+        out
+    };
     pub fn name(self) -> &'static str {
         match self {
             Self::Industry(i) => i.recipe().name,
             Self::Grid => "Local grid (+24 MW)",
         }
     }
-    pub fn materials(self) -> Inventory {
+    /// [`Self::materials`] on a map: the prototype fixtures keep their original
+    /// six steel and two tools (two tools for a farm).
+    pub fn materials_on(self, map: MapKind, level: u16) -> Inventory {
+        match (map, self) {
+            (MapKind::Prototype, Self::Industry(Industry::Farm)) => {
+                PerGood::with(&[(Good::Tools, 2)])
+            }
+            (MapKind::Prototype, _) => PerGood::with(&[(Good::Steel, 6), (Good::Tools, 2)]),
+            _ => self.materials(level),
+        }
+    }
+    /// Materials consumed by adding a level to one that has `level` already.
+    pub fn materials(self, level: u16) -> Inventory {
         match self {
-            Self::Industry(Industry::Farm) => [0, 0, 0, 0, 2],
-            _ => [0, 0, 0, 6, 2],
+            Self::Industry(i) => crate::goods::materials(i, level),
+            // Lines and substations first; generating sets once the grid grows.
+            Self::Grid if level < 2 => PerGood::with(&[
+                (Good::Steel, 4),
+                (Good::ElectricalCables, 2),
+                (Good::Tools, 1),
+            ]),
+            Self::Grid => PerGood::with(&[
+                (Good::Steel, 4),
+                (Good::ElectricalCables, 2),
+                (Good::Generators, 1),
+                (Good::Transformers, 1),
+            ]),
         }
     }
 }
@@ -296,6 +193,9 @@ pub struct Country {
     /// consumer part of warehouse targets and import orders.
     #[serde(default)]
     pub demand: Inventory,
+    /// National experience and skill allocation.
+    #[serde(default)]
+    pub progress: crate::progress::Progress,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -321,15 +221,15 @@ pub struct Province {
     pub iron_deposit: u32,
     pub energy: u32,
     pub grid_level: u16,
-    pub industries: [u16; INDUSTRY_COUNT],
+    pub industries: PerGood<u16>,
     pub construction: Option<Construction>,
-    pub status: [Bottleneck; INDUSTRY_COUNT],
-    pub last_batches: [u32; INDUSTRY_COUNT],
+    pub status: PerGood<Bottleneck>,
+    pub last_batches: PerGood<u32>,
     pub energy_used: u32,
     pub workers_used: u32,
     /// Consecutive maintenance rounds each industry's idle levels have missed.
     #[serde(default)]
-    pub neglected: [u8; INDUSTRY_COUNT],
+    pub neglected: PerGood<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -372,7 +272,7 @@ pub struct Shipment {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Market {
-    pub prices: [Money; GOOD_COUNT],
+    pub prices: PerGood<Money>,
     pub supply: Inventory,
     pub demand: Inventory,
     pub traded: Inventory,
@@ -380,14 +280,14 @@ pub struct Market {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ledger {
-    pub produced: [u64; GOOD_COUNT],
-    pub recipe_inputs: [u64; GOOD_COUNT],
-    pub consumed: [u64; GOOD_COUNT],
-    pub construction: [u64; GOOD_COUNT],
-    pub traded: [u64; GOOD_COUNT],
+    pub produced: PerGood<u64>,
+    pub recipe_inputs: PerGood<u64>,
+    pub consumed: PerGood<u64>,
+    pub construction: PerGood<u64>,
+    pub traded: PerGood<u64>,
     /// Food and grain spoiled in storage above twice the working buffer (Earth only).
     #[serde(default)]
-    pub spoiled: [u64; GOOD_COUNT],
+    pub spoiled: PerGood<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -404,6 +304,8 @@ pub struct World {
     pub local_freight: Option<crate::provincial_freight::FreightWorld>,
     #[serde(default)]
     pub deposits: Vec<crate::natural::Deposit>,
+    #[serde(skip)]
+    pub deposit_index: crate::natural::DepositIndex,
     #[serde(default)]
     pub map: MapKind,
     /// How many real people one simulated resident represents. Presentation and
@@ -436,7 +338,48 @@ pub struct World {
     #[serde(default)]
     pub news: Vec<crate::geopolitics::News>,
 }
+impl Industry {
+    /// The recipe in force on a map. The prototype fixtures keep the original
+    /// two-step chains (food works from grain, steel works from iron ore) their
+    /// experiments and tests were built on; Earth uses the full catalogue.
+    pub const fn recipe_on(self, map: MapKind) -> Recipe {
+        let r = self.recipe();
+        match (map, self.0) {
+            (MapKind::Prototype, Good::Bread) => Recipe {
+                name: "Food works",
+                inputs: &[(Good::Wheat, 3)],
+                output_amount: 2,
+                workers: 10,
+                ..r
+            },
+            (MapKind::Prototype, Good::Steel) => Recipe {
+                inputs: &[(Good::IronOre, 3)],
+                ..r
+            },
+            _ => r,
+        }
+    }
+}
+impl Country {
+    /// Output per worker, permille: the workforce's skills and health
+    /// ([`crate::Society::labour_permille`]) and the Production national skill.
+    pub fn labour(&self) -> u32 {
+        (u64::from(self.society.labour_permille())
+            * u64::from(
+                self.progress
+                    .bonus(crate::progress::NationalSkill::Production),
+            )
+            / 1_000) as u32
+    }
+}
 impl World {
+    /// Units of a resource left in a province (iron uses the province's own count).
+    pub fn reserve(&self, province: ProvinceId, kind: crate::natural::ResourceType) -> u64 {
+        if kind == crate::natural::ResourceType::IronOre {
+            return u64::from(self.provinces[province.0 as usize].iron_deposit);
+        }
+        crate::natural::reserve(&self.deposits, &self.deposit_index, province, kind)
+    }
     pub fn provincial_campaign(&self) -> bool {
         self.local_freight.as_ref().is_some_and(|f| f.campaign())
     }
@@ -460,7 +403,7 @@ impl World {
                 .map(|s| u64::from(s.amount))
                 .sum::<u64>()
     }
-    pub fn country_stock(&self, owner: CountryId) -> [u64; GOOD_COUNT] {
+    pub fn country_stock(&self, owner: CountryId) -> PerGood<u64> {
         let mut stocks = self.countries[owner.0 as usize].stock.map(u64::from);
         if let Some(f) = &self.local_freight {
             for w in f.warehouses().iter().filter(|w| w.owner == owner) {
@@ -485,26 +428,27 @@ impl World {
     /// [`Self::province_target`] for a province whose residents are already counted.
     pub fn province_target_for(&self, id: ProvinceId, population: u32) -> Inventory {
         let p = &self.provinces[id.0 as usize];
-        let mut target = [
-            0,
-            population.div_ceil(100) * 4,
-            0,
-            6,
-            6 + population.div_ceil(500) * 4,
-        ];
+        let mut target = crate::households::basic_needs(population).map(|n| n * 4);
+        target[Good::Steel] += 6;
+        target[Good::Tools] += 6;
         for i in Industry::ALL {
             // Firms do not stock inputs for plants that lose money at today's
             // prices and wages (campaign rule): those plants are not running.
             if self.map == MapKind::Earth && p.status[i.index()] == Bottleneck::Unprofitable {
                 continue;
             }
-            for (g, quantity) in i.recipe().inputs.iter().enumerate() {
-                target[g] += quantity * u32::from(p.industries[i.index()]) * 4 * 3;
+            let level = u32::from(p.industries[i.index()]);
+            if level == 0 {
+                continue;
             }
-        }
-        if self.map == MapKind::Earth {
-            // Tools for the next maintenance round of the province's plants.
-            target[Good::Tools.index()] += p.industries.iter().map(|l| u32::from(*l)).sum::<u32>();
+            for &(g, quantity) in i.recipe_on(self.map).inputs {
+                target[g] += quantity * level * 4 * 3;
+            }
+            if self.map == MapKind::Earth {
+                // What the next maintenance round of the province's plants needs.
+                let (g, q) = crate::goods::maintenance(i);
+                target[g] += q * level;
+            }
         }
         target.map(|n| n.min(STOCK_CAPACITY / 2))
     }
@@ -528,8 +472,7 @@ impl World {
             .sum()
     }
     pub fn household_demand(&self, country: CountryId) -> Inventory {
-        let population = self.population(country);
-        [0, population.div_ceil(100), 0, 0, population.div_ceil(500)]
+        crate::households::basic_needs(self.population(country))
     }
     pub fn total_money(&self) -> Money {
         self.countries
@@ -537,8 +480,8 @@ impl World {
             .map(|c| c.treasury + c.industry_cash + c.household_cash)
             .sum()
     }
-    pub fn total_goods(&self) -> [u64; GOOD_COUNT] {
-        let mut result = [0; GOOD_COUNT];
+    pub fn total_goods(&self) -> PerGood<u64> {
+        let mut result = PerGood::splat(0);
         for c in &self.countries {
             for (sum, stock) in result.iter_mut().zip(c.stock) {
                 *sum += u64::from(stock);
@@ -600,11 +543,17 @@ impl World {
         }
         let (cost, level) = match build {
             Build::Industry(i) => {
-                if i == Industry::Farm && !p.fertile {
-                    return Err("This province has no farmland".into());
-                }
-                if i == Industry::Mine && p.iron_deposit == 0 {
-                    return Err("This province has no iron deposit".into());
+                match i.source() {
+                    Source::Land if !p.fertile => {
+                        return Err("This province has no farmland".into());
+                    }
+                    Source::Deposit(kind) if self.reserve(province, kind) == 0 => {
+                        return Err(format!(
+                            "This province has no {} deposit",
+                            i.output().name().to_lowercase()
+                        ));
+                    }
+                    _ => {}
                 }
                 let skills = &self.countries[p.owner.0 as usize].society;
                 if skills.active && skills.skills + know_how < i.skill_required() {
@@ -624,32 +573,39 @@ impl World {
             }
         };
         if level >= MAX_LEVEL {
-            return Err("Maximum installed capacity reached (10 units)".into());
+            return Err(format!(
+                "Maximum installed capacity reached ({MAX_LEVEL} levels)"
+            ));
         }
         // The Crown price is construction labour (materials are the physical
         // steel and tools below), so it follows the host's national wage level:
         // building is cheaper where labour is cheaper, and stays the same real
         // cost when wages and prices fall together.
         let wage = Money::from(self.countries[p.owner.0 as usize].wage);
-        let price = ((cost * (1 + i64::from(level)) * wage + 999) / 1_000).max(1);
+        let builder = Money::from(
+            self.countries[actor.0 as usize]
+                .progress
+                .reduction(crate::progress::NationalSkill::Construction),
+        );
+        let price = ((cost * (1 + i64::from(level)) * wage * builder / 1_000 + 999) / 1_000).max(1);
         let stock = match &self.local_freight {
             Some(freight) => {
                 &freight
-                    .warehouses()
-                    .iter()
-                    .find(|w| w.province == province && w.owner == p.owner)
+                    .warehouse_at(province)
+                    .filter(|w| w.owner == p.owner)
                     .ok_or("No owned warehouse in province")?
                     .stock
             }
             None => &self.countries[p.owner.0 as usize].stock,
         };
+        let level = match build {
+            Build::Industry(i) => p.industries[i.index()],
+            Build::Grid => p.grid_level,
+        };
+        let materials = build.materials_on(self.map, level);
         for g in Good::ALL {
-            if stock[g.index()] < build.materials()[g.index()] {
-                return Err(format!(
-                    "Requires {} t {}",
-                    build.materials()[g.index()],
-                    g.name()
-                ));
+            if stock[g.index()] < materials[g.index()] {
+                return Err(format!("Requires {} {}", materials[g.index()], g.name()));
             }
         }
         Ok(price)
@@ -722,6 +678,12 @@ pub enum Command {
     Recruit {
         actor: CountryId,
         divisions: i16,
+    },
+    /// Raise (`up`) or withdraw one level of a national skill.
+    AllocateSkill {
+        actor: CountryId,
+        skill: crate::progress::NationalSkill,
+        up: bool,
     },
     /// Permille shares of the daily public disbursement for each service.
     SetPublicServices {

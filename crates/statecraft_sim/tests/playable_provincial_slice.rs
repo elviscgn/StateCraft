@@ -1,3 +1,4 @@
+use statecraft_sim::PerGood;
 use statecraft_sim::{
     Build, Command, CountryId, Good, Industry, ProvinceId, Simulation, persistence,
     provincial_slice_world,
@@ -20,7 +21,7 @@ fn build_chain(sim: &mut Simulation) {
 fn batches(sim: &Simulation) -> u32 {
     sim.world.provinces[0].last_batches[Industry::ToolWorks.index()]
 }
-fn reconcile(sim: &Simulation, initial: [u64; 5], money: i64) {
+fn reconcile(sim: &Simulation, initial: PerGood<u64>, money: i64) {
     persistence::validate(&sim.world).unwrap();
     assert_eq!(sim.world.total_money(), money);
     for good in Good::ALL {
@@ -49,7 +50,7 @@ fn constructed_chain_delays_disconnects_expands_and_replays() {
     let unchanged = sim.world.clone();
     // All goods and both directions share the same daily capacity.
     assert!(
-        sim.dispatch_local(OWNER, DEST, SOURCE, Good::Grain, 1)
+        sim.dispatch_local(OWNER, DEST, SOURCE, Good::Wheat, 1)
             .is_err()
     );
     assert_eq!(sim.world, unchanged);
@@ -208,8 +209,15 @@ fn previous_local_ruleset_preserves_valid_construction_and_rejects_invalid_closu
     let mut save: serde_json::Value =
         serde_json::from_str(&persistence::encode(&sim.world).unwrap()).unwrap();
     save["ruleset"] = "foundation-local-freight-3".into();
-    assert_eq!(persistence::decode(&save.to_string()).unwrap(), sim.world);
-    save["ruleset"] = "foundation-local-freight-4".into();
+    let mut expected = sim.world.clone();
+    for p in &mut expected.provinces {
+        p.industries.swap(1, 2);
+        p.status.swap(1, 2);
+        p.last_batches.swap(1, 2);
+        p.neglected.swap(1, 2);
+    }
+    assert_eq!(persistence::decode(&save.to_string()).unwrap(), expected);
+    save["ruleset"] = "foundation-local-freight-5".into();
     save["world"]["local_freight"]["closed_links"] = serde_json::json!([100]);
     assert!(persistence::decode(&save.to_string()).is_err());
     save["world"]["local_freight"]["closed_links"] = serde_json::json!([0, 0]);
