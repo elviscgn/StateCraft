@@ -124,6 +124,20 @@ Each stock is in parts per million and starts from the country's development tie
   workforce is already skilled, because skilled people teach. A country at 20%
   closes the gap about half as fast as one at 80%. Health takes two years either
   way, and institutions eight.
+- **Schools (buildable).** `Build::School` is a provincial project like any works:
+  600 Crowns per level (scaled by level and national wage, paid to domestic
+  contractors) plus 4 t steel and 1 t tools from the province's warehouse, five
+  days, up to 10 levels. Each level seats 20 school-age residents (about 200,000
+  pupils on the Earth map, where a resident is 10,000 people), capped by the
+  province's own school age population (a fifth of its residents). The national
+  share of pupils seated speeds the climb toward the funded level, by up to double
+  the pace when every pupil is seated and teachers are well funded:
+  `grow_days = capacity × 1e6 ÷ (1e6 + seated_share × funded_level)`. Classrooms
+  never raise the funded level itself, so schools without an education budget
+  train nobody, and corruption still diverts teacher pay: Congo with schools stays
+  slower than an honest state with the same schools. Abstractions and limits:
+  schools have no upkeep beyond teachers, AI planners do not build them yet, and a
+  very populous province cannot seat all its pupils within 10 levels.
 - **Experience.** Every ten workers in steel and tool works count as one trainer.
   Industrialising builds skills on the job as well as in school.
 - **Retention.** Skills fade four times slower than they are built (twenty years),

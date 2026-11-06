@@ -1,0 +1,150 @@
+//! Schools are classrooms: they speed the climb toward the skills that paid
+//! teachers support, never past it, and never without teachers.
+use statecraft_sim::*;
+
+fn id(w: &World, name: &str) -> CountryId {
+    w.countries.iter().find(|c| c.name == name).unwrap().id
+}
+
+fn with_schools(mut world: World, actor: CountryId, levels: u16) -> World {
+    for p in world.provinces.iter_mut().filter(|p| p.owner == actor) {
+        p.schools = levels;
+    }
+    world
+}
+
+fn services(sim: &mut Simulation, actor: CountryId, education: u16) {
+    sim.command(Command::SetPublicServices {
+        actor,
+        education,
+        healthcare: 200,
+        governance: 150,
+    })
+    .unwrap();
+}
+
+#[test]
+fn classrooms_speed_funded_schooling() {
+    let world = earth_world();
+    let zanzibar = id(&world, "Zanzibar");
+    let mut built = Simulation::new(with_schools(world.clone(), zanzibar, 10));
+    let mut bare = Simulation::new(world);
+    services(&mut built, zanzibar, 600);
+    services(&mut bare, zanzibar, 600);
+    let money = built.world.total_money();
+    built.advance(365);
+    bare.advance(365);
+    assert_eq!(built.world.total_money(), money);
+    let a = built.world.countries[zanzibar.0 as usize].society.skills;
+    let b = bare.world.countries[zanzibar.0 as usize].society.skills;
+    assert!(a > b + 5_000, "{a} vs {b}");
+    persistence::validate(&built.world).unwrap();
+}
+
+#[test]
+fn schools_without_teachers_train_nobody() {
+    let world = earth_world();
+    let zanzibar = id(&world, "Zanzibar");
+    let mut built = Simulation::new(with_schools(world.clone(), zanzibar, 10));
+    let mut bare = Simulation::new(world);
+    services(&mut built, zanzibar, 0);
+    services(&mut bare, zanzibar, 0);
+    built.advance(180);
+    bare.advance(180);
+    let a = built.world.countries[zanzibar.0 as usize].society.skills;
+    let b = bare.world.countries[zanzibar.0 as usize].society.skills;
+    assert_eq!(a, b);
+}
+
+#[test]
+fn classrooms_never_raise_the_funded_level() {
+    // Same staff, with and without seats: both converge to the same target.
+    let mut seated = Society::for_tier(0);
+    let mut bare = seated;
+    for _ in 0..40_000 {
+        seated.fund_with(1_000, 1_000, 1_000, 0, 200);
+        bare.fund_with(1_000, 1_000, 1_000, 0, 0);
+    }
+    assert!(seated.skills.abs_diff(bare.skills) < 2_000);
+    // Corruption diverts teacher pay, so a weak state gains less from the
+    // same classrooms than an honest one.
+    let mut honest = Society::for_tier(0);
+    honest.institutions = 900_000;
+    let mut weak = Society::for_tier(0);
+    weak.institutions = 200_000;
+    for _ in 0..365 {
+        honest.fund_with(1_000, 1_000, 1_000, 0, 200);
+        weak.fund_with(1_000, 1_000, 1_000, 0, 200);
+    }
+    assert!(honest.skills > weak.skills);
+}
+
+#[test]
+fn building_a_school_costs_treasury_and_materials() {
+    let world = earth_world();
+    let zanzibar = id(&world, "Zanzibar");
+    let mut sim = Simulation::new(world);
+    let province = sim
+        .world
+        .provinces
+        .iter()
+        .find(|p| p.owner == zanzibar)
+        .unwrap()
+        .id;
+    let quote = sim.world.build_quote(zanzibar, province, Build::School);
+    if quote.is_err() {
+        for (good, amount) in [(Good::Steel, 4), (Good::Tools, 1)] {
+            sim.command(Command::Purchase {
+                actor: zanzibar,
+                province,
+                good,
+                amount,
+            })
+            .unwrap();
+        }
+        for _ in 0..120 {
+            if sim
+                .world
+                .build_quote(zanzibar, province, Build::School)
+                .is_ok()
+            {
+                break;
+            }
+            sim.step();
+        }
+    }
+    let money = sim.world.total_money();
+    let goods = sim.world.total_goods();
+    let treasury = sim.world.countries[zanzibar.0 as usize].treasury;
+    let price = sim
+        .world
+        .build_quote(zanzibar, province, Build::School)
+        .unwrap();
+    sim.command(Command::Build {
+        actor: zanzibar,
+        province,
+        build: Build::School,
+    })
+    .unwrap();
+    assert_eq!(
+        sim.world.countries[zanzibar.0 as usize].treasury,
+        treasury - price
+    );
+    assert_eq!(sim.world.total_money(), money);
+    // Steel and tools are used up in the building.
+    let mut expected = goods;
+    expected[Good::Steel.index()] -= 4;
+    expected[Good::Tools.index()] -= 1;
+    assert_eq!(sim.world.total_goods(), expected);
+    let before = sim.world.provinces[province.0 as usize].schools;
+    sim.advance(10);
+    assert_eq!(sim.world.provinces[province.0 as usize].schools, before + 1);
+    // Older saves have no `schools` field and load with none.
+    let raw = persistence::encode(&sim.world)
+        .unwrap()
+        .replace(&format!(",\"schools\":{}", before + 1), "")
+        .replace(",\"schools\":0", "");
+    assert!(!raw.contains("\"schools\""));
+    let back = persistence::decode(&raw).unwrap();
+    assert!(back.provinces.iter().all(|p| p.schools == 0));
+}

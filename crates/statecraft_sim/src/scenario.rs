@@ -153,6 +153,7 @@ pub fn small_world() -> World {
                     iron_deposit,
                     energy,
                     grid_level: 0,
+                    schools: 0,
                     industries,
                     construction: None,
                     status: [Bottleneck::Idle; INDUSTRY_COUNT],

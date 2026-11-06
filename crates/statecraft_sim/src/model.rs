@@ -154,25 +154,31 @@ impl Industry {
 pub enum Build {
     Industry(Industry),
     Grid,
+    /// Classrooms: seats that let funded teachers train more pupils at once.
+    /// A school without paid teachers trains nobody (see [`crate::Society`]).
+    School,
 }
 impl Build {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Industry(Industry::Farm),
         Self::Industry(Industry::Mine),
         Self::Industry(Industry::FoodWorks),
         Self::Industry(Industry::SteelWorks),
         Self::Industry(Industry::ToolWorks),
         Self::Grid,
+        Self::School,
     ];
     pub fn name(self) -> &'static str {
         match self {
             Self::Industry(i) => i.recipe().name,
             Self::Grid => "Local grid (+24 MWh)",
+            Self::School => "Schools",
         }
     }
     pub fn materials(self) -> Inventory {
         match self {
             Self::Industry(Industry::Farm) => [0, 0, 0, 0, 2],
+            Self::School => [0, 0, 0, 4, 1],
             _ => [0, 0, 0, 6, 2],
         }
     }
@@ -323,6 +329,10 @@ pub struct Province {
     pub grid_level: u16,
     pub industries: [u16; INDUSTRY_COUNT],
     pub construction: Option<Construction>,
+    /// Installed school levels; each seats [`crate::society::SCHOOL_SEATS`]
+    /// residents of school age. Older saves load with none.
+    #[serde(default)]
+    pub schools: u16,
     pub status: [Bottleneck; INDUSTRY_COUNT],
     pub last_batches: [u32; INDUSTRY_COUNT],
     pub energy_used: u32,
@@ -622,6 +632,7 @@ impl World {
                 }
                 (450, p.grid_level)
             }
+            Build::School => (600, p.schools),
         };
         if level >= MAX_LEVEL {
             return Err("Maximum installed capacity reached (10 units)".into());

@@ -446,11 +446,12 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
         for build in Industry::ALL
             .into_iter()
             .map(Build::Industry)
-            .chain([Build::Grid])
+            .chain([Build::Grid, Build::School])
         {
             let target = match build {
                 Build::Industry(i) => usize::from(p.industries[i.index()]),
                 Build::Grid => usize::from(p.grid_level),
+                Build::School => usize::from(p.schools),
             };
             let mut existing = state
                 .layout
