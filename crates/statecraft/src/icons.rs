@@ -589,7 +589,7 @@ const PORTRAITS: [(&str, &[u8]); 35] = [
     ),
     (
         "portraits/zanzibar",
-        include_bytes!("../../../assets/art/portraits/zanzibar-v1.png"),
+        include_bytes!("../../../assets/art/portraits/zanzibar-v6.png"),
     ),
     // Supplied by the project owner: Zanzibar's economy adviser (unnamed).
     (
