@@ -1,13 +1,15 @@
 //! Earth catalog and fixed-point geographic identity, independent of the renderer.
 use crate::*;
 
-/// Explicit planning/stress fixture, never a migration of a saved campaign. One
-/// million residents per settlement and authored installed capital exercise dense
-/// visuals and peak demand under the ordinary conservation/command rules.
+/// Explicit planning/stress fixture, never a migration of a saved campaign. 600,000
+/// residents per settlement (the most that keeps the world under the validated total)
+/// and authored installed capital exercise dense visuals and peak demand under the
+/// ordinary conservation/command rules.
+pub const PEAK_RESIDENTS: u32 = 600_000;
 pub fn peak_earth_world() -> World {
     let mut w = earth_world();
     for s in &mut w.settlements {
-        s.population = 1_000_000;
+        s.population = PEAK_RESIDENTS;
     }
     for p in &mut w.provinces {
         p.industries = [
@@ -26,6 +28,9 @@ pub fn peak_earth_world() -> World {
         c.industry_cash = 100_000_000;
         c.household_cash = 100_000_000;
         c.stock = [STOCK_CAPACITY; GOOD_COUNT];
+    }
+    for r in w.routes.clone() {
+        crate::geopolitics::adjust(&mut w, r.a, r.b, 10);
     }
     crate::campaign_logistics::migrate_earth(&mut w).expect("authored peak Earth migration");
     w
@@ -115,6 +120,12 @@ pub fn earth_world() -> World {
             trade_open: true,
             ai: i != 0,
             report: CountryReport::default(),
+            society: Society::default(),
+            policy: Policy::default(),
+            army: Army::default(),
+            wage: 1_000,
+            month: Default::default(),
+            demand: [0; GOOD_COUNT],
         })
         .collect();
     w.provinces = catalog
@@ -151,21 +162,12 @@ pub fn earth_world() -> World {
             last_batches: [0; 5],
             energy_used: 0,
             workers_used: 0,
+            neglected: [0; INDUSTRY_COUNT],
         })
         .collect();
-    w.settlements = w
-        .provinces
-        .iter()
-        .map(|p| Settlement {
-            id: SettlementId(p.id.0),
-            province: p.id,
-            name: p.name.clone(),
-            population: 500,
-            position: p.center,
-        })
-        .collect();
-    w.deposits = crate::natural::east_african_deposits();
-    w.deposits.extend(crate::natural::global_deposits(catalog));
+    w.settlements = crate::development::settlements();
+    w.people_per_resident = crate::development::PEOPLE_PER_RESIDENT;
+    w.deposits = crate::natural::resource_sites();
     for p in &mut w.provinces {
         let iron: Vec<_> = w
             .deposits
@@ -179,9 +181,27 @@ pub fn earth_world() -> World {
             p.industries[Industry::Mine.index()] = 1;
         }
     }
+    crate::development::establish(&mut w);
+    // Productivity starts from each country's development tier, then follows funding.
+    for c in &mut w.countries {
+        let tier = crate::development::profile(&c.name).map_or(2, |p| p.tier());
+        c.society = Society::for_tier(tier);
+    }
+    // Standing forces follow the authored military posture; neighbours with a lane
+    // start on mildly friendly terms. Both then change only through play.
+    for i in 0..w.countries.len() {
+        let posture = crate::development::profile(&w.countries[i].name).map_or(1, |p| p.military);
+        let residents = w.population(CountryId(i as u16));
+        w.countries[i].army.divisions = residents * u32::from(posture.min(3)) / 1_500;
+    }
+    w.relations = vec![0; w.countries.len() * w.countries.len()];
     w.routes.clear();
     // A bounded initial corridor graph; this is still the existing paid trade model,
     // not a port network or an entitlement to international trade.
+    let mut tool_works = vec![0_u32; w.countries.len()];
+    for p in &w.provinces {
+        tool_works[p.owner.0 as usize] += u32::from(p.industries[Industry::ToolWorks.index()]);
+    }
     for i in 0..w.countries.len() {
         let a = catalog.countries[i].label;
         let mut neighbours: Vec<_> = (0..w.countries.len())
@@ -193,7 +213,17 @@ pub fn earth_world() -> World {
             })
             .collect();
         neighbours.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-        for (j, d) in neighbours.into_iter().take(3) {
+        // A country that makes no tools also gets a lane to the nearest economy that
+        // makes many, as East Africa buys manufactures from the Gulf and Asia by sea.
+        let lane = (tool_works[i] == 0)
+            .then(|| {
+                neighbours
+                    .iter()
+                    .copied()
+                    .find(|(j, _)| tool_works[*j] >= 10)
+            })
+            .flatten();
+        for (j, d) in neighbours.into_iter().take(3).chain(lane) {
             if w.routes.iter().any(|r| {
                 (r.a.0 as usize == i && r.b.0 as usize == j)
                     || (r.b.0 as usize == i && r.a.0 as usize == j)
@@ -210,7 +240,12 @@ pub fn earth_world() -> World {
             });
         }
     }
+    for r in w.routes.clone() {
+        crate::geopolitics::adjust(&mut w, r.a, r.b, 10);
+    }
     crate::campaign_logistics::migrate_earth(&mut w).expect("authored Earth provincial economy");
+    crate::development::equip_links(&mut w);
+    crate::persistence::validate(&w).expect("developed Earth starting world");
     w
 }
 impl World {
@@ -227,6 +262,19 @@ impl World {
         for c in &mut self.countries {
             c.ai = c.id != country;
         }
+        Ok(())
+    }
+    /// The player's nation choice: allowed once per game, then locked. `lead` stays the
+    /// unrestricted data operation for tools, tests and scenario setup.
+    pub fn choose_nation(&mut self, country: CountryId) -> Result<(), String> {
+        if self.nation_chosen && country != self.player() {
+            return Err(format!(
+                "You lead {} for this whole game; a nation is chosen once.",
+                self.countries[self.player().0 as usize].name
+            ));
+        }
+        self.lead(country)?;
+        self.nation_chosen = true;
         Ok(())
     }
     /// Ownership changes never replace geography, capital, population or inventory.

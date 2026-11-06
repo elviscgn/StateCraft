@@ -11,7 +11,7 @@
     "quality": 488,
     "extraction_difficulty": 327,
     "discovery": "Reported",
-    "province": 5,
+    "province": 27,
     "source_id": "10003924",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10003924"
   },
@@ -27,7 +27,7 @@
     "quality": 358,
     "extraction_difficulty": 297,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10008271",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10008271"
   },
@@ -43,7 +43,7 @@
     "quality": 360,
     "extraction_difficulty": 651,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10008271",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10008271"
   },
@@ -59,7 +59,7 @@
     "quality": 534,
     "extraction_difficulty": 839,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10008271",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10008271"
   },
@@ -75,7 +75,7 @@
     "quality": 564,
     "extraction_difficulty": 724,
     "discovery": "Reported",
-    "province": 5,
+    "province": 22,
     "source_id": "10023254",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10023254"
   },
@@ -91,7 +91,7 @@
     "quality": 418,
     "extraction_difficulty": 406,
     "discovery": "Reported",
-    "province": 5,
+    "province": 27,
     "source_id": "10056243",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10056243"
   },
@@ -107,7 +107,7 @@
     "quality": 572,
     "extraction_difficulty": 413,
     "discovery": "Reported",
-    "province": 5,
+    "province": 22,
     "source_id": "10056244",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10056244"
   },
@@ -123,7 +123,7 @@
     "quality": 420,
     "extraction_difficulty": 817,
     "discovery": "Reported",
-    "province": 5,
+    "province": 22,
     "source_id": "10056244",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10056244"
   },
@@ -139,7 +139,7 @@
     "quality": 472,
     "extraction_difficulty": 814,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10090248",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10090248"
   },
@@ -155,7 +155,7 @@
     "quality": 652,
     "extraction_difficulty": 798,
     "discovery": "Reported",
-    "province": 5,
+    "province": 23,
     "source_id": "10093353",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10093353"
   },
@@ -171,7 +171,7 @@
     "quality": 628,
     "extraction_difficulty": 273,
     "discovery": "Reported",
-    "province": 5,
+    "province": 16,
     "source_id": "10093687",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10093687"
   },
@@ -187,7 +187,7 @@
     "quality": 725,
     "extraction_difficulty": 793,
     "discovery": "Reported",
-    "province": 5,
+    "province": 16,
     "source_id": "10093687",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10093687"
   },
@@ -203,7 +203,7 @@
     "quality": 393,
     "extraction_difficulty": 803,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10135082",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10135082"
   },
@@ -219,7 +219,7 @@
     "quality": 892,
     "extraction_difficulty": 586,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10158709",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10158709"
   },
@@ -235,7 +235,7 @@
     "quality": 520,
     "extraction_difficulty": 374,
     "discovery": "Reported",
-    "province": 5,
+    "province": 16,
     "source_id": "10183091",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10183091"
   },
@@ -251,7 +251,7 @@
     "quality": 891,
     "extraction_difficulty": 638,
     "discovery": "Reported",
-    "province": 5,
+    "province": 16,
     "source_id": "10183091",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10183091"
   },
@@ -267,7 +267,7 @@
     "quality": 626,
     "extraction_difficulty": 272,
     "discovery": "Reported",
-    "province": 5,
+    "province": 16,
     "source_id": "10183091",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10183091"
   },
@@ -283,7 +283,7 @@
     "quality": 786,
     "extraction_difficulty": 831,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10183115",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10183115"
   },
@@ -299,7 +299,7 @@
     "quality": 416,
     "extraction_difficulty": 838,
     "discovery": "Reported",
-    "province": 5,
+    "province": 27,
     "source_id": "10183148",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10183148"
   },
@@ -315,7 +315,7 @@
     "quality": 746,
     "extraction_difficulty": 595,
     "discovery": "Reported",
-    "province": 5,
+    "province": 22,
     "source_id": "10207554",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10207554"
   },
@@ -331,7 +331,7 @@
     "quality": 518,
     "extraction_difficulty": 722,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10215186",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10215186"
   },
@@ -347,7 +347,7 @@
     "quality": 875,
     "extraction_difficulty": 480,
     "discovery": "Reported",
-    "province": 5,
+    "province": 27,
     "source_id": "10231865",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10231865"
   },
@@ -363,7 +363,7 @@
     "quality": 615,
     "extraction_difficulty": 290,
     "discovery": "Reported",
-    "province": 5,
+    "province": 27,
     "source_id": "10231865",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10231865"
   },
@@ -379,7 +379,7 @@
     "quality": 562,
     "extraction_difficulty": 664,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10232170",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10232170"
   },
@@ -395,7 +395,7 @@
     "quality": 575,
     "extraction_difficulty": 433,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10232170",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10232170"
   },
@@ -411,7 +411,7 @@
     "quality": 453,
     "extraction_difficulty": 686,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10232170",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10232170"
   },
@@ -427,7 +427,7 @@
     "quality": 707,
     "extraction_difficulty": 450,
     "discovery": "Reported",
-    "province": 5,
+    "province": 16,
     "source_id": "10255808",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10255808"
   },
@@ -443,7 +443,7 @@
     "quality": 681,
     "extraction_difficulty": 663,
     "discovery": "Reported",
-    "province": 5,
+    "province": 16,
     "source_id": "10255808",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10255808"
   },
@@ -459,7 +459,7 @@
     "quality": 411,
     "extraction_difficulty": 758,
     "discovery": "Reported",
-    "province": 5,
+    "province": 16,
     "source_id": "10255808",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10255808"
   },
@@ -475,7 +475,7 @@
     "quality": 715,
     "extraction_difficulty": 639,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10255952",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10255952"
   },
@@ -491,7 +491,7 @@
     "quality": 363,
     "extraction_difficulty": 764,
     "discovery": "Reported",
-    "province": 5,
+    "province": 22,
     "source_id": "10256052",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10256052"
   },
@@ -507,7 +507,7 @@
     "quality": 797,
     "extraction_difficulty": 562,
     "discovery": "Reported",
-    "province": 5,
+    "province": 22,
     "source_id": "10256095",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10256095"
   },
@@ -523,7 +523,7 @@
     "quality": 357,
     "extraction_difficulty": 588,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10257191",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10257191"
   },
@@ -539,7 +539,7 @@
     "quality": 743,
     "extraction_difficulty": 418,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10280231",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10280231"
   },
@@ -555,7 +555,7 @@
     "quality": 453,
     "extraction_difficulty": 448,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10304445",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10304445"
   },
@@ -571,7 +571,7 @@
     "quality": 813,
     "extraction_difficulty": 666,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10304763",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10304763"
   },
@@ -587,7 +587,7 @@
     "quality": 623,
     "extraction_difficulty": 453,
     "discovery": "Reported",
-    "province": 5,
+    "province": 30,
     "source_id": "10304763",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=10304763"
   },
@@ -603,7 +603,7 @@
     "quality": 357,
     "extraction_difficulty": 751,
     "discovery": "Reported",
-    "province": 5,
+    "province": 16,
     "source_id": "60000537",
     "source_url": "https://mrdata.usgs.gov/mrds/show-mrds.php?dep_id=60000537"
   }

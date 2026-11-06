@@ -48,7 +48,7 @@ transport capacity or unavailable gameplay to fill UI gaps.
 ## Current application
 
 Native Rust 1.97.1 + Bevy 0.20.1, offline Earth campaign, 34 fictional countries,
-609 provisional provinces and five economic goods. Ground opens by default. Native
+1,418 admin-1 provinces and five economic goods. Ground opens by default. Native
 panels overlay the scene without reframing it. Construction and construction UI
 are compiled/scheduled: facility confirmation uses paid commands; local road/rail/
 power drawings are saved route plans only. Layout sidecars are cosmetic metadata

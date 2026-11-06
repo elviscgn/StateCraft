@@ -58,34 +58,47 @@ impl BaseRaster {
     }
 }
 impl Raster {
-    /// A spanning tree over nearby settlements that never crosses open water.
+    /// A spanning tree over nearby settlements that never crosses open water. Prim's
+    /// algorithm with a best-edge table: O(n²), so thousands of settlements stay fast
+    /// (the former rescan of every joined/unjoined pair per step was O(n³)).
     fn link(&self, towns: &[(f64, f64)]) -> Vec<((f64, f64), (f64, f64))> {
-        let mut joined = vec![false; towns.len()];
+        let n = towns.len();
+        let mut joined = vec![false; n];
+        // Shortest dry edge from the current tree to each unjoined town.
+        let mut best: Vec<Option<(f64, usize)>> = vec![None; n];
         let mut roads = Vec::new();
-        for start in 0..towns.len() {
+        let dry = |a: (f64, f64), b: (f64, f64)| {
+            (0..=8).all(|k| {
+                let t = f64::from(k) / 8.;
+                self.at(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t).1 > 0.5
+            })
+        };
+        let join = |i: usize, joined: &mut [bool], best: &mut [Option<(f64, usize)>]| {
+            joined[i] = true;
+            let a = towns[i];
+            for (j, b) in towns.iter().enumerate() {
+                if joined[j] {
+                    continue;
+                }
+                let d = (a.0 - b.0).hypot(a.1 - b.1);
+                if d < 14. && best[j].is_none_or(|x| d < x.0) && dry(a, *b) {
+                    best[j] = Some((d, i));
+                }
+            }
+        };
+        for start in 0..n {
             if joined[start] {
                 continue;
             }
-            joined[start] = true;
+            join(start, &mut joined, &mut best);
             loop {
-                let mut best: Option<(f64, usize, usize)> = None;
-                for (i, a) in towns.iter().enumerate().filter(|(i, _)| joined[*i]) {
-                    for (j, b) in towns.iter().enumerate().filter(|(j, _)| !joined[*j]) {
-                        let d = (a.0 - b.0).hypot(a.1 - b.1);
-                        if d < 14. && best.is_none_or(|x| d < x.0) {
-                            let dry = (0..=8).all(|k| {
-                                let t = f64::from(k) / 8.;
-                                self.at(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t).1 > 0.5
-                            });
-                            if dry {
-                                best = Some((d, i, j));
-                            }
-                        }
-                    }
-                }
-                let Some((_, i, j)) = best else { break };
-                joined[j] = true;
+                let next = (0..n)
+                    .filter(|j| !joined[*j])
+                    .filter_map(|j| best[j].map(|(d, i)| (d, i, j)))
+                    .min_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+                let Some((_, i, j)) = next else { break };
                 roads.push((towns[i], towns[j]));
+                join(j, &mut joined, &mut best);
             }
         }
         roads

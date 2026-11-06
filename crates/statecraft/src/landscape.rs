@@ -6,7 +6,7 @@ use statecraft_sim::World;
 #[derive(Resource)]
 pub struct MapStyle {
     pub(crate) mode: u8,
-    pub(crate) resource_filter: Option<statecraft_sim::natural::ResourceType>,
+    pub(crate) resource_filter: Option<crate::earth::ResourceFamily>,
     bucket: i32,
     selected: u16,
     owners: Vec<u16>,
@@ -765,7 +765,11 @@ pub fn update(
 ) {
     if keys.just_pressed(KeyCode::KeyP) {
         // Cycle through all World modes, including geological Resources.
-        style.mode = if (1..=5).contains(&style.mode) { style.mode % 5 + 1 } else { 1 };
+        style.mode = if (1..=5).contains(&style.mode) {
+            style.mode % 5 + 1
+        } else {
+            1
+        };
         style.bucket = -1;
     }
     let blend = if game.detail {

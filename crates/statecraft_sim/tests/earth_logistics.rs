@@ -12,7 +12,8 @@ fn reconcile(w: &World, initial: [u64; GOOD_COUNT], money: Money) {
             w.total_goods()[g]
                 + w.ledger.recipe_inputs[g]
                 + w.ledger.consumed[g]
-                + w.ledger.construction[g],
+                + w.ledger.construction[g]
+                + w.ledger.spoiled[g],
             "good {g}"
         );
     }
@@ -120,6 +121,9 @@ fn normal_congo_commands_are_local_paid_and_capacity_limited() {
     let mut sim = Simulation::new(earth_world());
     let actor = country(&sim.world, "Congo");
     sim.world.lead(actor).unwrap();
+    // These are logistics checks: a trained workforce lets Congo build tool works,
+    // which otherwise need 45% national skills.
+    sim.world.countries[actor.0 as usize].society.skills = 500_000;
     sim.command(Command::SetAutoFreight {
         actor,
         enabled: false,
@@ -201,6 +205,9 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     let mut sim = Simulation::new(earth_world());
     let actor = country(&sim.world, "Congo");
     sim.world.lead(actor).unwrap();
+    // These are logistics checks: a trained workforce lets Congo build tool works,
+    // which otherwise need 45% national skills.
+    sim.world.countries[actor.0 as usize].society.skills = 500_000;
     sim.command(Command::SetTrade { actor, open: false })
         .unwrap();
     sim.command(Command::SetAutoFreight {
@@ -208,6 +215,13 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         enabled: false,
     })
     .unwrap();
+    let residents_of = |w: &World, p: ProvinceId| -> u32 {
+        w.settlements
+            .iter()
+            .filter(|s| s.province == p)
+            .map(|s| s.population)
+            .sum()
+    };
     let link = sim
         .world
         .local_freight
@@ -215,10 +229,25 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         .unwrap()
         .links()
         .iter()
-        .position(|l| sim.world.provinces[l.a.0 as usize].owner == actor)
+        .enumerate()
+        .filter(|(_, l)| {
+            // The national hub supplies a spoke that already mines iron and smelts it.
+            let spoke = &sim.world.provinces[l.b.0 as usize];
+            sim.world.provinces[l.a.0 as usize].owner == actor
+                && spoke.industries[Industry::Mine.index()] > 0
+                && spoke.industries[Industry::SteelWorks.index()] > 0
+        })
+        // The least-populated such spoke keeps the order within one day's capacity.
+        .min_by_key(|(i, l)| (residents_of(&sim.world, l.b), *i))
+        .map(|(i, _)| i)
         .unwrap();
     let route = sim.world.local_freight.as_ref().unwrap().links()[link].clone();
     let (tools, steel) = (route.a, route.b);
+    // Plants run against open orders: Congo's households keep asking for more
+    // tools than its warehouses hold, so the tool works runs whenever it has steel.
+    let want = |sim: &mut Simulation| {
+        sim.world.countries[actor.0 as usize].demand[Good::Tools.index()] = 20_000;
+    };
     let money = sim.world.total_money();
     let initial = sim.world.total_goods();
     sim.command(Command::Build {
@@ -229,7 +258,17 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     .unwrap();
     sim.dispatch_local(actor, tools, steel, Good::Steel, 6)
         .unwrap();
-    sim.dispatch_local(actor, tools, steel, Good::Tools, 2 + route.travel_days)
+    // Two tools for the smelter, plus what the spoke's households buy on the day the
+    // cargo lands (one tool per 500 residents; the spoke starts with an empty warehouse).
+    let residents: u32 = sim
+        .world
+        .settlements
+        .iter()
+        .filter(|s| s.province == steel)
+        .map(|s| s.population)
+        .sum();
+    let eaten = residents.div_ceil(500);
+    sim.dispatch_local(actor, tools, steel, Good::Tools, 2 + eaten)
         .unwrap();
     sim.advance(route.travel_days);
     sim.command(Command::Build {
@@ -238,7 +277,10 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         build: Build::Industry(Industry::SteelWorks),
     })
     .unwrap();
-    sim.advance(8);
+    for _ in 0..8 {
+        want(&mut sim);
+        sim.step();
+    }
     assert_eq!(
         sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
         0
@@ -255,14 +297,19 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     let mut restored =
         Simulation::new(persistence::decode(&persistence::encode(&sim.world).unwrap()).unwrap());
     for day in 1..=route.travel_days {
+        want(&mut sim);
+        want(&mut restored);
         sim.step();
         restored.step();
         assert_eq!(sim.world, restored.world);
         assert_eq!(
             sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
-            u32::from(day == route.travel_days)
+            u32::from(day == route.travel_days),
+            "day {day}: {:?}",
+            sim.world.provinces[tools.0 as usize].status[Industry::ToolWorks.index()]
         );
     }
+    want(&mut sim);
     sim.step();
     assert_eq!(
         sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
@@ -276,10 +323,19 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     .unwrap();
     sim.dispatch_local(actor, steel, tools, Good::Steel, 10)
         .unwrap();
-    sim.advance(route.travel_days);
+    for _ in 0..route.travel_days {
+        want(&mut sim);
+        sim.step();
+    }
+    // One level runs as many batches as Congo's institutions sustain (fewer than the
+    // prototype's four at tier 0).
+    let capacity = sim.world.countries[actor.0 as usize]
+        .society
+        .capacity_permille();
+    assert!(capacity < 1_000);
     assert_eq!(
         sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
-        4
+        statecraft_sim::society::batches_for(1, capacity)
     );
     sim.command(Command::UpgradeLocalLink { actor, link })
         .unwrap();

@@ -1,0 +1,4639 @@
+{
+  "items": [
+    {
+      "name": "Iron ore",
+      "price": 100.0,
+      "unit": "t",
+      "icon": "🪨",
+      "why": "Base feedstock for steelmaking and structural metals.",
+      "inputs": "Iron deposits + mining",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Foundations",
+      "id": "iron-ore",
+      "recipe": [],
+      "supports": [
+        "Mining explosives",
+        "Diesel",
+        "Industrial spare parts"
+      ],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Crude iron"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Copper ore",
+      "price": 200.0,
+      "unit": "t",
+      "icon": "🟤",
+      "why": "Enables electrical infrastructure after refining.",
+      "inputs": "Copper deposits + mining",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Foundations",
+      "id": "copper-ore",
+      "recipe": [],
+      "supports": [
+        "Mining explosives",
+        "Diesel"
+      ],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Refined copper"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Bauxite",
+      "price": 65.0,
+      "unit": "t",
+      "icon": "🪨",
+      "why": "Raw input for aluminium smelting.",
+      "inputs": "Bauxite deposits + mining",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Expansion",
+      "id": "bauxite",
+      "recipe": [],
+      "supports": [
+        "Diesel"
+      ],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Aluminium"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Coal",
+      "price": 130.0,
+      "unit": "t",
+      "icon": "⚫",
+      "why": "Fuel for heavy industry and coke-based ironmaking.",
+      "inputs": "Coal seams + mining",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Foundations",
+      "id": "coal",
+      "recipe": [],
+      "supports": [
+        "Mining explosives"
+      ],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [
+        "Power & utilities"
+      ],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Crude iron",
+        "Steel",
+        "Cement",
+        "Bricks"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Crude oil",
+      "price": 100.0,
+      "unit": "bbl",
+      "icon": "🛢️",
+      "why": "Feeds refineries making road and aviation fuels.",
+      "inputs": "Oil fields + extraction",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Foundations",
+      "id": "crude-oil",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Petrol",
+        "Diesel",
+        "Jet fuel",
+        "Lubricants",
+        "Industrial chemicals"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Natural gas",
+      "price": 450.0,
+      "unit": "1,000 m³",
+      "icon": "🔥",
+      "why": "Feeds gas power, heating and chemical plants.",
+      "inputs": "Gas fields + pipelines",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Foundations",
+      "id": "natural-gas",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [
+        "Power & utilities"
+      ],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "LPG",
+        "Fertiliser",
+        "Industrial chemicals"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Limestone",
+      "price": 25.0,
+      "unit": "t",
+      "icon": "🪨",
+      "why": "Essential feedstock for cement and industrial flux.",
+      "inputs": "Quarries",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Foundations",
+      "id": "limestone",
+      "recipe": [],
+      "supports": [
+        "Diesel"
+      ],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Crude iron",
+        "Cement"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Sand",
+      "price": 18.0,
+      "unit": "t",
+      "icon": "🏖️",
+      "why": "Basic input to concrete and suitable grades to glass.",
+      "inputs": "Sand pits",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Foundations",
+      "id": "sand",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Concrete",
+        "Glass"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Stone",
+      "price": 35.0,
+      "unit": "t",
+      "icon": "🪨",
+      "why": "Aggregates for roads, concrete and construction.",
+      "inputs": "Quarries",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Foundations",
+      "id": "stone",
+      "recipe": [],
+      "supports": [
+        "Diesel"
+      ],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Concrete"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Clay",
+      "price": 24.0,
+      "unit": "t",
+      "icon": "🟫",
+      "why": "Enables bricks and ceramics.",
+      "inputs": "Clay pits",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Foundations",
+      "id": "clay",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Bricks"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Silica (quartz)",
+      "price": 85.0,
+      "unit": "t",
+      "icon": "💎",
+      "why": "High-purity input for glass and silicon production.",
+      "inputs": "Quartz deposits",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Expansion",
+      "id": "silica-quartz",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Glass",
+        "Silicon wafers"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Timber logs",
+      "price": 180.0,
+      "unit": "m³",
+      "icon": "🪵",
+      "why": "Harvested wood for lumber, paper and structures.",
+      "inputs": "Managed forests",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Foundations",
+      "id": "timber-logs",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Lumber"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Phosphate rock",
+      "price": 170.0,
+      "unit": "t",
+      "icon": "🪨",
+      "why": "Mineral feedstock for agricultural fertilisers.",
+      "inputs": "Phosphate deposits",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Expansion",
+      "id": "phosphate-rock",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Fertiliser"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Lithium ore",
+      "price": 950.0,
+      "unit": "t",
+      "icon": "🔷",
+      "why": "Starts a battery-grade lithium processing chain.",
+      "inputs": "Lithium deposits",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Advanced",
+      "id": "lithium-ore",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Lithium salts"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Nickel ore",
+      "price": 230.0,
+      "unit": "t",
+      "icon": "🪨",
+      "why": "Input to alloys and advanced battery materials.",
+      "inputs": "Nickel deposits",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Expansion",
+      "id": "nickel-ore",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Refined nickel"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Cobalt ore",
+      "price": 600.0,
+      "unit": "t",
+      "icon": "🔵",
+      "why": "Input to high-performance batteries and alloys.",
+      "inputs": "Cobalt deposits",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Advanced",
+      "id": "cobalt-ore",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Batteries"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Rare-earth ore",
+      "price": 1500.0,
+      "unit": "t",
+      "icon": "💠",
+      "why": "Feedstock for specialised magnets and electronics.",
+      "inputs": "Rare-earth deposits",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Advanced",
+      "id": "rare-earth-ore",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Rare-earth oxides"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Uranium ore",
+      "price": 400.0,
+      "unit": "t",
+      "icon": "☢️",
+      "why": "Starts the nuclear-fuel production chain.",
+      "inputs": "Uranium deposits",
+      "category": "Natural resources",
+      "accent": "#bd9872",
+      "catDesc": "The geography that creates international trade",
+      "stage": "Advanced",
+      "id": "uranium-ore",
+      "recipe": [],
+      "supports": [],
+      "facility": "Mine, quarry, forest concession or extraction site",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Nuclear fuel"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Wheat",
+      "price": 290.0,
+      "unit": "t",
+      "icon": "🌾",
+      "why": "Feeds flour mills and urban bread demand.",
+      "inputs": "Farmland + water",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Foundations",
+      "id": "wheat",
+      "recipe": [],
+      "supports": [
+        "Fertiliser",
+        "Agricultural machinery"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Flour"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Maize",
+      "price": 250.0,
+      "unit": "t",
+      "icon": "🌽",
+      "why": "Staple food and feed input for livestock.",
+      "inputs": "Farmland + water",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Foundations",
+      "id": "maize",
+      "recipe": [],
+      "supports": [
+        "Fertiliser",
+        "Agricultural machinery"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Animal feed"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Rice",
+      "price": 480.0,
+      "unit": "t",
+      "icon": "🍚",
+      "why": "Major staple food with climate-specific growing needs.",
+      "inputs": "Paddies + irrigation",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Expansion",
+      "id": "rice",
+      "recipe": [],
+      "supports": [
+        "Fertiliser"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Extracted / harvested",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Potatoes",
+      "price": 210.0,
+      "unit": "t",
+      "icon": "🥔",
+      "why": "Affordable staple food for households.",
+      "inputs": "Farmland",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Foundations",
+      "id": "potatoes",
+      "recipe": [],
+      "supports": [
+        "Fertiliser"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Extracted / harvested",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Vegetables",
+      "price": 650.0,
+      "unit": "t",
+      "icon": "🥬",
+      "why": "Supplies nutrition and fresh-food markets.",
+      "inputs": "Farms + irrigation",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Foundations",
+      "id": "vegetables",
+      "recipe": [],
+      "supports": [
+        "Fertiliser"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Packaged meals"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Fruit",
+      "price": 850.0,
+      "unit": "t",
+      "icon": "🍎",
+      "why": "Higher-value food crop with spoilage and export potential.",
+      "inputs": "Orchards",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Expansion",
+      "id": "fruit",
+      "recipe": [],
+      "supports": [
+        "Fertiliser"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Extracted / harvested",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Soybeans",
+      "price": 540.0,
+      "unit": "t",
+      "icon": "🫘",
+      "why": "Feedstock for cooking oil and animal feed.",
+      "inputs": "Farmland",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Expansion",
+      "id": "soybeans",
+      "recipe": [],
+      "supports": [
+        "Fertiliser",
+        "Agricultural machinery"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Cooking oil",
+        "Animal feed"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Cotton",
+      "price": 2200.0,
+      "unit": "t",
+      "icon": "🧶",
+      "why": "Raw fibre sustaining textile manufacturing.",
+      "inputs": "Cotton farms",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Foundations",
+      "id": "cotton",
+      "recipe": [],
+      "supports": [
+        "Fertiliser"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Textiles"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Livestock",
+      "price": 1250.0,
+      "unit": "head",
+      "icon": "🐄",
+      "why": "Animals supplying meat-processing industries.",
+      "inputs": "Ranches + feed",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Foundations",
+      "id": "livestock",
+      "recipe": [],
+      "supports": [
+        "Animal feed"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Milk",
+        "Processed meat"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Fish",
+      "price": 2100.0,
+      "unit": "t",
+      "icon": "🐟",
+      "why": "Protein and input to cooked or preserved fish.",
+      "inputs": "Fisheries + fishing fleets",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Foundations",
+      "id": "fish",
+      "recipe": [],
+      "supports": [
+        "Diesel"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [],
+      "type": "Extracted / harvested",
+      "downstream": [
+        "Cooked fish"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Milk",
+      "price": 520.0,
+      "unit": "1,000 L",
+      "icon": "🥛",
+      "why": "Perishable dairy input for cheese and food supply.",
+      "inputs": "Dairy farms",
+      "category": "Agriculture & fishing",
+      "accent": "#8bbd74",
+      "catDesc": "Food security and the rural productive base",
+      "stage": "Foundations",
+      "id": "milk",
+      "recipe": [
+        "Livestock"
+      ],
+      "supports": [
+        "Animal feed"
+      ],
+      "facility": "Farm, ranch, orchard or fishery",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Cheese"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Flour",
+      "price": 430.0,
+      "unit": "t",
+      "icon": "🥣",
+      "why": "Milled grain required for commercial baking.",
+      "inputs": "Wheat + milling",
+      "category": "Processed food",
+      "accent": "#efb86b",
+      "catDesc": "Turns basic crops into useful consumer and army supplies",
+      "stage": "Foundations",
+      "id": "flour",
+      "recipe": [
+        "Wheat"
+      ],
+      "supports": [],
+      "facility": "Food-processing plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Bread"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Bread",
+      "price": 1400.0,
+      "unit": "t",
+      "icon": "🍞",
+      "why": "Everyday household staple and food-security signal.",
+      "inputs": "Flour + bakeries",
+      "category": "Processed food",
+      "accent": "#efb86b",
+      "catDesc": "Turns basic crops into useful consumer and army supplies",
+      "stage": "Foundations",
+      "id": "bread",
+      "recipe": [
+        "Flour"
+      ],
+      "supports": [],
+      "facility": "Food-processing plant",
+      "destinations": [
+        "Households",
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Packaged meals"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Cooked fish",
+      "price": 4600.0,
+      "unit": "t",
+      "icon": "🍲",
+      "why": "High-value prepared protein and military ration input.",
+      "inputs": "Fish + food processing",
+      "category": "Processed food",
+      "accent": "#efb86b",
+      "catDesc": "Turns basic crops into useful consumer and army supplies",
+      "stage": "Foundations",
+      "id": "cooked-fish",
+      "recipe": [
+        "Fish",
+        "Cooking oil"
+      ],
+      "supports": [],
+      "facility": "Food-processing plant",
+      "destinations": [
+        "Households",
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Processed meat",
+      "price": 6000.0,
+      "unit": "t",
+      "icon": "🥩",
+      "why": "Turns livestock into tradeable, storable food.",
+      "inputs": "Livestock + meat plants",
+      "category": "Processed food",
+      "accent": "#efb86b",
+      "catDesc": "Turns basic crops into useful consumer and army supplies",
+      "stage": "Foundations",
+      "id": "processed-meat",
+      "recipe": [
+        "Livestock"
+      ],
+      "supports": [],
+      "facility": "Food-processing plant",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Packaged meals"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Cheese",
+      "price": 6500.0,
+      "unit": "t",
+      "icon": "🧀",
+      "why": "Dairy value chain and higher-income food demand.",
+      "inputs": "Milk + dairy plants",
+      "category": "Processed food",
+      "accent": "#efb86b",
+      "catDesc": "Turns basic crops into useful consumer and army supplies",
+      "stage": "Foundations",
+      "id": "cheese",
+      "recipe": [
+        "Milk"
+      ],
+      "supports": [],
+      "facility": "Food-processing plant",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Cooking oil",
+      "price": 1600.0,
+      "unit": "t",
+      "icon": "🫒",
+      "why": "Staple food input linking oilseed crops to households.",
+      "inputs": "Soybeans + oil mill",
+      "category": "Processed food",
+      "accent": "#efb86b",
+      "catDesc": "Turns basic crops into useful consumer and army supplies",
+      "stage": "Expansion",
+      "id": "cooking-oil",
+      "recipe": [
+        "Soybeans"
+      ],
+      "supports": [],
+      "facility": "Food-processing plant",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Cooked fish"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Animal feed",
+      "price": 330.0,
+      "unit": "t",
+      "icon": "🌾",
+      "why": "Boosts livestock productivity and scales food production.",
+      "inputs": "Maize/soybeans + milling",
+      "category": "Processed food",
+      "accent": "#efb86b",
+      "catDesc": "Turns basic crops into useful consumer and army supplies",
+      "stage": "Expansion",
+      "id": "animal-feed",
+      "recipe": [
+        "Maize",
+        "Soybeans"
+      ],
+      "supports": [],
+      "facility": "Food-processing plant",
+      "destinations": [
+        "Farms & fisheries"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Livestock",
+        "Milk"
+      ]
+    },
+    {
+      "name": "Packaged meals",
+      "price": 3300.0,
+      "unit": "t",
+      "icon": "🍱",
+      "why": "Convenient, transportable meals for cities and armies.",
+      "inputs": "Bread/meat/vegetables + packing",
+      "category": "Processed food",
+      "accent": "#efb86b",
+      "catDesc": "Turns basic crops into useful consumer and army supplies",
+      "stage": "Foundations",
+      "id": "packaged-meals",
+      "recipe": [
+        "Bread",
+        "Processed meat",
+        "Vegetables"
+      ],
+      "supports": [],
+      "facility": "Food-processing plant",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Crude iron",
+      "price": 420.0,
+      "unit": "t",
+      "icon": "🔩",
+      "why": "Intermediate iron feedstock used by steelworks and iron foundries making mechanical components.",
+      "inputs": "Iron ore + coal + furnace",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Expansion",
+      "id": "crude-iron",
+      "recipe": [
+        "Iron ore",
+        "Coal",
+        "Limestone"
+      ],
+      "supports": [
+        "Industrial spare parts"
+      ],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Steel",
+        "Mechanical components"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Steel",
+      "price": 760.0,
+      "unit": "t",
+      "icon": "🏗️",
+      "why": "Universal structural and engineering input.",
+      "inputs": "Crude iron + steel mill",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Foundations",
+      "id": "steel",
+      "recipe": [
+        "Crude iron",
+        "Coal"
+      ],
+      "supports": [
+        "Ferrous scrap",
+        "Industrial spare parts"
+      ],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [
+        "Construction"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Aerospace alloys",
+        "Machine tools",
+        "Mechanical components",
+        "Engines",
+        "Transmissions",
+        "Pumps",
+        "Electric motors",
+        "Agricultural machinery",
+        "Household appliances",
+        "Transformers",
+        "Wind turbines",
+        "Railway tracks",
+        "Industrial pipes",
+        "Bicycles",
+        "Cars",
+        "Buses",
+        "Freight trucks",
+        "Locomotives",
+        "Freight wagons",
+        "Cargo ships",
+        "Infantry weapons",
+        "Ammunition",
+        "Military trucks",
+        "Armoured cars",
+        "Artillery",
+        "Tanks",
+        "Air defence systems"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Refined copper",
+      "price": 14500.0,
+      "unit": "t",
+      "icon": "🟠",
+      "why": "Conductive metal for cables and electrical equipment.",
+      "inputs": "Copper ore + refinery",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Foundations",
+      "id": "refined-copper",
+      "recipe": [
+        "Copper ore"
+      ],
+      "supports": [
+        "Non-ferrous scrap"
+      ],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Electric motors",
+        "Circuit boards",
+        "Batteries",
+        "Radio equipment",
+        "Power electronics",
+        "Electrical cables",
+        "Transformers",
+        "Generators",
+        "Ammunition"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Aluminium",
+      "price": 3400.0,
+      "unit": "t",
+      "icon": "🥈",
+      "why": "Lightweight metal for vehicles and advanced structures.",
+      "inputs": "Bauxite + smelter",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Expansion",
+      "id": "aluminium",
+      "recipe": [
+        "Bauxite"
+      ],
+      "supports": [
+        "Non-ferrous scrap"
+      ],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Aerospace alloys",
+        "Engines",
+        "Solar panels"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Refined nickel",
+      "price": 17000.0,
+      "unit": "t",
+      "icon": "🔩",
+      "why": "Makes corrosion-resistant alloys and battery materials.",
+      "inputs": "Nickel ore + refinery",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Advanced",
+      "id": "refined-nickel",
+      "recipe": [
+        "Nickel ore"
+      ],
+      "supports": [],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Aerospace alloys",
+        "Batteries",
+        "Jet engines"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Lithium salts",
+      "price": 12000.0,
+      "unit": "t",
+      "icon": "🧂",
+      "why": "Battery-grade chemical output, not raw lithium ore.",
+      "inputs": "Lithium ore + chemical processing",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Advanced",
+      "id": "lithium-salts",
+      "recipe": [
+        "Lithium ore",
+        "Industrial acids"
+      ],
+      "supports": [],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Batteries"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Rare-earth oxides",
+      "price": 35000.0,
+      "unit": "t",
+      "icon": "💠",
+      "why": "Processed input to magnets and advanced components.",
+      "inputs": "Rare-earth ore + separation plant",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Advanced",
+      "id": "rare-earth-oxides",
+      "recipe": [
+        "Rare-earth ore",
+        "Industrial acids"
+      ],
+      "supports": [],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Electric motors",
+        "Wind turbines"
+      ]
+    },
+    {
+      "name": "Aerospace alloys",
+      "price": 48000.0,
+      "unit": "t",
+      "icon": "🛩️",
+      "why": "High-performance structures for engines and aircraft.",
+      "inputs": "Metals + advanced metallurgy",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Advanced",
+      "id": "aerospace-alloys",
+      "recipe": [
+        "Aluminium",
+        "Refined nickel",
+        "Steel"
+      ],
+      "supports": [],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Cargo aircraft",
+        "Fighter jets",
+        "Non-ferrous scrap",
+        "Jet engines",
+        "Missiles"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Cement",
+      "price": 150.0,
+      "unit": "t",
+      "icon": "🏭",
+      "why": "Binding material for concrete and construction.",
+      "inputs": "Limestone + kiln",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Foundations",
+      "id": "cement",
+      "recipe": [
+        "Limestone",
+        "Coal"
+      ],
+      "supports": [],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [
+        "Construction"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Concrete"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Concrete",
+      "price": 125.0,
+      "unit": "m³",
+      "icon": "🧱",
+      "why": "Mass construction for buildings, bridges and roads.",
+      "inputs": "Cement + sand + aggregates",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Foundations",
+      "id": "concrete",
+      "recipe": [
+        "Cement",
+        "Sand",
+        "Stone"
+      ],
+      "supports": [],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [
+        "Construction"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Bricks",
+      "price": 200.0,
+      "unit": "1,000 units",
+      "icon": "🧱",
+      "why": "Low-tech housing and commercial construction material.",
+      "inputs": "Clay + kiln",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Foundations",
+      "id": "bricks",
+      "recipe": [
+        "Clay",
+        "Coal"
+      ],
+      "supports": [],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [
+        "Construction"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Glass",
+      "price": 720.0,
+      "unit": "t",
+      "icon": "🪟",
+      "why": "Windows, containers and electronic manufacturing input.",
+      "inputs": "Silica + furnace",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Foundations",
+      "id": "glass",
+      "recipe": [
+        "Silica (quartz)",
+        "Sand"
+      ],
+      "supports": [],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [
+        "Construction"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Smartphones",
+        "Pharmaceuticals",
+        "Solar panels",
+        "Cars",
+        "Buses"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Lumber",
+      "price": 700.0,
+      "unit": "m³",
+      "icon": "🪵",
+      "why": "Processed wood for construction and furniture.",
+      "inputs": "Timber logs + sawmill",
+      "category": "Metals & construction",
+      "accent": "#7eaece",
+      "catDesc": "Builds everything from roads to machinery",
+      "stage": "Foundations",
+      "id": "lumber",
+      "recipe": [
+        "Timber logs"
+      ],
+      "supports": [],
+      "facility": "Smelter, refinery or materials works",
+      "destinations": [
+        "Construction"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Furniture"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Petrol",
+      "price": 140.0,
+      "unit": "bbl",
+      "icon": "⛽",
+      "why": "Motor fuel for cars and road transport.",
+      "inputs": "Crude oil + refinery",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Foundations",
+      "id": "petrol",
+      "recipe": [
+        "Crude oil"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Cars"
+      ]
+    },
+    {
+      "name": "Diesel",
+      "price": 155.0,
+      "unit": "bbl",
+      "icon": "🛢️",
+      "why": "Powers freight, agricultural and military vehicles.",
+      "inputs": "Crude oil + refinery",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Foundations",
+      "id": "diesel",
+      "recipe": [
+        "Crude oil"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [
+        "Army supply",
+        "Transport networks",
+        "Farms & fisheries"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Iron ore",
+        "Copper ore",
+        "Bauxite",
+        "Limestone",
+        "Stone",
+        "Fish",
+        "Buses",
+        "Freight trucks",
+        "Locomotives",
+        "Cargo ships",
+        "Military trucks",
+        "Armoured cars",
+        "Tanks"
+      ]
+    },
+    {
+      "name": "Jet fuel",
+      "price": 170.0,
+      "unit": "bbl",
+      "icon": "✈️",
+      "why": "Fuel required for aircraft operations.",
+      "inputs": "Crude oil + advanced refinery",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Advanced",
+      "id": "jet-fuel",
+      "recipe": [
+        "Crude oil"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [
+        "Army supply",
+        "Transport networks"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Cargo aircraft",
+        "Fighter jets"
+      ]
+    },
+    {
+      "name": "LPG",
+      "price": 740.0,
+      "unit": "t",
+      "icon": "🔥",
+      "why": "Portable industrial and household fuel.",
+      "inputs": "Gas processing/refinery",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Expansion",
+      "id": "lpg",
+      "recipe": [
+        "Natural gas"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Nuclear fuel",
+      "price": 500000.0,
+      "unit": "t",
+      "icon": "☢️",
+      "why": "Specialised input for nuclear electricity generation.",
+      "inputs": "Uranium ore + enrichment",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Advanced",
+      "id": "nuclear-fuel",
+      "recipe": [
+        "Uranium ore"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [
+        "Power & utilities"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Lubricants",
+      "price": 2700.0,
+      "unit": "t",
+      "icon": "🛢️",
+      "why": "Reduces mechanical wear and maintenance demand.",
+      "inputs": "Base oil + additives",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Foundations",
+      "id": "lubricants",
+      "recipe": [
+        "Crude oil"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [
+        "Factories & mines"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Cars",
+        "Buses",
+        "Freight trucks"
+      ]
+    },
+    {
+      "name": "Fertiliser",
+      "price": 420.0,
+      "unit": "t",
+      "icon": "🌱",
+      "why": "Raises agricultural yields with nutrient inputs.",
+      "inputs": "Gas/phosphates + chemical plant",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Foundations",
+      "id": "fertiliser",
+      "recipe": [
+        "Natural gas",
+        "Phosphate rock"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [
+        "Farms & fisheries"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Wheat",
+        "Maize",
+        "Rice",
+        "Potatoes",
+        "Vegetables",
+        "Fruit",
+        "Soybeans",
+        "Cotton"
+      ]
+    },
+    {
+      "name": "Industrial acids",
+      "price": 400.0,
+      "unit": "t",
+      "icon": "🧪",
+      "why": "Chemical input for refining and mineral processing.",
+      "inputs": "Chemical plant + feedstocks",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Expansion",
+      "id": "industrial-acids",
+      "recipe": [
+        "Industrial chemicals"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Lithium salts",
+        "Rare-earth oxides"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Industrial chemicals",
+      "price": 850.0,
+      "unit": "t",
+      "icon": "⚗️",
+      "why": "General chemical inputs used across polymers, acids, pharmaceuticals and other processes.",
+      "inputs": "Oil/gas + chemicals",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Expansion",
+      "id": "industrial-chemicals",
+      "recipe": [
+        "Crude oil",
+        "Natural gas"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Industrial acids",
+        "Plastics",
+        "Mining explosives",
+        "Silicon wafers",
+        "Semiconductors",
+        "Pharmaceuticals",
+        "Medical supplies",
+        "Ammunition",
+        "Missiles"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Plastics",
+      "price": 1650.0,
+      "unit": "t",
+      "icon": "🧴",
+      "why": "Low-cost mouldable material used across industries.",
+      "inputs": "Industrial chemicals + polymer plant",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Foundations",
+      "id": "plastics",
+      "recipe": [
+        "Industrial chemicals"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Industrial spare parts",
+        "Circuit boards",
+        "Furniture",
+        "Computers",
+        "Medical supplies",
+        "Electrical cables",
+        "Industrial pipes"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Mining explosives",
+      "price": 3200.0,
+      "unit": "t",
+      "icon": "🧨",
+      "why": "Speeds hard-rock extraction in suitable mines.",
+      "inputs": "Industrial chemicals + explosives plant",
+      "category": "Fuels & chemicals",
+      "accent": "#ae91c7",
+      "catDesc": "Energy, refining and industrial chemistry",
+      "stage": "Advanced",
+      "id": "mining-explosives",
+      "recipe": [
+        "Industrial chemicals"
+      ],
+      "supports": [],
+      "facility": "Refinery or chemical plant",
+      "destinations": [
+        "Factories & mines"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Iron ore",
+        "Copper ore",
+        "Coal"
+      ]
+    },
+    {
+      "name": "Machine tools",
+      "price": 180000.0,
+      "unit": "unit",
+      "icon": "⚙️",
+      "why": "Enables precise fabrication of other machinery.",
+      "inputs": "Steel + precision parts + factory",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Foundations",
+      "id": "machine-tools",
+      "recipe": [
+        "Steel",
+        "Mechanical components"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [
+        "Factories & mines"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Mechanical components",
+      "price": 1200.0,
+      "unit": "t",
+      "icon": "🔧",
+      "why": "Shared machined parts for engines, transport, industrial equipment and defence manufacturing.",
+      "inputs": "Steel + machining",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Foundations",
+      "id": "mechanical-components",
+      "recipe": [
+        "Steel",
+        "Crude iron"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Machine tools",
+        "Engines",
+        "Transmissions",
+        "Hydraulic systems",
+        "Industrial robots",
+        "Compressors",
+        "Industrial spare parts",
+        "Generators",
+        "Bicycles",
+        "Freight wagons",
+        "Infantry weapons",
+        "Artillery",
+        "Tanks",
+        "Jet engines"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Engines",
+      "price": 15000.0,
+      "unit": "unit",
+      "icon": "🛠️",
+      "why": "Mechanical power systems for vehicles and equipment.",
+      "inputs": "Machined parts + factory",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Foundations",
+      "id": "engines",
+      "recipe": [
+        "Steel",
+        "Mechanical components",
+        "Aluminium"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [
+        "Factories & mines"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Agricultural machinery",
+        "Cars",
+        "Buses",
+        "Freight trucks",
+        "Locomotives",
+        "Cargo ships",
+        "Armoured cars",
+        "Tanks"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Transmissions",
+      "price": 5000.0,
+      "unit": "unit",
+      "icon": "⚙️",
+      "why": "Transfers engine power to vehicle wheels and machinery.",
+      "inputs": "Mechanical components + precision machining",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Expansion",
+      "id": "transmissions",
+      "recipe": [
+        "Mechanical components",
+        "Steel"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Freight trucks"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Pumps",
+      "price": 4500.0,
+      "unit": "unit",
+      "icon": "🚰",
+      "why": "Moves water and industrial liquids through plants.",
+      "inputs": "Steel + motors",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Expansion",
+      "id": "pumps",
+      "recipe": [
+        "Steel",
+        "Electric motors"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [
+        "Factories & mines"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Hydraulic systems"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Electric motors",
+      "price": 5500.0,
+      "unit": "unit",
+      "icon": "🔌",
+      "why": "Turns electricity into movement for industry.",
+      "inputs": "Refined copper + steel",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Expansion",
+      "id": "electric-motors",
+      "recipe": [
+        "Refined copper",
+        "Steel"
+      ],
+      "supports": [
+        "Rare-earth oxides"
+      ],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [
+        "Factories & mines"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Pumps",
+        "Industrial robots",
+        "Compressors",
+        "Household appliances",
+        "Generators",
+        "Wind turbines",
+        "Military drones"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Hydraulic systems",
+      "price": 8500.0,
+      "unit": "unit",
+      "icon": "🦾",
+      "why": "Enables heavy equipment lifting and motion.",
+      "inputs": "Mechanical components + pumps",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Advanced",
+      "id": "hydraulic-systems",
+      "recipe": [
+        "Mechanical components",
+        "Pumps"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [
+        "Factories & mines"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Agricultural machinery"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Industrial robots",
+      "price": 65000.0,
+      "unit": "unit",
+      "icon": "🦾",
+      "why": "Automates advanced manufacturing when conditions permit.",
+      "inputs": "Motors + electronics + machinery",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Advanced",
+      "id": "industrial-robots",
+      "recipe": [
+        "Electric motors",
+        "Sensors",
+        "Circuit boards",
+        "Mechanical components"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [
+        "Factories & mines"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Agricultural machinery",
+      "price": 85000.0,
+      "unit": "unit",
+      "icon": "🚜",
+      "why": "Mechanises farming and reduces labour per harvest.",
+      "inputs": "Engine + steel + machines",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Advanced",
+      "id": "agricultural-machinery",
+      "recipe": [
+        "Engines",
+        "Steel",
+        "Hydraulic systems"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [
+        "Farms & fisheries"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Wheat",
+        "Maize",
+        "Soybeans"
+      ]
+    },
+    {
+      "name": "Compressors",
+      "price": 9500.0,
+      "unit": "unit",
+      "icon": "🗜️",
+      "why": "Core equipment for refineries and industrial processes.",
+      "inputs": "Machinery + motors",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Expansion",
+      "id": "compressors",
+      "recipe": [
+        "Mechanical components",
+        "Electric motors"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [
+        "Factories & mines"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Industrial spare parts",
+      "price": 3000.0,
+      "unit": "t",
+      "icon": "🧰",
+      "why": "Keeps factories, vehicles and infrastructure functioning.",
+      "inputs": "Mechanical components + workshops",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "catDesc": "Capital goods that determine productive capacity",
+      "stage": "Expansion",
+      "id": "industrial-spare-parts",
+      "recipe": [
+        "Mechanical components",
+        "Plastics"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [
+        "Factories & mines"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Iron ore",
+        "Crude iron",
+        "Steel",
+        "Locomotives",
+        "Cargo ships",
+        "Cargo aircraft",
+        "Tanks",
+        "Military drones",
+        "Fighter jets",
+        "Air defence systems"
+      ]
+    },
+    {
+      "name": "Silicon wafers",
+      "price": 500.0,
+      "unit": "wafer",
+      "icon": "💿",
+      "why": "Fabrication substrate for advanced chips.",
+      "inputs": "Silica + ultra-pure processing",
+      "category": "Electronics & computing",
+      "accent": "#6fb9c5",
+      "catDesc": "The technology frontier and strategic choke points",
+      "stage": "Advanced",
+      "id": "silicon-wafers",
+      "recipe": [
+        "Silica (quartz)",
+        "Industrial chemicals"
+      ],
+      "supports": [],
+      "facility": "Electronics fabrication or assembly plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Semiconductors",
+        "Solar panels"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Semiconductors",
+      "price": 48.0,
+      "unit": "chip",
+      "icon": "🔬",
+      "why": "Integrated computing and control components.",
+      "inputs": "Wafers + semiconductor fab",
+      "category": "Electronics & computing",
+      "accent": "#6fb9c5",
+      "catDesc": "The technology frontier and strategic choke points",
+      "stage": "Advanced",
+      "id": "semiconductors",
+      "recipe": [
+        "Silicon wafers",
+        "Industrial chemicals"
+      ],
+      "supports": [],
+      "facility": "Electronics fabrication or assembly plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Circuit boards",
+        "Sensors",
+        "Computing modules",
+        "Power electronics"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Circuit boards",
+      "price": 120.0,
+      "unit": "unit",
+      "icon": "🟩",
+      "why": "Connects electronics into usable assemblies.",
+      "inputs": "Copper + semiconductors",
+      "category": "Electronics & computing",
+      "accent": "#6fb9c5",
+      "catDesc": "The technology frontier and strategic choke points",
+      "stage": "Advanced",
+      "id": "circuit-boards",
+      "recipe": [
+        "Refined copper",
+        "Semiconductors",
+        "Plastics"
+      ],
+      "supports": [],
+      "facility": "Electronics fabrication or assembly plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Industrial robots",
+        "Sensors",
+        "Radio equipment",
+        "Computing modules",
+        "Telecom equipment",
+        "Household appliances",
+        "Computers",
+        "Cars",
+        "Military drones",
+        "Electronic scrap"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Batteries",
+      "price": 220.0,
+      "unit": "kWh",
+      "icon": "🔋",
+      "why": "Stores electrical energy for devices and vehicles.",
+      "inputs": "Lithium salts + metals",
+      "category": "Electronics & computing",
+      "accent": "#6fb9c5",
+      "catDesc": "The technology frontier and strategic choke points",
+      "stage": "Foundations",
+      "id": "batteries",
+      "recipe": [
+        "Lithium salts",
+        "Refined nickel",
+        "Cobalt ore",
+        "Refined copper"
+      ],
+      "supports": [
+        "Electronic scrap"
+      ],
+      "facility": "Electronics fabrication or assembly plant",
+      "destinations": [
+        "Power & utilities"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Smartphones",
+        "Military drones"
+      ],
+      "supportTargets": [
+        "Cars",
+        "Military drones"
+      ]
+    },
+    {
+      "name": "Sensors",
+      "price": 240.0,
+      "unit": "unit",
+      "icon": "📡",
+      "why": "Measures conditions in automated industrial systems.",
+      "inputs": "Semiconductors + components",
+      "category": "Electronics & computing",
+      "accent": "#6fb9c5",
+      "catDesc": "The technology frontier and strategic choke points",
+      "stage": "Advanced",
+      "id": "sensors",
+      "recipe": [
+        "Semiconductors",
+        "Circuit boards"
+      ],
+      "supports": [],
+      "facility": "Electronics fabrication or assembly plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Industrial robots",
+        "Avionics",
+        "Tanks",
+        "Military drones",
+        "Fighter jets",
+        "Jet engines",
+        "Air defence systems"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Radio equipment",
+      "price": 2100.0,
+      "unit": "unit",
+      "icon": "📻",
+      "why": "Enables military and commercial communication.",
+      "inputs": "Circuit boards + components",
+      "category": "Electronics & computing",
+      "accent": "#6fb9c5",
+      "catDesc": "The technology frontier and strategic choke points",
+      "stage": "Advanced",
+      "id": "radio-equipment",
+      "recipe": [
+        "Circuit boards",
+        "Refined copper"
+      ],
+      "supports": [],
+      "facility": "Electronics fabrication or assembly plant",
+      "destinations": [
+        "Army supply",
+        "Communications"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Telecom equipment",
+        "Avionics",
+        "Smartphones",
+        "Military trucks",
+        "Armoured cars",
+        "Military drones"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Computing modules",
+      "price": 1900.0,
+      "unit": "unit",
+      "icon": "💻",
+      "why": "Computing capacity for advanced factories and vehicles.",
+      "inputs": "Semiconductors + boards",
+      "category": "Electronics & computing",
+      "accent": "#6fb9c5",
+      "catDesc": "The technology frontier and strategic choke points",
+      "stage": "Advanced",
+      "id": "computing-modules",
+      "recipe": [
+        "Semiconductors",
+        "Circuit boards"
+      ],
+      "supports": [],
+      "facility": "Electronics fabrication or assembly plant",
+      "destinations": [
+        "Communications"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Telecom equipment",
+        "Avionics",
+        "Computers",
+        "Smartphones"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Power electronics",
+      "price": 1300.0,
+      "unit": "unit",
+      "icon": "🔌",
+      "why": "Converts and regulates electric power in machines.",
+      "inputs": "Semiconductors + copper",
+      "category": "Electronics & computing",
+      "accent": "#6fb9c5",
+      "catDesc": "The technology frontier and strategic choke points",
+      "stage": "Advanced",
+      "id": "power-electronics",
+      "recipe": [
+        "Semiconductors",
+        "Refined copper"
+      ],
+      "supports": [],
+      "facility": "Electronics fabrication or assembly plant",
+      "destinations": [
+        "Communications"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Transformers",
+        "Wind turbines",
+        "Locomotives"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Telecom equipment",
+      "price": 18000.0,
+      "unit": "unit",
+      "icon": "📶",
+      "why": "Expands networks and digital infrastructure.",
+      "inputs": "Boards + radios + compute",
+      "category": "Electronics & computing",
+      "accent": "#6fb9c5",
+      "catDesc": "The technology frontier and strategic choke points",
+      "stage": "Advanced",
+      "id": "telecom-equipment",
+      "recipe": [
+        "Circuit boards",
+        "Radio equipment",
+        "Computing modules"
+      ],
+      "supports": [],
+      "facility": "Electronics fabrication or assembly plant",
+      "destinations": [
+        "Communications"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Air defence systems"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Avionics",
+      "price": 330000.0,
+      "unit": "set",
+      "icon": "🛩️",
+      "why": "Specialised aircraft control and navigation systems.",
+      "inputs": "Sensors + computing + radio",
+      "category": "Electronics & computing",
+      "accent": "#6fb9c5",
+      "catDesc": "The technology frontier and strategic choke points",
+      "stage": "Advanced",
+      "id": "avionics",
+      "recipe": [
+        "Sensors",
+        "Computing modules",
+        "Radio equipment"
+      ],
+      "supports": [],
+      "facility": "Electronics fabrication or assembly plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Cargo aircraft",
+        "Fighter jets",
+        "Missiles"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Textiles",
+      "price": 5200.0,
+      "unit": "t",
+      "icon": "🧵",
+      "why": "Fabric production that enables clothing, medical supplies and an export-oriented light industry.",
+      "inputs": "Cotton + textile mills",
+      "category": "Consumer & healthcare",
+      "accent": "#d7a1ad",
+      "catDesc": "Makes household wealth and public health matter",
+      "stage": "Expansion",
+      "id": "textiles",
+      "recipe": [
+        "Cotton"
+      ],
+      "supports": [],
+      "facility": "Consumer-goods or pharmaceutical factory",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Clothing",
+        "Medical supplies"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Clothing",
+      "price": 30.0,
+      "unit": "unit",
+      "icon": "👕",
+      "why": "Basic household demand and textile-industry output.",
+      "inputs": "Textiles + tailoring",
+      "category": "Consumer & healthcare",
+      "accent": "#d7a1ad",
+      "catDesc": "Makes household wealth and public health matter",
+      "stage": "Foundations",
+      "id": "clothing",
+      "recipe": [
+        "Textiles"
+      ],
+      "supports": [],
+      "facility": "Consumer-goods or pharmaceutical factory",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Furniture",
+      "price": 380.0,
+      "unit": "unit",
+      "icon": "🛋️",
+      "why": "Durable household demand and lumber market.",
+      "inputs": "Lumber + machinery",
+      "category": "Consumer & healthcare",
+      "accent": "#d7a1ad",
+      "catDesc": "Makes household wealth and public health matter",
+      "stage": "Foundations",
+      "id": "furniture",
+      "recipe": [
+        "Lumber",
+        "Plastics"
+      ],
+      "supports": [],
+      "facility": "Consumer-goods or pharmaceutical factory",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Household appliances",
+      "price": 600.0,
+      "unit": "unit",
+      "icon": "🧺",
+      "why": "Higher-income consumer demand for manufactured goods.",
+      "inputs": "Steel + motors + electronics",
+      "category": "Consumer & healthcare",
+      "accent": "#d7a1ad",
+      "catDesc": "Makes household wealth and public health matter",
+      "stage": "Foundations",
+      "id": "household-appliances",
+      "recipe": [
+        "Steel",
+        "Electric motors",
+        "Circuit boards"
+      ],
+      "supports": [],
+      "facility": "Consumer-goods or pharmaceutical factory",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Computers",
+      "price": 900.0,
+      "unit": "unit",
+      "icon": "🖥️",
+      "why": "Household and business computing capital.",
+      "inputs": "Computing modules + boards",
+      "category": "Consumer & healthcare",
+      "accent": "#d7a1ad",
+      "catDesc": "Makes household wealth and public health matter",
+      "stage": "Expansion",
+      "id": "computers",
+      "recipe": [
+        "Computing modules",
+        "Circuit boards",
+        "Plastics"
+      ],
+      "supports": [],
+      "facility": "Consumer-goods or pharmaceutical factory",
+      "destinations": [
+        "Households",
+        "Healthcare"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Electronic scrap"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Smartphones",
+      "price": 380.0,
+      "unit": "unit",
+      "icon": "📱",
+      "why": "Consumer digital access and advanced export product.",
+      "inputs": "Boards + batteries + radios",
+      "category": "Consumer & healthcare",
+      "accent": "#d7a1ad",
+      "catDesc": "Makes household wealth and public health matter",
+      "stage": "Advanced",
+      "id": "smartphones",
+      "recipe": [
+        "Computing modules",
+        "Batteries",
+        "Radio equipment",
+        "Glass"
+      ],
+      "supports": [],
+      "facility": "Consumer-goods or pharmaceutical factory",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Electronic scrap"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Pharmaceuticals",
+      "price": 18000.0,
+      "unit": "t",
+      "icon": "💊",
+      "why": "Supports healthcare supply and specialised chemical industry.",
+      "inputs": "Chemical inputs + pharma plants",
+      "category": "Consumer & healthcare",
+      "accent": "#d7a1ad",
+      "catDesc": "Makes household wealth and public health matter",
+      "stage": "Foundations",
+      "id": "pharmaceuticals",
+      "recipe": [
+        "Industrial chemicals",
+        "Glass"
+      ],
+      "supports": [],
+      "facility": "Consumer-goods or pharmaceutical factory",
+      "destinations": [
+        "Healthcare"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Medical supplies",
+      "price": 900.0,
+      "unit": "kit",
+      "icon": "🩺",
+      "why": "Consumables needed to operate healthcare facilities.",
+      "inputs": "Plastics + textiles + chemicals",
+      "category": "Consumer & healthcare",
+      "accent": "#d7a1ad",
+      "catDesc": "Makes household wealth and public health matter",
+      "stage": "Expansion",
+      "id": "medical-supplies",
+      "recipe": [
+        "Plastics",
+        "Textiles",
+        "Industrial chemicals"
+      ],
+      "supports": [],
+      "facility": "Consumer-goods or pharmaceutical factory",
+      "destinations": [
+        "Army supply",
+        "Healthcare"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Electrical cables",
+      "price": 6000.0,
+      "unit": "t",
+      "icon": "🪢",
+      "why": "Connects electricity producers to users.",
+      "inputs": "Copper + plastics",
+      "category": "Energy & infrastructure",
+      "accent": "#69b5ab",
+      "catDesc": "Physical infrastructure for growth",
+      "stage": "Expansion",
+      "id": "electrical-cables",
+      "recipe": [
+        "Refined copper",
+        "Plastics"
+      ],
+      "supports": [],
+      "facility": "Electrical or infrastructure-equipment works",
+      "destinations": [
+        "Construction",
+        "Power & utilities"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Solar panels",
+        "Cargo ships",
+        "Non-ferrous scrap"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Transformers",
+      "price": 48000.0,
+      "unit": "unit",
+      "icon": "⚡",
+      "why": "Required to distribute power across grid networks.",
+      "inputs": "Copper + steel + electronics",
+      "category": "Energy & infrastructure",
+      "accent": "#69b5ab",
+      "catDesc": "Physical infrastructure for growth",
+      "stage": "Expansion",
+      "id": "transformers",
+      "recipe": [
+        "Refined copper",
+        "Steel",
+        "Power electronics"
+      ],
+      "supports": [],
+      "facility": "Electrical or infrastructure-equipment works",
+      "destinations": [
+        "Power & utilities"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Generators",
+      "price": 75000.0,
+      "unit": "unit",
+      "icon": "🔋",
+      "why": "Converts mechanical energy into usable electricity.",
+      "inputs": "Engines + copper + machinery",
+      "category": "Energy & infrastructure",
+      "accent": "#69b5ab",
+      "catDesc": "Physical infrastructure for growth",
+      "stage": "Foundations",
+      "id": "generators",
+      "recipe": [
+        "Mechanical components",
+        "Electric motors",
+        "Refined copper"
+      ],
+      "supports": [],
+      "facility": "Electrical or infrastructure-equipment works",
+      "destinations": [
+        "Power & utilities"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Solar panels",
+      "price": 160.0,
+      "unit": "unit",
+      "icon": "☀️",
+      "why": "Solar electricity capacity when installed.",
+      "inputs": "Silicon processing + glass",
+      "category": "Energy & infrastructure",
+      "accent": "#69b5ab",
+      "catDesc": "Physical infrastructure for growth",
+      "stage": "Advanced",
+      "id": "solar-panels",
+      "recipe": [
+        "Silicon wafers",
+        "Glass",
+        "Aluminium",
+        "Electrical cables"
+      ],
+      "supports": [],
+      "facility": "Electrical or infrastructure-equipment works",
+      "destinations": [
+        "Power & utilities"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Wind turbines",
+      "price": 2200000.0,
+      "unit": "unit",
+      "icon": "🌬️",
+      "why": "Utility-scale wind electricity capacity when installed.",
+      "inputs": "Steel + generator + electronics",
+      "category": "Energy & infrastructure",
+      "accent": "#69b5ab",
+      "catDesc": "Physical infrastructure for growth",
+      "stage": "Advanced",
+      "id": "wind-turbines",
+      "recipe": [
+        "Steel",
+        "Electric motors",
+        "Power electronics"
+      ],
+      "supports": [
+        "Rare-earth oxides"
+      ],
+      "facility": "Electrical or infrastructure-equipment works",
+      "destinations": [
+        "Power & utilities"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Railway tracks",
+      "price": 1100.0,
+      "unit": "t",
+      "icon": "🛤️",
+      "why": "Required for durable high-capacity rail corridors.",
+      "inputs": "Steel + rolling mill",
+      "category": "Energy & infrastructure",
+      "accent": "#69b5ab",
+      "catDesc": "Physical infrastructure for growth",
+      "stage": "Expansion",
+      "id": "railway-tracks",
+      "recipe": [
+        "Steel"
+      ],
+      "supports": [],
+      "facility": "Electrical or infrastructure-equipment works",
+      "destinations": [
+        "Transport networks"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Ferrous scrap"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Industrial pipes",
+      "price": 2200.0,
+      "unit": "t",
+      "icon": "🔩",
+      "why": "Moves water, fuel, gas and industrial fluids.",
+      "inputs": "Steel/plastics + fabrication",
+      "category": "Energy & infrastructure",
+      "accent": "#69b5ab",
+      "catDesc": "Physical infrastructure for growth",
+      "stage": "Expansion",
+      "id": "industrial-pipes",
+      "recipe": [
+        "Steel",
+        "Plastics"
+      ],
+      "supports": [],
+      "facility": "Electrical or infrastructure-equipment works",
+      "destinations": [
+        "Construction",
+        "Power & utilities"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Bicycles",
+      "price": 250.0,
+      "unit": "unit",
+      "icon": "🚲",
+      "why": "Low-cost personal mobility.",
+      "inputs": "Steel + mechanical parts",
+      "category": "Civilian vehicles",
+      "accent": "#799fd4",
+      "catDesc": "Moving people and goods across the world",
+      "stage": "Expansion",
+      "id": "bicycles",
+      "recipe": [
+        "Steel",
+        "Mechanical components"
+      ],
+      "supports": [],
+      "facility": "Vehicle assembly works or shipyard",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Cars",
+      "price": 22000.0,
+      "unit": "unit",
+      "icon": "🚗",
+      "why": "Personal mobility, domestic manufacturing and trade.",
+      "inputs": "Engine + steel + electronics",
+      "category": "Civilian vehicles",
+      "accent": "#799fd4",
+      "catDesc": "Moving people and goods across the world",
+      "stage": "Expansion",
+      "id": "cars",
+      "recipe": [
+        "Engines",
+        "Steel",
+        "Circuit boards",
+        "Glass"
+      ],
+      "supports": [
+        "Batteries",
+        "Lubricants",
+        "Petrol"
+      ],
+      "facility": "Vehicle assembly works or shipyard",
+      "destinations": [
+        "Households"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Non-ferrous scrap"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Buses",
+      "price": 110000.0,
+      "unit": "unit",
+      "icon": "🚌",
+      "why": "Public transport capacity and urban labour mobility.",
+      "inputs": "Engine + steel + parts",
+      "category": "Civilian vehicles",
+      "accent": "#799fd4",
+      "catDesc": "Moving people and goods across the world",
+      "stage": "Expansion",
+      "id": "buses",
+      "recipe": [
+        "Engines",
+        "Steel",
+        "Glass"
+      ],
+      "supports": [
+        "Diesel",
+        "Lubricants"
+      ],
+      "facility": "Vehicle assembly works or shipyard",
+      "destinations": [
+        "Transport networks"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Freight trucks",
+      "price": 145000.0,
+      "unit": "unit",
+      "icon": "🚚",
+      "why": "Short- and medium-distance freight transport.",
+      "inputs": "Diesel engine + steel + parts",
+      "category": "Civilian vehicles",
+      "accent": "#799fd4",
+      "catDesc": "Moving people and goods across the world",
+      "stage": "Expansion",
+      "id": "freight-trucks",
+      "recipe": [
+        "Engines",
+        "Steel",
+        "Transmissions"
+      ],
+      "supports": [
+        "Diesel",
+        "Lubricants"
+      ],
+      "facility": "Vehicle assembly works or shipyard",
+      "destinations": [
+        "Transport networks"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Military trucks"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Locomotives",
+      "price": 3500000.0,
+      "unit": "unit",
+      "icon": "🚂",
+      "why": "High-capacity rail freight and passenger transport.",
+      "inputs": "Engine/electrics + steel",
+      "category": "Civilian vehicles",
+      "accent": "#799fd4",
+      "catDesc": "Moving people and goods across the world",
+      "stage": "Expansion",
+      "id": "locomotives",
+      "recipe": [
+        "Engines",
+        "Steel",
+        "Power electronics"
+      ],
+      "supports": [
+        "Diesel",
+        "Industrial spare parts"
+      ],
+      "facility": "Vehicle assembly works or shipyard",
+      "destinations": [
+        "Transport networks"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Freight wagons",
+      "price": 190000.0,
+      "unit": "unit",
+      "icon": "🚃",
+      "why": "Rail hauling capacity, including bulk minerals.",
+      "inputs": "Steel + wheels + mechanical parts",
+      "category": "Civilian vehicles",
+      "accent": "#799fd4",
+      "catDesc": "Moving people and goods across the world",
+      "stage": "Expansion",
+      "id": "freight-wagons",
+      "recipe": [
+        "Steel",
+        "Mechanical components"
+      ],
+      "supports": [],
+      "facility": "Vehicle assembly works or shipyard",
+      "destinations": [
+        "Transport networks"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Ferrous scrap"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Cargo ships",
+      "price": 45000000.0,
+      "unit": "unit",
+      "icon": "🚢",
+      "why": "Moves enormous cargo volumes across seas.",
+      "inputs": "Steel + engines + shipyard",
+      "category": "Civilian vehicles",
+      "accent": "#799fd4",
+      "catDesc": "Moving people and goods across the world",
+      "stage": "Advanced",
+      "id": "cargo-ships",
+      "recipe": [
+        "Steel",
+        "Engines",
+        "Electrical cables"
+      ],
+      "supports": [
+        "Diesel",
+        "Industrial spare parts"
+      ],
+      "facility": "Vehicle assembly works or shipyard",
+      "destinations": [
+        "Transport networks"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Cargo aircraft",
+      "price": 85000000.0,
+      "unit": "unit",
+      "icon": "🛫",
+      "why": "Fast transport for costly or urgent goods.",
+      "inputs": "Aerospace alloys + engines + avionics",
+      "category": "Civilian vehicles",
+      "accent": "#799fd4",
+      "catDesc": "Moving people and goods across the world",
+      "stage": "Advanced",
+      "id": "cargo-aircraft",
+      "recipe": [
+        "Aerospace alloys",
+        "Jet engines",
+        "Avionics"
+      ],
+      "supports": [
+        "Jet fuel",
+        "Industrial spare parts"
+      ],
+      "facility": "Vehicle assembly works or shipyard",
+      "destinations": [
+        "Transport networks"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Infantry weapons",
+      "price": 1400.0,
+      "unit": "unit",
+      "icon": "🔫",
+      "why": "Equips troops and creates demand for precision manufacture.",
+      "inputs": "Steel + machinery",
+      "category": "Military equipment",
+      "accent": "#d4847b",
+      "catDesc": "War is a real industrial and logistics commitment",
+      "stage": "Foundations",
+      "id": "infantry-weapons",
+      "recipe": [
+        "Steel",
+        "Mechanical components"
+      ],
+      "supports": [],
+      "facility": "Defence manufacturing facility",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Ammunition",
+      "price": 1500.0,
+      "unit": "1,000 rounds",
+      "icon": "📦",
+      "why": "Consumable supply determining sustained firepower.",
+      "inputs": "Metals + chemicals",
+      "category": "Military equipment",
+      "accent": "#d4847b",
+      "catDesc": "War is a real industrial and logistics commitment",
+      "stage": "Foundations",
+      "id": "ammunition",
+      "recipe": [
+        "Refined copper",
+        "Steel",
+        "Industrial chemicals"
+      ],
+      "supports": [],
+      "facility": "Defence manufacturing facility",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": [
+        "Military trucks",
+        "Armoured cars",
+        "Artillery",
+        "Tanks",
+        "Fighter jets"
+      ]
+    },
+    {
+      "name": "Military trucks",
+      "price": 175000.0,
+      "unit": "unit",
+      "icon": "🚛",
+      "why": "Moves troops, fuel and ammunition over land.",
+      "inputs": "Truck chassis + special equipment",
+      "category": "Military equipment",
+      "accent": "#d4847b",
+      "catDesc": "War is a real industrial and logistics commitment",
+      "stage": "Foundations",
+      "id": "military-trucks",
+      "recipe": [
+        "Freight trucks",
+        "Steel",
+        "Radio equipment"
+      ],
+      "supports": [
+        "Diesel",
+        "Ammunition"
+      ],
+      "facility": "Defence manufacturing facility",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Armoured cars",
+      "price": 1100000.0,
+      "unit": "unit",
+      "icon": "🛡️",
+      "why": "Mobile protected reconnaissance and transport.",
+      "inputs": "Steel + engine + armour",
+      "category": "Military equipment",
+      "accent": "#d4847b",
+      "catDesc": "War is a real industrial and logistics commitment",
+      "stage": "Foundations",
+      "id": "armoured-cars",
+      "recipe": [
+        "Steel",
+        "Engines",
+        "Radio equipment"
+      ],
+      "supports": [
+        "Diesel",
+        "Ammunition"
+      ],
+      "facility": "Defence manufacturing facility",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Artillery",
+      "price": 2600000.0,
+      "unit": "unit",
+      "icon": "💥",
+      "why": "Long-range fire support requiring shells and logistics.",
+      "inputs": "Steel + precision machining",
+      "category": "Military equipment",
+      "accent": "#d4847b",
+      "catDesc": "War is a real industrial and logistics commitment",
+      "stage": "Foundations",
+      "id": "artillery",
+      "recipe": [
+        "Steel",
+        "Mechanical components"
+      ],
+      "supports": [
+        "Ammunition"
+      ],
+      "facility": "Defence manufacturing facility",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Tanks",
+      "price": 8500000.0,
+      "unit": "unit",
+      "icon": "🪖",
+      "why": "Armoured ground firepower with major fuel and repair costs.",
+      "inputs": "Alloys + engines + weapons",
+      "category": "Military equipment",
+      "accent": "#d4847b",
+      "catDesc": "War is a real industrial and logistics commitment",
+      "stage": "Expansion",
+      "id": "tanks",
+      "recipe": [
+        "Steel",
+        "Engines",
+        "Sensors",
+        "Mechanical components"
+      ],
+      "supports": [
+        "Diesel",
+        "Ammunition",
+        "Industrial spare parts"
+      ],
+      "facility": "Defence manufacturing facility",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Ferrous scrap"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Military drones",
+      "price": 320000.0,
+      "unit": "unit",
+      "icon": "🚁",
+      "why": "Reconnaissance and combat capabilities with electronic inputs.",
+      "inputs": "Electronics + motors + optics",
+      "category": "Military equipment",
+      "accent": "#d4847b",
+      "catDesc": "War is a real industrial and logistics commitment",
+      "stage": "Advanced",
+      "id": "military-drones",
+      "recipe": [
+        "Circuit boards",
+        "Sensors",
+        "Batteries",
+        "Electric motors",
+        "Radio equipment"
+      ],
+      "supports": [
+        "Batteries",
+        "Industrial spare parts"
+      ],
+      "facility": "Defence manufacturing facility",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Fighter jets",
+      "price": 95000000.0,
+      "unit": "unit",
+      "icon": "✈️",
+      "why": "Advanced air power that only complex economies can sustain.",
+      "inputs": "Aerospace alloys + jet engines + avionics",
+      "category": "Military equipment",
+      "accent": "#d4847b",
+      "catDesc": "War is a real industrial and logistics commitment",
+      "stage": "Advanced",
+      "id": "fighter-jets",
+      "recipe": [
+        "Aerospace alloys",
+        "Jet engines",
+        "Avionics",
+        "Sensors"
+      ],
+      "supports": [
+        "Jet fuel",
+        "Ammunition",
+        "Industrial spare parts"
+      ],
+      "facility": "Defence manufacturing facility",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    },
+    {
+      "name": "Ferrous scrap",
+      "price": 290.0,
+      "unit": "t",
+      "icon": "♻️",
+      "why": "Recovered iron and steel reenter metal production.",
+      "inputs": "Salvaged steel goods",
+      "category": "Recycling & salvage",
+      "accent": "#87b59b",
+      "catDesc": "Economic value from discarded equipment",
+      "stage": "Expansion",
+      "id": "ferrous-scrap",
+      "recipe": [
+        "Railway tracks",
+        "Freight wagons",
+        "Tanks"
+      ],
+      "supports": [],
+      "facility": "Salvage yard and recycling plant",
+      "destinations": [],
+      "type": "Recycled / recovered",
+      "downstream": [],
+      "supportTargets": [
+        "Steel"
+      ]
+    },
+    {
+      "name": "Non-ferrous scrap",
+      "price": 2000.0,
+      "unit": "t",
+      "icon": "🔄",
+      "why": "Recovers valuable copper and aluminium from discarded goods.",
+      "inputs": "Salvaged non-ferrous goods",
+      "category": "Recycling & salvage",
+      "accent": "#87b59b",
+      "catDesc": "Economic value from discarded equipment",
+      "stage": "Expansion",
+      "id": "non-ferrous-scrap",
+      "recipe": [
+        "Electrical cables",
+        "Aerospace alloys",
+        "Cars"
+      ],
+      "supports": [],
+      "facility": "Salvage yard and recycling plant",
+      "destinations": [],
+      "type": "Recycled / recovered",
+      "downstream": [],
+      "supportTargets": [
+        "Refined copper",
+        "Aluminium"
+      ]
+    },
+    {
+      "name": "Electronic scrap",
+      "price": 700.0,
+      "unit": "t",
+      "icon": "💾",
+      "why": "Recovers valuable materials from discarded electronics, re-entering advanced supply chains.",
+      "inputs": "Discarded electronics",
+      "category": "Recycling & salvage",
+      "accent": "#87b59b",
+      "catDesc": "Economic value from discarded equipment",
+      "stage": "Advanced",
+      "id": "electronic-scrap",
+      "recipe": [
+        "Circuit boards",
+        "Computers",
+        "Smartphones"
+      ],
+      "supports": [],
+      "facility": "Salvage yard and recycling plant",
+      "destinations": [],
+      "type": "Recycled / recovered",
+      "downstream": [],
+      "supportTargets": [
+        "Batteries"
+      ]
+    },
+    {
+      "name": "Jet engines",
+      "id": "jet-engines",
+      "category": "Machinery & components",
+      "accent": "#d2a16a",
+      "price": 4100000,
+      "unit": "unit",
+      "icon": "🛩️",
+      "why": "High-performance propulsion for military and cargo aircraft.",
+      "inputs": "Aerospace alloys + advanced machining + precision control",
+      "stage": "Advanced",
+      "catDesc": "Capital goods that determine productive capacity",
+      "recipe": [
+        "Aerospace alloys",
+        "Mechanical components",
+        "Sensors",
+        "Refined nickel"
+      ],
+      "supports": [],
+      "facility": "Machine shop or manufacturing plant",
+      "destinations": [],
+      "type": "Manufactured",
+      "downstream": [
+        "Cargo aircraft",
+        "Fighter jets"
+      ],
+      "supportTargets": []
+    },
+    {
+      "name": "Missiles",
+      "id": "missiles",
+      "category": "Military equipment",
+      "accent": "#d4847b",
+      "price": 420000,
+      "unit": "unit",
+      "icon": "🚀",
+      "why": "High-value expendable equipment for precision combat and air defence.",
+      "inputs": "Industrial chemicals + avionics + advanced materials",
+      "stage": "Advanced",
+      "catDesc": "War is a real industrial and logistics commitment",
+      "recipe": [
+        "Industrial chemicals",
+        "Avionics",
+        "Aerospace alloys"
+      ],
+      "supports": [],
+      "facility": "Defence manufacturing facility",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [
+        "Air defence systems"
+      ],
+      "supportTargets": [
+        "Air defence systems"
+      ]
+    },
+    {
+      "name": "Air defence systems",
+      "id": "air-defence-systems",
+      "category": "Military equipment",
+      "accent": "#d4847b",
+      "price": 5300000,
+      "unit": "unit",
+      "icon": "🛰️",
+      "why": "Defends territories against aircraft and missiles.",
+      "inputs": "Sensors + telecom equipment + missiles + machinery",
+      "stage": "Advanced",
+      "catDesc": "War is a real industrial and logistics commitment",
+      "recipe": [
+        "Sensors",
+        "Telecom equipment",
+        "Missiles",
+        "Steel"
+      ],
+      "supports": [
+        "Missiles",
+        "Industrial spare parts"
+      ],
+      "facility": "Defence manufacturing facility",
+      "destinations": [
+        "Army supply"
+      ],
+      "type": "Manufactured",
+      "downstream": [],
+      "supportTargets": []
+    }
+  ],
+  "edges": [
+    {
+      "source": "Mining explosives",
+      "target": "Iron ore",
+      "kind": "support"
+    },
+    {
+      "source": "Diesel",
+      "target": "Iron ore",
+      "kind": "support"
+    },
+    {
+      "source": "Industrial spare parts",
+      "target": "Iron ore",
+      "kind": "support"
+    },
+    {
+      "source": "Mining explosives",
+      "target": "Copper ore",
+      "kind": "support"
+    },
+    {
+      "source": "Diesel",
+      "target": "Copper ore",
+      "kind": "support"
+    },
+    {
+      "source": "Diesel",
+      "target": "Bauxite",
+      "kind": "support"
+    },
+    {
+      "source": "Mining explosives",
+      "target": "Coal",
+      "kind": "support"
+    },
+    {
+      "source": "Diesel",
+      "target": "Limestone",
+      "kind": "support"
+    },
+    {
+      "source": "Diesel",
+      "target": "Stone",
+      "kind": "support"
+    },
+    {
+      "source": "Fertiliser",
+      "target": "Wheat",
+      "kind": "support"
+    },
+    {
+      "source": "Agricultural machinery",
+      "target": "Wheat",
+      "kind": "support"
+    },
+    {
+      "source": "Fertiliser",
+      "target": "Maize",
+      "kind": "support"
+    },
+    {
+      "source": "Agricultural machinery",
+      "target": "Maize",
+      "kind": "support"
+    },
+    {
+      "source": "Fertiliser",
+      "target": "Rice",
+      "kind": "support"
+    },
+    {
+      "source": "Fertiliser",
+      "target": "Potatoes",
+      "kind": "support"
+    },
+    {
+      "source": "Fertiliser",
+      "target": "Vegetables",
+      "kind": "support"
+    },
+    {
+      "source": "Fertiliser",
+      "target": "Fruit",
+      "kind": "support"
+    },
+    {
+      "source": "Fertiliser",
+      "target": "Soybeans",
+      "kind": "support"
+    },
+    {
+      "source": "Agricultural machinery",
+      "target": "Soybeans",
+      "kind": "support"
+    },
+    {
+      "source": "Fertiliser",
+      "target": "Cotton",
+      "kind": "support"
+    },
+    {
+      "source": "Animal feed",
+      "target": "Livestock",
+      "kind": "support"
+    },
+    {
+      "source": "Diesel",
+      "target": "Fish",
+      "kind": "support"
+    },
+    {
+      "source": "Livestock",
+      "target": "Milk",
+      "kind": "material"
+    },
+    {
+      "source": "Animal feed",
+      "target": "Milk",
+      "kind": "support"
+    },
+    {
+      "source": "Wheat",
+      "target": "Flour",
+      "kind": "material"
+    },
+    {
+      "source": "Flour",
+      "target": "Bread",
+      "kind": "material"
+    },
+    {
+      "source": "Fish",
+      "target": "Cooked fish",
+      "kind": "material"
+    },
+    {
+      "source": "Cooking oil",
+      "target": "Cooked fish",
+      "kind": "material"
+    },
+    {
+      "source": "Livestock",
+      "target": "Processed meat",
+      "kind": "material"
+    },
+    {
+      "source": "Milk",
+      "target": "Cheese",
+      "kind": "material"
+    },
+    {
+      "source": "Soybeans",
+      "target": "Cooking oil",
+      "kind": "material"
+    },
+    {
+      "source": "Maize",
+      "target": "Animal feed",
+      "kind": "material"
+    },
+    {
+      "source": "Soybeans",
+      "target": "Animal feed",
+      "kind": "material"
+    },
+    {
+      "source": "Bread",
+      "target": "Packaged meals",
+      "kind": "material"
+    },
+    {
+      "source": "Processed meat",
+      "target": "Packaged meals",
+      "kind": "material"
+    },
+    {
+      "source": "Vegetables",
+      "target": "Packaged meals",
+      "kind": "material"
+    },
+    {
+      "source": "Iron ore",
+      "target": "Crude iron",
+      "kind": "material"
+    },
+    {
+      "source": "Coal",
+      "target": "Crude iron",
+      "kind": "material"
+    },
+    {
+      "source": "Limestone",
+      "target": "Crude iron",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial spare parts",
+      "target": "Crude iron",
+      "kind": "support"
+    },
+    {
+      "source": "Crude iron",
+      "target": "Steel",
+      "kind": "material"
+    },
+    {
+      "source": "Coal",
+      "target": "Steel",
+      "kind": "material"
+    },
+    {
+      "source": "Ferrous scrap",
+      "target": "Steel",
+      "kind": "support"
+    },
+    {
+      "source": "Industrial spare parts",
+      "target": "Steel",
+      "kind": "support"
+    },
+    {
+      "source": "Copper ore",
+      "target": "Refined copper",
+      "kind": "material"
+    },
+    {
+      "source": "Non-ferrous scrap",
+      "target": "Refined copper",
+      "kind": "support"
+    },
+    {
+      "source": "Bauxite",
+      "target": "Aluminium",
+      "kind": "material"
+    },
+    {
+      "source": "Non-ferrous scrap",
+      "target": "Aluminium",
+      "kind": "support"
+    },
+    {
+      "source": "Nickel ore",
+      "target": "Refined nickel",
+      "kind": "material"
+    },
+    {
+      "source": "Lithium ore",
+      "target": "Lithium salts",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial acids",
+      "target": "Lithium salts",
+      "kind": "material"
+    },
+    {
+      "source": "Rare-earth ore",
+      "target": "Rare-earth oxides",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial acids",
+      "target": "Rare-earth oxides",
+      "kind": "material"
+    },
+    {
+      "source": "Aluminium",
+      "target": "Aerospace alloys",
+      "kind": "material"
+    },
+    {
+      "source": "Refined nickel",
+      "target": "Aerospace alloys",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Aerospace alloys",
+      "kind": "material"
+    },
+    {
+      "source": "Limestone",
+      "target": "Cement",
+      "kind": "material"
+    },
+    {
+      "source": "Coal",
+      "target": "Cement",
+      "kind": "material"
+    },
+    {
+      "source": "Cement",
+      "target": "Concrete",
+      "kind": "material"
+    },
+    {
+      "source": "Sand",
+      "target": "Concrete",
+      "kind": "material"
+    },
+    {
+      "source": "Stone",
+      "target": "Concrete",
+      "kind": "material"
+    },
+    {
+      "source": "Clay",
+      "target": "Bricks",
+      "kind": "material"
+    },
+    {
+      "source": "Coal",
+      "target": "Bricks",
+      "kind": "material"
+    },
+    {
+      "source": "Silica (quartz)",
+      "target": "Glass",
+      "kind": "material"
+    },
+    {
+      "source": "Sand",
+      "target": "Glass",
+      "kind": "material"
+    },
+    {
+      "source": "Timber logs",
+      "target": "Lumber",
+      "kind": "material"
+    },
+    {
+      "source": "Crude oil",
+      "target": "Petrol",
+      "kind": "material"
+    },
+    {
+      "source": "Crude oil",
+      "target": "Diesel",
+      "kind": "material"
+    },
+    {
+      "source": "Crude oil",
+      "target": "Jet fuel",
+      "kind": "material"
+    },
+    {
+      "source": "Natural gas",
+      "target": "LPG",
+      "kind": "material"
+    },
+    {
+      "source": "Uranium ore",
+      "target": "Nuclear fuel",
+      "kind": "material"
+    },
+    {
+      "source": "Crude oil",
+      "target": "Lubricants",
+      "kind": "material"
+    },
+    {
+      "source": "Natural gas",
+      "target": "Fertiliser",
+      "kind": "material"
+    },
+    {
+      "source": "Phosphate rock",
+      "target": "Fertiliser",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial chemicals",
+      "target": "Industrial acids",
+      "kind": "material"
+    },
+    {
+      "source": "Crude oil",
+      "target": "Industrial chemicals",
+      "kind": "material"
+    },
+    {
+      "source": "Natural gas",
+      "target": "Industrial chemicals",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial chemicals",
+      "target": "Plastics",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial chemicals",
+      "target": "Mining explosives",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Machine tools",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Machine tools",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Mechanical components",
+      "kind": "material"
+    },
+    {
+      "source": "Crude iron",
+      "target": "Mechanical components",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Engines",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Engines",
+      "kind": "material"
+    },
+    {
+      "source": "Aluminium",
+      "target": "Engines",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Transmissions",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Transmissions",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Pumps",
+      "kind": "material"
+    },
+    {
+      "source": "Electric motors",
+      "target": "Pumps",
+      "kind": "material"
+    },
+    {
+      "source": "Refined copper",
+      "target": "Electric motors",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Electric motors",
+      "kind": "material"
+    },
+    {
+      "source": "Rare-earth oxides",
+      "target": "Electric motors",
+      "kind": "support"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Hydraulic systems",
+      "kind": "material"
+    },
+    {
+      "source": "Pumps",
+      "target": "Hydraulic systems",
+      "kind": "material"
+    },
+    {
+      "source": "Electric motors",
+      "target": "Industrial robots",
+      "kind": "material"
+    },
+    {
+      "source": "Sensors",
+      "target": "Industrial robots",
+      "kind": "material"
+    },
+    {
+      "source": "Circuit boards",
+      "target": "Industrial robots",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Industrial robots",
+      "kind": "material"
+    },
+    {
+      "source": "Engines",
+      "target": "Agricultural machinery",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Agricultural machinery",
+      "kind": "material"
+    },
+    {
+      "source": "Hydraulic systems",
+      "target": "Agricultural machinery",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Compressors",
+      "kind": "material"
+    },
+    {
+      "source": "Electric motors",
+      "target": "Compressors",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Industrial spare parts",
+      "kind": "material"
+    },
+    {
+      "source": "Plastics",
+      "target": "Industrial spare parts",
+      "kind": "material"
+    },
+    {
+      "source": "Silica (quartz)",
+      "target": "Silicon wafers",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial chemicals",
+      "target": "Silicon wafers",
+      "kind": "material"
+    },
+    {
+      "source": "Silicon wafers",
+      "target": "Semiconductors",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial chemicals",
+      "target": "Semiconductors",
+      "kind": "material"
+    },
+    {
+      "source": "Refined copper",
+      "target": "Circuit boards",
+      "kind": "material"
+    },
+    {
+      "source": "Semiconductors",
+      "target": "Circuit boards",
+      "kind": "material"
+    },
+    {
+      "source": "Plastics",
+      "target": "Circuit boards",
+      "kind": "material"
+    },
+    {
+      "source": "Lithium salts",
+      "target": "Batteries",
+      "kind": "material"
+    },
+    {
+      "source": "Refined nickel",
+      "target": "Batteries",
+      "kind": "material"
+    },
+    {
+      "source": "Cobalt ore",
+      "target": "Batteries",
+      "kind": "material"
+    },
+    {
+      "source": "Refined copper",
+      "target": "Batteries",
+      "kind": "material"
+    },
+    {
+      "source": "Electronic scrap",
+      "target": "Batteries",
+      "kind": "support"
+    },
+    {
+      "source": "Semiconductors",
+      "target": "Sensors",
+      "kind": "material"
+    },
+    {
+      "source": "Circuit boards",
+      "target": "Sensors",
+      "kind": "material"
+    },
+    {
+      "source": "Circuit boards",
+      "target": "Radio equipment",
+      "kind": "material"
+    },
+    {
+      "source": "Refined copper",
+      "target": "Radio equipment",
+      "kind": "material"
+    },
+    {
+      "source": "Semiconductors",
+      "target": "Computing modules",
+      "kind": "material"
+    },
+    {
+      "source": "Circuit boards",
+      "target": "Computing modules",
+      "kind": "material"
+    },
+    {
+      "source": "Semiconductors",
+      "target": "Power electronics",
+      "kind": "material"
+    },
+    {
+      "source": "Refined copper",
+      "target": "Power electronics",
+      "kind": "material"
+    },
+    {
+      "source": "Circuit boards",
+      "target": "Telecom equipment",
+      "kind": "material"
+    },
+    {
+      "source": "Radio equipment",
+      "target": "Telecom equipment",
+      "kind": "material"
+    },
+    {
+      "source": "Computing modules",
+      "target": "Telecom equipment",
+      "kind": "material"
+    },
+    {
+      "source": "Sensors",
+      "target": "Avionics",
+      "kind": "material"
+    },
+    {
+      "source": "Computing modules",
+      "target": "Avionics",
+      "kind": "material"
+    },
+    {
+      "source": "Radio equipment",
+      "target": "Avionics",
+      "kind": "material"
+    },
+    {
+      "source": "Cotton",
+      "target": "Textiles",
+      "kind": "material"
+    },
+    {
+      "source": "Textiles",
+      "target": "Clothing",
+      "kind": "material"
+    },
+    {
+      "source": "Lumber",
+      "target": "Furniture",
+      "kind": "material"
+    },
+    {
+      "source": "Plastics",
+      "target": "Furniture",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Household appliances",
+      "kind": "material"
+    },
+    {
+      "source": "Electric motors",
+      "target": "Household appliances",
+      "kind": "material"
+    },
+    {
+      "source": "Circuit boards",
+      "target": "Household appliances",
+      "kind": "material"
+    },
+    {
+      "source": "Computing modules",
+      "target": "Computers",
+      "kind": "material"
+    },
+    {
+      "source": "Circuit boards",
+      "target": "Computers",
+      "kind": "material"
+    },
+    {
+      "source": "Plastics",
+      "target": "Computers",
+      "kind": "material"
+    },
+    {
+      "source": "Computing modules",
+      "target": "Smartphones",
+      "kind": "material"
+    },
+    {
+      "source": "Batteries",
+      "target": "Smartphones",
+      "kind": "material"
+    },
+    {
+      "source": "Radio equipment",
+      "target": "Smartphones",
+      "kind": "material"
+    },
+    {
+      "source": "Glass",
+      "target": "Smartphones",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial chemicals",
+      "target": "Pharmaceuticals",
+      "kind": "material"
+    },
+    {
+      "source": "Glass",
+      "target": "Pharmaceuticals",
+      "kind": "material"
+    },
+    {
+      "source": "Plastics",
+      "target": "Medical supplies",
+      "kind": "material"
+    },
+    {
+      "source": "Textiles",
+      "target": "Medical supplies",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial chemicals",
+      "target": "Medical supplies",
+      "kind": "material"
+    },
+    {
+      "source": "Refined copper",
+      "target": "Electrical cables",
+      "kind": "material"
+    },
+    {
+      "source": "Plastics",
+      "target": "Electrical cables",
+      "kind": "material"
+    },
+    {
+      "source": "Refined copper",
+      "target": "Transformers",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Transformers",
+      "kind": "material"
+    },
+    {
+      "source": "Power electronics",
+      "target": "Transformers",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Generators",
+      "kind": "material"
+    },
+    {
+      "source": "Electric motors",
+      "target": "Generators",
+      "kind": "material"
+    },
+    {
+      "source": "Refined copper",
+      "target": "Generators",
+      "kind": "material"
+    },
+    {
+      "source": "Silicon wafers",
+      "target": "Solar panels",
+      "kind": "material"
+    },
+    {
+      "source": "Glass",
+      "target": "Solar panels",
+      "kind": "material"
+    },
+    {
+      "source": "Aluminium",
+      "target": "Solar panels",
+      "kind": "material"
+    },
+    {
+      "source": "Electrical cables",
+      "target": "Solar panels",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Wind turbines",
+      "kind": "material"
+    },
+    {
+      "source": "Electric motors",
+      "target": "Wind turbines",
+      "kind": "material"
+    },
+    {
+      "source": "Power electronics",
+      "target": "Wind turbines",
+      "kind": "material"
+    },
+    {
+      "source": "Rare-earth oxides",
+      "target": "Wind turbines",
+      "kind": "support"
+    },
+    {
+      "source": "Steel",
+      "target": "Railway tracks",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Industrial pipes",
+      "kind": "material"
+    },
+    {
+      "source": "Plastics",
+      "target": "Industrial pipes",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Bicycles",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Bicycles",
+      "kind": "material"
+    },
+    {
+      "source": "Engines",
+      "target": "Cars",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Cars",
+      "kind": "material"
+    },
+    {
+      "source": "Circuit boards",
+      "target": "Cars",
+      "kind": "material"
+    },
+    {
+      "source": "Glass",
+      "target": "Cars",
+      "kind": "material"
+    },
+    {
+      "source": "Batteries",
+      "target": "Cars",
+      "kind": "support"
+    },
+    {
+      "source": "Lubricants",
+      "target": "Cars",
+      "kind": "support"
+    },
+    {
+      "source": "Petrol",
+      "target": "Cars",
+      "kind": "support"
+    },
+    {
+      "source": "Engines",
+      "target": "Buses",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Buses",
+      "kind": "material"
+    },
+    {
+      "source": "Glass",
+      "target": "Buses",
+      "kind": "material"
+    },
+    {
+      "source": "Diesel",
+      "target": "Buses",
+      "kind": "support"
+    },
+    {
+      "source": "Lubricants",
+      "target": "Buses",
+      "kind": "support"
+    },
+    {
+      "source": "Engines",
+      "target": "Freight trucks",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Freight trucks",
+      "kind": "material"
+    },
+    {
+      "source": "Transmissions",
+      "target": "Freight trucks",
+      "kind": "material"
+    },
+    {
+      "source": "Diesel",
+      "target": "Freight trucks",
+      "kind": "support"
+    },
+    {
+      "source": "Lubricants",
+      "target": "Freight trucks",
+      "kind": "support"
+    },
+    {
+      "source": "Engines",
+      "target": "Locomotives",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Locomotives",
+      "kind": "material"
+    },
+    {
+      "source": "Power electronics",
+      "target": "Locomotives",
+      "kind": "material"
+    },
+    {
+      "source": "Diesel",
+      "target": "Locomotives",
+      "kind": "support"
+    },
+    {
+      "source": "Industrial spare parts",
+      "target": "Locomotives",
+      "kind": "support"
+    },
+    {
+      "source": "Steel",
+      "target": "Freight wagons",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Freight wagons",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Cargo ships",
+      "kind": "material"
+    },
+    {
+      "source": "Engines",
+      "target": "Cargo ships",
+      "kind": "material"
+    },
+    {
+      "source": "Electrical cables",
+      "target": "Cargo ships",
+      "kind": "material"
+    },
+    {
+      "source": "Diesel",
+      "target": "Cargo ships",
+      "kind": "support"
+    },
+    {
+      "source": "Industrial spare parts",
+      "target": "Cargo ships",
+      "kind": "support"
+    },
+    {
+      "source": "Aerospace alloys",
+      "target": "Cargo aircraft",
+      "kind": "material"
+    },
+    {
+      "source": "Jet engines",
+      "target": "Cargo aircraft",
+      "kind": "material"
+    },
+    {
+      "source": "Avionics",
+      "target": "Cargo aircraft",
+      "kind": "material"
+    },
+    {
+      "source": "Jet fuel",
+      "target": "Cargo aircraft",
+      "kind": "support"
+    },
+    {
+      "source": "Industrial spare parts",
+      "target": "Cargo aircraft",
+      "kind": "support"
+    },
+    {
+      "source": "Steel",
+      "target": "Infantry weapons",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Infantry weapons",
+      "kind": "material"
+    },
+    {
+      "source": "Refined copper",
+      "target": "Ammunition",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Ammunition",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial chemicals",
+      "target": "Ammunition",
+      "kind": "material"
+    },
+    {
+      "source": "Freight trucks",
+      "target": "Military trucks",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Military trucks",
+      "kind": "material"
+    },
+    {
+      "source": "Radio equipment",
+      "target": "Military trucks",
+      "kind": "material"
+    },
+    {
+      "source": "Diesel",
+      "target": "Military trucks",
+      "kind": "support"
+    },
+    {
+      "source": "Ammunition",
+      "target": "Military trucks",
+      "kind": "support"
+    },
+    {
+      "source": "Steel",
+      "target": "Armoured cars",
+      "kind": "material"
+    },
+    {
+      "source": "Engines",
+      "target": "Armoured cars",
+      "kind": "material"
+    },
+    {
+      "source": "Radio equipment",
+      "target": "Armoured cars",
+      "kind": "material"
+    },
+    {
+      "source": "Diesel",
+      "target": "Armoured cars",
+      "kind": "support"
+    },
+    {
+      "source": "Ammunition",
+      "target": "Armoured cars",
+      "kind": "support"
+    },
+    {
+      "source": "Steel",
+      "target": "Artillery",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Artillery",
+      "kind": "material"
+    },
+    {
+      "source": "Ammunition",
+      "target": "Artillery",
+      "kind": "support"
+    },
+    {
+      "source": "Steel",
+      "target": "Tanks",
+      "kind": "material"
+    },
+    {
+      "source": "Engines",
+      "target": "Tanks",
+      "kind": "material"
+    },
+    {
+      "source": "Sensors",
+      "target": "Tanks",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Tanks",
+      "kind": "material"
+    },
+    {
+      "source": "Diesel",
+      "target": "Tanks",
+      "kind": "support"
+    },
+    {
+      "source": "Ammunition",
+      "target": "Tanks",
+      "kind": "support"
+    },
+    {
+      "source": "Industrial spare parts",
+      "target": "Tanks",
+      "kind": "support"
+    },
+    {
+      "source": "Circuit boards",
+      "target": "Military drones",
+      "kind": "material"
+    },
+    {
+      "source": "Sensors",
+      "target": "Military drones",
+      "kind": "material"
+    },
+    {
+      "source": "Batteries",
+      "target": "Military drones",
+      "kind": "material"
+    },
+    {
+      "source": "Electric motors",
+      "target": "Military drones",
+      "kind": "material"
+    },
+    {
+      "source": "Radio equipment",
+      "target": "Military drones",
+      "kind": "material"
+    },
+    {
+      "source": "Batteries",
+      "target": "Military drones",
+      "kind": "support"
+    },
+    {
+      "source": "Industrial spare parts",
+      "target": "Military drones",
+      "kind": "support"
+    },
+    {
+      "source": "Aerospace alloys",
+      "target": "Fighter jets",
+      "kind": "material"
+    },
+    {
+      "source": "Jet engines",
+      "target": "Fighter jets",
+      "kind": "material"
+    },
+    {
+      "source": "Avionics",
+      "target": "Fighter jets",
+      "kind": "material"
+    },
+    {
+      "source": "Sensors",
+      "target": "Fighter jets",
+      "kind": "material"
+    },
+    {
+      "source": "Jet fuel",
+      "target": "Fighter jets",
+      "kind": "support"
+    },
+    {
+      "source": "Ammunition",
+      "target": "Fighter jets",
+      "kind": "support"
+    },
+    {
+      "source": "Industrial spare parts",
+      "target": "Fighter jets",
+      "kind": "support"
+    },
+    {
+      "source": "Railway tracks",
+      "target": "Ferrous scrap",
+      "kind": "material"
+    },
+    {
+      "source": "Freight wagons",
+      "target": "Ferrous scrap",
+      "kind": "material"
+    },
+    {
+      "source": "Tanks",
+      "target": "Ferrous scrap",
+      "kind": "material"
+    },
+    {
+      "source": "Electrical cables",
+      "target": "Non-ferrous scrap",
+      "kind": "material"
+    },
+    {
+      "source": "Aerospace alloys",
+      "target": "Non-ferrous scrap",
+      "kind": "material"
+    },
+    {
+      "source": "Cars",
+      "target": "Non-ferrous scrap",
+      "kind": "material"
+    },
+    {
+      "source": "Circuit boards",
+      "target": "Electronic scrap",
+      "kind": "material"
+    },
+    {
+      "source": "Computers",
+      "target": "Electronic scrap",
+      "kind": "material"
+    },
+    {
+      "source": "Smartphones",
+      "target": "Electronic scrap",
+      "kind": "material"
+    },
+    {
+      "source": "Aerospace alloys",
+      "target": "Jet engines",
+      "kind": "material"
+    },
+    {
+      "source": "Mechanical components",
+      "target": "Jet engines",
+      "kind": "material"
+    },
+    {
+      "source": "Sensors",
+      "target": "Jet engines",
+      "kind": "material"
+    },
+    {
+      "source": "Refined nickel",
+      "target": "Jet engines",
+      "kind": "material"
+    },
+    {
+      "source": "Industrial chemicals",
+      "target": "Missiles",
+      "kind": "material"
+    },
+    {
+      "source": "Avionics",
+      "target": "Missiles",
+      "kind": "material"
+    },
+    {
+      "source": "Aerospace alloys",
+      "target": "Missiles",
+      "kind": "material"
+    },
+    {
+      "source": "Sensors",
+      "target": "Air defence systems",
+      "kind": "material"
+    },
+    {
+      "source": "Telecom equipment",
+      "target": "Air defence systems",
+      "kind": "material"
+    },
+    {
+      "source": "Missiles",
+      "target": "Air defence systems",
+      "kind": "material"
+    },
+    {
+      "source": "Steel",
+      "target": "Air defence systems",
+      "kind": "material"
+    },
+    {
+      "source": "Missiles",
+      "target": "Air defence systems",
+      "kind": "support"
+    },
+    {
+      "source": "Industrial spare parts",
+      "target": "Air defence systems",
+      "kind": "support"
+    }
+  ],
+  "demandDestinations": [
+    "Households",
+    "Army supply",
+    "Construction",
+    "Power & utilities",
+    "Transport networks",
+    "Healthcare",
+    "Factories & mines",
+    "Farms & fisheries",
+    "Communications"
+  ],
+  "note": "Concept recipes and opening prices for design and visualization, not final simulation rules."
+}

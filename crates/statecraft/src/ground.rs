@@ -17,10 +17,40 @@ pub struct Town {
     pub centre: Vec2,
     pub province: ProvinceId,
     pub count: usize,
-    pub population: u32,
-    pub development: u16,
     pub capital: bool,
     pub owner: CountryId,
+    /// Real people represented (residents × people per resident), for building scale.
+    pub people: u64,
+    /// The owner's development tier (0 poorest to 4), from its calibration profile.
+    pub tier: u8,
+    /// One of the dispersed villages that stand for a province's rural settlement.
+    pub village: bool,
+    /// Dry climate: flat-roofed courtyard blocks instead of pitched suburban houses.
+    pub arid: bool,
+    /// Latitude in degrees, for regional roof colours.
+    pub lat: f32,
+}
+/// Lots in a built-up area: grows with the square root of its people, so a megacity
+/// is dense but bounded. 10,000 people make 8 lots, a million 70, ten million 220.
+pub fn lots_for(people: u64) -> usize {
+    ((people as f32 / 1000.).sqrt() * 2.2).clamp(8., 320.) as usize
+}
+/// The nation the player leads, when it starts undeveloped (tier 0): its Ground shows
+/// only a small capital town and villages, with no harbour, rail or bases, so the
+/// player builds the country up from near nothing. People and accounts are unchanged.
+pub fn frontier(w: &statecraft_sim::World, country: CountryId) -> bool {
+    country == w.player()
+        && statecraft_sim::development::profile(&w.countries[country.0 as usize].name)
+            .is_some_and(|p| p.tier() == 0)
+}
+/// Villages a rural settlement is drawn as, and each village's lots.
+pub fn villages_for(people: u64) -> (usize, usize) {
+    let villages = (1 + people / 1_000_000).min(3) as usize;
+    let each = people / villages as u64;
+    (
+        villages,
+        ((each as f32 / 1000.).sqrt() * 0.8).clamp(5., 14.) as usize,
+    )
 }
 impl Town {
     /// Radius of the built-up area, matching the street layout.
@@ -91,12 +121,15 @@ fn inside_coast_window(p: &statecraft_sim::Province) -> bool {
         .all(|q| (9. ..=10.25).contains(&q.x) && (0.75..=2.25).contains(&q.y))
 }
 impl Land {
+    /// Ground for the led nation. Runtime code always names the viewed country.
+    #[cfg(test)]
     pub fn from_world(w: &World) -> Self {
         Self::from_world_for(w, w.player())
     }
 
-    /// Build ground terrain for a country being inspected, without changing ownership.
-    pub fn from_world_for(w: &World, viewed: CountryId) -> Self {
+    /// Island outlines of the ground region for `viewed` and its projection frame:
+    /// the first, cheap stage of `from_world_for`. Camera framing needs only this.
+    pub fn islands_for(w: &World, viewed: CountryId) -> (Vec<Island>, (Vec2, f32), BTreeSet<u16>) {
         // Region: the player's country plus neighbouring land, so the ground has no cut-out edge.
         let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
         for p in w.provinces.iter().filter(|p| p.owner == viewed) {
@@ -164,6 +197,11 @@ impl Land {
                 }
             }
         }
+        (islands, frame, in_region)
+    }
+    /// Build ground terrain for a country being inspected, without changing ownership.
+    pub fn from_world_for(w: &World, viewed: CountryId) -> Self {
+        let (islands, frame, in_region) = Self::islands_for(w, viewed);
         let ids = Lattice::build(&islands);
         let reach = (ids.step * 1.2).max(0.03);
         let mut coast = Vec::new();
@@ -267,35 +305,125 @@ impl Land {
                 land.source_height(p)
             })
             .collect();
-        let towns: Vec<Town> = w
+        // The capital is each nation's largest built-up settlement, never its countryside.
+        let mut capitals = BTreeMap::new();
+        for s in w.settlements.iter().filter(|s| !s.rural) {
+            let owner = w.provinces[s.province.0 as usize].owner;
+            let best = capitals.entry(owner.0).or_insert(s);
+            if (s.population, std::cmp::Reverse(s.id.0))
+                > (best.population, std::cmp::Reverse(best.id.0))
+            {
+                *best = s;
+            }
+        }
+        let tier = |owner: CountryId| {
+            statecraft_sim::development::profile(&w.countries[owner.0 as usize].name)
+                .map_or(2, |p| p.tier())
+        };
+        let mut towns: Vec<Town> = Vec::new();
+        let mut rural = Vec::new();
+        for s in w
             .settlements
             .iter()
             .filter(|s| in_region.contains(&s.province.0))
-            .map(|s| {
-                let at = camera::ground_projection_for(
-                    w,
-                    viewed,
-                    Vec2::from_array(s.position.map(|v| v as f32 / 100.)),
-                );
-                Town {
-                    centre: land.nearest(Vec2::new(at.x, at.z), s.province, 0.3),
-                    province: s.province,
-                    owner: w.provinces[s.province.0 as usize].owner,
-                    capital: w
-                        .settlements
-                        .iter()
-                        .filter(|other| {
-                            w.provinces[other.province.0 as usize].owner
-                                == w.provinces[s.province.0 as usize].owner
-                        })
-                        .max_by_key(|other| (other.population, std::cmp::Reverse(other.id.0)))
-                        .is_some_and(|other| other.id == s.id),
-                    count: (s.population / 14).clamp(12, 256) as usize,
-                    population: s.population,
-                    development: w.provinces[s.province.0 as usize].industries.iter().sum(),
+        {
+            let at = camera::ground_projection_for(
+                w,
+                viewed,
+                Vec2::from_array(s.position.map(|v| v as f32 / 100.)),
+            );
+            let owner = w.provinces[s.province.0 as usize].owner;
+            let people = u64::from(s.population) * u64::from(w.people_per_resident.max(1));
+            let base = Town {
+                centre: land.nearest(Vec2::new(at.x, at.z), s.province, 0.3),
+                province: s.province,
+                owner,
+                capital: capitals.get(&owner.0).is_some_and(|c| c.id == s.id),
+                count: if w.people_per_resident > 1 {
+                    lots_for(people)
+                } else {
+                    (s.population / 14).clamp(12, 256) as usize
+                },
+                people,
+                tier: tier(owner),
+                village: false,
+                arid: crate::towns::arid(s.position[0] as f32 / 25., -(s.position[1] as f32) / 25.),
+                lat: -(s.position[1] as f32) / 25.,
+            };
+            if frontier(w, owner) && base.capital {
+                // An undeveloped player nation's capital is a small market town.
+                towns.push(Town { count: 12, ..base });
+            } else if !s.rural && !frontier(w, owner) {
+                towns.push(base);
+            } else if s.population > 0 {
+                rural.push((s, base));
+            }
+        }
+        // Neighbouring places whose built-up areas would overlap are one metropolitan
+        // area with one street plan, not tangled grids at different angles.
+        towns.sort_by(|a, b| {
+            b.people
+                .cmp(&a.people)
+                .then(a.province.0.cmp(&b.province.0))
+        });
+        let mut metros: Vec<Town> = Vec::new();
+        for t in towns {
+            if let Some(m) = metros.iter_mut().find(|m| {
+                m.owner == t.owner && m.centre.distance(t.centre) < (m.reach() + t.reach()) * 0.8
+            }) {
+                m.people += t.people;
+                m.capital |= t.capital;
+                if w.people_per_resident > 1 {
+                    m.count = lots_for(m.people);
                 }
-            })
-            .collect();
+            } else {
+                metros.push(t);
+            }
+        }
+        let mut towns = metros;
+        for (s, base) in rural {
+            let people = base.people;
+            // Rural people live in villages scattered over the province's own land.
+            let (villages, lots) = villages_for(people);
+            let rings: Vec<&Island> = land
+                .islands
+                .iter()
+                .filter(|i| i.province == s.province)
+                .collect();
+            let mut placed = 0;
+            for attempt in 0..villages * 12 {
+                if placed == villages {
+                    break;
+                }
+                let Some(island) = rings.get(attempt % rings.len().max(1)) else {
+                    break;
+                };
+                let (lo, hi) = island.bounds();
+                let salt = u32::from(s.id.0) * 31 + attempt as u32;
+                let p = lo
+                    + (hi - lo)
+                        * Vec2::new(
+                            crate::scatter::hash(salt as i32, 7, 11),
+                            crate::scatter::hash(salt as i32, 13, 17),
+                        );
+                let clear = land.land_at(p) == Some(s.province)
+                    && !land.wet(p)
+                    && towns
+                        .iter()
+                        .all(|t| t.centre.distance(p) > t.reach() + 0.35);
+                if clear {
+                    towns.push(Town {
+                        centre: p,
+                        count: lots,
+                        village: true,
+                        capital: false,
+                        people: people / villages as u64,
+                        ..base
+                    });
+                    placed += 1;
+                }
+            }
+        }
         land.towns = towns;
         if let Some(shore) = &land.shore {
             let (lo, extent) = (shore.low(), shore.extent());
@@ -409,12 +537,23 @@ impl Land {
                 .and_then(|id| self.owners.get(&id.0))
                 .is_some_and(|id| *id == owner)
     }
+    /// True over real open water: no land drawn here and the elevation model is at or
+    /// below sea level. The region's cut edge is "coast" to the lattice, not to this.
+    pub fn open_sea(&self, p: Vec2) -> bool {
+        let g = self.geo(p);
+        self.land_at(p).is_none()
+            && statecraft_sim::terrain::metres(f64::from(g.x) * 4., -f64::from(g.y) * 4.) <= 0.
+    }
     /// Map-space (longitude/4, -latitude/4) position of a ground point.
     pub fn geo(&self, ground: Vec2) -> Vec2 {
         (ground - Vec2::splat(100.)) / 18. * self.frame.1 + self.frame.0
     }
     pub fn anchor(&self, id: ProvinceId) -> Vec2 {
-        *self.anchors.get(&id.0).unwrap_or(&Vec2::splat(100.))
+        self.try_anchor(id).unwrap_or(Vec2::splat(100.))
+    }
+    /// Ground position of a province, or `None` when it is outside this ground frame.
+    pub fn try_anchor(&self, id: ProvinceId) -> Option<Vec2> {
+        self.anchors.get(&id.0).copied()
     }
     pub fn province(&self, p: Vec2) -> Option<ProvinceId> {
         self.islands
@@ -465,7 +604,41 @@ impl Land {
     /// Nearest dry point of `province` with at least `margin` of shore clearance. Small
     /// islands relax the margin step by step, so the result is always on land when the
     /// province has any (never the unadjusted target out at sea).
+    /// Nearest open-water shore edge within `within` of `p`: its midpoint and its
+    /// direction along the coast. Presentation helper for ports and naval yards.
+    /// Coast segments within `within` of `p`, nearest first, as (midpoint, direction).
+    pub fn shores_near(&self, p: Vec2, within: f32) -> Vec<(Vec2, Vec2)> {
+        let mut all: Vec<_> = self
+            .coast
+            .iter()
+            .map(|(a, b)| ((*a + *b) * 0.5, (*b - *a).normalize_or_zero()))
+            .filter(|(c, _)| c.distance(p) < within)
+            .collect();
+        all.sort_by(|(a, _), (b, _)| a.distance_squared(p).total_cmp(&b.distance_squared(p)));
+        all
+    }
+    pub fn shore_near(&self, p: Vec2, within: f32) -> Option<(Vec2, Vec2)> {
+        self.coast
+            .iter()
+            .map(|(a, b)| ((*a + *b) * 0.5, (*b - *a).normalize_or_zero()))
+            .filter(|(c, _)| c.distance(p) < within)
+            .min_by(|(a, _), (b, _)| a.distance_squared(p).total_cmp(&b.distance_squared(p)))
+    }
     pub fn nearest(&self, desired: Vec2, province: ProvinceId, margin: f32) -> Vec2 {
+        self.nearest_where(desired, province, margin, |_| true)
+    }
+    /// Nearest open site: never on a town's blocks or streets, unless the province has
+    /// no such ground left (then the plain nearest point, so a site always exists).
+    pub fn nearest_open(&self, desired: Vec2, province: ProvinceId, margin: f32) -> Vec2 {
+        self.nearest_where(desired, province, margin, |p| !crate::towns::built(self, p))
+    }
+    fn nearest_where(
+        &self,
+        desired: Vec2,
+        province: ProvinceId,
+        margin: f32,
+        open: impl Fn(Vec2) -> bool,
+    ) -> Vec2 {
         for m in [margin, margin * 0.5, margin * 0.2, 0.0] {
             let mut best: Option<(f32, Vec2)> = None;
             for island in self.islands.iter().filter(|i| i.province == province) {
@@ -480,6 +653,7 @@ impl Land {
                             && self.land_at(p) == Some(province)
                             && !self.wet(p)
                             && self.clearance(p) >= m
+                            && open(p)
                         {
                             best = Some((d, p));
                         }
@@ -489,6 +663,9 @@ impl Land {
             if let Some((_, p)) = best {
                 return p;
             }
+        }
+        if !open(desired) {
+            return self.nearest(desired, province, margin);
         }
         desired
     }
@@ -724,7 +901,7 @@ pub(crate) struct Batch {
     colors: Vec<[f32; 4]>,
 }
 impl Batch {
-    fn triangle(&mut self, t: [Vec3; 3], color: Color) {
+    pub(crate) fn triangle(&mut self, t: [Vec3; 3], color: Color) {
         let normal = (t[1] - t[0])
             .cross(t[2] - t[0])
             .normalize_or_zero()
@@ -1003,12 +1180,37 @@ pub fn selection_glow(
 pub struct Cloud {
     home: Vec2,
 }
-/// Slow, bounded drift so clouds never leave the region or need a wrap seam.
-pub fn drift_clouds(time: Res<Time<Real>>, mut clouds: Query<(&Cloud, &mut Transform)>) {
+/// Slow, bounded drift so clouds never leave the region or need a wrap seam. The sheet
+/// sits between the camera and the land, so it fades out as the player zooms in: it is
+/// gone at distance 10 and fully back at 20, where it reads as weather, not fog.
+pub fn drift_clouds(
+    time: Res<Time<Real>>,
+    rig: Res<camera::Rig>,
+    mut clouds: Query<(
+        &Cloud,
+        &mut Transform,
+        &mut Visibility,
+        &MeshMaterial3d<StandardMaterial>,
+    )>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
     let t = time.elapsed_secs() * 0.03;
-    for (cloud, mut transform) in &mut clouds {
+    let alpha = smooth_step(18., 32., rig.shown);
+    for (cloud, mut transform, mut visibility, handle) in &mut clouds {
         transform.translation.x = cloud.home.x + t.sin() * 3.0;
         transform.translation.z = cloud.home.y + (t * 0.7).cos() * 1.6;
+        visibility.set_if_neq(if alpha > 0.01 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if materials
+            .get(&handle.0)
+            .is_some_and(|m| (m.base_color.alpha() - alpha).abs() > 0.01)
+            && let Some(mut material) = materials.get_mut(&handle.0)
+        {
+            material.base_color = Color::WHITE.with_alpha(alpha);
+        }
     }
 }
 #[derive(Component)]
@@ -1465,6 +1667,7 @@ pub fn stream_towns(
     rig: Res<camera::Rig>,
     land: Res<Land>,
     models: Res<Models>,
+    kit: Res<crate::kit::Kit>,
     detailed: Query<(Entity, &DetailedDistrict)>,
     mut coarse: Query<(&CoarseDistrict, &mut Visibility), Without<DetailedDistrict>>,
     mut cache: Local<TownStream>,
@@ -1494,17 +1697,51 @@ pub fn stream_towns(
             commands.entity(entity).despawn();
         }
     }
-    for &index in wanted.difference(&cache.live) {
+    // At most two new districts per frame, nearest first, so entering Ground or
+    // panning into a city spreads its model spawning instead of one long frame.
+    let mut fresh: Vec<_> = wanted.difference(&cache.live).copied().collect();
+    fresh.sort_by(|a, b| {
+        let d = |i: usize| {
+            land.districts[i]
+                .centre
+                .distance(Vec2::new(rig.target.x, rig.target.z))
+        };
+        d(*a).total_cmp(&d(*b)).then(a.cmp(b))
+    });
+    let deferred: BTreeSet<usize> = fresh.iter().skip(2).copied().collect();
+    for &index in fresh.iter().take(2) {
         commands
             .spawn((
                 Transform::default(),
                 Visibility::default(),
                 DetailedDistrict(index),
             ))
-            .with_children(|root| district_scenery(root, &land, &land.districts[index], &models));
+            .with_children(|root| {
+                district_scenery(
+                    root,
+                    &land,
+                    &land.districts[index],
+                    land.towns.get(index),
+                    &models,
+                    &kit,
+                )
+            });
     }
+    let wanted: BTreeSet<usize> = wanted.difference(&deferred).copied().collect();
     for (district, mut visibility) in &mut coarse {
-        visibility.set_if_neq(if wanted.contains(&district.0) {
+        // Beyond close range only capitals keep their blocks: hundreds of small
+        // towns' boxes otherwise read as a pale speckle across the whole country.
+        let capital = land.towns.get(district.0).is_some_and(|t| t.capital);
+        let blocks = land.districts.get(district.0).map_or(0, |d| d.blocks.len());
+        let far = rig.shown
+            > if capital {
+                30.
+            } else if blocks >= 6 {
+                20.
+            } else {
+                10.
+            };
+        visibility.set_if_neq(if far || wanted.contains(&district.0) {
             Visibility::Hidden
         } else {
             Visibility::Inherited
@@ -1517,8 +1754,22 @@ fn district_scenery(
     parent: &mut ChildSpawnerCommands,
     land: &Land,
     district: &crate::towns::District,
+    town: Option<&Town>,
     models: &Models,
+    kit: &crate::kit::Kit,
 ) {
+    let (people, tier) = town.map_or((0, 0), |t| (t.people, t.tier));
+    let put =
+        |parent: &mut ChildSpawnerCommands, key: &str, at: Vec2, y: f32, yaw: f32, scale: f32| {
+            kit.get(key).spawn(
+                parent,
+                Transform::from_xyz(at.x, y, at.y)
+                    .with_scale(Vec3::splat(scale))
+                    .with_rotation(Quat::from_rotation_y(yaw)),
+            );
+        };
+    let hash =
+        |p: Vec2, salt: u32| crate::scatter::hash((p.x * 613.) as i32, (p.y * 619.) as i32, salt);
     for lot in &district.lots {
         if lot.park {
             models.get("oak").spawn(
@@ -1526,14 +1777,196 @@ fn district_scenery(
                 Transform::from_xyz(lot.at.x, land.height(lot.at) + 0.004, lot.at.y)
                     .with_scale(Vec3::splat(0.027)),
             );
+            // A low fence round the park and a ring of street trees round its oak.
+            let ground = land.height(lot.at) + 0.004;
+            for k in 0..4 {
+                let edge = Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_2);
+                put(
+                    parent,
+                    "suburban/fence-low",
+                    lot.at + edge * 0.03,
+                    ground,
+                    edge.x.atan2(edge.y) + std::f32::consts::FRAC_PI_2,
+                    0.045,
+                );
+            }
+            for k in 0..4 {
+                let at = lot.at + Vec2::from_angle(k as f32 * 1.571 + 0.4) * 0.024;
+                let key = ["suburban/tree-large", "suburban/tree-small"][k % 2];
+                kit.get(key).spawn(
+                    parent,
+                    Transform::from_xyz(at.x, land.height(at) + 0.004, at.y)
+                        .with_scale(Vec3::splat(0.05)),
+                );
+            }
         } else {
-            models.get(lot.model).spawn(
-                parent,
-                Transform::from_xyz(lot.at.x, lot.base + 0.002, lot.at.y)
-                    .with_scale(Vec3::splat(lot.scale))
-                    .with_rotation(Quat::from_rotation_y(lot.yaw)),
-            );
+            let transform = Transform::from_xyz(lot.at.x, lot.base + 0.002, lot.at.y)
+                .with_scale(Vec3::splat(lot.scale))
+                .with_rotation(Quat::from_rotation_y(lot.yaw));
+            match lot.model.strip_prefix("kit:") {
+                Some(key) => {
+                    let roofed = lot
+                        .roof
+                        .checked_sub(1)
+                        .and_then(|r| crate::kit::ROOFS.get(usize::from(r)))
+                        .zip(key.strip_prefix("suburban/"))
+                        .and_then(|(name, f)| {
+                            kit.models.get(format!("suburban-{name}/{f}").as_str())
+                        });
+                    roofed
+                        .unwrap_or_else(|| kit.get(key))
+                        .spawn(parent, transform);
+                }
+                None => models.get(lot.model).spawn(parent, transform),
+            }
+            // Most suburban gardens have a Kenney garden tree behind the house and a
+            // driveway out front.
+            let house = lot.model.starts_with("kit:suburban/");
+            let roll = hash(lot.at, 23);
+            if house && roll < 0.7 {
+                let at = lot.at - lot.front * 0.042 + lot.front.perp() * (roll - 0.35) * 0.06;
+                let key = if roll < 0.35 {
+                    "suburban/tree-large"
+                } else {
+                    "suburban/tree-small"
+                };
+                kit.get(key).spawn(
+                    parent,
+                    Transform::from_xyz(at.x, lot.base + 0.002, at.y)
+                        .with_scale(Vec3::splat(lot.scale)),
+                );
+            }
+            if house {
+                // Driveway to one side, a stepping-stone path, a side fence, a planter.
+                let side = lot.front.perp();
+                let drive = if roll < 0.5 {
+                    "suburban/driveway-long"
+                } else {
+                    "suburban/driveway-short"
+                };
+                let y = lot.base + 0.0035;
+                put(
+                    parent,
+                    drive,
+                    lot.at + lot.front * 0.032 + side * 0.014,
+                    y,
+                    lot.yaw,
+                    lot.scale,
+                );
+                put(
+                    parent,
+                    "suburban/path-stones-short",
+                    lot.at + lot.front * 0.034 - side * 0.006,
+                    y,
+                    lot.yaw,
+                    lot.scale,
+                );
+                // A fence along one side lot line, clear of the house walls.
+                if roll < 0.6 {
+                    put(
+                        parent,
+                        "suburban/fence-1x3",
+                        lot.at + side * 0.031,
+                        lot.base + 0.002,
+                        // The fence's long X axis already runs front to back at `yaw`.
+                        lot.yaw,
+                        0.047,
+                    );
+                }
+                if roll > 0.6 {
+                    put(
+                        parent,
+                        "suburban/planter",
+                        lot.at + lot.front * 0.03 - side * 0.02,
+                        y,
+                        lot.yaw,
+                        lot.scale,
+                    );
+                }
+            }
+            // Shopfronts: awnings over the pavement, café parasols in front.
+            let shop =
+                lot.model.starts_with("kit:commercial/building-") || lot.model.starts_with("shop-");
+            if shop {
+                let front = lot.at + lot.front * 0.028;
+                let awning = [
+                    "commercial/detail-awning-wide",
+                    "commercial/detail-awning",
+                    "commercial/detail-overhang",
+                ][(roll * 30.) as usize % 3];
+                put(parent, awning, lot.at, lot.base + 0.002, lot.yaw, lot.scale);
+                if roll < 0.5 {
+                    let parasol = if roll < 0.25 {
+                        "commercial/detail-parasol-a"
+                    } else {
+                        "commercial/detail-parasol-b"
+                    };
+                    for k in [-1., 1.] {
+                        put(
+                            parent,
+                            parasol,
+                            front + lot.front.perp() * 0.012 * k,
+                            lot.base + 0.0035,
+                            lot.yaw,
+                            lot.scale * 0.8,
+                        );
+                    }
+                }
+            }
         }
+    }
+    // Parked cars along the kerbs: sedans, vans and the odd bin lorry.
+    for tile in &district.roads {
+        let Some(next) = [IVec2::X, IVec2::Y]
+            .into_iter()
+            .find_map(|step| district.roads.iter().find(|r| r.cell == tile.cell + step))
+        else {
+            continue;
+        };
+        let roll = hash(tile.at, 31);
+        if roll > 0.45 {
+            continue;
+        }
+        let dir = (next.at - tile.at).normalize_or_zero();
+        let side = if roll < 0.22 { 1. } else { -1. };
+        let at = tile.at.lerp(next.at, 0.3 + roll) + dir.perp() * side * 0.008;
+        let yaw = dir.x.atan2(dir.y);
+        let street = land.height(at) + 0.014;
+        // Big cities run trams down the middle of some streets, on embedded rails.
+        if people >= 1_000_000 && tier >= 2 && roll < 0.06 {
+            let mid = tile.at.lerp(next.at, 0.5);
+            let tram = [
+                "train/train-tram-modern",
+                "train/train-tram-classic",
+                "train/train-tram-round",
+            ][(tile.cell.x.unsigned_abs() + tile.cell.y.unsigned_abs()) as usize % 3];
+            put(
+                parent,
+                "train/railroad-rail-straight",
+                tile.at,
+                street,
+                yaw,
+                tile.at.distance(next.at) / 4.,
+            );
+            put(parent, tram, mid, street + 0.359 * 0.008, yaw, 0.008);
+            continue;
+        }
+        let rich = tier >= 3;
+        let key = match (roll * 1000.) as u32 % 20 {
+            0 => "car/garbage-truck",
+            1 => "car/ambulance",
+            2 => "car/police",
+            3 if people >= 500_000 => "car/firetruck",
+            4..=6 if people >= 300_000 => "car/taxi",
+            7 | 8 => "car/van",
+            9 => "car/delivery-flat",
+            10 | 11 if rich => "car/suv-luxury",
+            12 if rich => "car/sedan-sports",
+            13 | 14 => "car/hatchback-sports",
+            _ => "car/sedan",
+        };
+        // Car origins sit 0.3 above the wheels' lowest point.
+        put(parent, key, at, street + 0.3 * 0.0055, yaw, 0.0055);
     }
 }
 
@@ -1560,38 +1993,50 @@ fn scenery(
                 .all(|p| land.land_at(*p).is_some())
                 && !land.wet((pair[0] + pair[1]) * 0.5)
             {
+                // Highways: kerbed asphalt with a pale centre line.
                 streets.line_on(
                     land,
                     pair[0],
                     pair[1],
-                    0.042,
+                    0.048,
                     0.012,
-                    Color::srgb_u8(115, 101, 78),
+                    Color::srgb_u8(150, 148, 140),
                 );
                 streets.line_on(
                     land,
                     pair[0],
                     pair[1],
-                    0.031,
+                    0.038,
                     0.014,
-                    Color::srgb_u8(177, 157, 119),
+                    Color::srgb_u8(74, 77, 82),
+                );
+                streets.line_on(
+                    land,
+                    pair[0],
+                    pair[1],
+                    0.003,
+                    0.0152,
+                    Color::srgb_u8(214, 206, 170),
                 );
             }
         }
     }
     for (index, district) in land.districts.iter().enumerate() {
+        // Villages appear only up close: at national scale they read as speckle.
+        let village = land.towns.get(index).is_some_and(|t| t.village);
         let mut coarse = Batch::default();
         let mut local_roads = Batch::default();
         for tile in &district.roads {
             for step in [IVec2::X, IVec2::Y] {
                 if let Some(next) = district.roads.iter().find(|r| r.cell == tile.cell + step) {
+                    // Pavement either side of a grey asphalt street.
                     local_roads.line_on(
                         land,
                         tile.at,
                         next.at,
-                        0.034,
+                        0.036,
                         0.013,
-                        Color::srgb_u8(113, 105, 87),
+                        Color::srgb_u8(182, 180, 172),
                     );
                     local_roads.line_on(
                         land,
@@ -1599,12 +2044,12 @@ fn scenery(
                         next.at,
                         0.025,
                         0.014,
-                        Color::srgb_u8(168, 153, 124),
+                        Color::srgb_u8(92, 95, 100),
                     );
                 }
             }
         }
-        for lot in &district.lots {
+        for lot in district.lots.iter().filter(|_| !village) {
             if !lot.park {
                 local_roads.line_on(
                     land,
@@ -1612,17 +2057,27 @@ fn scenery(
                     lot.entrance,
                     0.009,
                     0.015,
-                    Color::srgb_u8(155, 143, 118),
+                    Color::srgb_u8(170, 167, 158),
                 );
+                // Gardens round houses, paving round urban blocks.
+                let paved = lot.model.starts_with("urban-")
+                    || lot.model.starts_with("kit:commercial/")
+                    || lot.model.starts_with("shop-");
+                let (top, side_color) = if paved {
+                    (Color::srgb_u8(128, 127, 121), Color::srgb_u8(112, 111, 106))
+                } else {
+                    (Color::srgb_u8(84, 116, 60), Color::srgb_u8(74, 102, 54))
+                };
                 let side = lot.front.perp() * 0.033;
-                streets.cuboid(
+                // Pads fade with the minor streets so far zoom shows no paving grid.
+                local_roads.cuboid(
                     lot.at - side,
                     lot.at + side,
                     0.064,
                     lot.bottom - 0.004,
                     lot.base + 0.003,
-                    Color::srgb_u8(133, 123, 103),
-                    Color::srgb_u8(123, 113, 94),
+                    top,
+                    side_color,
                 );
             }
         }
@@ -1632,40 +2087,55 @@ fn scenery(
             MeshMaterial3d(local_material.clone()),
             LocalStreets,
         ));
-        for (n, lot) in district.lots.iter().filter(|lot| !lot.park).enumerate() {
-            let key = (lot.at.x * 997.) as i32;
-            let key2 = (lot.at.y * 991.) as i32;
-            let roll = |salt: u32| crate::scatter::hash(key, key2, salt);
-            let tall = lot.model.starts_with("urban-");
-            let half = if tall { 0.027 } else { 0.016 + 0.008 * roll(3) };
-            let height = if lot.model.contains("skyscraper") {
-                0.18
-            } else if tall {
-                0.08
+        // From afar a town is its street blocks, each one solid built-up slab with the
+        // streets as gaps: a dot per house read as a speckled cloud.
+        let town = land.towns.get(index);
+        let arid = town.is_some_and(|t| t.arid);
+        let tier = town.map_or(0, |t| t.tier);
+        for (n, block) in district.blocks.iter().enumerate().filter(|_| !village) {
+            let roll = crate::scatter::hash(index as i32, n as i32, 61);
+            let corners = [
+                block.a + (block.b - block.a).perp().normalize_or_zero() * block.width * 0.5,
+                block.a - (block.b - block.a).perp().normalize_or_zero() * block.width * 0.5,
+                block.b + (block.b - block.a).perp().normalize_or_zero() * block.width * 0.5,
+                block.b - (block.b - block.a).perp().normalize_or_zero() * block.width * 0.5,
+            ];
+            let heights = corners.map(|p| land.height(p));
+            let low = heights.iter().copied().fold(f32::MAX, f32::min);
+            let high = heights.iter().copied().fold(f32::MIN, f32::max);
+            let rise = if block.tall {
+                0.05 + 0.05 * roll
+            } else if block.urban > 0.5 {
+                0.014 + 0.008 * roll
             } else {
-                0.026 + 0.012 * roll(4)
+                0.006 + 0.004 * roll
             };
-            // Small yaw and offset break the lattice.
-            let turn = (roll(5) - 0.5) * 0.5;
-            let dir = Vec2::from_angle(turn).rotate(district.dir);
-            let at = lot.at;
-            let roof = [
-                [176, 98, 72],
-                [158, 84, 62],
-                [196, 150, 96],
-                [132, 120, 108],
-                [92, 112, 138],
-                [210, 190, 160],
-            ][(roll(8) * 6.) as usize % 6];
-            let _ = n;
+            let shade = |c: [u8; 3]| {
+                let k = 0.96 + 0.08 * roll;
+                Color::srgb_u8(
+                    (c[0] as f32 * k).min(255.) as u8,
+                    (c[1] as f32 * k).min(255.) as u8,
+                    (c[2] as f32 * k).min(255.) as u8,
+                )
+            };
+            // Muted, close to the ground's value, so a city reads as one built-up patch.
+            let top = if block.urban > 0.5 {
+                [112, 112, 108]
+            } else if arid {
+                [164, 150, 124]
+            } else if tier <= 1 {
+                [118, 106, 90]
+            } else {
+                [124, 100, 86]
+            };
             coarse.cuboid(
-                at - dir * half,
-                at + dir * half,
-                half * (1.2 + 0.5 * roll(9)),
-                lot.base + 0.002,
-                lot.base + height,
-                Color::srgb_u8(roof[0], roof[1], roof[2]),
-                Color::srgb_u8(214, 206, 188),
+                block.a,
+                block.b,
+                block.width,
+                low - 0.004,
+                high + rise,
+                shade(top),
+                shade([top[0] - 14, top[1] - 14, top[2] - 14]),
             );
         }
         parent.spawn((
@@ -1699,80 +2169,17 @@ fn scenery(
             );
         }
     }
-    // Cosmetic coastal terminals: existing country trade remains authoritative.
-    for town in land.towns.iter().filter(|t| t.capital) {
-        let shore = land
-            .coast
-            .iter()
-            .map(|(a, b)| ((*a + *b) * 0.5, (*b - *a).normalize_or_zero()))
-            .filter(|(c, _)| c.distance(town.centre) < town.reach() * 3.)
-            .min_by(|(a, _), (b, _)| {
-                a.distance_squared(town.centre)
-                    .total_cmp(&b.distance_squared(town.centre))
-            });
-        let Some((c, along)) = shore else {
-            continue;
-        };
-        let normal = along.perp();
-        let inland = if land.land_at(c + normal * 0.04).is_some() {
-            normal
-        } else {
-            -normal
-        };
-        let back = c + inland * 0.09;
-        if land.land_at(back) != Some(town.province) {
-            continue;
-        }
-        let deck = GROUND + 0.015;
-        streets.cuboid(
-            c - along * 0.15,
-            c + along * 0.15,
-            0.065,
-            deck - 0.025,
-            deck,
-            Color::srgb_u8(153, 143, 119),
-            Color::srgb_u8(109, 105, 93),
-        );
-        streets.cuboid(
-            c + inland * 0.025,
-            c - inland * 0.20,
-            0.055,
-            deck - 0.018,
-            deck,
-            Color::srgb_u8(132, 104, 73),
-            Color::srgb_u8(91, 75, 57),
-        );
-        for k in 0..4 {
-            let p = c - inland * (k as f32 * 0.055);
-            streets.cuboid(
-                p - along * 0.028,
-                p - along * 0.020,
-                0.008,
-                -0.13,
-                deck + 0.012,
-                Color::srgb_u8(91, 75, 57),
-                Color::srgb_u8(91, 75, 57),
-            );
-        }
-        models.get("shop-b").spawn(
-            parent,
-            Transform::from_xyz(back.x, land.height(back), back.y).with_scale(Vec3::splat(0.055)),
-        );
-        streets.line_on(
-            land,
-            town.centre,
-            back,
-            0.022,
-            0.014,
-            Color::srgb_u8(159, 143, 116),
-        );
-    }
+    // Harbours are drawn by `props` (quay, ships, cranes, container yard).
     // Timber bridges where a road crosses a river: deck, side rails and posts.
     for bridge in &land.bridges {
         let (a, b) = (
             bridge.at - bridge.dir * bridge.length * 0.5,
             bridge.at + bridge.dir * bridge.length * 0.5,
         );
+        // A river bridge needs a bank at both ends; never a pier out over the sea.
+        if land.land_at(a).is_none() || land.land_at(b).is_none() || land.open_sea(bridge.at) {
+            continue;
+        }
         let (ha, hb) = (land.height(a), land.height(b));
         let deck = (ha + hb) * 0.5 + 0.022;
         let side = bridge.dir.perp();
@@ -1819,7 +2226,19 @@ pub fn facility_sites(w: &World, land: &Land) -> Vec<(ProvinceId, Build, Vec2)> 
     let mut result = Vec::new();
     for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
         let at = camera::ground_position(w, p.id);
-        let center = land.nearest(Vec2::new(at.x, at.z), p.id, 0.3);
+        let mut center = land.nearest(Vec2::new(at.x, at.z), p.id, 0.3);
+        // Works sit beyond the province's largest built-up area, not inside its streets.
+        if let Some(town) = land
+            .towns
+            .iter()
+            .filter(|t| {
+                t.province == p.id && !t.village && t.centre.distance(center) < t.reach() + 0.65
+            })
+            .max_by_key(|t| t.people)
+        {
+            let away = (center - town.centre).normalize_or(Vec2::X);
+            center = land.nearest(town.centre + away * (town.reach() + 0.15), p.id, 0.3);
+        }
         let mut index = 0;
         for industry in Industry::ALL {
             for _ in 0..p.industries[industry.index()].min(12) {
@@ -1828,7 +2247,7 @@ pub fn facility_sites(w: &World, land: &Land) -> Vec<(ProvinceId, Build, Vec2)> 
                         if index % 2 == 0 { 0.65 } else { -0.65 },
                         0.7 + (index / 2) as f32 * 0.6,
                     );
-                let point = land.nearest(desired, p.id, 0.21);
+                let point = land.nearest_open(desired, p.id, 0.21);
                 result.push((p.id, Build::Industry(industry), point));
                 index += 1;
             }
@@ -1837,7 +2256,7 @@ pub fn facility_sites(w: &World, land: &Land) -> Vec<(ProvinceId, Build, Vec2)> 
             result.push((
                 p.id,
                 Build::Grid,
-                land.nearest(center + Vec2::Y * 2.5, p.id, 0.15),
+                land.nearest_open(center + Vec2::Y * 2.5, p.id, 0.15),
             ));
         }
     }
@@ -2077,10 +2496,11 @@ mod tests {
         assert_ne!(congo, led);
         let land = Land::from_world_for(&world, congo);
         assert_eq!(land.viewed, Some(congo));
-        assert!(land
-            .islands
-            .iter()
-            .any(|i| world.provinces[i.province.0 as usize].owner == congo));
+        assert!(
+            land.islands
+                .iter()
+                .any(|i| world.provinces[i.province.0 as usize].owner == congo)
+        );
         assert!(land.towns.iter().any(|town| town.owner == congo));
         assert_eq!(world.player(), led, "inspection must not change government");
     }
@@ -2129,7 +2549,7 @@ pub fn fade_streets(
     query: Query<&MeshMaterial3d<StandardMaterial>, With<LocalStreets>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let alpha = 1. - smooth_step(4., 12., rig.shown) * 0.94;
+    let alpha = 1. - smooth_step(4., 12., rig.shown);
     if let Some(handle) = query.iter().next()
         && let Some(mut material) = materials.get_mut(&handle.0)
     {

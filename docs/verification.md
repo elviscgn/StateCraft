@@ -1,5 +1,116 @@
 # Verification record
 
+## Eight minerals added — 5 November 2026
+
+- New resource types, appended to the enum so saved names are unchanged: Platinum,
+  Chromium, Tantalum, Tin, Tungsten, Zirconium, Fluorspar and Potash. They are
+  mapped to the six legend families.
+- 32 new hand-checked African sites, for example the Bushveld and the Great Dyke
+  for platinum and chromium, Kivu and Rwanda coltan, Bisie tin, Danakil potash and
+  Vergenoeg fluorspar. The catalogue now has 2,698 sites.
+- Commodities without an MCS world reserve total (silica, tantalum) are sized by
+  output. Without this, tantalum appeared 57% Asian.
+- Continent averages across all 32 resources: Asia 33%, Africa 21%, Oceania 15%,
+  South America 14%, North America 10%, Europe 8%. Excluding fuels: Asia 30%,
+  Africa 22%.
+- fmt, clippy and workspace tests passed. `--earth-smoke` gave `c30502d7fc5688d4`,
+  and `--earth-economy-smoke` gave `0ad3c2cb1e231653` with the Congo corridor intact.
+
+## Reserve-based endowment for all resources — 5 November 2026
+
+- All MCS commodities are now sized by country reserves, or 20 years of output where
+  that is larger or no reserve is published. Silica stays on output because it has
+  no reserve data. Fuels and uranium use authored reserve shares.
+- `assets/world/african-deposits.json` adds 111 hand-checked African mines and districts as
+  locations. The importer asserts each one is inside its Natural Earth country; this
+  caught a wrong-sign longitude for Simandou and three offshore points.
+- Rebuilt catalogue: 2,283 sites.
+- Provinces with at least one site:
+
+  | Nation | Before | After |
+  |---|---|---|
+  | Congo | 10 of 44 | 23 of 44 |
+  | Sahelia | 32 of 138 | 41 of 138 |
+  | Nubia | 7 of 63 | 14 of 63 |
+  | Laurentia | 44 of 48 | 42 of 48 |
+
+- Africa's share now includes phosphate 81%, cobalt 60%, manganese 38% and bauxite
+  27%, but iron only 3% and coal 1%.
+- Tests now check the new leaders (coal: Laurentia; phosphate: Maghreb; bauxite:
+  Sahelia; manganese: Azania), at least 80 hand-checked sites, and at least 20
+  Congo provinces with sites.
+- `cargo fmt --check`, `cargo test --workspace --locked` and `cargo clippy` passed.
+  `--earth-smoke` gave `22b5abced2a19072`, and `--earth-economy-smoke` gave
+  `e4a9ff2c5b53ab03` with the Congo corridor intact. In one combined run the earth
+  smoke printed nothing; a rerun on its own passed.
+- A Resources capture shows most of Congo, East Africa, the Sahel and southern
+  Africa coloured.
+
+## African rare earths by geological resource — 5 November 2026
+
+- `scripts/import-resources.py` rebuilt `resource-sites.json` with 1,978 sites. Rare
+  earths now use MCS reserves, or 20 years of output where no reserve is published,
+  plus 16 named African deposits sized by their published resources. The basis
+  totals 108.8 Mt TREO, of which 18.5 Mt is the named African deposits.
+- The importer asserts each named deposit is inside its stated Natural Earth country
+  and inside a game province. Ampasindava had to move onshore to 48.15 E, 13.90 S.
+- `cargo test --workspace --locked` passed. The new
+  `african_rare_earths_follow_published_geological_resources` test checks all 12
+  requested deposits, ordering and size ratios by contained oxide, the
+  Proven/Surveyed/Reported states, grade and difficulty differences, Africa's share
+  between 12% and 25%, and Eastasia's lead. `cargo clippy` and `cargo fmt --check`
+  were clean.
+- `--earth-smoke` gave checksum `1055cc4583f1426a`. `--earth-economy-smoke` gave
+  `528cb07efb7dae76` with the Congo corridor intact. Both checksums changed because
+  the catalogue changed.
+- A Resources capture shows battery-family provinces in Tanzania, Malawi, Angola and
+  South Africa. Nubia, Congo and the Sahel still look sparse. That is the MRDS
+  location bias in the other commodities, which this change does not address.
+## Map selection and Ground labels — 5 November 2026
+
+- World map clicks pick in two steps: the first click in a country chooses the
+  country (outline and country resource totals); a second click inside it picks the
+  province (white outline, province totals, its deposit markers). Province lists,
+  Tab and Ground clicks pick a province directly.
+- Resources mode no longer draws every deposit marker when zoomed in. Markers are
+  drawn and clickable only for the picked province; the province tint is the overview.
+- Ground province labels follow the country being shown. Before this, viewing a
+  foreign country placed the player's province labels at the frame centre.
+- A selection change rebuilds only the selection outline, not every world border.
+- fmt, strict Clippy and workspace tests passed. Native `--earth-smoke`:
+  `checksum=70942c6ae2aa1688`, the same on the previous commit; the earlier
+  `e4a97…` record below came from an intermediate build. `--earth-economy-smoke`:
+  `checksum=f9e83d7b162903bf Congo=0,1,0,4 Zanzibar_import=1t_Tools`.
+- Inspected still captures: Eastasia Ground, Swahilia Resources (country level).
+  Not inspected: an interactive second click, frame time during selection.
+
+## Admin-1 province borders — 5 November 2026
+
+Replaced the 8-degree grid (609 provinces) with 1,418 Natural Earth admin-1 provinces.
+Also fixed the Resources-map compile error (`earth.rs`, missing `mut`) and an unused
+`Land::from_world` that failed strict Clippy. `cargo fmt --all` reformatted several
+files that were unformatted at the previous HEAD.
+
+- `cargo fmt --all --check`, `cargo test --workspace --locked` (all passed) and
+  strict Clippy: passed.
+- Native `--earth-smoke`: `STATECRAFT_SMOKE_OK day=5 checksum=e4a976724dc79ff0`.
+- Native `--earth-economy-smoke`: `STATECRAFT_EARTH_ECONOMY_OK day=13
+  checksum=2ecc27cc0703d0a3 Congo=0,1,0,4`.
+- The small-fixture `--smoke` was not rerun to completion; its first concurrent run
+  timed out at the focus-sensitive stage 5, as previously recorded.
+- Inspected native still captures: Resources over Congo, Political over Rhenmark.
+- Importer checks: every polygon valid, no border segment shared by three provinces,
+  coast-edge length 4,196° (grid catalogue 4,232°), union of each nation's provinces
+  equal to its source outline within 7e-6 relative area.
+- Rule bounds raised for the larger map: world population 4B (u32 national sums stay
+  exact) and daily market orders 10M t. Developed-Earth peak bids are 1,418,000 t.
+- The Congo test and native smoke now pick a hub-to-spoke link whose spoke already
+  mines iron and makes steel, the precondition the scenario always assumed.
+- `crates/statecraft_sim/tests/earth.rs` takes about 80 s in a debug test build.
+
+Not measured: frame rate or memory with 15× more border vertices, Ground view in
+every nation, label collisions at all zooms, long-session performance.
+
 ## Current checkpoint — 5 November 2026
 
 Latest native visual revision: `8f5c2e0` (ownership and elevation seams), following

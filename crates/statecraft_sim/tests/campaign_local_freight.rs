@@ -126,6 +126,7 @@ fn local_households_need_actual_delivery_and_resume_exactly() {
                 + sim.world.ledger.recipe_inputs[i]
                 + sim.world.ledger.consumed[i]
                 + sim.world.ledger.construction[i]
+                + sim.world.ledger.spoiled[i]
         );
     }
 }
@@ -253,6 +254,7 @@ fn campaign_factory_requires_physical_delivery_and_replays_in_transit() {
                 + sim.world.ledger.recipe_inputs[i]
                 + sim.world.ledger.consumed[i]
                 + sim.world.ledger.construction[i]
+                + sim.world.ledger.spoiled[i]
         );
     }
 }
@@ -368,7 +370,9 @@ fn construction_requires_delivered_local_materials_and_pays_once() {
         let i = g.index();
         assert_eq!(
             goods[i],
-            sim.world.total_goods()[i] + sim.world.ledger.construction[i]
+            sim.world.total_goods()[i]
+                + sim.world.ledger.construction[i]
+                + sim.world.ledger.spoiled[i]
         );
     }
     let before_duplicate = sim.world.clone();

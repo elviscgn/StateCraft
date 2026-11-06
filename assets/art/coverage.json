@@ -1,0 +1,1207 @@
+{
+  "summary": {
+    "generated": 112,
+    "excluded": 5,
+    "held": 2
+  },
+  "items": [
+    {
+      "id": "iron-ore",
+      "name": "Iron ore",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "good/iron-ore",
+      "runtime": "goods/iron-ore-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "copper-ore",
+      "name": "Copper ore",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/copper-ore",
+      "runtime": "goods/copper-ore-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "bauxite",
+      "name": "Bauxite",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/bauxite",
+      "runtime": "goods/bauxite-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "coal",
+      "name": "Coal",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/coal",
+      "runtime": "goods/coal-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "crude-oil",
+      "name": "Crude oil",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/crude-oil",
+      "runtime": "goods/crude-oil-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "natural-gas",
+      "name": "Natural gas",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/natural-gas",
+      "runtime": "goods/natural-gas-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "limestone",
+      "name": "Limestone",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/limestone",
+      "runtime": "goods/limestone-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "sand",
+      "name": "Sand",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/sand",
+      "runtime": "goods/sand-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "stone",
+      "name": "Stone",
+      "sector": "Natural resources",
+      "design_status": "removed",
+      "art_status": "excluded",
+      "asset_id": null,
+      "runtime": null,
+      "dependency_questions": []
+    },
+    {
+      "id": "clay",
+      "name": "Clay",
+      "sector": "Natural resources",
+      "design_status": "removed",
+      "art_status": "excluded",
+      "asset_id": null,
+      "runtime": null,
+      "dependency_questions": []
+    },
+    {
+      "id": "silica-quartz",
+      "name": "Silica (quartz)",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/silica-quartz",
+      "runtime": "goods/silica-quartz-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "timber-logs",
+      "name": "Timber logs",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/timber-logs",
+      "runtime": "goods/timber-logs-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "phosphate-rock",
+      "name": "Phosphate rock",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/phosphate-rock",
+      "runtime": "goods/phosphate-rock-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "lithium-ore",
+      "name": "Lithium ore",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/lithium-ore",
+      "runtime": "goods/lithium-ore-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "nickel-ore",
+      "name": "Nickel ore",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/nickel-ore",
+      "runtime": "goods/nickel-ore-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "cobalt-ore",
+      "name": "Cobalt ore",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/cobalt-ore",
+      "runtime": "goods/cobalt-ore-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "rare-earth-ore",
+      "name": "Rare-earth ore",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/rare-earth-ore",
+      "runtime": "goods/rare-earth-ore-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "uranium-ore",
+      "name": "Uranium ore",
+      "sector": "Natural resources",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/uranium-ore",
+      "runtime": "goods/uranium-ore-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "wheat",
+      "name": "Wheat",
+      "sector": "Agriculture & fishing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "good/grain",
+      "runtime": "goods/grain-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "maize",
+      "name": "Maize",
+      "sector": "Agriculture & fishing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/maize",
+      "runtime": "goods/maize-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "rice",
+      "name": "Rice",
+      "sector": "Agriculture & fishing",
+      "design_status": "removed",
+      "art_status": "excluded",
+      "asset_id": null,
+      "runtime": null,
+      "dependency_questions": []
+    },
+    {
+      "id": "potatoes",
+      "name": "Potatoes",
+      "sector": "Agriculture & fishing",
+      "design_status": "removed",
+      "art_status": "excluded",
+      "asset_id": null,
+      "runtime": null,
+      "dependency_questions": []
+    },
+    {
+      "id": "vegetables",
+      "name": "Vegetables",
+      "sector": "Agriculture & fishing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/vegetables",
+      "runtime": "goods/vegetables-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "fruit",
+      "name": "Fruit",
+      "sector": "Agriculture & fishing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/fruit",
+      "runtime": "goods/fruit-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "soybeans",
+      "name": "Soybeans",
+      "sector": "Agriculture & fishing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/soybeans",
+      "runtime": "goods/soybeans-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "cotton",
+      "name": "Cotton",
+      "sector": "Agriculture & fishing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/cotton",
+      "runtime": "goods/cotton-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "livestock",
+      "name": "Livestock",
+      "sector": "Agriculture & fishing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/livestock",
+      "runtime": "goods/livestock-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "fish",
+      "name": "Fish",
+      "sector": "Agriculture & fishing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/fish",
+      "runtime": "goods/fish-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "milk",
+      "name": "Milk",
+      "sector": "Agriculture & fishing",
+      "design_status": "needs-decision",
+      "art_status": "held",
+      "asset_id": null,
+      "runtime": null,
+      "dependency_questions": []
+    },
+    {
+      "id": "flour",
+      "name": "Flour",
+      "sector": "Processed food",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/flour",
+      "runtime": "goods/flour-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "bread",
+      "name": "Bread",
+      "sector": "Processed food",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/bread",
+      "runtime": "goods/bread-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "cooked-fish",
+      "name": "Cooked fish",
+      "sector": "Processed food",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/cooked-fish",
+      "runtime": "goods/cooked-fish-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "processed-meat",
+      "name": "Processed meat",
+      "sector": "Processed food",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/processed-meat",
+      "runtime": "goods/processed-meat-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "cheese",
+      "name": "Cheese",
+      "sector": "Processed food",
+      "design_status": "needs-decision",
+      "art_status": "held",
+      "asset_id": null,
+      "runtime": null,
+      "dependency_questions": [
+        "Milk"
+      ]
+    },
+    {
+      "id": "cooking-oil",
+      "name": "Cooking oil",
+      "sector": "Processed food",
+      "design_status": "explicitly-retained",
+      "art_status": "generated",
+      "asset_id": "catalogue/cooking-oil",
+      "runtime": "goods/cooking-oil-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "animal-feed",
+      "name": "Animal feed",
+      "sector": "Processed food",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/animal-feed",
+      "runtime": "goods/animal-feed-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "packaged-meals",
+      "name": "Packaged meals",
+      "sector": "Processed food",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/packaged-meals",
+      "runtime": "goods/packaged-meals-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "crude-iron",
+      "name": "Crude iron",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/crude-iron",
+      "runtime": "goods/crude-iron-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "steel",
+      "name": "Steel",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "good/steel",
+      "runtime": "goods/steel-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "refined-copper",
+      "name": "Refined copper",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/refined-copper",
+      "runtime": "goods/refined-copper-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "aluminium",
+      "name": "Aluminium",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/aluminium",
+      "runtime": "goods/aluminium-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "refined-nickel",
+      "name": "Refined nickel",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/refined-nickel",
+      "runtime": "goods/refined-nickel-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "lithium-salts",
+      "name": "Lithium salts",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/lithium-salts",
+      "runtime": "goods/lithium-salts-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "rare-earth-oxides",
+      "name": "Rare-earth oxides",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/rare-earth-oxides",
+      "runtime": "goods/rare-earth-oxides-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "aerospace-alloys",
+      "name": "Aerospace alloys",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/aerospace-alloys",
+      "runtime": "goods/aerospace-alloys-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "cement",
+      "name": "Cement",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/cement",
+      "runtime": "goods/cement-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "concrete",
+      "name": "Concrete",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/concrete",
+      "runtime": "goods/concrete-v1.png",
+      "dependency_questions": [
+        "Stone"
+      ]
+    },
+    {
+      "id": "bricks",
+      "name": "Bricks",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/bricks",
+      "runtime": "goods/bricks-v1.png",
+      "dependency_questions": [
+        "Clay"
+      ]
+    },
+    {
+      "id": "glass",
+      "name": "Glass",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/glass",
+      "runtime": "goods/glass-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "lumber",
+      "name": "Lumber",
+      "sector": "Metals & construction",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/lumber",
+      "runtime": "goods/lumber-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "petrol",
+      "name": "Petrol",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/petrol",
+      "runtime": "goods/petrol-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "diesel",
+      "name": "Diesel",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/diesel",
+      "runtime": "goods/diesel-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "jet-fuel",
+      "name": "Jet fuel",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/jet-fuel",
+      "runtime": "goods/jet-fuel-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "lpg",
+      "name": "LPG",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/lpg",
+      "runtime": "goods/lpg-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "nuclear-fuel",
+      "name": "Nuclear fuel",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/nuclear-fuel",
+      "runtime": "goods/nuclear-fuel-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "lubricants",
+      "name": "Lubricants",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/lubricants",
+      "runtime": "goods/lubricants-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "fertiliser",
+      "name": "Fertiliser",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/fertiliser",
+      "runtime": "goods/fertiliser-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "industrial-acids",
+      "name": "Industrial acids",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/industrial-acids",
+      "runtime": "goods/industrial-acids-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "industrial-chemicals",
+      "name": "Industrial chemicals",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/industrial-chemicals",
+      "runtime": "goods/industrial-chemicals-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "plastics",
+      "name": "Plastics",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/plastics",
+      "runtime": "goods/plastics-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "mining-explosives",
+      "name": "Mining explosives",
+      "sector": "Fuels & chemicals",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/mining-explosives",
+      "runtime": "goods/mining-explosives-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "machine-tools",
+      "name": "Machine tools",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/machine-tools",
+      "runtime": "goods/machine-tools-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "mechanical-components",
+      "name": "Mechanical components",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/mechanical-components",
+      "runtime": "goods/mechanical-components-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "engines",
+      "name": "Engines",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/engines",
+      "runtime": "goods/engines-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "transmissions",
+      "name": "Transmissions",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/transmissions",
+      "runtime": "goods/transmissions-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "pumps",
+      "name": "Pumps",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/pumps",
+      "runtime": "goods/pumps-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "electric-motors",
+      "name": "Electric motors",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/electric-motors",
+      "runtime": "goods/electric-motors-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "hydraulic-systems",
+      "name": "Hydraulic systems",
+      "sector": "Machinery & components",
+      "design_status": "merged",
+      "art_status": "excluded",
+      "asset_id": null,
+      "runtime": null,
+      "dependency_questions": []
+    },
+    {
+      "id": "industrial-robots",
+      "name": "Industrial robots",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/industrial-robots",
+      "runtime": "goods/industrial-robots-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "agricultural-machinery",
+      "name": "Agricultural machinery",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/agricultural-machinery",
+      "runtime": "goods/agricultural-machinery-v1.png",
+      "dependency_questions": [
+        "Hydraulic systems"
+      ]
+    },
+    {
+      "id": "compressors",
+      "name": "Compressors",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/compressors",
+      "runtime": "goods/compressors-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "industrial-spare-parts",
+      "name": "Industrial spare parts",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/industrial-spare-parts",
+      "runtime": "goods/industrial-spare-parts-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "silicon-wafers",
+      "name": "Silicon wafers",
+      "sector": "Electronics & computing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/silicon-wafers",
+      "runtime": "goods/silicon-wafers-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "semiconductors",
+      "name": "Semiconductors",
+      "sector": "Electronics & computing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/semiconductors",
+      "runtime": "goods/semiconductors-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "circuit-boards",
+      "name": "Circuit boards",
+      "sector": "Electronics & computing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/circuit-boards",
+      "runtime": "goods/circuit-boards-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "batteries",
+      "name": "Batteries",
+      "sector": "Electronics & computing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/batteries",
+      "runtime": "goods/batteries-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "sensors",
+      "name": "Sensors",
+      "sector": "Electronics & computing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/sensors",
+      "runtime": "goods/sensors-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "radio-equipment",
+      "name": "Radio equipment",
+      "sector": "Electronics & computing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/radio-equipment",
+      "runtime": "goods/radio-equipment-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "computing-modules",
+      "name": "Computing modules",
+      "sector": "Electronics & computing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/computing-modules",
+      "runtime": "goods/computing-modules-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "power-electronics",
+      "name": "Power electronics",
+      "sector": "Electronics & computing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/power-electronics",
+      "runtime": "goods/power-electronics-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "telecom-equipment",
+      "name": "Telecom equipment",
+      "sector": "Electronics & computing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/telecom-equipment",
+      "runtime": "goods/telecom-equipment-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "avionics",
+      "name": "Avionics",
+      "sector": "Electronics & computing",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/avionics",
+      "runtime": "goods/avionics-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "textiles",
+      "name": "Textiles",
+      "sector": "Consumer & healthcare",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/textiles",
+      "runtime": "goods/textiles-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "clothing",
+      "name": "Clothing",
+      "sector": "Consumer & healthcare",
+      "design_status": "explicitly-retained",
+      "art_status": "generated",
+      "asset_id": "catalogue/clothing",
+      "runtime": "goods/clothing-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "furniture",
+      "name": "Furniture",
+      "sector": "Consumer & healthcare",
+      "design_status": "explicitly-retained",
+      "art_status": "generated",
+      "asset_id": "catalogue/furniture",
+      "runtime": "goods/furniture-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "household-appliances",
+      "name": "Household appliances",
+      "sector": "Consumer & healthcare",
+      "design_status": "explicitly-retained",
+      "art_status": "generated",
+      "asset_id": "catalogue/household-appliances",
+      "runtime": "goods/household-appliances-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "computers",
+      "name": "Computers",
+      "sector": "Consumer & healthcare",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/computers",
+      "runtime": "goods/computers-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "smartphones",
+      "name": "Smartphones",
+      "sector": "Consumer & healthcare",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/smartphones",
+      "runtime": "goods/smartphones-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "pharmaceuticals",
+      "name": "Pharmaceuticals",
+      "sector": "Consumer & healthcare",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/pharmaceuticals",
+      "runtime": "goods/pharmaceuticals-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "medical-supplies",
+      "name": "Medical supplies",
+      "sector": "Consumer & healthcare",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/medical-supplies",
+      "runtime": "goods/medical-supplies-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "electrical-cables",
+      "name": "Electrical cables",
+      "sector": "Energy & infrastructure",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/electrical-cables",
+      "runtime": "goods/electrical-cables-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "transformers",
+      "name": "Transformers",
+      "sector": "Energy & infrastructure",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/transformers",
+      "runtime": "goods/transformers-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "generators",
+      "name": "Generators",
+      "sector": "Energy & infrastructure",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/generators",
+      "runtime": "goods/generators-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "solar-panels",
+      "name": "Solar panels",
+      "sector": "Energy & infrastructure",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/solar-panels",
+      "runtime": "goods/solar-panels-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "wind-turbines",
+      "name": "Wind turbines",
+      "sector": "Energy & infrastructure",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/wind-turbines",
+      "runtime": "goods/wind-turbines-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "railway-tracks",
+      "name": "Railway tracks",
+      "sector": "Energy & infrastructure",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/railway-tracks",
+      "runtime": "goods/railway-tracks-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "industrial-pipes",
+      "name": "Industrial pipes",
+      "sector": "Energy & infrastructure",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/industrial-pipes",
+      "runtime": "goods/industrial-pipes-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "bicycles",
+      "name": "Bicycles",
+      "sector": "Civilian vehicles",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/bicycles",
+      "runtime": "goods/bicycles-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "cars",
+      "name": "Cars",
+      "sector": "Civilian vehicles",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/cars",
+      "runtime": "goods/cars-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "buses",
+      "name": "Buses",
+      "sector": "Civilian vehicles",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/buses",
+      "runtime": "goods/buses-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "freight-trucks",
+      "name": "Freight trucks",
+      "sector": "Civilian vehicles",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/freight-trucks",
+      "runtime": "goods/freight-trucks-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "locomotives",
+      "name": "Locomotives",
+      "sector": "Civilian vehicles",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/locomotives",
+      "runtime": "goods/locomotives-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "freight-wagons",
+      "name": "Freight wagons",
+      "sector": "Civilian vehicles",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/freight-wagons",
+      "runtime": "goods/freight-wagons-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "cargo-ships",
+      "name": "Cargo ships",
+      "sector": "Civilian vehicles",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/cargo-ships",
+      "runtime": "goods/cargo-ships-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "cargo-aircraft",
+      "name": "Cargo aircraft",
+      "sector": "Civilian vehicles",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/cargo-aircraft",
+      "runtime": "goods/cargo-aircraft-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "infantry-weapons",
+      "name": "Infantry weapons",
+      "sector": "Military equipment",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/infantry-weapons",
+      "runtime": "goods/infantry-weapons-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "ammunition",
+      "name": "Ammunition",
+      "sector": "Military equipment",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/ammunition",
+      "runtime": "goods/ammunition-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "military-trucks",
+      "name": "Military trucks",
+      "sector": "Military equipment",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/military-trucks",
+      "runtime": "goods/military-trucks-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "armoured-cars",
+      "name": "Armoured cars",
+      "sector": "Military equipment",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/armoured-cars",
+      "runtime": "goods/armoured-cars-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "artillery",
+      "name": "Artillery",
+      "sector": "Military equipment",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/artillery",
+      "runtime": "goods/artillery-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "tanks",
+      "name": "Tanks",
+      "sector": "Military equipment",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/tanks",
+      "runtime": "goods/tanks-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "military-drones",
+      "name": "Military drones",
+      "sector": "Military equipment",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/military-drones",
+      "runtime": "goods/military-drones-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "fighter-jets",
+      "name": "Fighter jets",
+      "sector": "Military equipment",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/fighter-jets",
+      "runtime": "goods/fighter-jets-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "ferrous-scrap",
+      "name": "Ferrous scrap",
+      "sector": "Recycling & salvage",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/ferrous-scrap",
+      "runtime": "goods/ferrous-scrap-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "non-ferrous-scrap",
+      "name": "Non-ferrous scrap",
+      "sector": "Recycling & salvage",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/non-ferrous-scrap",
+      "runtime": "goods/non-ferrous-scrap-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "electronic-scrap",
+      "name": "Electronic scrap",
+      "sector": "Recycling & salvage",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/electronic-scrap",
+      "runtime": "goods/electronic-scrap-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "jet-engines",
+      "name": "Jet engines",
+      "sector": "Machinery & components",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/jet-engines",
+      "runtime": "goods/jet-engines-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "missiles",
+      "name": "Missiles",
+      "sector": "Military equipment",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/missiles",
+      "runtime": "goods/missiles-v1.png",
+      "dependency_questions": []
+    },
+    {
+      "id": "air-defence-systems",
+      "name": "Air defence systems",
+      "sector": "Military equipment",
+      "design_status": "retained-draft",
+      "art_status": "generated",
+      "asset_id": "catalogue/air-defence-systems",
+      "runtime": "goods/air-defence-systems-v1.png",
+      "dependency_questions": []
+    }
+  ]
+}

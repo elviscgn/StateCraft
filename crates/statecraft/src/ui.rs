@@ -154,7 +154,59 @@ fn icon(
         ))
         .id()
 }
-fn flag(parent: &mut ChildSpawnerCommands, icons: &Icons, key: &str, width: f32) {
+/// Full-colour artwork (goods illustrations, portrait studies): never tinted like the
+/// monochrome icons. A missing binding keeps the box so rows stay aligned.
+pub(crate) fn art(
+    parent: &mut ChildSpawnerCommands,
+    icons: &Icons,
+    key: &str,
+    width: f32,
+    height: f32,
+) {
+    let mut node = parent.spawn(Node {
+        width: px(width),
+        height: px(height),
+        flex_shrink: 0.,
+        ..default()
+    });
+    if let Some(image) = icons.find(key) {
+        node.insert(ImageNode::new(image));
+    }
+}
+/// A ledger row led by a good's illustration; the name stays as the label.
+fn good_ledger(
+    parent: &mut ChildSpawnerCommands,
+    icons: &Icons,
+    good: Good,
+    value: String,
+    color: Color,
+) {
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                min_height: px(34),
+                padding: UiRect::vertical(px(5)),
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                border: UiRect::bottom(px(1)),
+                ..default()
+            },
+            BorderColor::all(LINE),
+        ))
+        .with_children(|p| {
+            art(p, icons, crate::icons::good_art(good), 24., 24.);
+            p.spawn(Node {
+                flex_grow: 1.,
+                ..default()
+            })
+            .with_children(|name| {
+                label(name, good.name(), 13., INK2);
+            });
+            bold(p, value, 14., color);
+        });
+}
+pub(crate) fn flag(parent: &mut ChildSpawnerCommands, icons: &Icons, key: &str, width: f32) {
     flag_for(parent, icons, key, width, u16::MAX);
 }
 pub(crate) fn flag_for(
@@ -192,7 +244,7 @@ fn line(parent: &mut ChildSpawnerCommands) {
         BackgroundColor(LINE),
     ));
 }
-fn section(parent: &mut ChildSpawnerCommands, title: &str, aside: Option<String>) {
+pub(crate) fn section(parent: &mut ChildSpawnerCommands, title: &str, aside: Option<String>) {
     parent
         .spawn(Node {
             width: percent(100),
@@ -672,6 +724,9 @@ pub fn setup(
                 if i == 7 {
                     group(rail, "Progress");
                 }
+                if i == 9 {
+                    group(rail, "World");
+                }
                 let title = match s {
                     Screen::Trade => "Trade",
                     Screen::Companies => "Companies",
@@ -1041,7 +1096,15 @@ pub fn setup(
         ))
         .with_children(|panel| {
             bold(panel, "WORLD RESOURCES", 15., INK);
-            label(panel, "Tint provinces by mapped geology", 12., MUTED);
+            control(
+                panel,
+                "All resources",
+                Action::ResourceFilter(None),
+                percent(100),
+                Style::Ghost,
+                None,
+                None,
+            );
             panel
                 .spawn(Node {
                     width: percent(100),
@@ -1051,56 +1114,24 @@ pub fn setup(
                     ..default()
                 })
                 .with_children(|filters| {
-                    use statecraft_sim::natural::ResourceType as R;
-                    for (title, kind) in [
-                        ("All sites", None),
-                        ("Iron", Some(R::IronOre)),
-                        ("Copper", Some(R::Copper)),
-                        ("Coal", Some(R::Coal)),
-                        ("Oil", Some(R::CrudeOil)),
-                        ("Gas", Some(R::NaturalGas)),
-                        ("Bauxite", Some(R::Bauxite)),
-                        ("Lithium", Some(R::Lithium)),
-                        ("Nickel", Some(R::Nickel)),
-                        ("Cobalt", Some(R::Cobalt)),
-                        ("Rare earths", Some(R::RareEarths)),
-                        ("Uranium", Some(R::Uranium)),
-                        ("Phosphate", Some(R::Phosphate)),
-                        ("Silica", Some(R::Silica)),
-                        ("Graphite", Some(R::Graphite)),
-                        ("Gold", Some(R::Gold)),
-                    ] {
+                    for family in crate::earth::ResourceFamily::ALL {
                         let button = control(
                             filters,
-                            title,
-                            Action::ResourceFilter(kind),
+                            family.name(),
+                            Action::ResourceFilter(Some(family)),
                             px(106),
                             Style::Ghost,
                             None,
                             None,
                         );
-                        if let Some(resource) = kind {
-                            filters.commands().entity(button).with_children(|p| {
-                                dot(p, crate::earth::resource_color(resource));
-                            });
-                        }
+                        filters.commands().entity(button).with_children(|p| {
+                            dot(p, family.color());
+                        });
                     }
                 });
             label(
                 panel,
-                "Click a coloured province for its resources. Zoom in to see individual deposit markers.",
-                12.,
-                INK2,
-            );
-            label(
-                panel,
-                "Stronger colour = more estimated material relative to other provinces with the same resource.",
-                11.,
-                MUTED,
-            );
-            label(
-                panel,
-                "Uncoloured areas have no mapped sites, not necessarily zero minerals. Reserves are gameplay estimates.",
+                "Brighter = richer for that mineral. Click a country, then one of its provinces.",
                 11.,
                 MUTED,
             );
@@ -1233,7 +1264,8 @@ pub fn refresh(
     let w = &game.sim.world;
     let c = &w.countries[w.player().0 as usize];
     let unit = &c.currency;
-    for (mut node, panel, pager, bar, summary, tools, resources, activity, catalogue) in &mut nodes {
+    for (mut node, panel, pager, bar, summary, tools, resources, activity, catalogue) in &mut nodes
+    {
         if panel {
             set_display(&mut node, nav.screen.is_some() && !nav.peek);
             node.width = px(nav.panel_width(options.ui_size(&window)));
@@ -1274,7 +1306,7 @@ pub fn refresh(
             Field::Nation => c.name.clone(),
             Field::Treasury => format!("{} {unit}", number(c.treasury)),
             Field::Net => format!("{:+} {unit}", c.report.tax - c.report.public_transfers),
-            Field::People => number(i64::from(w.population(c.id))),
+            Field::People => people(w.people(c.id)),
             Field::Research | Field::Stability => "—".into(),
             Field::Date => format!("Day {:04}", w.day),
             Field::Clock => {
@@ -1304,6 +1336,25 @@ pub fn refresh(
         if text.0 != value {
             text.0 = value;
         }
+    }
+}
+/// Real people, compact: 2.2M, 1.45B, 9,000.
+pub fn people(n: u64) -> String {
+    let short = |v: f64, unit: &str| {
+        let text = if v >= 100. {
+            format!("{v:.0}")
+        } else if v >= 10. {
+            format!("{v:.1}")
+        } else {
+            format!("{v:.2}")
+        };
+        let text = text.trim_end_matches('0').trim_end_matches('.').to_string();
+        format!("{text}{unit}")
+    };
+    match n {
+        1_000_000_000.. => short(n as f64 / 1e9, "B"),
+        1_000_000.. => short(n as f64 / 1e6, "M"),
+        _ => number(n as i64),
     }
 }
 pub fn number(n: i64) -> String {
@@ -1463,7 +1514,7 @@ pub fn label_buttons(
         }
     }
 }
-fn metric(
+pub(crate) fn metric(
     parent: &mut ChildSpawnerCommands,
     title: &str,
     value: String,
@@ -1496,7 +1547,7 @@ fn metric(
             });
         });
 }
-fn ledger(parent: &mut ChildSpawnerCommands, key: &str, value: String, color: Color) {
+pub(crate) fn ledger(parent: &mut ChildSpawnerCommands, key: &str, value: String, color: Color) {
     parent
         .spawn((
             Node {
@@ -1515,7 +1566,7 @@ fn ledger(parent: &mut ChildSpawnerCommands, key: &str, value: String, color: Co
             bold(p, value, 14., color);
         });
 }
-fn card(
+pub(crate) fn card(
     parent: &mut ChildSpawnerCommands,
     title: &str,
     detail: impl Into<String>,
@@ -1626,8 +1677,11 @@ fn province_rows(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             });
     }
 }
-fn today(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
+fn today(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Game) {
     let c = &w.countries[game.inspected_country().0 as usize];
+    if c.id == w.player() {
+        crate::play::adviser(parent, w, icons);
+    }
     let provinces: Vec<_> = w.provinces.iter().filter(|p| p.owner == c.id).collect();
     let installed: usize = provinces
         .iter()
@@ -1818,9 +1872,10 @@ fn today(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                         None,
                     );
                     for good in Good::ALL {
-                        ledger(
+                        good_ledger(
                             right,
-                            good.name(),
+                            icons,
+                            good,
                             format!("{} t", number(w.country_stock(c.id)[good.index()] as i64)),
                             INK,
                         );
@@ -1892,7 +1947,7 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game:
                         ..default()
                     })
                     .with_children(|p| {
-                        icon(p, icons, "industry", 18., MUTED);
+                        art(p, icons, crate::icons::good_art(recipe.output), 28., 28.);
                         bold(p, format!("{} ×{}", recipe.name, level), 14., INK);
                     });
                     row.spawn(Node {
@@ -1944,6 +1999,18 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
             ..default()
         })
         .with_children(|p| {
+            // The inspected country's portrait study, bound by flag key; inspecting
+            // abroad changes only what is shown, not the nation being led.
+            p.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(3),
+                ..default()
+            })
+            .with_children(|frame| {
+                art(frame, icons, &crate::icons::portrait(&c.flag), 72., 90.);
+                label(frame, "Portrait study", 10., MUTED);
+            });
             flag(p, icons, &c.flag, 64.);
             p.spawn(Node {
                 flex_direction: FlexDirection::Column,
@@ -1957,7 +2024,7 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                     format!(
                         "{} provinces · {} people",
                         w.provinces.iter().filter(|p| p.owner == c.id).count(),
-                        number(i64::from(w.population(c.id)))
+                        people(w.people(c.id))
                     ),
                     13.,
                     MUTED,
@@ -2018,12 +2085,7 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                     INK,
                 );
                 section(left, "People", None);
-                ledger(
-                    left,
-                    "Population",
-                    number(i64::from(w.population(c.id))),
-                    INK,
-                );
+                ledger(left, "Population", people(w.people(c.id)), INK);
                 ledger(
                     left,
                     "Workers used",
@@ -2051,6 +2113,11 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                 ..default()
             })
             .with_children(|right| {
+                if tab == 1 {
+                    public_services(right, w, c);
+                    crate::play::policy(right, w, c);
+                    return;
+                }
                 section(right, "Trade and goods", None);
                 ledger(
                     right,
@@ -2065,9 +2132,10 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                     INK,
                 );
                 for g in Good::ALL {
-                    ledger(
+                    good_ledger(
                         right,
-                        g.name(),
+                        icons,
+                        g,
                         format!("{} t", number(w.country_stock(c.id)[g.index()] as i64)),
                         INK,
                     );
@@ -2092,6 +2160,99 @@ fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons,
                 );
             });
         });
+}
+/// Public services and the productivity they build. The led nation can move each
+/// service's share of the daily disbursement in 5% steps; others are read-only.
+fn public_services(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::Country) {
+    let s = &c.society;
+    let unit = &c.currency;
+    section(
+        parent,
+        "Public services",
+        Some("share of daily disbursement".into()),
+    );
+    if !s.active {
+        label(
+            parent,
+            "Public services are not modelled in this world.",
+            13.,
+            MUTED,
+        );
+        return;
+    }
+    let mine = c.id == w.player();
+    let pct = |ppm: u32| format!("{}%", ppm / 10_000);
+    for (index, (name, share, stock, built)) in [
+        ("Education", s.education, s.skills, "Skills"),
+        ("Healthcare", s.healthcare, s.health, "Health"),
+        ("Governance", s.governance, s.institutions, "Institutions"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        parent
+            .spawn((
+                Node {
+                    width: percent(100),
+                    min_height: px(40),
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    border: UiRect::bottom(px(1)),
+                    ..default()
+                },
+                BorderColor::all(LINE),
+            ))
+            .with_children(|row| {
+                row.spawn(Node {
+                    flex_grow: 1.,
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .with_children(|t| {
+                    label(t, name, 13., INK2);
+                    label(t, format!("{built} {}", pct(stock)), 11., MUTED);
+                });
+                if mine {
+                    button(row, "−", Action::Services(index as u8, -50), px(28), None);
+                }
+                bold(row, format!("{}%", share / 10), 14., INK);
+                if mine {
+                    button(row, "+", Action::Services(index as u8, 50), px(28), None);
+                }
+            });
+    }
+    ledger(
+        parent,
+        "Services paid",
+        format!("{} {unit} / day", number(c.report.public_services)),
+        INK,
+    );
+    ledger(
+        parent,
+        "Diverted by corruption",
+        format!("{} {unit} / day", number(c.report.diverted)),
+        if c.report.diverted > 0 { WARM } else { INK },
+    );
+    section(parent, "Productivity", None);
+    ledger(
+        parent,
+        "Labour productivity",
+        format!("{}%", s.labour_permille() / 10),
+        INK,
+    );
+    ledger(
+        parent,
+        "Plant capacity",
+        format!("{}%", s.capacity_permille() / 10),
+        INK,
+    );
+    ledger(parent, "Corruption", pct(s.corruption_ppm()), INK);
+    label(
+        parent,
+        "Skills and health cut the workers each batch needs; institutions set the batches each level runs. Stocks build over years and decay without funding.",
+        12.,
+        MUTED,
+    );
 }
 fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
     let p = &w.provinces[game.selected.0 as usize];
@@ -2255,7 +2416,13 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             });
         });
 }
-fn markets(parent: &mut ChildSpawnerCommands, w: &World, nav: &Navigation, game: &Game) {
+fn markets(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    nav: &Navigation,
+    icons: &Icons,
+    game: &Game,
+) {
     if w.local_freight.is_some() && !w.provincial_campaign() {
         label(
             parent,
@@ -2297,15 +2464,23 @@ fn markets(parent: &mut ChildSpawnerCommands, w: &World, nav: &Navigation, game:
                             BorderColor::all(LINE),
                         ))
                         .with_children(|row| {
-                            control(
-                                row,
-                                g.name(),
-                                Action::Market(g),
-                                px(124),
-                                Style::Ghost,
-                                None,
-                                None,
-                            );
+                            row.spawn(Node {
+                                align_items: AlignItems::Center,
+                                column_gap: px(8),
+                                ..default()
+                            })
+                            .with_children(|name| {
+                                art(name, icons, crate::icons::good_art(g), 36., 36.);
+                                control(
+                                    name,
+                                    g.name(),
+                                    Action::Market(g),
+                                    px(124),
+                                    Style::Ghost,
+                                    None,
+                                    None,
+                                );
+                            });
                             bold(
                                 row,
                                 format!("{} {}", w.market.prices[g.index()], c.currency),
@@ -2334,8 +2509,24 @@ fn markets(parent: &mut ChildSpawnerCommands, w: &World, nav: &Navigation, game:
                 BorderColor::all(LINE),
             ))
             .with_children(|detail| {
-                bold(detail, good.name(), 24., INK);
-                label(detail, "Current market · per tonne", 13., MUTED);
+                detail
+                    .spawn(Node {
+                        align_items: AlignItems::Center,
+                        column_gap: px(14),
+                        ..default()
+                    })
+                    .with_children(|head| {
+                        art(head, icons, crate::icons::good_art(good), 72., 72.);
+                        head.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(4),
+                            ..default()
+                        })
+                        .with_children(|t| {
+                            bold(t, good.name(), 24., INK);
+                            label(t, "Current market · per tonne", 13., MUTED);
+                        });
+                    });
                 bold(
                     detail,
                     format!("{} {}", w.market.prices[i], c.currency),
@@ -2389,8 +2580,9 @@ fn markets(parent: &mut ChildSpawnerCommands, w: &World, nav: &Navigation, game:
                 );
             });
         });
+    crate::play::intelligence(parent, w, good);
 }
-fn trade(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
+fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Game) {
     if w.local_freight.is_some() && !w.provincial_campaign() {
         label(
             parent,
@@ -2475,9 +2667,10 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         .take(10)
     {
         any = true;
-        ledger(
+        good_ledger(
             parent,
-            s.good.name(),
+            icons,
+            s.good,
             format!(
                 "{} t · {} → {} · arrives day {}",
                 s.amount,
@@ -2501,54 +2694,6 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             13.,
             MUTED,
         );
-    }
-}
-fn companies(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
-    let c = &w.countries[game.inspected_country().0 as usize];
-    parent
-        .spawn((
-            Node {
-                height: px(70),
-                width: percent(100),
-                ..default()
-            },
-            BackgroundColor(CARD),
-        ))
-        .with_children(|row| {
-            metric(
-                row,
-                "Enterprise cash",
-                number(c.industry_cash),
-                &c.currency,
-                INK,
-            );
-            metric(row, "Wages paid", number(c.report.wages), &c.currency, INK);
-            metric(
-                row,
-                "Dividends",
-                number(c.report.dividends),
-                &c.currency,
-                POS,
-            );
-        });
-    section(parent, "National enterprise sector", None);
-    label(
-        parent,
-        "The current economy pools enterprise cash into one national account. Individual company ownership and company balance sheets are not yet modelled.",
-        14.,
-        INK2,
-    );
-    section(parent, "Installed production", None);
-    for i in Industry::ALL {
-        let count = w
-            .provinces
-            .iter()
-            .filter(|p| p.owner == c.id)
-            .map(|p| u32::from(p.industries[i.index()]))
-            .sum::<u32>();
-        if count > 0 {
-            ledger(parent, i.recipe().name, format!("{count} installed"), INK);
-        }
     }
 }
 fn progress(parent: &mut ChildSpawnerCommands, screen: Screen) {
@@ -2608,56 +2753,225 @@ fn progress(parent: &mut ChildSpawnerCommands, screen: Screen) {
             }
         });
 }
-fn abroad(parent: &mut ChildSpawnerCommands, w: &World, screen: Screen, icons: &Icons) {
-    if screen == Screen::Military {
-        section(parent, "National forces", None);
-        label(
-            parent,
-            "Military formations, supplies and disputes are not yet part of the current simulation.",
-            14.,
-            INK2,
-        );
-        return;
-    }
+/// Statistics the leaderboard cannot show yet, and what each one is waiting for.
+pub(crate) const UNTRACKED: [(&str, &str); 4] = [
+    (
+        "GDP",
+        "The GDP tab measures goods production only (value added after intermediate goods, real and nominal). Full national accounts also need construction, depreciation and the services the economy does not model yet.",
+    ),
+    (
+        "GDP per capita",
+        "The GDP tab shows goods GDP per million people; it understates economies rich in services.",
+    ),
+    (
+        "Damage dealt, total",
+        "Needs combat. There are no forces or battles in the simulation yet.",
+    ),
+    (
+        "Damage dealt, this week",
+        "Needs combat, and a weekly record of what each nation did.",
+    ),
+];
+fn share(bp: u32) -> String {
+    format!("{}.{}%", bp / 100, bp % 100 / 10)
+}
+fn rankings(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons, game: &Game) {
+    use statecraft_sim::rankings::{Measure, places, ranked};
+    let measure = match tab {
+        0 => Measure::Treasury,
+        1 => Measure::Resources,
+        2 => Measure::Exports,
+        3 => Measure::Population,
+        _ => {
+            section(parent, "Not yet tracked", None);
+            label(
+                parent,
+                "These need parts of the simulation that are not built yet. They show no number rather than an estimate.",
+                14.,
+                INK2,
+            );
+            for (name, need) in UNTRACKED {
+                parent
+                    .spawn((
+                        Node {
+                            width: percent(100),
+                            padding: UiRect::axes(px(0), px(12)),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(4),
+                            border: UiRect::bottom(px(1)),
+                            ..default()
+                        },
+                        BorderColor::all(LINE),
+                    ))
+                    .with_children(|row| {
+                        bold(row, name, 15., INK);
+                        label(row, need, 13., MUTED);
+                    });
+            }
+            return;
+        }
+    };
+    let list = ranked(w, measure);
+    let place = places(&list, measure);
+    let has_resources = !w.deposits.is_empty();
     section(
         parent,
-        "Foreign nations",
-        Some(format!("{} countries", w.countries.len().saturating_sub(1))),
+        "World leaderboard",
+        Some(format!("{} nations · day {}", list.len(), w.day)),
     );
-    for c in w.countries.iter().filter(|c| c.id != w.player()) {
+    label(
+        parent,
+        match measure {
+            Measure::Treasury => "Government cash on hand, in Crowns.",
+            Measure::Resources => {
+                "Average share of each resource's world deposits inside the nation's provinces."
+            }
+            Measure::Exports => "Export sales over the last completed day, in Crowns.",
+            Measure::Population => {
+                "Residents of owned settlements. Every settlement now starts with 500, so this mostly counts settlements."
+            }
+        },
+        13.,
+        MUTED,
+    );
+    let columns: [(&str, Measure); 4] = [
+        ("Treasury", Measure::Treasury),
+        ("Resources", Measure::Resources),
+        ("Exports / day", Measure::Exports),
+        ("Population", Measure::Population),
+    ];
+    let cell = |row: &mut ChildSpawnerCommands, text: String, active: bool| {
+        row.spawn(Node {
+            width: px(92),
+            flex_shrink: 0.,
+            justify_content: JustifyContent::FlexEnd,
+            ..default()
+        })
+        .with_children(|c| {
+            if active {
+                bold(c, text, 14., INK);
+            } else {
+                label(c, text, 13., INK2);
+            }
+        });
+    };
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                height: px(30),
+                margin: UiRect::top(px(8)),
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                border: UiRect::bottom(px(1)),
+                ..default()
+            },
+            BorderColor::all(LINE),
+        ))
+        .with_children(|row| {
+            row.spawn(Node {
+                flex_grow: 1.,
+                ..default()
+            })
+            .with_children(|c| {
+                label(c, "Nation", 12., MUTED);
+            });
+            for (name, m) in columns {
+                row.spawn(Node {
+                    width: px(92),
+                    flex_shrink: 0.,
+                    justify_content: JustifyContent::FlexEnd,
+                    ..default()
+                })
+                .with_children(|c| {
+                    label(c, name, 12., if m == measure { ACCENT } else { MUTED });
+                });
+            }
+        });
+    for (s, &place) in list.iter().zip(&place) {
+        let c = &w.countries[s.country.0 as usize];
+        let player = s.country == game.sim.world.player();
         parent
             .spawn((
                 Node {
                     width: percent(100),
-                    height: px(46),
+                    height: px(50),
+                    padding: UiRect::horizontal(px(6)),
                     align_items: AlignItems::Center,
-                    column_gap: px(12),
+                    column_gap: px(8),
                     border: UiRect::bottom(px(1)),
                     ..default()
                 },
+                BackgroundColor(if player { CARD } else { Color::NONE }),
                 BorderColor::all(LINE),
             ))
             .with_children(|row| {
-                flag(row, icons, &c.flag, 28.);
+                row.spawn(Node {
+                    width: px(24),
+                    flex_shrink: 0.,
+                    ..default()
+                })
+                .with_children(|n| {
+                    bold(
+                        n,
+                        place.to_string(),
+                        14.,
+                        if place <= 3 { ACCENT } else { MUTED },
+                    );
+                });
+                flag(row, icons, &c.flag, 26.);
                 row.spawn(Node {
                     flex_grow: 1.,
+                    flex_basis: px(0),
+                    flex_direction: FlexDirection::Column,
+                    overflow: Overflow::clip(),
                     ..default()
                 })
                 .with_children(|name| {
-                    bold(name, &c.name, 14., INK);
+                    bold(
+                        name,
+                        if player {
+                            format!("{} (you)", c.name)
+                        } else {
+                            c.name.clone()
+                        },
+                        14.,
+                        INK,
+                    );
+                    let mut detail = format!(
+                        "{} province{}",
+                        s.provinces,
+                        if s.provinces == 1 { "" } else { "s" }
+                    );
+                    if s.resources_led > 0 {
+                        detail.push_str(&format!(
+                            " · leads {} resource{}",
+                            s.resources_led,
+                            if s.resources_led == 1 { "" } else { "s" }
+                        ));
+                    }
+                    label(name, detail, 12., MUTED);
                 });
-                label(
+                cell(row, number(s.treasury), measure == Measure::Treasury);
+                cell(
                     row,
-                    if c.trade_open {
-                        "Open to trade"
+                    if has_resources {
+                        share(s.resource_share_bp)
                     } else {
-                        "Borders closed"
+                        "—".into()
                     },
-                    13.,
-                    MUTED,
+                    measure == Measure::Resources,
                 );
+                cell(row, number(s.exports), measure == Measure::Exports);
+                cell(row, people(s.population), measure == Measure::Population);
             });
     }
+    label(
+        parent,
+        "Goods GDP is on the GDP tab. Damage is under Not yet tracked.",
+        12.,
+        MUTED,
+    );
 }
 fn tabs(screen: Screen) -> &'static [&'static str] {
     match screen {
@@ -2671,10 +2985,11 @@ fn tabs(screen: Screen) -> &'static [&'static str] {
         ],
         Screen::Country => &["Overview", "Budget", "People", "Economy"],
         Screen::Provinces => &["Provinces"],
-        Screen::Diplomacy => &["Relations", "Blocs", "Claims"],
-        Screen::Military => &["Forces", "Supply", "Disputes"],
-        Screen::Technology => &["Research", "Priorities"],
+        Screen::Diplomacy => &["Relations", "News"],
+        Screen::Military => &["Forces"],
+        Screen::Technology => &["Capabilities"],
         Screen::Skills => &["Country upgrades"],
+        Screen::Rankings => &["Treasury", "Resources", "Exports", "Population", "GDP"],
     }
 }
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -2692,13 +3007,21 @@ pub fn workspace(
         Has<Activity>,
         Has<Catalogue>,
     )>,
-    mut last: Local<Option<(u64, Option<crate::navigation::Page>, Option<u8>, u16, bool)>>,
+    mut last: Local<
+        Option<(
+            u64,
+            Option<crate::navigation::Page>,
+            Option<u8>,
+            (u16, bool),
+            bool,
+        )>,
+    >,
 ) {
     let key = (
         game.revision,
         nav.page(),
         nav.catalogue,
-        game.selected.0,
+        (game.selected.0, game.province_picked),
         nav.activity,
     );
     if last.as_ref() == Some(&key) {
@@ -2715,19 +3038,26 @@ pub fn workspace(
                     if let Some(screen) = nav.screen {
                         match screen {
                             Screen::Economy | Screen::Trade | Screen::Companies => match nav.tab {
-                                0 => today(parent, w, &game),
+                                0 => today(parent, w, &icons, &game),
                                 1 => production(parent, w, &icons, &game),
-                                2 => markets(parent, w, &nav, &game),
-                                3 => trade(parent, w, &game),
-                                4 => companies(parent, w, &game),
+                                2 => markets(parent, w, &nav, &icons, &game),
+                                3 => trade(parent, w, &icons, &game),
+                                4 => crate::play::companies(parent, w, &game),
                                 _ => logistics(parent, w, &game),
                             },
                             Screen::Country => country(parent, w, nav.tab, &icons, &game),
                             Screen::Provinces => provinces(parent, w, &game),
-                            Screen::Skills | Screen::Technology => progress(parent, screen),
-                            Screen::Diplomacy | Screen::Military => {
-                                abroad(parent, w, screen, &icons)
+                            Screen::Skills => progress(parent, screen),
+                            Screen::Technology => crate::play::technology(parent, w),
+                            Screen::Diplomacy if nav.tab == 1 => crate::play::news(parent, w),
+                            Screen::Diplomacy => {
+                                crate::play::diplomacy(parent, w, &icons, &game.sim)
                             }
+                            Screen::Military => crate::play::military(parent, w, &game.sim),
+                            Screen::Rankings if nav.tab == 4 => {
+                                crate::play::output_rankings(parent, w)
+                            }
+                            Screen::Rankings => rankings(parent, w, nav.tab, &icons, &game),
                         }
                     }
                 });
@@ -2977,7 +3307,7 @@ fn world_summary(
         parent,
         format!(
             "{count} provinces · {} people · {} trade",
-            number(i64::from(w.population(c.id))),
+            people(w.people(c.id)),
             if c.trade_open { "Open" } else { "Closed" }
         ),
         12.,
@@ -2999,11 +3329,31 @@ fn world_summary(
             WARM
         },
     );
-    label(parent, format!("Inspecting {}", p.name), 12., INK2);
-    let resources = crate::earth::province_resource_totals(w, p.id);
+    // Until a province is picked the card describes the whole country.
+    let resources = if game.province_picked {
+        label(parent, format!("Inspecting {}", p.name), 12., INK2);
+        crate::earth::province_resource_totals(w, p.id)
+    } else {
+        label(
+            parent,
+            "Click again on a province to inspect it",
+            12.,
+            MUTED,
+        );
+        crate::earth::country_resource_totals(w, c.id)
+    };
     section(parent, "Mapped resources", None);
     if resources.is_empty() {
-        label(parent, "No geological sites mapped in this province yet.", 12., MUTED);
+        label(
+            parent,
+            if game.province_picked {
+                "No geological sites mapped in this province yet."
+            } else {
+                "No geological sites mapped in this country yet."
+            },
+            12.,
+            MUTED,
+        );
     } else {
         for (kind, amount) in resources.iter().take(5) {
             ledger(
@@ -3021,9 +3371,17 @@ fn world_summary(
                 MUTED,
             );
         }
-        label(parent, "Gameplay estimates, not verified reserves.", 11., MUTED);
+        label(
+            parent,
+            "Gameplay estimates, not verified reserves.",
+            11.,
+            MUTED,
+        );
     }
-    if let Some(site) = game.selected_deposit.and_then(|index| w.deposits.get(index)) {
+    if let Some(site) = game
+        .selected_deposit
+        .and_then(|index| w.deposits.get(index))
+    {
         section(parent, "Geological site", None);
         bold(parent, &site.name, 15., ACCENT);
         ledger(
@@ -3034,13 +3392,20 @@ fn world_summary(
         );
         ledger(
             parent,
-            "Estimated reserve",
-            format!("{} gameplay tonnes", number(site.quantity as i64)),
+            "Size",
+            format!("{} units", number(site.quantity as i64)),
             INK,
         );
+        use statecraft_sim::natural::DiscoveryState;
+        let status = match site.discovery {
+            DiscoveryState::Proven => "Ore reserve declared",
+            DiscoveryState::Surveyed => "Resource defined, no reserve",
+            DiscoveryState::Reported | DiscoveryState::Undiscovered => "Reported estimate",
+        };
+        ledger(parent, "Status", status.to_string(), INK);
         label(
             parent,
-            "Estimated district, not an operating mine or verified reserves.",
+            "Size compares sites of one resource. It is not tonnes mined.",
             11.,
             MUTED,
         );
@@ -3088,7 +3453,7 @@ fn world_summary(
         None,
         None,
     );
-    if c.id != w.player() {
+    if c.id != w.player() && !w.nation_chosen {
         control(
             parent,
             "Lead this nation",
@@ -3097,6 +3462,16 @@ fn world_summary(
             Style::Ghost,
             None,
             None,
+        );
+    } else if c.id != w.player() {
+        label(
+            parent,
+            format!(
+                "You lead {} for this game.",
+                w.countries[w.player().0 as usize].name
+            ),
+            12.,
+            MUTED,
         );
     } else {
         control(
@@ -3277,7 +3652,7 @@ pub fn refresh_labels(
         };
         let foreign_ground = game.detail && label.world && p.owner != w.player();
         if (label.world == game.detail && !foreign_ground)
-            || (!label.world && p.owner != w.player())
+            || (!label.world && p.owner != game.ground_country)
         {
             node.display = Display::None;
             continue;
@@ -3328,7 +3703,12 @@ pub fn refresh_labels(
                 q.y,
             )
         } else {
-            let near = land.anchor(p.id);
+            // Province names belong to the ground frame being shown; a province
+            // outside it has no position there and must not fall back to its centre.
+            let Some(near) = land.try_anchor(p.id) else {
+                node.display = Display::None;
+                continue;
+            };
             Vec3::new(near.x, 0.25, near.y + 0.5)
         };
         if let Ok(mut screen) = camera.0.world_to_viewport(camera.1, at) {
@@ -3620,7 +4000,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 let quote = w.build_quote(w.player(), p.id, build);
                 let text = match quote {
                     Ok(cost) => format!(
-                        "Build {} · {} credits · {} steel + {} tools",
+                        "Build {} · {} Crowns · {} steel + {} tools",
                         build.name(),
                         cost,
                         build.materials()[Good::Steel.index()],
@@ -3629,6 +4009,15 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     Err(e) => format!("{} · {}", build.name(), e),
                 };
                 button(parent, &text, Action::Build(build), Val::Auto, None);
+            }
+            // Capital goods and inputs bought abroad by the treasury (no tariff).
+            for good in [Good::Steel, Good::Tools, Good::IronOre] {
+                let text = format!(
+                    "Import 10 t {} · about {} Crowns from the treasury",
+                    good.name().to_lowercase(),
+                    w.market.prices[good.index()] * 10
+                );
+                button(parent, &text, Action::Purchase(good, 10), Val::Auto, None);
             }
         }
     }
@@ -3681,7 +4070,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         );
         button(
             parent,
-            "Expand +2 t/day · 300 credits, 2 steel + 1 tool at first endpoint",
+            "Expand +2 t/day · 300 Crowns, 2 steel + 1 tool at first endpoint",
             Action::ExpandLink(index),
             Val::Auto,
             None,
@@ -3788,6 +4177,7 @@ mod label_stability {
         app.insert_resource(Game {
             sim: statecraft_sim::Simulation::new(world.clone()),
             selected: statecraft_sim::ProvinceId(2),
+            province_picked: false,
             ground_country: world.player(),
             selected_deposit: None,
             detail: true,
@@ -3843,6 +4233,7 @@ mod label_stability {
                         action.0,
                         Action::Trade
                             | Action::Build(_)
+                            | Action::Purchase(..)
                             | Action::LocalDispatch(..)
                             | Action::LocalLink(..)
                             | Action::ExpandLink(_)
@@ -3871,5 +4262,65 @@ mod label_stability {
         assert!(!label_overlap(clear, &occupied, false));
         let blocked = Rect::from_corners(Vec2::new(96., 10.), Vec2::new(140., 40.));
         assert!(label_overlap(blocked, &occupied, true));
+    }
+}
+
+#[cfg(test)]
+mod rankings_panel {
+    use super::*;
+    fn texts(app: &mut App) -> String {
+        app.world_mut()
+            .query::<&Text>()
+            .iter(app.world())
+            .map(|t| t.0.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    #[test]
+    fn leaderboard_lists_every_nation_and_shows_no_number_for_untracked_statistics() {
+        let world = statecraft_sim::earth_world();
+        let mut app = App::new();
+        app.insert_resource(Game {
+            sim: statecraft_sim::Simulation::new(world.clone()),
+            selected: statecraft_sim::ProvinceId(0),
+            province_picked: false,
+            ground_country: world.player(),
+            selected_deposit: None,
+            detail: true,
+            notice: String::new(),
+            revision: 0,
+            scene_revision: 0,
+        })
+        .insert_resource(Icons(Default::default()))
+        .insert_resource(MapFonts {
+            capitals: default(),
+            places: default(),
+        })
+        .init_resource::<Navigation>()
+        .init_resource::<Intents>()
+        .add_systems(Update, workspace);
+        app.world_mut().spawn((Node::default(), Workspace));
+        for tab in 0..4 {
+            app.world_mut()
+                .resource_mut::<Navigation>()
+                .open_tab(Screen::Rankings, tab);
+            app.update();
+            let text = texts(&mut app);
+            for c in &world.countries {
+                assert!(text.contains(&c.name), "tab {tab} is missing {}", c.name);
+            }
+            assert!(text.contains("(you)"));
+            assert!(!text.contains("GDP /"), "tab {tab} shows a GDP figure");
+        }
+        app.world_mut()
+            .resource_mut::<Navigation>()
+            .open_tab(Screen::Rankings, 4);
+        app.update();
+        // Tab 4 ranks GDP from goods production, measured from recorded months.
+        let text = texts(&mut app);
+        assert!(text.contains("GDP"), "{text}");
+        for c in &world.countries {
+            assert!(text.contains(&c.name), "GDP tab is missing {}", c.name);
+        }
     }
 }

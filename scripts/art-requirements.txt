@@ -1,0 +1,2 @@
+# Offline art derivatives and preflight; no runtime dependency.
+Pillow==13.0.0

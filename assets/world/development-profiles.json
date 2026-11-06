@@ -1,0 +1,431 @@
+{
+ "about": "Calibration references for the starting world, not statistics. gdp_usd_bn and population are proposed targets: starting population is distributed from them, and starting industry, power and cash are sized from population and GDP per head. GDP itself is never set from this file; it must emerge from simulated activity once national accounts exist. strengths are authored economic identities. military is an authored posture tier (0 none to 3 extensive) for presentation only; there are no military mechanics.",
+ "countries": [
+  {
+   "name": "Eastasia",
+   "gdp_usd_bn": 28000,
+   "population": 1450000000,
+   "strengths": [
+    "manufacturing",
+    "electronics",
+    "machinery",
+    "rare-earths",
+    "infrastructure"
+   ],
+   "military": 3
+  },
+  {
+   "name": "Laurentia",
+   "gdp_usd_bn": 19400,
+   "population": 245000000,
+   "strengths": [
+    "finance",
+    "technology",
+    "services",
+    "manufacturing",
+    "research"
+   ],
+   "military": 3
+  },
+  {
+   "name": "Cascadia",
+   "gdp_usd_bn": 10600,
+   "population": 125000000,
+   "strengths": [
+    "technology",
+    "aerospace",
+    "agriculture",
+    "manufacturing"
+   ],
+   "military": 2
+  },
+  {
+   "name": "Rhenmark",
+   "gdp_usd_bn": 7000,
+   "population": 126000000,
+   "strengths": [
+    "machinery",
+    "automobiles",
+    "chemicals",
+    "manufacturing"
+   ],
+   "military": 2
+  },
+  {
+   "name": "Hindustan",
+   "gdp_usd_bn": 5800,
+   "population": 1460000000,
+   "strengths": [
+    "agriculture",
+    "services",
+    "pharmaceuticals",
+    "manufacturing"
+   ],
+   "military": 3
+  },
+  {
+   "name": "Iberonne",
+   "gdp_usd_bn": 5500,
+   "population": 120000000,
+   "strengths": [
+    "manufacturing",
+    "logistics",
+    "agriculture",
+    "tourism",
+    "services"
+   ],
+   "military": 2
+  },
+  {
+   "name": "Albiora",
+   "gdp_usd_bn": 4500,
+   "population": 75000000,
+   "strengths": [
+    "finance",
+    "research",
+    "engineering",
+    "services",
+    "maritime"
+   ],
+   "military": 2
+  },
+  {
+   "name": "Nusantara",
+   "gdp_usd_bn": 4100,
+   "population": 420000000,
+   "strengths": [
+    "nickel",
+    "agriculture",
+    "manufacturing",
+    "maritime"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Arabia",
+   "gdp_usd_bn": 3500,
+   "population": 96000000,
+   "strengths": [
+    "oil",
+    "gas",
+    "petrochemicals",
+    "refining"
+   ],
+   "military": 2
+  },
+  {
+   "name": "Amazonia",
+   "gdp_usd_bn": 3200,
+   "population": 245000000,
+   "strengths": [
+    "agriculture",
+    "forestry",
+    "mining",
+    "hydropower",
+    "manufacturing"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Anatolia",
+   "gdp_usd_bn": 3000,
+   "population": 105000000,
+   "strengths": [
+    "manufacturing",
+    "transport",
+    "agriculture"
+   ],
+   "military": 2
+  },
+  {
+   "name": "Meso-Cariba",
+   "gdp_usd_bn": 2900,
+   "population": 190000000,
+   "strengths": [
+    "manufacturing",
+    "agriculture",
+    "oil",
+    "tourism",
+    "maritime"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Borealia",
+   "gdp_usd_bn": 2700,
+   "population": 42000000,
+   "strengths": [
+    "energy",
+    "forestry",
+    "mining",
+    "hydropower",
+    "manufacturing"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Nordmark",
+   "gdp_usd_bn": 2600,
+   "population": 42000000,
+   "strengths": [
+    "engineering",
+    "shipping",
+    "energy",
+    "forestry",
+    "manufacturing"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Mekong",
+   "gdp_usd_bn": 2550,
+   "population": 310000000,
+   "strengths": [
+    "agriculture",
+    "electronics",
+    "manufacturing",
+    "river-trade"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Danubria",
+   "gdp_usd_bn": 2350,
+   "population": 112000000,
+   "strengths": [
+    "agriculture",
+    "machinery",
+    "manufacturing",
+    "river-trade"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Australis",
+   "gdp_usd_bn": 2250,
+   "population": 37000000,
+   "strengths": [
+    "iron",
+    "lithium",
+    "coal",
+    "mining",
+    "agriculture",
+    "services"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Siberia",
+   "gdp_usd_bn": 2100,
+   "population": 140000000,
+   "strengths": [
+    "oil",
+    "gas",
+    "coal",
+    "nickel",
+    "forestry",
+    "heavy-industry"
+   ],
+   "military": 3
+  },
+  {
+   "name": "Persiara",
+   "gdp_usd_bn": 1800,
+   "population": 100000000,
+   "strengths": [
+    "oil",
+    "gas",
+    "petrochemicals",
+    "metallurgy"
+   ],
+   "military": 2
+  },
+  {
+   "name": "Pampasia",
+   "gdp_usd_bn": 1450,
+   "population": 92000000,
+   "strengths": [
+    "agriculture",
+    "livestock",
+    "food-processing",
+    "mining"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Andesia",
+   "gdp_usd_bn": 1200,
+   "population": 115000000,
+   "strengths": [
+    "copper",
+    "lithium",
+    "silver",
+    "mining",
+    "agriculture"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Turkestan",
+   "gdp_usd_bn": 900,
+   "population": 95000000,
+   "strengths": [
+    "energy",
+    "uranium",
+    "metals",
+    "agriculture",
+    "transport"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Maghreb",
+   "gdp_usd_bn": 580,
+   "population": 110000000,
+   "strengths": [
+    "phosphate",
+    "agriculture",
+    "mining",
+    "energy",
+    "manufacturing"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Azania",
+   "gdp_usd_bn": 450,
+   "population": 68000000,
+   "strengths": [
+    "platinum",
+    "manganese",
+    "mining",
+    "manufacturing",
+    "finance"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Moanara",
+   "gdp_usd_bn": 340,
+   "population": 9000000,
+   "strengths": [
+    "agriculture",
+    "dairy",
+    "forestry",
+    "tourism"
+   ],
+   "military": 0
+  },
+  {
+   "name": "Swahilia",
+   "gdp_usd_bn": 310,
+   "population": 120000000,
+   "strengths": [
+    "agriculture",
+    "commerce",
+    "ports",
+    "tourism"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Zambezia",
+   "gdp_usd_bn": 250,
+   "population": 92000000,
+   "strengths": [
+    "chromium",
+    "copper",
+    "coal",
+    "hydropower",
+    "agriculture",
+    "mining"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Angola",
+   "gdp_usd_bn": 210,
+   "population": 41000000,
+   "strengths": [
+    "oil",
+    "diamonds",
+    "agriculture",
+    "maritime"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Congo",
+   "gdp_usd_bn": 170,
+   "population": 140000000,
+   "strengths": [
+    "cobalt",
+    "copper",
+    "tantalum",
+    "mining",
+    "hydropower",
+    "forestry"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Sahelia",
+   "gdp_usd_bn": 145,
+   "population": 125000000,
+   "strengths": [
+    "gold",
+    "agriculture",
+    "mining",
+    "livestock"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Nubia",
+   "gdp_usd_bn": 135,
+   "population": 75000000,
+   "strengths": [
+    "agriculture",
+    "river-trade",
+    "hydropower",
+    "mining"
+   ],
+   "military": 1
+  },
+  {
+   "name": "Kalaharia",
+   "gdp_usd_bn": 80,
+   "population": 9000000,
+   "strengths": [
+    "diamonds",
+    "mining",
+    "livestock"
+   ],
+   "military": 0
+  },
+  {
+   "name": "Madagascar",
+   "gdp_usd_bn": 66,
+   "population": 34000000,
+   "strengths": [
+    "agriculture",
+    "nickel",
+    "graphite",
+    "fisheries"
+   ],
+   "military": 0
+  },
+  {
+   "name": "Zanzibar",
+   "gdp_usd_bn": 3.3,
+   "population": 2200000,
+   "strengths": [
+    "maritime",
+    "tourism",
+    "fisheries",
+    "services"
+   ],
+   "military": 0
+  }
+ ]
+}
