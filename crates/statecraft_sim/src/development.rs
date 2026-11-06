@@ -121,10 +121,13 @@ pub(crate) fn settlements() -> Vec<Settlement> {
 /// population, by tier, in percent.
 const EMPLOYED: [u32; 5] = [4, 6, 14, 26, 40];
 /// Share of household food demand that domestic farms and food works can meet at the
-/// start, by tier, in percent. Rich importers and poor, hungry countries stay below 100.
+/// start, by tier, in percent. The real world grows more food than it eats (about
+/// 120% of calorie needs): hunger comes from poverty and distribution, not a
+/// global shortfall. Middle-income agricultural exporters produce a surplus; the
+/// poorest and the richest (importers) sit near their own needs.
+const FED: [u32; 5] = [95, 105, 115, 115, 100];
 /// Percent of households' starting manufactures budget made at home.
 const HOME_MADE: Money = 70;
-const FED: [u32; 5] = [75, 85, 95, 95, 90];
 /// Share of industrial power demand the starting grid covers, by tier, in percent.
 const POWERED: [u32; 5] = [55, 70, 85, 100, 110];
 /// Minimum starting daily capacity of a domestic freight corridor, by tier, in

@@ -52,6 +52,9 @@ pub const NEGLECT_ROUNDS: u8 = 3;
 /// Days between maintenance rounds; each installed level then uses its upkeep
 /// good ([`crate::goods::maintenance`]).
 pub const MAINTENANCE_DAYS: u64 = 120;
+/// Permille of operating profit firms retain for investment on Earth, about the
+/// share real firms keep.
+const RETAINED: Money = 500;
 /// Days of household goods spending retailers hold cash for.
 const RETAIL_DAYS: Money = 5;
 
@@ -1081,6 +1084,14 @@ impl Simulation {
                 allocated_population[ci] += local;
                 let basic = crate::households::basic_needs(population);
                 for g in Good::ALL {
+                    // Food is already covered: each province's target holds four
+                    // days of its whole ration, with bread standing in for forms
+                    // too small to stock. Adding households' bread substitutions
+                    // again counted the shortfall twice and held bread bids above
+                    // any stock the world could hold.
+                    if crate::households::is_food(g) {
+                        continue;
+                    }
                     let extra =
                         self.world.countries[ci].demand[g.index()].saturating_sub(basic[g.index()]);
                     let total = u64::from(extra) * 4;
@@ -1104,7 +1115,7 @@ impl Simulation {
             }
             for (ci, slot) in depot.into_iter().enumerate() {
                 let Some((_, pi)) = slot else { continue };
-                let wanted = Simulation::equipment_wanted(&self.world, CountryId(ci as u16));
+                let wanted = Simulation::equipment_order(&self.world, CountryId(ci as u16));
                 let target = &mut self.scratch.provincial_targets[pi];
                 for (g, q) in wanted.into_iter().enumerate() {
                     target[g] = (target[g] + q).min(STOCK_CAPACITY / 2);
@@ -1669,8 +1680,13 @@ impl Simulation {
                 // country earning a surplus bids pay up, so wages converge instead
                 // of every deficit country cutting toward the floor.
                 c.wage += c.wage / 20;
-            } else if c.industry_cash > reserve * 2 && (short[ci] > 0 || employed >= 7) {
+            } else if c.industry_cash > reserve * 2
+                && (employed >= 7 || (short[ci] > 0 && (!earth || employed >= 6)))
+            {
                 // Recovery: firms with cash to spare and work for people bid pay up.
+                // On Earth a plant short of hands in one province is not a national
+                // labour shortage while most of the labour force is idle: pay is bid
+                // up only once employment is high.
                 c.wage += c.wage / 20;
             }
             // Firms never pay more than a worker produces at base prices: on Earth
@@ -1680,7 +1696,15 @@ impl Simulation {
             } else {
                 WAGE_RANGE.1
             };
-            let floor = reservation_wage(&c.society, &prices).min(ceiling);
+            // The reservation wage follows the price of the basket, but even when
+            // staples are dear, idle workers accept pay below what they produce
+            // rather than none: the floor stays a fifth under the ceiling so pay
+            // can still answer to labour demand and profitability.
+            let floor = reservation_wage(&c.society, &prices).min(if earth {
+                ceiling * 4 / 5
+            } else {
+                ceiling
+            });
             c.wage = c.wage.clamp(floor, ceiling);
         }
     }
@@ -1853,16 +1877,22 @@ impl Simulation {
                 - c.report.tariffs
                 - c.report.storage_costs
                 + (c.report.service_sales - c.report.service_wages);
-            // Owners receive realised operating profits. Retaining profits forever
-            // without an investment model would drain all household purchasing power.
-            let mut dividend = profit.max(0).min(c.industry_cash.max(0));
-            // Weekly investment spends cash above twice the working reserve on
-            // the best projects. What it leaves there found no profitable use, so
-            // it goes back to owners, a fifteenth a day, instead of sitting idle
-            // while households cannot buy. The reserve itself is never paid out.
+            // Owners receive realised operating profits. On Earth firms retain
+            // [`RETAINED`] permille for the weekly investment round, which spends
+            // cash above twice the working reserve on the best projects; retaining
+            // nothing left no money to build what high prices called for.
+            let payout = if earth {
+                profit.max(0) * (1_000 - RETAINED) / 1_000
+            } else {
+                profit.max(0)
+            };
+            let mut dividend = payout.min(c.industry_cash.max(0));
+            // Cash investment leaves beyond three times the reserve found no
+            // profitable use, so it goes back to owners, a fifteenth a day,
+            // instead of sitting idle while households cannot buy.
             if earth {
                 let reserve = self.scratch.capital_target.get(ci).copied().unwrap_or(0);
-                dividend += ((c.industry_cash - dividend) - reserve * 2).max(0) / 15;
+                dividend += ((c.industry_cash - dividend) - reserve * 3).max(0) / 15;
             }
             c.industry_cash -= dividend;
             c.household_cash += dividend;

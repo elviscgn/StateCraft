@@ -58,6 +58,9 @@ pub fn equipment_strength(w: &World, c: CountryId, defending: bool) -> u64 {
 }
 /// Daily pay of one division, from the treasury to households.
 pub const DIVISION_PAY: Money = 3;
+/// Months of treasury the Earth equipment budget spreads over (see
+/// [`Simulation::equipment_order`]).
+pub const PROCUREMENT_MONTHS: Money = 60;
 /// Residents per division the population can supply.
 pub const MANPOWER: u32 = 20;
 const PPM: u32 = 1_000_000;
@@ -494,8 +497,27 @@ impl Simulation {
         }
         out
     }
+    /// This month's equipment orders: what the army wants, in [`EQUIPMENT`]
+    /// order, as far as the procurement budget reaches. On Earth the budget is a
+    /// sixtieth of the treasury a month, about 1% of a rich state's income a year,
+    /// like real equipment budgets: a large army re-arms over years instead of
+    /// spending its treasury, and its country's money, on one month's imports.
+    pub fn equipment_order(w: &World, c: CountryId) -> PerGood<u32> {
+        let mut wanted = Self::equipment_wanted(w, c);
+        if w.map != MapKind::Earth {
+            return wanted;
+        }
+        let mut budget = w.countries[c.0 as usize].treasury.max(0) / PROCUREMENT_MONTHS;
+        for (g, _, _) in EQUIPMENT {
+            let price = w.market.prices[g].max(1);
+            let units = Money::from(wanted[g]).min(budget / price);
+            budget -= units * price;
+            wanted[g] = units as u32;
+        }
+        wanted
+    }
     fn procure(&mut self, c: CountryId) {
-        let wanted = Self::equipment_wanted(&self.world, c);
+        let wanted = Self::equipment_order(&self.world, c);
         let w = &mut self.world;
         let ci = c.0 as usize;
         for g in Good::ALL {
