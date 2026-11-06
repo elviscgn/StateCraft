@@ -5,7 +5,7 @@ use crate::icons::Icons;
 use crate::runtime::{Action, Game};
 use crate::ui::{
     ACCENT, CARD, INK, INK2, LINE, MUTED, POS, WARM, art, bold, button, flag, label, ledger,
-    metric, number, section,
+    metric, money, number, price_per_tonne, section,
 };
 use bevy::prelude::*;
 use statecraft_sim::{
@@ -205,13 +205,7 @@ pub fn companies(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             BackgroundColor(CARD),
         ))
         .with_children(|row| {
-            metric(
-                row,
-                "Enterprise cash",
-                number(c.industry_cash),
-                &c.currency,
-                INK,
-            );
+            metric(row, "Enterprise cash", money(c.industry_cash), "", INK);
             metric(
                 row,
                 "Wage level",
@@ -425,8 +419,8 @@ pub fn intelligence(parent: &mut ChildSpawnerCommands, w: &World, good: Good) {
             parent,
             "Month-end world price",
             Some(format!(
-                "now {} Crowns / unit",
-                w.market.prices[good.index()]
+                "now {}",
+                price_per_tonne(w.market.prices[good.index()])
             )),
         );
         bars(parent, &prices, POS);
@@ -466,7 +460,7 @@ pub fn output_rankings(
     }
     label(
         parent,
-        "Real GDP values farm, mine and works output less inputs at constant base prices, so only quantities move it. GDP / person is annual real goods GDP divided by the actual population, in Crowns per person. Services, construction and government are not counted.",
+        "Real GDP values farm, mine and works output less inputs at constant base prices, so only quantities move it. GDP / person is annual real goods GDP divided by the actual population, in US dollars per person. Services, construction and government are not counted.",
         12.,
         MUTED,
     );
@@ -608,7 +602,7 @@ pub fn output_rankings(
                 }
             };
             cell(row, widths[0], |c| {
-                strong(c, number(real[i]), nav.gdp_sort == 0)
+                strong(c, money(real[i]), nav.gdp_sort == 0)
             });
             cell(row, widths[1], |c| {
                 strong(
@@ -748,7 +742,8 @@ pub(crate) fn per_person(gdp: i64, people: u64) -> String {
     if people == 0 {
         return "—".into();
     }
-    format!("{:.4}", gdp as f64 / people as f64)
+    let usd = gdp as f64 * statecraft_sim::calibration::USD_PER_CROWN as f64 / people as f64;
+    format!("${}", crate::ui::number(usd.round() as i64))
 }
 fn short(v: f64) -> String {
     match v.abs() {
@@ -1069,7 +1064,7 @@ pub fn diplomacy(
     );
     label(
         parent,
-        "Trade pacts remove tariffs both ways (AI needs relations +10). Alliances bring help when attacked (+50). Sanctions stop trade and investment. Aid moves 500 Crowns from your treasury. War needs a land border or a shipping lane.",
+        "Trade pacts remove tariffs both ways (AI needs relations +10). Alliances bring help when attacked (+50). Sanctions stop trade and investment. Aid moves $25M from your treasury. War needs a land border or a shipping lane.",
         12.,
         MUTED,
     );
@@ -1110,7 +1105,7 @@ pub fn diplomacy(
                     tags.push("sanctions you".into());
                 }
                 if let Some(l) = lane {
-                    tags.push(format!("lane {} units/day", w.routes[l].capacity));
+                    tags.push(format!("lane {} kt/day", w.routes[l].capacity));
                 }
                 tags.push(format!("{} divisions", c.army.divisions));
                 label(t, tags.join(" · "), 11., if war { WARM } else { MUTED });
@@ -1247,8 +1242,8 @@ pub fn military(parent: &mut ChildSpawnerCommands, w: &World, sim: &statecraft_s
             metric(
                 row,
                 "Upkeep",
-                number(i64::from(c.army.divisions) * geopolitics::DIVISION_PAY),
-                "Crowns / day",
+                money(i64::from(c.army.divisions) * geopolitics::DIVISION_PAY),
+                "/ day",
                 WARM,
             );
         });
@@ -1258,9 +1253,9 @@ pub fn military(parent: &mut ChildSpawnerCommands, w: &World, sim: &statecraft_s
             label(
                 t,
                 format!(
-                    "Each: {} Crowns, 3 units steel and 2 units tools; {} Crowns a day; 1 unit of tools a month per 4 divisions",
-                    geopolitics::DIVISION_COST,
-                    geopolitics::DIVISION_PAY
+                    "Each: {}, 3 kt steel and 2 kt tools; {} a day; 1 kt of tools a month per 4 divisions",
+                    money(geopolitics::DIVISION_COST),
+                    money(geopolitics::DIVISION_PAY)
                 ),
                 11.,
                 MUTED,
@@ -1369,7 +1364,7 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
                 label(
                     t,
                     format!(
-                        "Makes {} units {} from {} · {} workers, {} MW a batch",
+                        "Makes {} kt {} from {} · {} workers, {} MW a batch",
                         i.recipe().output_amount,
                         i.recipe().output.name().to_lowercase(),
                         if inputs.is_empty() {
@@ -1462,7 +1457,7 @@ pub fn adviser(
         tips.push((
             "food",
             format!(
-                "{} units of food went unbought today. Build farms and food works, or import food.",
+                "{} kt of food went unbought today. Build farms and food works, or import food.",
                 c.report.unmet_food
             ),
         ));
@@ -1719,8 +1714,9 @@ mod clarity_tests {
     use super::*;
     #[test]
     fn capita_uses_real_people_and_retains_small_values() {
-        assert_eq!(per_person(100_000, 2_000_000), "0.0500");
-        assert_eq!(per_person(5_000_000, 1_000), "5000.0000");
+        // 0.05 Crowns a person is $2,500 at the calibration rate.
+        assert_eq!(per_person(100_000, 2_000_000), "$2,500");
+        assert_eq!(per_person(5_000_000, 1_000), "$250,000,000");
         assert_eq!(per_person(100, 0), "—");
         assert_eq!(short(0.0123), "0.0123");
     }
