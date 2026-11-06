@@ -1,6 +1,6 @@
 //! Validated allocation and restricted day-zero campaign activation.
 
-use crate::{CountryId, GOOD_COUNT, Inventory, ProvinceId, STOCK_CAPACITY, World, persistence};
+use crate::{CountryId, Inventory, PerGood, ProvinceId, STOCK_CAPACITY, World, persistence};
 
 /// A proposed warehouse for a currently owned province. Capacity is per good.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub fn validate_allocation(world: &World, allocations: &[StockAllocation]) -> Re
         return Err("Too many provincial allocations".into());
     }
     let mut seen = vec![false; world.provinces.len()];
-    let mut totals = vec![[0_u64; GOOD_COUNT]; world.countries.len()];
+    let mut totals = vec![PerGood::splat(0_u64); world.countries.len()];
     for allocation in allocations {
         let index = usize::from(allocation.province.0);
         let province = world.provinces.get(index).ok_or("Unknown province")?;
@@ -89,7 +89,7 @@ pub fn activate_local_freight(
         .collect();
     let freight = crate::provincial_freight::FreightWorld::new(warehouses, links)?;
     for country in &mut world.countries {
-        country.stock = [0; GOOD_COUNT];
+        country.stock = PerGood::splat(0);
     }
     world.local_freight = Some(freight);
     Ok(())

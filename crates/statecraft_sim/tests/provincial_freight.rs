@@ -1,3 +1,4 @@
+use statecraft_sim::PerGood;
 use statecraft_sim::{
     CountryId, Good, ProvinceId,
     provincial_freight::{FreightWorld, Link, Warehouse},
@@ -8,7 +9,7 @@ fn example() -> FreightWorld {
         province: ProvinceId(id),
         owner: CountryId(0),
         capacity: 20,
-        stock: [grain, 0, 0, 0, 0],
+        stock: [grain, 0, 0, 0, 0].into(),
     };
     FreightWorld::new(
         vec![w(0, 10), w(1, 0), w(2, 0)],
@@ -27,64 +28,64 @@ fn local_input_requires_connected_delayed_cargo_and_conserves_it() {
     let mut w = example();
     let before = w.total_goods();
     assert!(
-        !w.consume_local(CountryId(0), ProvinceId(1), Good::Grain, 2)
+        !w.consume_local(CountryId(0), ProvinceId(1), Good::Wheat, 2)
             .unwrap()
     );
     assert!(
-        w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(2), Good::Grain, 2)
+        w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(2), Good::Wheat, 2)
             .is_err()
     );
-    w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 5)
+    w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Wheat, 5)
         .unwrap();
     assert_eq!(w.total_goods(), before);
     w.step().unwrap();
     assert!(
-        !w.consume_local(CountryId(0), ProvinceId(1), Good::Grain, 2)
+        !w.consume_local(CountryId(0), ProvinceId(1), Good::Wheat, 2)
             .unwrap()
     );
     w.step().unwrap();
     assert_eq!(w.total_goods(), before);
     assert!(
-        w.consume_local(CountryId(0), ProvinceId(1), Good::Grain, 2)
+        w.consume_local(CountryId(0), ProvinceId(1), Good::Wheat, 2)
             .unwrap()
     );
     assert_eq!(
-        w.total_goods()[Good::Grain.index()] + 2,
-        before[Good::Grain.index()]
+        w.total_goods()[Good::Wheat.index()] + 2,
+        before[Good::Wheat.index()]
     );
 }
 #[test]
 fn route_capacity_is_shared_and_reservations_block_overbooking() {
     let mut w = example();
-    w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 5)
+    w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Wheat, 5)
         .unwrap();
     assert!(
-        w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 1)
+        w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Wheat, 1)
             .is_err()
     );
     w.step().unwrap();
-    w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 5)
+    w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Wheat, 5)
         .unwrap();
     w.step().unwrap();
     assert!(
-        w.dispatch(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Grain, 5)
+        w.dispatch(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Wheat, 5)
             .is_ok()
     );
     assert!(
-        w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Food, 1)
+        w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Bread, 1)
             .is_err()
     );
     let a = Warehouse {
         province: ProvinceId(0),
         owner: CountryId(0),
         capacity: 20,
-        stock: [10, 0, 0, 0, 0],
+        stock: [10, 0, 0, 0, 0].into(),
     };
     let b = Warehouse {
         province: ProvinceId(1),
         owner: CountryId(0),
         capacity: 6,
-        stock: [0; 5],
+        stock: PerGood::splat(0),
     };
     let link = Link {
         a: ProvinceId(0),
@@ -94,18 +95,18 @@ fn route_capacity_is_shared_and_reservations_block_overbooking() {
         used: 0,
     };
     let mut w = FreightWorld::new(vec![a, b], vec![link]).unwrap();
-    w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 5)
+    w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Wheat, 5)
         .unwrap();
     w.step().unwrap();
     assert!(
-        w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 2)
+        w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Wheat, 2)
             .is_err()
     );
 }
 #[test]
 fn exact_save_continuation_and_reject_invalid_data() {
     let mut a = example();
-    a.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 4)
+    a.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Wheat, 4)
         .unwrap();
     let bytes = a.encode().unwrap();
     let mut b = FreightWorld::decode(&bytes).unwrap();
@@ -124,7 +125,7 @@ fn exact_save_continuation_and_reject_invalid_data() {
     doc["warehouses"][1]["capacity"] = 3.into();
     assert!(FreightWorld::decode(&serde_json::to_vec(&doc).unwrap()).is_err());
     assert!(
-        a.dispatch(CountryId(1), ProvinceId(0), ProvinceId(1), Good::Grain, 1)
+        a.dispatch(CountryId(1), ProvinceId(0), ProvinceId(1), Good::Wheat, 1)
             .is_err()
     );
 }
@@ -135,13 +136,13 @@ fn simultaneous_goods_and_reverse_direction_share_capacity() {
         province: ProvinceId(0),
         owner: CountryId(0),
         capacity: 20,
-        stock: [5, 5, 0, 0, 0],
+        stock: [5, 5, 0, 0, 0].into(),
     };
     let b = Warehouse {
         province: ProvinceId(1),
         owner: CountryId(0),
         capacity: 20,
-        stock: [3, 0, 0, 0, 0],
+        stock: [3, 0, 0, 0, 0].into(),
     };
     let link = Link {
         a: ProvinceId(0),
@@ -152,13 +153,13 @@ fn simultaneous_goods_and_reverse_direction_share_capacity() {
     };
     let mut w = FreightWorld::new(vec![a, b], vec![link]).unwrap();
     let total = w.total_goods();
-    w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Food, 3)
+    w.dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Bread, 3)
         .unwrap();
     assert!(
-        w.dispatch(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Grain, 3)
+        w.dispatch(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Wheat, 3)
             .is_err()
     );
-    w.dispatch(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Grain, 2)
+    w.dispatch(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Wheat, 2)
         .unwrap();
     assert_eq!(total, w.total_goods());
 }
@@ -167,7 +168,7 @@ fn simultaneous_goods_and_reverse_direction_share_capacity() {
 fn rejects_over_capacity_earlier_departures_in_checkpoint() {
     let mut world = example();
     world
-        .dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 3)
+        .dispatch(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Wheat, 3)
         .unwrap();
     world.step().unwrap();
     let mut doc: serde_json::Value = serde_json::from_slice(&world.encode().unwrap()).unwrap();

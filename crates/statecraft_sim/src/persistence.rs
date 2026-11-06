@@ -8,16 +8,29 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const MAX_BYTES: u64 = 8 * 1024 * 1024;
+/// A hundred-good campaign with decades of monthly history runs to tens of MB.
+const MAX_BYTES: u64 = 96 * 1024 * 1024;
 const VERSION: u16 = 1;
 const FORMAT: &str = "statecraft-world";
-const RULESET: &str = "foundation-1";
-const EARTH_RULESET: &str = "earth-provincial-1";
-const LOCAL_RULESET: &str = "foundation-local-freight-4";
-const PREVIOUS_LOCAL_RULESETS: [&str; 3] = [
+const RULESET: &str = "foundation-2";
+const EARTH_RULESET: &str = "earth-provincial-2";
+const LOCAL_RULESET: &str = "foundation-local-freight-5";
+const PREVIOUS_LOCAL_RULESETS: [&str; 4] = [
     "foundation-local-freight-1",
     "foundation-local-freight-2",
     "foundation-local-freight-3",
+    "foundation-local-freight-4",
+];
+/// Rulesets from before the goods catalogue. Their per-industry lists are in the
+/// prototype order (farm, mine, food works, steel, tools); the catalogue puts
+/// food works (bread) before the mine (iron ore).
+const FIVE_GOOD_RULESETS: [&str; 6] = [
+    "foundation-1",
+    "earth-provincial-1",
+    "foundation-local-freight-1",
+    "foundation-local-freight-2",
+    "foundation-local-freight-3",
+    "foundation-local-freight-4",
 ];
 
 #[derive(Serialize, Deserialize)]
@@ -104,7 +117,7 @@ pub fn validate(world: &World) -> Result<(), String> {
         freight.validate()?;
         if u64::from(freight.day()) != world.day
             || (!world.provincial_campaign() && !world.shipments.is_empty())
-            || world.countries.iter().any(|c| c.stock != [0; GOOD_COUNT])
+            || world.countries.iter().any(|c| c.stock != PerGood::splat(0))
             || freight.warehouses().len() != world.provinces.len()
             || freight.warehouses().iter().any(|w| {
                 w.capacity > STOCK_CAPACITY
@@ -239,8 +252,8 @@ pub fn validate(world: &World) -> Result<(), String> {
             return fail("route endpoints, duplicate route or capacity");
         }
     }
-    let mut local_incoming = vec![[0_u64; GOOD_COUNT]; world.provinces.len()];
-    let mut incoming = vec![[0_u64; GOOD_COUNT]; world.countries.len()];
+    let mut local_incoming = vec![PerGood::splat(0_u64); world.provinces.len()];
+    let mut incoming = vec![PerGood::splat(0_u64); world.countries.len()];
     let mut departed = vec![0_u32; world.routes.len()];
     for s in &world.shipments {
         let Some(route) = world.routes.get(s.route as usize) else {
@@ -441,11 +454,25 @@ pub fn decode(raw: &str) -> Result<World, String> {
     let prior_local = save.world.local_freight.is_some()
         && !save.world.provincial_campaign()
         && PREVIOUS_LOCAL_RULESETS.contains(&save.ruleset.as_str());
+    let five_goods = FIVE_GOOD_RULESETS.contains(&save.ruleset.as_str());
+    let prior = match save.ruleset.as_str() {
+        "foundation-1" => expected_ruleset == RULESET,
+        "earth-provincial-1" => expected_ruleset == EARTH_RULESET,
+        _ => false,
+    };
     if save.format != FORMAT
         || save.version != VERSION
-        || (save.ruleset != expected_ruleset && !prior_local)
+        || (save.ruleset != expected_ruleset && !prior_local && !prior)
     {
         return Err("Unsupported checkpoint format or version".into());
+    }
+    if five_goods {
+        for p in &mut save.world.provinces {
+            p.industries.swap(1, 2);
+            p.status.swap(1, 2);
+            p.last_batches.swap(1, 2);
+            p.neglected.swap(1, 2);
+        }
     }
     if matches!(
         save.ruleset.as_str(),

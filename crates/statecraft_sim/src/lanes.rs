@@ -31,10 +31,16 @@ pub fn travel_days(w: &World, a: CountryId, b: CountryId) -> u8 {
     (2 + d / 300).clamp(2, 30) as u8
 }
 pub fn open_cost(days: u8) -> (Money, Inventory) {
-    (600 + 60 * Money::from(days), [0, 0, 0, 4, 0])
+    (
+        600 + 60 * Money::from(days),
+        PerGood::with(&[(Good::Steel, 4)]),
+    )
 }
 pub fn expand_cost(days: u8) -> (Money, Inventory) {
-    (300 + 20 * Money::from(days), [0, 0, 0, 2, 0])
+    (
+        300 + 20 * Money::from(days),
+        PerGood::with(&[(Good::Steel, 2)]),
+    )
 }
 
 impl Simulation {
@@ -234,7 +240,7 @@ impl Simulation {
         sellers.sort_by_key(|s| {
             let c = &w.countries[s.0 as usize];
             (
-                u64::from(c.wage) * 1_000 / u64::from(c.society.labour_permille().max(1)),
+                u64::from(c.wage) * 1_000 / u64::from(c.labour().max(1)),
                 s.0,
             )
         });

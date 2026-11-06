@@ -1219,7 +1219,7 @@ pub(crate) struct Facilities;
 pub(crate) struct GroundCache {
     owner: Option<CountryId>,
     revision: u64,
-    signature: Vec<([u16; 5], Option<Build>, u8)>,
+    signature: Vec<(statecraft_sim::PerGood<u16>, Option<Build>, u8)>,
 }
 #[allow(clippy::too_many_arguments)]
 fn terrain(
@@ -2270,6 +2270,15 @@ pub fn model_key(build: Build) -> &'static str {
         Build::Industry(Industry::SteelWorks) => "steel-works",
         Build::Industry(Industry::ToolWorks) => "tools-works",
         Build::Grid => "power",
+        // The wider catalogue reuses the prototype's five building families until
+        // each industry has its own model.
+        Build::Industry(i) => match (i.source(), i.tier()) {
+            (statecraft_sim::Source::Land, _) => "wheat",
+            (statecraft_sim::Source::Deposit(_) | statecraft_sim::Source::Quarry, _) => "rock",
+            (_, statecraft_sim::Tier::Basic) => "food-works",
+            (_, statecraft_sim::Tier::Industrial) => "steel-works",
+            _ => "tools-works",
+        },
     }
 }
 pub fn setup(

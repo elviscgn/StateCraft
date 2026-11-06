@@ -13,16 +13,17 @@ impl Icons {
         self.0.get(key).cloned()
     }
 }
-/// Full-colour catalogue art for the goods the simulation implements, by semantic ID.
-/// Further catalogue art stays in `assets/art/goods` until its good exists.
-const GOOD_ART: [(&str, &[u8]); 5] = [
+/// Full-colour catalogue art for every good that has an illustration, by catalogue
+/// ID (`art/<id>`). Wheat uses the original grain study. Goods without art (milk,
+/// cheese, warships) draw a tier-coloured swatch instead.
+const GOOD_ART: [(&str, &[u8]); 109] = [
     (
-        "art/grain",
+        "art/wheat",
         include_bytes!("../../../assets/art/goods/grain-v1.png"),
     ),
     (
-        "art/food",
-        include_bytes!("../../../assets/art/goods/food-v1.png"),
+        "art/bread",
+        include_bytes!("../../../assets/art/goods/bread-v1.png"),
     ),
     (
         "art/iron-ore",
@@ -36,9 +37,423 @@ const GOOD_ART: [(&str, &[u8]); 5] = [
         "art/tools",
         include_bytes!("../../../assets/art/goods/tools-v1.png"),
     ),
+    (
+        "art/copper-ore",
+        include_bytes!("../../../assets/art/goods/copper-ore-v1.png"),
+    ),
+    (
+        "art/bauxite",
+        include_bytes!("../../../assets/art/goods/bauxite-v1.png"),
+    ),
+    (
+        "art/coal",
+        include_bytes!("../../../assets/art/goods/coal-v1.png"),
+    ),
+    (
+        "art/crude-oil",
+        include_bytes!("../../../assets/art/goods/crude-oil-v1.png"),
+    ),
+    (
+        "art/natural-gas",
+        include_bytes!("../../../assets/art/goods/natural-gas-v1.png"),
+    ),
+    (
+        "art/limestone",
+        include_bytes!("../../../assets/art/goods/limestone-v1.png"),
+    ),
+    (
+        "art/sand",
+        include_bytes!("../../../assets/art/goods/sand-v1.png"),
+    ),
+    (
+        "art/silica-quartz",
+        include_bytes!("../../../assets/art/goods/silica-quartz-v1.png"),
+    ),
+    (
+        "art/timber-logs",
+        include_bytes!("../../../assets/art/goods/timber-logs-v1.png"),
+    ),
+    (
+        "art/phosphate-rock",
+        include_bytes!("../../../assets/art/goods/phosphate-rock-v1.png"),
+    ),
+    (
+        "art/lithium-ore",
+        include_bytes!("../../../assets/art/goods/lithium-ore-v1.png"),
+    ),
+    (
+        "art/nickel-ore",
+        include_bytes!("../../../assets/art/goods/nickel-ore-v1.png"),
+    ),
+    (
+        "art/cobalt-ore",
+        include_bytes!("../../../assets/art/goods/cobalt-ore-v1.png"),
+    ),
+    (
+        "art/rare-earth-ore",
+        include_bytes!("../../../assets/art/goods/rare-earth-ore-v1.png"),
+    ),
+    (
+        "art/uranium-ore",
+        include_bytes!("../../../assets/art/goods/uranium-ore-v1.png"),
+    ),
+    (
+        "art/maize",
+        include_bytes!("../../../assets/art/goods/maize-v1.png"),
+    ),
+    (
+        "art/vegetables",
+        include_bytes!("../../../assets/art/goods/vegetables-v1.png"),
+    ),
+    (
+        "art/fruit",
+        include_bytes!("../../../assets/art/goods/fruit-v1.png"),
+    ),
+    (
+        "art/soybeans",
+        include_bytes!("../../../assets/art/goods/soybeans-v1.png"),
+    ),
+    (
+        "art/cotton",
+        include_bytes!("../../../assets/art/goods/cotton-v1.png"),
+    ),
+    (
+        "art/livestock",
+        include_bytes!("../../../assets/art/goods/livestock-v1.png"),
+    ),
+    (
+        "art/fish",
+        include_bytes!("../../../assets/art/goods/fish-v1.png"),
+    ),
+    (
+        "art/flour",
+        include_bytes!("../../../assets/art/goods/flour-v1.png"),
+    ),
+    (
+        "art/cooked-fish",
+        include_bytes!("../../../assets/art/goods/cooked-fish-v1.png"),
+    ),
+    (
+        "art/processed-meat",
+        include_bytes!("../../../assets/art/goods/processed-meat-v1.png"),
+    ),
+    (
+        "art/cooking-oil",
+        include_bytes!("../../../assets/art/goods/cooking-oil-v1.png"),
+    ),
+    (
+        "art/animal-feed",
+        include_bytes!("../../../assets/art/goods/animal-feed-v1.png"),
+    ),
+    (
+        "art/packaged-meals",
+        include_bytes!("../../../assets/art/goods/packaged-meals-v1.png"),
+    ),
+    (
+        "art/crude-iron",
+        include_bytes!("../../../assets/art/goods/crude-iron-v1.png"),
+    ),
+    (
+        "art/refined-copper",
+        include_bytes!("../../../assets/art/goods/refined-copper-v1.png"),
+    ),
+    (
+        "art/aluminium",
+        include_bytes!("../../../assets/art/goods/aluminium-v1.png"),
+    ),
+    (
+        "art/refined-nickel",
+        include_bytes!("../../../assets/art/goods/refined-nickel-v1.png"),
+    ),
+    (
+        "art/lithium-salts",
+        include_bytes!("../../../assets/art/goods/lithium-salts-v1.png"),
+    ),
+    (
+        "art/rare-earth-oxides",
+        include_bytes!("../../../assets/art/goods/rare-earth-oxides-v1.png"),
+    ),
+    (
+        "art/aerospace-alloys",
+        include_bytes!("../../../assets/art/goods/aerospace-alloys-v1.png"),
+    ),
+    (
+        "art/cement",
+        include_bytes!("../../../assets/art/goods/cement-v1.png"),
+    ),
+    (
+        "art/concrete",
+        include_bytes!("../../../assets/art/goods/concrete-v1.png"),
+    ),
+    (
+        "art/glass",
+        include_bytes!("../../../assets/art/goods/glass-v1.png"),
+    ),
+    (
+        "art/lumber",
+        include_bytes!("../../../assets/art/goods/lumber-v1.png"),
+    ),
+    (
+        "art/petrol",
+        include_bytes!("../../../assets/art/goods/petrol-v1.png"),
+    ),
+    (
+        "art/diesel",
+        include_bytes!("../../../assets/art/goods/diesel-v1.png"),
+    ),
+    (
+        "art/jet-fuel",
+        include_bytes!("../../../assets/art/goods/jet-fuel-v1.png"),
+    ),
+    (
+        "art/lpg",
+        include_bytes!("../../../assets/art/goods/lpg-v1.png"),
+    ),
+    (
+        "art/nuclear-fuel",
+        include_bytes!("../../../assets/art/goods/nuclear-fuel-v1.png"),
+    ),
+    (
+        "art/lubricants",
+        include_bytes!("../../../assets/art/goods/lubricants-v1.png"),
+    ),
+    (
+        "art/fertiliser",
+        include_bytes!("../../../assets/art/goods/fertiliser-v1.png"),
+    ),
+    (
+        "art/industrial-acids",
+        include_bytes!("../../../assets/art/goods/industrial-acids-v1.png"),
+    ),
+    (
+        "art/industrial-chemicals",
+        include_bytes!("../../../assets/art/goods/industrial-chemicals-v1.png"),
+    ),
+    (
+        "art/plastics",
+        include_bytes!("../../../assets/art/goods/plastics-v1.png"),
+    ),
+    (
+        "art/mining-explosives",
+        include_bytes!("../../../assets/art/goods/mining-explosives-v1.png"),
+    ),
+    (
+        "art/mechanical-components",
+        include_bytes!("../../../assets/art/goods/mechanical-components-v1.png"),
+    ),
+    (
+        "art/machine-tools",
+        include_bytes!("../../../assets/art/goods/machine-tools-v1.png"),
+    ),
+    (
+        "art/engines",
+        include_bytes!("../../../assets/art/goods/engines-v1.png"),
+    ),
+    (
+        "art/transmissions",
+        include_bytes!("../../../assets/art/goods/transmissions-v1.png"),
+    ),
+    (
+        "art/pumps",
+        include_bytes!("../../../assets/art/goods/pumps-v1.png"),
+    ),
+    (
+        "art/electric-motors",
+        include_bytes!("../../../assets/art/goods/electric-motors-v1.png"),
+    ),
+    (
+        "art/industrial-robots",
+        include_bytes!("../../../assets/art/goods/industrial-robots-v1.png"),
+    ),
+    (
+        "art/agricultural-machinery",
+        include_bytes!("../../../assets/art/goods/agricultural-machinery-v1.png"),
+    ),
+    (
+        "art/compressors",
+        include_bytes!("../../../assets/art/goods/compressors-v1.png"),
+    ),
+    (
+        "art/industrial-spare-parts",
+        include_bytes!("../../../assets/art/goods/industrial-spare-parts-v1.png"),
+    ),
+    (
+        "art/silicon-wafers",
+        include_bytes!("../../../assets/art/goods/silicon-wafers-v1.png"),
+    ),
+    (
+        "art/semiconductors",
+        include_bytes!("../../../assets/art/goods/semiconductors-v1.png"),
+    ),
+    (
+        "art/circuit-boards",
+        include_bytes!("../../../assets/art/goods/circuit-boards-v1.png"),
+    ),
+    (
+        "art/batteries",
+        include_bytes!("../../../assets/art/goods/batteries-v1.png"),
+    ),
+    (
+        "art/sensors",
+        include_bytes!("../../../assets/art/goods/sensors-v1.png"),
+    ),
+    (
+        "art/radio-equipment",
+        include_bytes!("../../../assets/art/goods/radio-equipment-v1.png"),
+    ),
+    (
+        "art/computing-modules",
+        include_bytes!("../../../assets/art/goods/computing-modules-v1.png"),
+    ),
+    (
+        "art/power-electronics",
+        include_bytes!("../../../assets/art/goods/power-electronics-v1.png"),
+    ),
+    (
+        "art/telecom-equipment",
+        include_bytes!("../../../assets/art/goods/telecom-equipment-v1.png"),
+    ),
+    (
+        "art/avionics",
+        include_bytes!("../../../assets/art/goods/avionics-v1.png"),
+    ),
+    (
+        "art/textiles",
+        include_bytes!("../../../assets/art/goods/textiles-v1.png"),
+    ),
+    (
+        "art/clothing",
+        include_bytes!("../../../assets/art/goods/clothing-v1.png"),
+    ),
+    (
+        "art/furniture",
+        include_bytes!("../../../assets/art/goods/furniture-v1.png"),
+    ),
+    (
+        "art/household-appliances",
+        include_bytes!("../../../assets/art/goods/household-appliances-v1.png"),
+    ),
+    (
+        "art/computers",
+        include_bytes!("../../../assets/art/goods/computers-v1.png"),
+    ),
+    (
+        "art/smartphones",
+        include_bytes!("../../../assets/art/goods/smartphones-v1.png"),
+    ),
+    (
+        "art/pharmaceuticals",
+        include_bytes!("../../../assets/art/goods/pharmaceuticals-v1.png"),
+    ),
+    (
+        "art/medical-supplies",
+        include_bytes!("../../../assets/art/goods/medical-supplies-v1.png"),
+    ),
+    (
+        "art/electrical-cables",
+        include_bytes!("../../../assets/art/goods/electrical-cables-v1.png"),
+    ),
+    (
+        "art/transformers",
+        include_bytes!("../../../assets/art/goods/transformers-v1.png"),
+    ),
+    (
+        "art/generators",
+        include_bytes!("../../../assets/art/goods/generators-v1.png"),
+    ),
+    (
+        "art/solar-panels",
+        include_bytes!("../../../assets/art/goods/solar-panels-v1.png"),
+    ),
+    (
+        "art/wind-turbines",
+        include_bytes!("../../../assets/art/goods/wind-turbines-v1.png"),
+    ),
+    (
+        "art/railway-tracks",
+        include_bytes!("../../../assets/art/goods/railway-tracks-v1.png"),
+    ),
+    (
+        "art/industrial-pipes",
+        include_bytes!("../../../assets/art/goods/industrial-pipes-v1.png"),
+    ),
+    (
+        "art/bicycles",
+        include_bytes!("../../../assets/art/goods/bicycles-v1.png"),
+    ),
+    (
+        "art/cars",
+        include_bytes!("../../../assets/art/goods/cars-v1.png"),
+    ),
+    (
+        "art/buses",
+        include_bytes!("../../../assets/art/goods/buses-v1.png"),
+    ),
+    (
+        "art/freight-trucks",
+        include_bytes!("../../../assets/art/goods/freight-trucks-v1.png"),
+    ),
+    (
+        "art/locomotives",
+        include_bytes!("../../../assets/art/goods/locomotives-v1.png"),
+    ),
+    (
+        "art/freight-wagons",
+        include_bytes!("../../../assets/art/goods/freight-wagons-v1.png"),
+    ),
+    (
+        "art/cargo-ships",
+        include_bytes!("../../../assets/art/goods/cargo-ships-v1.png"),
+    ),
+    (
+        "art/jet-engines",
+        include_bytes!("../../../assets/art/goods/jet-engines-v1.png"),
+    ),
+    (
+        "art/cargo-aircraft",
+        include_bytes!("../../../assets/art/goods/cargo-aircraft-v1.png"),
+    ),
+    (
+        "art/infantry-weapons",
+        include_bytes!("../../../assets/art/goods/infantry-weapons-v1.png"),
+    ),
+    (
+        "art/ammunition",
+        include_bytes!("../../../assets/art/goods/ammunition-v1.png"),
+    ),
+    (
+        "art/military-trucks",
+        include_bytes!("../../../assets/art/goods/military-trucks-v1.png"),
+    ),
+    (
+        "art/armoured-cars",
+        include_bytes!("../../../assets/art/goods/armoured-cars-v1.png"),
+    ),
+    (
+        "art/artillery",
+        include_bytes!("../../../assets/art/goods/artillery-v1.png"),
+    ),
+    (
+        "art/tanks",
+        include_bytes!("../../../assets/art/goods/tanks-v1.png"),
+    ),
+    (
+        "art/military-drones",
+        include_bytes!("../../../assets/art/goods/military-drones-v1.png"),
+    ),
+    (
+        "art/fighter-jets",
+        include_bytes!("../../../assets/art/goods/fighter-jets-v1.png"),
+    ),
+    (
+        "art/missiles",
+        include_bytes!("../../../assets/art/goods/missiles-v1.png"),
+    ),
+    (
+        "art/air-defence-systems",
+        include_bytes!("../../../assets/art/goods/air-defence-systems-v1.png"),
+    ),
 ];
-/// Fictional portrait studies keyed `portraits/<flag key>` (`meso_cariba`, not the
-/// art file's `meso-cariba`). They are visual studies, not named officeholders.
 const PORTRAITS: [(&str, &[u8]); 35] = [
     (
         "portraits/albiora",
@@ -182,18 +597,14 @@ const PORTRAITS: [(&str, &[u8]); 35] = [
         include_bytes!("../../../assets/art/portraits/zanzibar-economy-v1.png"),
     ),
 ];
-/// The item illustration bound to an implemented good. Bindings are explicit: the
-/// legacy Food and Tools art covers only those two goods, not every processed food
-/// or machine in the wider catalogue.
+/// The item illustration bound to a good by its catalogue ID ("art/none" when the
+/// good has none, which draws nothing).
 pub fn good_art(good: statecraft_sim::Good) -> &'static str {
-    use statecraft_sim::Good;
-    match good {
-        Good::Grain => "art/grain",
-        Good::Food => "art/food",
-        Good::IronOre => "art/iron-ore",
-        Good::Steel => "art/steel",
-        Good::Tools => "art/tools",
-    }
+    GOOD_ART
+        .iter()
+        .map(|(key, _)| *key)
+        .find(|key| key[4..] == *good.id())
+        .unwrap_or("art/none")
 }
 /// The portrait study for a country's flag key; absent keys draw nothing.
 pub fn portrait(flag: &str) -> String {

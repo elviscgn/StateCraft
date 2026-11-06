@@ -1,8 +1,11 @@
 //! StateCraft's renderer-independent, deterministic economic simulation.
 
 pub mod economy;
+pub mod goods;
+pub mod households;
 mod model;
 pub mod persistence;
+pub mod progress;
 mod scenario;
 
 pub use economy::{Simulation, StepTimings};

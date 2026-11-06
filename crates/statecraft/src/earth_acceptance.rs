@@ -9,7 +9,7 @@ use std::time::Instant;
 pub struct State {
     stage: u8,
     started: Option<Instant>,
-    initial: [u64; 5],
+    initial: statecraft_sim::PerGood<u64>,
     money: i64,
     snapshot: Option<World>,
     import: Option<Shipment>,

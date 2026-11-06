@@ -35,7 +35,13 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
         let p = &w.provinces[province.0 as usize];
         for i in Industry::ALL {
             if let Bottleneck::Input(g) = p.status[i.index()] {
-                let need = i.recipe().inputs[g.index()] * u32::from(p.industries[i.index()]) * 16;
+                let per = i
+                    .recipe()
+                    .inputs
+                    .iter()
+                    .find(|(x, _)| *x == g)
+                    .map_or(0, |(_, q)| *q);
+                let need = per * u32::from(p.industries[i.index()]) * 16;
                 orders.push((*province, g, need.min(lanes::PURCHASE_MAX)));
             }
         }
@@ -115,7 +121,17 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
             && !e.contains("treasury")
         {
             // Import the project's steel and tools; build when they land.
-            for (g, q) in build.materials().into_iter().enumerate() {
+            let level = match build {
+                Build::Industry(i) => {
+                    sim.world.provinces[province.0 as usize].industries[i.index()]
+                }
+                Build::Grid => sim.world.provinces[province.0 as usize].grid_level,
+            };
+            for (g, q) in build
+                .materials_on(sim.world.map, level)
+                .into_iter()
+                .enumerate()
+            {
                 if q > 0 {
                     let _ = sim.command(Command::Purchase {
                         actor: z,
@@ -158,8 +174,8 @@ struct Flows {
     wanted_tools: u64,
     bought_tools: u64,
     unmet_food: u64,
-    imported: [u64; GOOD_COUNT],
-    exported: [u64; GOOD_COUNT],
+    imported: PerGood<u64>,
+    exported: PerGood<u64>,
 }
 impl Flows {
     fn add(&mut self, r: &CountryReport) {
@@ -384,7 +400,7 @@ fn main() {
             }
             println!("  {name} plants: {}", causes.join(" · "));
         }
-        let mut stocks = [0_u64; GOOD_COUNT];
+        let mut stocks = PerGood::splat(0_u64);
         for c in &w.countries {
             for (t, s) in stocks.iter_mut().zip(w.country_stock(c.id)) {
                 *t += s;

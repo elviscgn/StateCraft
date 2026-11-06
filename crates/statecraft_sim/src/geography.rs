@@ -12,22 +12,22 @@ pub fn peak_earth_world() -> World {
         s.population = PEAK_RESIDENTS;
     }
     for p in &mut w.provinces {
-        p.industries = [
-            if p.fertile { MAX_LEVEL } else { 0 },
-            if p.iron_deposit > 0 { MAX_LEVEL } else { 0 },
-            MAX_LEVEL,
-            MAX_LEVEL,
-            MAX_LEVEL,
-        ];
-        p.grid_level = MAX_LEVEL;
-        p.energy = 32 + u32::from(MAX_LEVEL) * 24;
+        p.industries = PerGood::from_industries([
+            if p.fertile { PEAK_LEVEL } else { 0 },
+            if p.iron_deposit > 0 { PEAK_LEVEL } else { 0 },
+            PEAK_LEVEL,
+            PEAK_LEVEL,
+            PEAK_LEVEL,
+        ]);
+        p.grid_level = PEAK_LEVEL;
+        p.energy = 32 + u32::from(PEAK_LEVEL) * 24;
     }
     w.local_freight = None;
     for c in &mut w.countries {
         c.treasury = 100_000_000;
         c.industry_cash = 100_000_000;
         c.household_cash = 100_000_000;
-        c.stock = [STOCK_CAPACITY; GOOD_COUNT];
+        c.stock = PerGood::splat(STOCK_CAPACITY);
     }
     for r in w.routes.clone() {
         crate::geopolitics::adjust(&mut w, r.a, r.b, 10);
@@ -116,7 +116,7 @@ pub fn earth_world() -> World {
             treasury: 8000,
             industry_cash: 20000,
             household_cash: 12000,
-            stock: [60, 40, 48, 24, 16],
+            stock: [60, 40, 48, 24, 16].into(),
             trade_open: true,
             ai: i != 0,
             report: CountryReport::default(),
@@ -125,7 +125,8 @@ pub fn earth_world() -> World {
             army: Army::default(),
             wage: 1_000,
             month: Default::default(),
-            demand: [0; GOOD_COUNT],
+            demand: PerGood::splat(0),
+            progress: Default::default(),
         })
         .collect();
     w.provinces = catalog
@@ -150,19 +151,19 @@ pub fn earth_world() -> World {
             iron_deposit: p.iron_deposit,
             energy: 32,
             grid_level: 0,
-            industries: [
+            industries: PerGood::from_industries([
                 u16::from(p.fertile),
                 u16::from(p.iron_deposit > 0),
                 u16::from(p.fertile),
                 u16::from(p.iron_deposit > 0),
                 u16::from(p.id % 3 == 0),
-            ],
+            ]),
             construction: None,
-            status: [Bottleneck::Idle; 5],
-            last_batches: [0; 5],
+            status: PerGood::splat(Bottleneck::Idle),
+            last_batches: PerGood::splat(0),
             energy_used: 0,
             workers_used: 0,
-            neglected: [0; INDUSTRY_COUNT],
+            neglected: PerGood::splat(0),
         })
         .collect();
     w.settlements = crate::development::settlements();
@@ -193,14 +194,28 @@ pub fn earth_world() -> World {
         let posture = crate::development::profile(&w.countries[i].name).map_or(1, |p| p.military);
         let residents = w.population(CountryId(i as u16));
         w.countries[i].army.divisions = residents * u32::from(posture.min(3)) / 1_500;
+        // Standing forces hold the equipment their country could have made.
+        let ceiling = crate::development::profile(&w.countries[i].name)
+            .map_or(Tier::Industrial, crate::development::ceiling);
+        let divisions = w.countries[i].army.divisions;
+        for (g, per_ten, _) in crate::geopolitics::EQUIPMENT {
+            if g.tier() <= ceiling {
+                w.countries[i].army.equipment[g] = (divisions * per_ten).div_ceil(10);
+            }
+        }
     }
     w.relations = vec![0; w.countries.len() * w.countries.len()];
     w.routes.clear();
     // A bounded initial corridor graph; this is still the existing paid trade model,
     // not a port network or an entitlement to international trade.
+    // Manufacturing: installed works of Industrial tier and above.
     let mut tool_works = vec![0_u32; w.countries.len()];
     for p in &w.provinces {
-        tool_works[p.owner.0 as usize] += u32::from(p.industries[Industry::ToolWorks.index()]);
+        tool_works[p.owner.0 as usize] += Industry::ALL
+            .iter()
+            .filter(|i| i.source() == Source::Works && i.tier() >= Tier::Industrial)
+            .map(|i| u32::from(p.industries[i.index()]))
+            .sum::<u32>();
     }
     for i in 0..w.countries.len() {
         let a = catalog.countries[i].label;
@@ -213,14 +228,14 @@ pub fn earth_world() -> World {
             })
             .collect();
         neighbours.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-        // A country that makes no tools also gets a lane to the nearest economy that
-        // makes many, as East Africa buys manufactures from the Gulf and Asia by sea.
+        // A country with no manufacturing also gets a lane to the nearest economy
+        // with plenty, as East Africa buys manufactures from the Gulf and Asia by sea.
         let lane = (tool_works[i] == 0)
             .then(|| {
                 neighbours
                     .iter()
                     .copied()
-                    .find(|(j, _)| tool_works[*j] >= 10)
+                    .find(|(j, _)| tool_works[*j] >= 40)
             })
             .flatten();
         for (j, d) in neighbours.into_iter().take(3).chain(lane) {

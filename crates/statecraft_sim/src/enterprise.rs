@@ -60,16 +60,15 @@ pub fn private_levels(w: &World, province: ProvinceId, industry: Industry) -> u1
 }
 /// Operating margin of one batch for an owner's labour productivity at market prices.
 pub fn batch_margin(w: &World, industry: Industry, owner: CountryId) -> Money {
-    let r = industry.recipe();
-    let labour = w.countries[owner.0 as usize].society.labour_permille();
+    let r = industry.recipe_on(w.map);
+    let labour = w.countries[owner.0 as usize].labour();
     let crew = crate::society::workers_per_batch(r.workers, labour);
     let prices = &w.market.prices;
     Money::from(r.output_amount) * prices[r.output.index()]
         - wage_bill(crew, w.countries[owner.0 as usize].wage)
         - r.inputs
             .iter()
-            .enumerate()
-            .map(|(g, q)| Money::from(*q) * prices[g])
+            .map(|&(g, q)| Money::from(q) * prices[g])
             .sum::<Money>()
 }
 /// Removes materials from the first warehouse of `owner` that holds them all, or
@@ -110,25 +109,20 @@ impl Simulation {
     /// Scores a private project by margin, demand and idle labour; 0 if not viable.
     pub(crate) fn private_score(&self, p: &Province, industry: Industry, cost: Money) -> Money {
         let w = &self.world;
-        let r = industry.recipe();
+        let r = industry.recipe_on(w.map);
         let g = r.output.index();
         let margin = batch_margin(w, industry, p.owner);
         if margin <= 0 {
             return 0;
         }
-        let labour = w.countries[p.owner.0 as usize].society.labour_permille();
+        let labour = w.countries[p.owner.0 as usize].labour();
         let crew = crate::society::workers_per_batch(r.workers, labour);
         let free = self.scratch.workers[p.id.0 as usize].saturating_sub(p.workers_used);
         if free < crew * 4 || p.energy_used + r.energy * 4 > p.energy {
             return 0;
         }
         let stock = w.province_stock(p.id);
-        if !r
-            .inputs
-            .iter()
-            .enumerate()
-            .all(|(g, input)| *input == 0 || stock[g] >= *input * 4)
-        {
+        if !r.inputs.iter().all(|&(g, input)| stock[g] >= input * 4) {
             return 0;
         }
         // Unsold output in the province means the market is already served.
@@ -187,8 +181,11 @@ impl Simulation {
             return;
         };
         let host = w.provinces[province.0 as usize].owner;
-        let materials: Money = build
-            .materials()
+        let needed = build.materials_on(
+            w.map,
+            w.provinces[province.0 as usize].industries[industry.index()],
+        );
+        let materials: Money = needed
             .iter()
             .enumerate()
             .map(|(g, q)| Money::from(*q) * w.market.prices[g])
@@ -215,7 +212,7 @@ impl Simulation {
         w.countries[hi].treasury -= subsidy;
         w.countries[hi].household_cash += cost;
         w.countries[hi].report.private_investment += cost;
-        for (g, q) in build.materials().into_iter().enumerate() {
+        for (g, q) in needed.into_iter().enumerate() {
             if let Some(f) = &mut w.local_freight {
                 f.warehouse_mut(province).expect("checked").stock[g] -= q;
             } else {
@@ -384,7 +381,7 @@ impl Simulation {
         let mut output = vec![0 as Money; n];
         for p in &w.provinces {
             for i in Industry::ALL {
-                let r = i.recipe();
+                let r = i.recipe_on(w.map);
                 output[p.owner.0 as usize] += Money::from(p.last_batches[i.index()])
                     * Money::from(r.output_amount)
                     * w.market.prices[r.output.index()];
@@ -406,7 +403,7 @@ impl Simulation {
             if total == 0 || co.levels == 0 || output[host] == 0 {
                 continue;
             }
-            let r = co.industry.recipe();
+            let r = co.industry.recipe_on(w.map);
             let value = Money::from(p.last_batches[co.industry.index()])
                 * Money::from(r.output_amount)
                 * w.market.prices[r.output.index()]

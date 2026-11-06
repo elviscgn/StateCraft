@@ -1,3 +1,4 @@
+use statecraft_sim::PerGood;
 use statecraft_sim::{
     CountryId, Good, ProvinceId, STOCK_CAPACITY, Shipment, World,
     inventory_migration::{StockAllocation, validate_allocation},
@@ -22,10 +23,10 @@ fn valid_split_preserves_world_checkpoint_and_is_order_independent() {
     let world = small_world();
     let original = persistence::encode(&world).unwrap();
     let mut plan = allocation(&world);
-    let share = plan[0].stock[Good::Grain.index()] / 2;
-    plan[0].stock[Good::Grain.index()] -= share;
-    let mut stock = [0; 5];
-    stock[Good::Grain.index()] = share;
+    let share = plan[0].stock[Good::Wheat.index()] / 2;
+    plan[0].stock[Good::Wheat.index()] -= share;
+    let mut stock = PerGood::splat(0);
+    stock[Good::Wheat.index()] = share;
     plan.push(StockAllocation {
         province: ProvinceId(1),
         owner: CountryId(0),
@@ -66,7 +67,7 @@ fn rejects_missing_duplicate_foreign_over_capacity_and_stale_stock() {
 #[test]
 fn refuses_to_allocate_while_paid_international_cargo_is_unresolved() {
     let mut world = small_world();
-    world.countries[1].stock[Good::Grain.index()] -= 1;
+    world.countries[1].stock[Good::Wheat.index()] -= 1;
     world.routes[0].last_volume = 1;
     world.shipments.push(Shipment {
         from_province: None,
@@ -74,7 +75,7 @@ fn refuses_to_allocate_while_paid_international_cargo_is_unresolved() {
         from: CountryId(1),
         to: CountryId(0),
         route: 0,
-        good: Good::Grain,
+        good: Good::Wheat,
         amount: 1,
         departed: 0,
         arrives: 2,

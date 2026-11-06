@@ -1,4 +1,5 @@
 //! Interactive, in-memory demonstration of the isolated local production model.
+use statecraft_sim::PerGood;
 use statecraft_sim::{
     CountryId, Good, Industry, ProvinceId,
     provincial_freight::{FreightWorld, Link, Warehouse},
@@ -12,13 +13,13 @@ fn scenario() -> Result<ProductionWorld, String> {
             province: ProvinceId(0),
             owner: CountryId(0),
             capacity: 20,
-            stock: [0, 0, 12, 0, 0],
+            stock: [0, 0, 12, 0, 0].into(),
         },
         Warehouse {
             province: ProvinceId(1),
             owner: CountryId(0),
             capacity: 20,
-            stock: [0; 5],
+            stock: PerGood::splat(0),
         },
     ];
     let links = vec![Link {

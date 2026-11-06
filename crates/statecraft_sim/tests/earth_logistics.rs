@@ -3,7 +3,7 @@ use statecraft_sim::*;
 fn country(w: &World, name: &str) -> CountryId {
     w.countries.iter().find(|c| c.name == name).unwrap().id
 }
-fn reconcile(w: &World, initial: [u64; GOOD_COUNT], money: Money) {
+fn reconcile(w: &World, initial: PerGood<u64>, money: Money) {
     persistence::validate(w).unwrap();
     assert_eq!(w.total_money(), money);
     for (g, quantity) in initial.iter().enumerate() {
@@ -28,7 +28,7 @@ fn default_earth_has_paid_imports_domestic_freight_and_ai_investment() {
         world.provinces.len(),
         world.local_freight.as_ref().unwrap().warehouses().len()
     );
-    assert!(world.countries.iter().all(|c| c.stock == [0; GOOD_COUNT]));
+    assert!(world.countries.iter().all(|c| c.stock == PerGood::splat(0)));
     let goods = world.total_goods();
     let money = world.total_money();
     let mut sim = Simulation::new(world);
@@ -98,7 +98,7 @@ fn legacy_earth_migration_preserves_paid_cargo_jobs_goods_and_accounts() {
     let goods = sim.world.total_goods();
     let old = sim.world.clone();
     let raw = persistence::encode(&old).unwrap();
-    assert!(raw.contains("foundation-1"));
+    assert!(raw.contains("foundation-2"));
     let migrated = persistence::decode(&raw).unwrap();
     assert!(migrated.provincial_campaign());
     assert_eq!(migrated.total_goods(), goods);
@@ -113,7 +113,7 @@ fn legacy_earth_migration_preserves_paid_cargo_jobs_goods_and_accounts() {
         assert!(a.to_province.is_some());
     }
     let encoded = persistence::encode(&migrated).unwrap();
-    assert!(encoded.contains("earth-provincial-1"));
+    assert!(encoded.contains("earth-provincial-2"));
     assert_eq!(persistence::decode(&encoded).unwrap(), migrated);
 }
 #[test]
@@ -153,6 +153,8 @@ fn normal_congo_commands_are_local_paid_and_capacity_limited() {
         "national reserves cannot fund remote materials"
     );
     sim.dispatch_local(actor, route.a, route.b, Good::Steel, 6)
+        .unwrap();
+    sim.dispatch_local(actor, route.a, route.b, Good::Cement, 2)
         .unwrap();
     sim.dispatch_local(actor, route.a, route.b, Good::Tools, 2 + route.travel_days)
         .unwrap();
@@ -231,18 +233,20 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         .iter()
         .enumerate()
         .filter(|(_, l)| {
-            // The national hub supplies a spoke that already mines iron and smelts it.
+            // The national hub supplies a spoke that already mines iron (Congo
+            // starts with no smelting of its own).
             let spoke = &sim.world.provinces[l.b.0 as usize];
             sim.world.provinces[l.a.0 as usize].owner == actor
                 && spoke.industries[Industry::Mine.index()] > 0
-                && spoke.industries[Industry::SteelWorks.index()] > 0
         })
         // The least-populated such spoke keeps the order within one day's capacity.
         .min_by_key(|(i, l)| (residents_of(&sim.world, l.b), *i))
         .map(|(i, _)| i)
         .unwrap();
     let route = sim.world.local_freight.as_ref().unwrap().links()[link].clone();
-    let (tools, steel) = (route.a, route.b);
+    // The tool works goes in the spoke, whose warehouse starts empty; the hub
+    // holds the country's steel and supplies it over the corridor.
+    let (tools, steel) = (route.b, route.a);
     // Plants run against open orders: Congo's households keep asking for more
     // tools than its warehouses hold, so the tool works runs whenever it has steel.
     let want = |sim: &mut Simulation| {
@@ -250,31 +254,28 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     };
     let money = sim.world.total_money();
     let initial = sim.world.total_goods();
-    sim.command(Command::Build {
-        actor,
-        province: tools,
-        build: Build::Industry(Industry::ToolWorks),
-    })
-    .unwrap();
-    sim.dispatch_local(actor, tools, steel, Good::Steel, 6)
-        .unwrap();
-    // Two tools for the smelter, plus what the spoke's households buy on the day the
-    // cargo lands (one tool per 500 residents; the spoke starts with an empty warehouse).
+    // Construction materials travel first: six steel, two cement, two tools, plus
+    // what the spoke's households buy on the day the cargo lands (one tool per 500
+    // residents).
     let residents: u32 = sim
         .world
         .settlements
         .iter()
-        .filter(|s| s.province == steel)
+        .filter(|s| s.province == tools)
         .map(|s| s.population)
         .sum();
     let eaten = residents.div_ceil(500);
-    sim.dispatch_local(actor, tools, steel, Good::Tools, 2 + eaten)
+    sim.dispatch_local(actor, steel, tools, Good::Steel, 6)
+        .unwrap();
+    sim.dispatch_local(actor, steel, tools, Good::Cement, 2)
+        .unwrap();
+    sim.dispatch_local(actor, steel, tools, Good::Tools, 2 + eaten)
         .unwrap();
     sim.advance(route.travel_days);
     sim.command(Command::Build {
         actor,
-        province: steel,
-        build: Build::Industry(Industry::SteelWorks),
+        province: tools,
+        build: Build::Industry(Industry::ToolWorks),
     })
     .unwrap();
     for _ in 0..8 {
@@ -285,7 +286,6 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
         0
     );
-    assert!(sim.world.provinces[steel.0 as usize].industries[Industry::SteelWorks.index()] > 1);
     sim.dispatch_local(actor, steel, tools, Good::Steel, 2)
         .unwrap();
     sim.command(Command::SetLocalLink {

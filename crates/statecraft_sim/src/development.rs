@@ -118,88 +118,268 @@ const FREIGHT: [u32; 5] = [12, 18, 28, 40, 52];
 /// Days of wages each actor starts with, so new capital is not idle on day one.
 const WAGE_DAYS: Money = 12;
 
-const AGRI: &[&str] = &["agriculture", "livestock", "dairy", "food-processing"];
-const MINING: &[&str] = &[
-    "mining",
-    "iron",
-    "copper",
-    "cobalt",
-    "nickel",
-    "platinum",
-    "chromium",
-    "phosphate",
-    "gold",
-    "diamonds",
-    "lithium",
-    "coal",
-    "manganese",
-    "tantalum",
-    "silver",
-    "uranium",
-    "metals",
-];
-const HEAVY: &[&str] = &[
-    "manufacturing",
-    "heavy-industry",
-    "metallurgy",
-    "machinery",
-    "automobiles",
-    "chemicals",
-    "shipping",
-    "infrastructure",
-];
-const ADVANCED: &[&str] = &[
-    "electronics",
-    "technology",
-    "machinery",
-    "engineering",
-    "automobiles",
-    "aerospace",
-    "research",
-    "pharmaceuticals",
-];
-
-/// Relative share of a country's industrial jobs each industry takes, beyond food.
-fn weights(p: &Profile) -> [u32; INDUSTRY_COUNT] {
-    let t = u32::from(p.tier());
-    let on = |tags| u32::from(p.has(tags));
-    [
-        // Export agriculture, on top of the farms that feed the country.
-        3 * on(AGRI),
-        1 + 5 * on(MINING),
-        on(AGRI),
-        // Manufacturing intensity rises with the square of development: in this
-        // economy productivity comes from what is made, not from better workers.
-        on(HEAVY) * (1 + t * t / 2) + t / 2,
-        on(ADVANCED) * (t * t / 2) + on(HEAVY) * t / 2,
+/// A sector: the strength tags that call for it and the goods it makes, weighted by
+/// their share of the sector's jobs. Upstream industries are added by
+/// [`chain`] where the country can host them, otherwise inputs are imported.
+type Sector = (&'static [&'static str], &'static [(Good, u32)]);
+const SECTORS: &[Sector] = {
+    use Good::*;
+    &[
+        (
+            &["agriculture"],
+            &[
+                (Wheat, 3),
+                (Maize, 2),
+                (Soybeans, 2),
+                (Cotton, 1),
+                (Fruit, 1),
+                (Vegetables, 1),
+            ],
+        ),
+        (
+            &["livestock", "dairy"],
+            &[(ProcessedMeat, 2), (Cheese, 1), (Milk, 1)],
+        ),
+        (
+            &["food-processing"],
+            &[(PackagedMeals, 2), (CookingOil, 1), (Flour, 1)],
+        ),
+        (&["fisheries", "maritime"], &[(Fish, 2), (CookedFish, 1)]),
+        (
+            &["forestry"],
+            &[(TimberLogs, 2), (Lumber, 2), (Furniture, 1)],
+        ),
+        (&["iron", "metals"], &[(IronOre, 2), (CrudeIron, 1)]),
+        (&["copper"], &[(CopperOre, 2), (RefinedCopper, 1)]),
+        (&["cobalt"], &[(CobaltOre, 2)]),
+        (&["nickel"], &[(NickelOre, 2), (RefinedNickel, 1)]),
+        (&["lithium"], &[(LithiumOre, 2), (LithiumSalts, 1)]),
+        (&["coal"], &[(Coal, 3)]),
+        (&["uranium"], &[(UraniumOre, 2)]),
+        (&["phosphate"], &[(PhosphateRock, 2), (Fertiliser, 1)]),
+        (&["rare-earths"], &[(RareEarthOre, 1), (RareEarthOxides, 1)]),
+        (
+            &["mining"],
+            &[(IronOre, 1), (CopperOre, 1), (Bauxite, 1), (Coal, 1)],
+        ),
+        (
+            &["oil", "gas", "petrochemicals", "refining"],
+            &[
+                (CrudeOil, 3),
+                (NaturalGas, 2),
+                (Petrol, 2),
+                (Diesel, 2),
+                (JetFuel, 1),
+                (Lpg, 1),
+                (IndustrialChemicals, 1),
+                (Plastics, 1),
+            ],
+        ),
+        (
+            &["manufacturing"],
+            &[
+                (Steel, 2),
+                (Cement, 2),
+                (Concrete, 1),
+                (Glass, 1),
+                (Tools, 2),
+                (MechanicalComponents, 2),
+                (Textiles, 1),
+                (Clothing, 2),
+                (Bicycles, 1),
+                (HouseholdAppliances, 1),
+            ],
+        ),
+        (
+            &["heavy-industry", "metallurgy", "infrastructure"],
+            &[
+                (Steel, 3),
+                (RailwayTracks, 1),
+                (IndustrialPipes, 1),
+                (Aluminium, 1),
+                (ElectricalCables, 1),
+            ],
+        ),
+        (
+            &["machinery", "engineering"],
+            &[
+                (MachineTools, 1),
+                (Engines, 2),
+                (ElectricMotors, 2),
+                (Pumps, 1),
+                (Compressors, 1),
+                (Transmissions, 1),
+                (AgriculturalMachinery, 1),
+                (IndustrialSpareParts, 2),
+                (Generators, 1),
+                (Transformers, 1),
+            ],
+        ),
+        (
+            &["automobiles"],
+            &[(Cars, 3), (FreightTrucks, 2), (Buses, 1)],
+        ),
+        (
+            &["electronics"],
+            &[
+                (Semiconductors, 1),
+                (CircuitBoards, 2),
+                (ComputingModules, 1),
+                (Smartphones, 2),
+                (Computers, 1),
+                (Batteries, 1),
+                (Sensors, 1),
+                (PowerElectronics, 1),
+                (SolarPanels, 1),
+            ],
+        ),
+        (
+            &["technology", "research"],
+            &[
+                (Semiconductors, 1),
+                (ComputingModules, 1),
+                (TelecomEquipment, 1),
+                (IndustrialRobots, 1),
+                (Pharmaceuticals, 1),
+            ],
+        ),
+        (
+            &["aerospace"],
+            &[
+                (AerospaceAlloys, 1),
+                (JetEngines, 1),
+                (Avionics, 1),
+                (CargoAircraft, 1),
+            ],
+        ),
+        (
+            &["chemicals", "pharmaceuticals"],
+            &[
+                (IndustrialChemicals, 2),
+                (Plastics, 2),
+                (Pharmaceuticals, 2),
+                (MedicalSupplies, 1),
+                (Fertiliser, 1),
+            ],
+        ),
+        (&["shipping", "ports"], &[(CargoShips, 1)]),
+        (
+            &["hydropower", "energy"],
+            &[(ElectricalCables, 1), (Transformers, 1)],
+        ),
     ]
+};
+/// Military industry by authored posture (0 to 3).
+fn arsenal(posture: u8) -> &'static [(Good, u32)] {
+    use Good::*;
+    match posture {
+        0 => &[],
+        1 => &[(InfantryWeapons, 1), (Ammunition, 1)],
+        2 => &[
+            (InfantryWeapons, 2),
+            (Ammunition, 2),
+            (Artillery, 1),
+            (ArmouredCars, 1),
+            (MilitaryTrucks, 1),
+            (Tanks, 1),
+        ],
+        _ => &[
+            (InfantryWeapons, 2),
+            (Ammunition, 3),
+            (Artillery, 1),
+            (Tanks, 2),
+            (MilitaryTrucks, 1),
+            (Warships, 1),
+            (MilitaryDrones, 1),
+            (FighterJets, 1),
+            (Missiles, 1),
+        ],
+    }
+}
+/// The most sophisticated tier a country starts with installed. Starting skills
+/// (22, 38, 56, 72, 86% by development tier) decide what it could have built;
+/// tier-3 economies with a technology specialism also run some Frontier plants.
+pub(crate) fn ceiling(p: &Profile) -> Tier {
+    match p.tier() {
+        0 => Tier::Basic,
+        1 => Tier::Industrial,
+        2 => Tier::Advanced,
+        3 if p.has(&["electronics", "technology", "aerospace"]) => Tier::Frontier,
+        3 => Tier::Advanced,
+        _ => Tier::Frontier,
+    }
 }
 
-/// Places `levels` of `industry` one at a time in the owned province with the most
-/// spare workers that can host it, so capital follows people and never exceeds them.
+/// Places up to `levels` of `industry` one at a time in the owned province with the
+/// most spare workers that can host it, so capital follows people and never exceeds
+/// them. Returns the levels placed.
 fn place(
     provinces: &mut [Province],
     owned: &[usize],
     spare: &mut [u32],
+    hosts: &dyn Fn(usize, Industry) -> bool,
     industry: Industry,
     levels: u32,
-) {
+) -> u32 {
     let per_level = 4 * industry.recipe().workers;
-    for _ in 0..levels {
+    for placed in 0..levels {
         let host = owned
             .iter()
             .copied()
             .filter(|&i| {
-                let p = &provinces[i];
-                p.industries[industry.index()] < MAX_LEVEL
+                provinces[i].industries[industry.index()] < MAX_LEVEL
                     && spare[i] >= per_level
-                    && (industry != Industry::Farm || p.fertile)
-                    && (industry != Industry::Mine || p.iron_deposit > 0)
+                    && hosts(i, industry)
             })
             .max_by_key(|&i| (spare[i], std::cmp::Reverse(i)));
-        let Some(i) = host else { return };
+        let Some(i) = host else { return placed };
         provinces[i].industries[industry.index()] += 1;
         spare[i] -= per_level;
+    }
+    levels
+}
+
+/// Installs enough of `good`'s industry for `daily` units a day, then (to depth
+/// four) the upstream industries its placed levels need, where the country can host
+/// them and is sophisticated enough; everything else it starts out importing.
+#[allow(clippy::too_many_arguments)]
+fn chain(
+    provinces: &mut [Province],
+    owned: &[usize],
+    spare: &mut [u32],
+    hosts: &dyn Fn(usize, Industry) -> bool,
+    ceiling: Tier,
+    good: Good,
+    daily: u32,
+    depth: u32,
+) {
+    if good.tier() > ceiling || daily == 0 {
+        return;
+    }
+    let industry = Industry(good);
+    let r = industry.recipe();
+    let placed = place(
+        provinces,
+        owned,
+        spare,
+        hosts,
+        industry,
+        daily.div_ceil(r.output_amount * 4),
+    );
+    if depth >= 4 {
+        return;
+    }
+    for &(input, q) in r.inputs {
+        chain(
+            provinces,
+            owned,
+            spare,
+            hosts,
+            ceiling,
+            input,
+            placed * 4 * q,
+            depth + 1,
+        );
     }
 }
 
@@ -211,6 +391,14 @@ pub(crate) fn establish(w: &mut World) {
         residents[s.province.0 as usize] += s.population;
     }
     let mut spare: Vec<u32> = residents.iter().map(|r| r / 2).collect();
+    let fertile: Vec<bool> = w.provinces.iter().map(|p| p.fertile).collect();
+    let mut present = vec![Vec::new(); w.provinces.len()];
+    for d in &w.deposits {
+        let kinds: &mut Vec<crate::natural::ResourceType> = &mut present[d.province.0 as usize];
+        if d.quantity > 0 && !kinds.contains(&d.resource_type) {
+            kinds.push(d.resource_type);
+        }
+    }
     for c in 0..w.countries.len() {
         let Some(profile) = profile(&w.countries[c].name) else {
             continue;
@@ -219,50 +407,74 @@ pub(crate) fn establish(w: &mut World) {
         let owned: Vec<usize> = (0..w.provinces.len())
             .filter(|&i| w.provinces[i].owner.0 as usize == c)
             .collect();
+        let ceiling = ceiling(profile);
+        let present = &present;
+        let hosts = |i: usize, industry: Industry| match industry.source() {
+            Source::Land => fertile[i],
+            Source::Deposit(kind) => present[i].contains(&kind),
+            Source::Quarry | Source::Works => true,
+        };
         // Mines already sit on every iron deposit; their labour is taken first.
         for &i in &owned {
             let p = &mut w.provinces[i];
-            p.industries = [0, p.industries[Industry::Mine.index()], 0, 0, 0];
+            p.industries = PerGood::with(&[(Good::IronOre, p.industries[Industry::Mine.index()])]);
             spare[i] = spare[i].saturating_sub(
                 u32::from(p.industries[Industry::Mine.index()])
                     * 4
                     * Industry::Mine.recipe().workers,
             );
         }
-        // Food first: one food works level makes 8 food a day from 12 grain, which one
-        // farm level grows; households eat one food per 100 residents a day.
+        // Food first: the share of households' food ration domestic producers meet,
+        // in each form, with the farms, mills and ranches behind it.
         let people: u32 = owned.iter().map(|&i| residents[i]).sum();
-        let food = (people / 100 * FED[tier] / 100).div_ceil(8);
-        place(
-            &mut w.provinces,
-            &owned,
-            &mut spare,
-            Industry::FoodWorks,
-            food,
-        );
-        place(&mut w.provinces, &owned, &mut spare, Industry::Farm, food);
-        // Then industry, sized for the whole country so large plants are not rounded away.
-        let jobs = people / 2 * EMPLOYED[tier] / 100;
-        let weights = weights(profile);
-        let total: u32 = weights.iter().sum();
-        for i in [
-            Industry::ToolWorks,
-            Industry::SteelWorks,
-            Industry::Mine,
-            Industry::FoodWorks,
-            Industry::Farm,
-        ] {
-            let levels = jobs * weights[i.index()] / total.max(1) / (4 * i.recipe().workers);
-            place(&mut w.provinces, &owned, &mut spare, i, levels);
+        let ration = crate::households::basic_needs(people);
+        for (good, _) in crate::households::FOOD {
+            let daily = ration[good] * FED[tier] / 100;
+            chain(
+                &mut w.provinces,
+                &owned,
+                &mut spare,
+                &hosts,
+                ceiling,
+                good,
+                daily,
+                0,
+            );
         }
-        // Mining economies smelt some ore near the mine (copper and cobalt in Katanga,
-        // for example). Steel works stand in for all primary metal processing.
-        if profile.has(MINING) {
-            for &i in &owned {
-                if w.provinces[i].industries[Industry::Mine.index()] >= 2 {
-                    place(&mut w.provinces, &[i], &mut spare, Industry::SteelWorks, 1);
-                }
+        // Then industry by specialism, sized for the whole country so large plants
+        // are not rounded away. Every country makes some basic manufactures.
+        let jobs = people / 2 * EMPLOYED[tier] / 100;
+        let mut wanted: Vec<(Good, u32)> = vec![
+            (Good::Clothing, 1),
+            (Good::Cement, 1),
+            (Good::Lumber, 1),
+            (Good::Tools, 1),
+        ];
+        for (tags, goods) in SECTORS {
+            if profile.has(tags) {
+                wanted.extend_from_slice(goods);
             }
+        }
+        wanted.extend_from_slice(arsenal(profile.military));
+        let total: u32 = wanted.iter().map(|(_, w)| w).sum();
+        // The most sophisticated plants are placed first, in the provinces with the
+        // most workers to spare; simpler works fill in around them.
+        wanted.sort_by_key(|(g, _)| (std::cmp::Reverse(g.tier()), g.index()));
+        for (good, weight) in wanted {
+            let per = 4 * Industry(good).recipe().workers * total.max(1);
+            let levels =
+                (u64::from(jobs) * u64::from(weight) * 2 / u64::from(per)).div_ceil(2) as u32;
+            let daily = levels * 4 * good.recipe_output();
+            chain(
+                &mut w.provinces,
+                &owned,
+                &mut spare,
+                &hosts,
+                ceiling,
+                good,
+                daily,
+                0,
+            );
         }
         let mut bill = 0;
         for &i in &owned {
@@ -287,13 +499,43 @@ pub(crate) fn establish(w: &mut World) {
         }
         // Opening stocks: a few days of what households and installed industry use,
         // held at the national hub (the warehouse limit caps the largest countries).
-        let mut stock = [0, people.div_ceil(100) * 3, 0, 0, people.div_ceil(500) * 5];
+        let mut stock = crate::households::basic_needs(people).map(|n| n * 3);
+        stock[Good::Tools] = people.div_ceil(500) * 5;
+        // A construction reserve: building materials for a few new plants, and the
+        // equipment more developed economies keep for their own kind of works.
+        let reserve: &[(Good, u32)] = match tier {
+            0 | 1 => &[(Good::Lumber, 24), (Good::Cement, 24), (Good::Steel, 12)],
+            2 | 3 => &[
+                (Good::Lumber, 24),
+                (Good::Cement, 32),
+                (Good::Steel, 24),
+                (Good::Concrete, 24),
+                (Good::MachineTools, 4),
+            ],
+            _ => &[
+                (Good::Lumber, 24),
+                (Good::Cement, 32),
+                (Good::Steel, 24),
+                (Good::Concrete, 32),
+                (Good::MachineTools, 6),
+                (Good::IndustrialRobots, 2),
+            ],
+        };
+        for &(g, q) in reserve {
+            stock[g] += q;
+        }
         for &i in &owned {
             for industry in Industry::ALL {
                 let level = u32::from(w.provinces[i].industries[industry.index()]);
-                for (g, input) in industry.recipe().inputs.into_iter().enumerate() {
+                if level == 0 {
+                    continue;
+                }
+                for &(g, input) in industry.recipe().inputs {
                     stock[g] += input * level * 4 * 3;
                 }
+                // One maintenance round for what is installed.
+                let (g, q) = crate::goods::maintenance(industry);
+                stock[g] += q * level;
             }
         }
         let country = &mut w.countries[c];

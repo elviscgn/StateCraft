@@ -12,7 +12,50 @@ use serde::{Deserialize, Serialize};
 /// Skills foreign companies bring with them, in ppm.
 pub const KNOW_HOW: u32 = 100_000;
 pub const DIVISION_COST: Money = 250;
-pub const DIVISION_MATERIALS: Inventory = [0, 0, 0, 3, 2];
+/// What a new division is issued: steel and tools on the prototype maps; rifles and
+/// ammunition on Earth.
+pub fn division_materials_for(earth: bool) -> Inventory {
+    if earth {
+        PerGood::with(&[(Good::InfantryWeapons, 3), (Good::Ammunition, 3)])
+    } else {
+        PerGood::with(&[(Good::Steel, 3), (Good::Tools, 2)])
+    }
+}
+pub fn division_materials() -> Inventory {
+    division_materials_for(false)
+}
+/// Heavy equipment an army wants per ten divisions, and the division-equivalents
+/// each unit adds to its strength (thousandths). Crews limit an army to two
+/// heavy units per division; air defence counts only in defence.
+pub const EQUIPMENT: [(Good, u32, u64); 9] = [
+    (Good::MilitaryTrucks, 3, 100),
+    (Good::ArmouredCars, 2, 300),
+    (Good::Artillery, 2, 400),
+    (Good::Tanks, 2, 800),
+    (Good::MilitaryDrones, 1, 500),
+    (Good::FighterJets, 1, 2_000),
+    (Good::Missiles, 1, 800),
+    (Good::AirDefenceSystems, 1, 1_000),
+    (Good::Warships, 1, 1_500),
+];
+/// Strength heavy equipment adds, in the units of [`strength`].
+pub fn equipment_strength(w: &World, c: CountryId, defending: bool) -> u64 {
+    let army = &w.countries[c.0 as usize].army;
+    let mut crews = u64::from(army.divisions) * 2;
+    let mut s = 0;
+    // Most capable equipment is crewed first.
+    let mut kinds = EQUIPMENT;
+    kinds.sort_by_key(|(_, _, power)| std::cmp::Reverse(*power));
+    for (g, _, power) in kinds {
+        if g == Good::AirDefenceSystems && !defending {
+            continue;
+        }
+        let units = u64::from(army.equipment[g]).min(crews);
+        crews -= units;
+        s += units * power;
+    }
+    s * u64::from(army.readiness) / 1_000_000
+}
 /// Daily pay of one division, from the treasury to households.
 pub const DIVISION_PAY: Money = 3;
 /// Residents per division the population can supply.
@@ -34,14 +77,18 @@ pub enum Act {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Army {
     pub divisions: u32,
-    /// Equipment readiness in ppm; falls without monthly tools.
+    /// Equipment readiness in ppm; falls without monthly supplies.
     pub readiness: u32,
+    /// Heavy equipment in service, bought from the country's warehouses.
+    #[serde(default)]
+    pub equipment: PerGood<u32>,
 }
 impl Default for Army {
     fn default() -> Self {
         Self {
             divisions: 0,
             readiness: PPM,
+            equipment: PerGood::default(),
         }
     }
 }
@@ -110,8 +157,13 @@ pub fn war_between(w: &World, a: CountryId, b: CountryId) -> Option<usize> {
 /// Divisions times readiness times plant capacity (logistics and command), in
 /// division-equivalents scaled by 1,000.
 pub fn strength(w: &World, c: CountryId) -> u64 {
-    let c = &w.countries[c.0 as usize];
-    u64::from(c.army.divisions) * u64::from(c.army.readiness) / 1_000
+    strength_in(w, c, false)
+}
+/// [`strength`] with heavy equipment counted for attack or defence.
+pub fn strength_in(w: &World, id: CountryId, defending: bool) -> u64 {
+    let c = &w.countries[id.0 as usize];
+    (u64::from(c.army.divisions) * u64::from(c.army.readiness) / 1_000
+        + equipment_strength(w, id, defending))
         * u64::from(c.society.capacity_permille())
         / 1_000
 }
@@ -124,7 +176,18 @@ pub fn lane_capacity(w: &World, a: CountryId, b: CountryId) -> u32 {
         .sum()
 }
 pub fn manpower(w: &World, c: CountryId) -> u32 {
-    w.population(c) / MANPOWER
+    let bonus = w.countries[c.0 as usize]
+        .progress
+        .bonus(crate::progress::NationalSkill::Mobilisation);
+    (u64::from(w.population(c) / MANPOWER) * u64::from(bonus) / 1_000) as u32
+}
+fn skill(w: &World, c: CountryId, s: crate::progress::NationalSkill) -> u64 {
+    let p = &w.countries[c.0 as usize].progress;
+    u64::from(if s == crate::progress::NationalSkill::Intelligence {
+        p.reduction(s)
+    } else {
+        p.bonus(s)
+    })
 }
 
 impl Simulation {
@@ -152,16 +215,23 @@ impl Simulation {
     /// Strength `a` can bring against `b`: all of it over land, overseas only what
     /// its lanes supply (two divisions per tonne of daily capacity).
     pub fn front_strength(&self, a: CountryId, b: CountryId) -> u64 {
-        let s = strength(&self.world, a);
+        let s = strength_in(&self.world, a, false)
+            * skill(&self.world, a, crate::progress::NationalSkill::Attack)
+            / 1_000;
         if !self.land_neighbours(a, b).is_empty() || !self.land_neighbours(b, a).is_empty() {
             s
         } else {
-            s.min(u64::from(lane_capacity(&self.world, a, b)) * 2 * 1_000)
+            // Warships escort convoys: each lifts the supply limit by five divisions.
+            let escorts =
+                u64::from(self.world.countries[a.0 as usize].army.equipment[Good::Warships]);
+            s.min((u64::from(lane_capacity(&self.world, a, b)) * 2 + escorts * 5) * 1_000)
         }
     }
     fn defence(&self, defender: CountryId, attacker: CountryId) -> u64 {
         let w = &self.world;
-        let mut s = strength(w, defender) * 5 / 4;
+        let mut s = strength_in(w, defender, true) * 5 / 4
+            * skill(w, defender, crate::progress::NationalSkill::Defence)
+            / 1_000;
         for ally in &w.countries[defender.0 as usize].policy.allies {
             if *ally != attacker {
                 s += strength(w, *ally) / 2;
@@ -333,17 +403,26 @@ impl Simulation {
                 manpower(w, actor)
             ));
         }
-        let cost = DIVISION_COST * Money::from(count);
+        let cost = DIVISION_COST
+            * Money::from(count)
+            * Money::from(
+                1_000
+                    - 50 * w.countries[ci]
+                        .progress
+                        .of(crate::progress::NationalSkill::Mobilisation),
+            )
+            / 1_000;
         if w.countries[ci].treasury < cost {
             return Err(format!("Requires {cost} Crowns in the treasury"));
         }
-        let need = DIVISION_MATERIALS.map(|q| q * count);
+        let need = division_materials_for(w.map == MapKind::Earth).map(|q| q * count);
         if !crate::enterprise::take_materials(w, actor, need) {
-            return Err(format!(
-                "Requires {} t steel and {} t tools in one warehouse",
-                need[Good::Steel.index()],
-                need[Good::Tools.index()]
-            ));
+            let list: Vec<String> = Good::ALL
+                .iter()
+                .filter(|g| need[**g] > 0)
+                .map(|g| format!("{} {}", need[*g], g.name().to_lowercase()))
+                .collect();
+            return Err(format!("Requires {} in one warehouse", list.join(" and ")));
         }
         let c = &mut w.countries[ci];
         c.treasury -= cost;
@@ -371,21 +450,95 @@ impl Simulation {
             c.report.military = pay;
         }
     }
-    /// Monthly: one tonne of tools per four divisions keeps equipment ready.
+    /// Monthly. Prototype maps: a tool per four divisions keeps equipment ready.
+    /// Earth: ammunition (one per two divisions) and diesel (one per four) keep
+    /// divisions supplied, and the treasury buys the heavy equipment the army
+    /// wants (see [`EQUIPMENT`]) from the country's own warehouses at world
+    /// prices, paying its firms. What is missing becomes an order for industry.
     pub(crate) fn army_maintenance(&mut self) {
+        let earth = self.world.map == MapKind::Earth;
         for ci in 0..self.world.countries.len() {
             let divisions = self.world.countries[ci].army.divisions;
             if divisions == 0 {
                 continue;
             }
-            let need = [0, 0, 0, 0, divisions.div_ceil(4)];
-            let ok = crate::enterprise::take_materials(&mut self.world, CountryId(ci as u16), need);
+            let id = CountryId(ci as u16);
+            let need = if earth {
+                PerGood::with(&[
+                    (Good::Ammunition, divisions.div_ceil(2)),
+                    (Good::Diesel, divisions.div_ceil(4)),
+                ])
+            } else {
+                PerGood::with(&[(Good::Tools, divisions.div_ceil(4))])
+            };
+            let ok = crate::enterprise::take_materials(&mut self.world, id, need);
             let army = &mut self.world.countries[ci].army;
             army.readiness = if ok {
                 (army.readiness + 100_000).min(PPM)
             } else {
                 army.readiness.saturating_sub(100_000).max(200_000)
             };
+            if earth {
+                self.procure(id);
+            }
+        }
+    }
+    /// The heavy equipment `c`'s army still wants.
+    pub fn equipment_wanted(w: &World, c: CountryId) -> PerGood<u32> {
+        let army = &w.countries[c.0 as usize].army;
+        let mut out = PerGood::default();
+        for (g, per_ten, _) in EQUIPMENT {
+            out[g] = (army.divisions * per_ten)
+                .div_ceil(10)
+                .saturating_sub(army.equipment[g]);
+        }
+        out
+    }
+    fn procure(&mut self, c: CountryId) {
+        let wanted = Self::equipment_wanted(&self.world, c);
+        let w = &mut self.world;
+        let ci = c.0 as usize;
+        for g in Good::ALL {
+            let mut want = wanted[g];
+            if want == 0 {
+                continue;
+            }
+            let price = w.market.prices[g];
+            let afford =
+                (w.countries[ci].treasury / price.max(1)).clamp(0, i64::from(u32::MAX)) as u32;
+            want = want.min(afford);
+            let mut bought = 0;
+            if let Some(f) = &mut w.local_freight {
+                let houses: Vec<ProvinceId> = f
+                    .warehouses()
+                    .iter()
+                    .filter(|h| h.owner == c && h.stock[g] > 0)
+                    .map(|h| h.province)
+                    .collect();
+                for p in houses {
+                    let house = f.warehouse_mut(p).expect("listed");
+                    let take = house.stock[g].min(want - bought);
+                    house.stock[g] -= take;
+                    bought += take;
+                    if bought == want {
+                        break;
+                    }
+                }
+            } else {
+                let take = w.countries[ci].stock[g].min(want);
+                w.countries[ci].stock[g] -= take;
+                bought = take;
+            }
+            if bought == 0 {
+                continue;
+            }
+            let paid = Money::from(bought) * price;
+            let country = &mut w.countries[ci];
+            country.treasury -= paid;
+            country.industry_cash += paid;
+            country.report.military += paid;
+            country.army.equipment[g] += bought;
+            w.ledger.consumed[g] += u64::from(bought);
         }
     }
 
@@ -401,13 +554,27 @@ impl Simulation {
             let att = self.front_strength(a, d);
             let def = self.defence(d, a);
             let loss = |s: u64| (s / 30_000).max(u64::from(s > 0)) as u32;
-            let (la, ld) = (loss(def), loss(att));
+            // Intelligence (scouting, warning, deception) spares a side's divisions.
+            let spared = |c: CountryId, n: u32| {
+                (u64::from(n) * skill(&self.world, c, crate::progress::NationalSkill::Intelligence)
+                    / 1_000) as u32
+            };
+            let (la, ld) = (spared(a, loss(def)), spared(d, loss(att)));
             {
                 let w = &mut self.world;
-                let ca = &mut w.countries[a.0 as usize].army;
-                ca.divisions = ca.divisions.saturating_sub(la);
-                let cd = &mut w.countries[d.0 as usize].army;
-                cd.divisions = cd.divisions.saturating_sub(ld);
+                // Equipment is lost in proportion to the divisions that use it.
+                let lose = |army: &mut Army, lost: u32| {
+                    let before = army.divisions.max(1);
+                    for (g, _, _) in EQUIPMENT {
+                        let units = army.equipment[g];
+                        army.equipment[g] = units
+                            - (u64::from(units) * u64::from(lost.min(before)) / u64::from(before))
+                                as u32;
+                    }
+                    army.divisions = army.divisions.saturating_sub(lost);
+                };
+                lose(&mut w.countries[a.0 as usize].army, la);
+                lose(&mut w.countries[d.0 as usize].army, ld);
                 w.wars[index].attacker_losses += la;
                 w.wars[index].defender_losses += ld;
             }
@@ -460,6 +627,7 @@ impl Simulation {
                     self.world.wars[index].siege = Some(p);
                     break;
                 }
+                self.award_capture(winner, p);
                 {
                     let w = &mut self.world;
                     w.wars[index].taken.push((p, loser));

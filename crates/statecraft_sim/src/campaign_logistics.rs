@@ -19,7 +19,7 @@ pub fn migrate_earth(world: &mut World) -> Result<(), String> {
             province: p.id,
             owner: p.owner,
             capacity: STOCK_CAPACITY,
-            stock: [0; GOOD_COUNT],
+            stock: PerGood::splat(0),
         })
         .collect();
     let mut hubs = vec![None; world.countries.len()];
@@ -31,7 +31,7 @@ pub fn migrate_earth(world: &mut World) -> Result<(), String> {
             .filter(|p| p.owner == country.id)
             .collect();
         let Some(hub) = owned.first() else {
-            if country.stock != [0; GOOD_COUNT]
+            if country.stock != PerGood::splat(0)
                 || world
                     .shipments
                     .iter()
@@ -66,7 +66,7 @@ pub fn migrate_earth(world: &mut World) -> Result<(), String> {
         shipment.to_province = hubs[shipment.to.0 as usize];
     }
     for country in &mut migrated.countries {
-        country.stock = [0; GOOD_COUNT];
+        country.stock = PerGood::splat(0);
     }
     migrated.local_freight = Some(freight);
     crate::persistence::validate(&migrated)?;

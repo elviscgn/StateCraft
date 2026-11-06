@@ -62,6 +62,72 @@ pub struct Deposit {
     pub source_id: String,
     pub source_url: String,
 }
+/// Positions of each province's deposits in `World::deposits`, built on first use.
+/// Deposits keep their province for life, so the index never goes stale; it is
+/// derived data and never saved or compared.
+#[derive(Clone, Debug, Default)]
+pub struct DepositIndex(std::sync::OnceLock<Vec<Vec<u32>>>);
+impl PartialEq for DepositIndex {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for DepositIndex {}
+impl DepositIndex {
+    pub fn of(&self, deposits: &[Deposit], province: ProvinceId) -> &[u32] {
+        let index = self.0.get_or_init(|| {
+            let n = deposits
+                .iter()
+                .map(|d| d.province.0 as usize + 1)
+                .max()
+                .unwrap_or(0);
+            let mut by = vec![vec![]; n];
+            for (i, d) in deposits.iter().enumerate() {
+                by[d.province.0 as usize].push(i as u32);
+            }
+            by
+        });
+        index.get(province.0 as usize).map_or(&[], Vec::as_slice)
+    }
+}
+/// Units of `kind` left in a province's deposits.
+pub fn reserve(
+    deposits: &[Deposit],
+    index: &DepositIndex,
+    province: ProvinceId,
+    kind: ResourceType,
+) -> u64 {
+    index
+        .of(deposits, province)
+        .iter()
+        .map(|&i| &deposits[i as usize])
+        .filter(|d| d.resource_type == kind)
+        .map(|d| d.quantity)
+        .sum()
+}
+/// Draw `amount` units of `kind` from a province's deposits, in catalogue order.
+pub(crate) fn consume(
+    deposits: &mut [Deposit],
+    index: &DepositIndex,
+    province: ProvinceId,
+    kind: ResourceType,
+    amount: u32,
+) {
+    let mut remaining = u64::from(amount);
+    let positions: Vec<u32> = index.of(deposits, province).to_vec();
+    for i in positions {
+        let d = &mut deposits[i as usize];
+        if d.resource_type != kind {
+            continue;
+        }
+        let take = d.quantity.min(remaining);
+        d.quantity -= take;
+        remaining -= take;
+        if remaining == 0 {
+            break;
+        }
+    }
+}
 pub(crate) fn consume_iron(deposits: &mut [Deposit], province: ProvinceId, amount: u32) {
     let mut remaining = u64::from(amount);
     for d in deposits

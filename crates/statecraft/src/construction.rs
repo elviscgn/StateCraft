@@ -198,7 +198,7 @@ pub struct Construction {
     pub moving: Option<u64>,
     pub reason: String,
     pub revision: u64,
-    signature: Vec<([u16; 5], u16, Option<Build>, u8)>,
+    signature: Vec<(statecraft_sim::PerGood<u16>, u16, Option<Build>, u8)>,
     owner: Option<CountryId>,
     scene_revision: u64,
 }

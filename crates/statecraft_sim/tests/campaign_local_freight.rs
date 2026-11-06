@@ -5,6 +5,7 @@ use statecraft_sim::{
     provincial_freight::Link,
     small_world,
 };
+use statecraft_sim::{PerGood, World};
 
 fn local_world() -> statecraft_sim::World {
     let mut world = small_world();
@@ -15,7 +16,7 @@ fn local_world() -> statecraft_sim::World {
             province: p.id,
             owner: p.owner,
             capacity: STOCK_CAPACITY,
-            stock: [0; 5],
+            stock: PerGood::splat(0),
         })
         .collect();
     for c in &world.countries {
@@ -47,11 +48,11 @@ fn local_world() -> statecraft_sim::World {
 fn household_world(pop1: u32, cash: i64, first_food: u32) -> statecraft_sim::World {
     let mut world = small_world();
     for province in &mut world.provinces {
-        province.industries = [0; 5];
+        province.industries = PerGood::splat(0);
     }
     world.settlements[0].population = 500;
     world.settlements[1].population = pop1;
-    world.countries[0].stock[Good::Food.index()] = 10;
+    world.countries[0].stock[Good::Bread.index()] = 10;
     world.countries[0].stock[Good::Tools.index()] = 0;
     world.countries[0].household_cash = cash;
     world.countries[0].industry_cash = 20_000;
@@ -62,7 +63,7 @@ fn household_world(pop1: u32, cash: i64, first_food: u32) -> statecraft_sim::Wor
             province: p.id,
             owner: p.owner,
             capacity: STOCK_CAPACITY,
-            stock: [0; 5],
+            stock: PerGood::splat(0),
         })
         .collect();
     for country in &world.countries {
@@ -72,8 +73,8 @@ fn household_world(pop1: u32, cash: i64, first_food: u32) -> statecraft_sim::Wor
             .unwrap()
             .stock = country.stock;
     }
-    allocations[0].stock[Good::Food.index()] = first_food;
-    allocations[1].stock[Good::Food.index()] = 10 - first_food;
+    allocations[0].stock[Good::Bread.index()] = first_food;
+    allocations[1].stock[Good::Bread.index()] = 10 - first_food;
     activate_local_freight(
         &mut world,
         &allocations,
@@ -94,7 +95,7 @@ fn local_households_need_actual_delivery_and_resume_exactly() {
     let mut sim = Simulation::new(household_world(0, 1000, 0));
     let initial = sim.world.total_goods();
     let money = sim.world.total_money();
-    sim.dispatch_local(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Food, 5)
+    sim.dispatch_local(CountryId(0), ProvinceId(1), ProvinceId(0), Good::Bread, 5)
         .unwrap();
     let mut restored =
         Simulation::new(persistence::decode(&persistence::encode(&sim.world).unwrap()).unwrap());
@@ -102,7 +103,7 @@ fn local_households_need_actual_delivery_and_resume_exactly() {
     restored.step();
     assert_eq!(sim.world, restored.world);
     assert_eq!(
-        sim.world.countries[0].report.household_consumed[Good::Food.index()],
+        sim.world.countries[0].report.household_consumed[Good::Bread.index()],
         0
     );
     assert_eq!(sim.world.countries[0].report.unmet_food, 5);
@@ -110,11 +111,11 @@ fn local_households_need_actual_delivery_and_resume_exactly() {
     restored.step();
     assert_eq!(sim.world, restored.world);
     assert_eq!(
-        sim.world.countries[0].report.household_consumed[Good::Food.index()],
+        sim.world.countries[0].report.household_consumed[Good::Bread.index()],
         5
     );
     assert_eq!(sim.world.countries[0].report.unmet_food, 0);
-    let paid = 5 * sim.world.market.prices[Good::Food.index()];
+    let paid = 5 * sim.world.market.prices[Good::Bread.index()];
     assert_eq!(sim.world.countries[0].report.sales, paid);
     assert_eq!(sim.world.countries[0].report.tax, paid / 5);
     assert_eq!(sim.world.total_money(), money);
@@ -133,12 +134,12 @@ fn local_households_need_actual_delivery_and_resume_exactly() {
 
 #[test]
 fn local_purchases_share_cash_and_rotate_province_priority() {
-    let price = small_world().market.prices[Good::Food.index()];
+    let price = small_world().market.prices[Good::Bread.index()];
     let mut sim = Simulation::new(household_world(500, 3 * price, 5));
     let money = sim.world.total_money();
     sim.step();
     let c = &sim.world.countries[0];
-    assert_eq!(c.report.household_consumed[Good::Food.index()], 3);
+    assert_eq!(c.report.household_consumed[Good::Bread.index()], 3);
     assert_eq!(c.report.unmet_food, 7);
     assert_eq!(c.report.sales, 3 * price);
     assert_eq!(c.report.tax, 3 * price / 5);
@@ -148,7 +149,7 @@ fn local_purchases_share_cash_and_rotate_province_priority() {
             .iter()
             .find(|w| w.province == ProvinceId(0))
             .unwrap()
-            .stock[Good::Food.index()],
+            .stock[Good::Bread.index()],
         5
     );
     assert_eq!(
@@ -156,7 +157,7 @@ fn local_purchases_share_cash_and_rotate_province_priority() {
             .iter()
             .find(|w| w.province == ProvinceId(1))
             .unwrap()
-            .stock[Good::Food.index()],
+            .stock[Good::Bread.index()],
         2
     );
     assert_eq!(sim.world.total_money(), money);
@@ -170,7 +171,7 @@ fn apportioned_demand_does_not_follow_goods_to_other_provinces() {
     let country = &sim.world.countries[0];
     // 501 people require six food. The one-person province receives no whole
     // tonne in this day's apportionment, even though it has food in stock.
-    assert_eq!(country.report.household_consumed[Good::Food.index()], 5);
+    assert_eq!(country.report.household_consumed[Good::Bread.index()], 5);
     assert_eq!(country.report.unmet_food, 1);
     let freight = sim.world.local_freight.as_ref().unwrap();
     assert_eq!(
@@ -179,7 +180,7 @@ fn apportioned_demand_does_not_follow_goods_to_other_provinces() {
             .iter()
             .find(|w| w.province == ProvinceId(1))
             .unwrap()
-            .stock[Good::Food.index()],
+            .stock[Good::Bread.index()],
         5
     );
 
@@ -188,7 +189,7 @@ fn apportioned_demand_does_not_follow_goods_to_other_provinces() {
     let mut sim = Simulation::new(no_people);
     sim.step();
     assert_eq!(
-        sim.world.countries[0].report.household_consumed[Good::Food.index()],
+        sim.world.countries[0].report.household_consumed[Good::Bread.index()],
         0
     );
     assert_eq!(sim.world.countries[0].report.unmet_food, 0);
@@ -273,21 +274,39 @@ fn rejects_duplicate_stock_and_unsafe_ownership_changes() {
     assert!(persistence::decode(&serde_json::to_string(&doc).unwrap()).is_err());
 }
 
+/// What a current world becomes when read under a pre-catalogue ruleset, whose
+/// per-industry lists put the mine before food works.
+fn as_five_good(world: &World) -> World {
+    let mut w = world.clone();
+    for p in &mut w.provinces {
+        p.industries.swap(1, 2);
+        p.status.swap(1, 2);
+        p.last_batches.swap(1, 2);
+        p.neglected.swap(1, 2);
+    }
+    w
+}
 #[test]
 fn checkpoints_use_distinct_rulesets_and_stop_at_day_limit() {
     let world = local_world();
     let mut local: serde_json::Value =
         serde_json::from_str(&persistence::encode(&world).unwrap()).unwrap();
-    assert_eq!(local["ruleset"], "foundation-local-freight-4");
+    assert_eq!(local["ruleset"], "foundation-local-freight-5");
     local["ruleset"] = "foundation-local-freight-1".into();
-    assert_eq!(persistence::decode(&local.to_string()).unwrap(), world);
+    assert_eq!(
+        persistence::decode(&local.to_string()).unwrap(),
+        as_five_good(&world)
+    );
     local["ruleset"] = "foundation-local-freight-2".into();
-    assert_eq!(persistence::decode(&local.to_string()).unwrap(), world);
+    assert_eq!(
+        persistence::decode(&local.to_string()).unwrap(),
+        as_five_good(&world)
+    );
     local["ruleset"] = "foundation-1".into();
     assert!(persistence::decode(&local.to_string()).is_err());
     let mut legacy: serde_json::Value =
         serde_json::from_str(&persistence::encode(&small_world()).unwrap()).unwrap();
-    assert_eq!(legacy["ruleset"], "foundation-1");
+    assert_eq!(legacy["ruleset"], "foundation-2");
     legacy["ruleset"] = "foundation-local-freight-1".into();
     assert!(persistence::decode(&legacy.to_string()).is_err());
     local["ruleset"] = "foundation-local-freight-3".into();
@@ -311,7 +330,7 @@ fn failed_activation_does_not_move_national_stock() {
 fn construction_requires_delivered_local_materials_and_pays_once() {
     let mut world = local_world();
     for p in &mut world.provinces {
-        p.industries = [0; 5];
+        p.industries = PerGood::splat(0);
     }
     for s in &mut world.settlements {
         s.population = 0;
@@ -401,9 +420,9 @@ fn construction_requires_delivered_local_materials_and_pays_once() {
 #[test]
 fn same_country_producers_share_target_with_stock_in_transit_and_staged_output() {
     let mut world = small_world();
-    world.countries[0].stock[Good::Grain.index()] = 9;
-    world.provinces[0].industries = [1, 0, 0, 0, 0];
-    world.provinces[1].industries = [1, 0, 0, 0, 0];
+    world.countries[0].stock[Good::Wheat.index()] = 9;
+    world.provinces[0].industries = [1, 0, 0, 0, 0].into();
+    world.provinces[1].industries = [1, 0, 0, 0, 0].into();
     let mut allocations: Vec<_> = world
         .provinces
         .iter()
@@ -411,7 +430,7 @@ fn same_country_producers_share_target_with_stock_in_transit_and_staged_output()
             province: p.id,
             owner: p.owner,
             capacity: STOCK_CAPACITY,
-            stock: [0; 5],
+            stock: PerGood::splat(0),
         })
         .collect();
     for c in &world.countries {
@@ -434,7 +453,7 @@ fn same_country_producers_share_target_with_stock_in_transit_and_staged_output()
     )
     .unwrap();
     let mut sim = Simulation::new(world);
-    sim.dispatch_local(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Grain, 9)
+    sim.dispatch_local(CountryId(0), ProvinceId(0), ProvinceId(1), Good::Wheat, 9)
         .unwrap();
     let saved = persistence::encode(&sim.world).unwrap();
     let mut resumed = Simulation::new(persistence::decode(&saved).unwrap());
@@ -445,7 +464,7 @@ fn same_country_producers_share_target_with_stock_in_transit_and_staged_output()
     // Grain's national target is 12; nine tonnes are in transit. One batch
     // of three may be staged across both provinces, not one target per site.
     assert_eq!(
-        sim.world.countries[0].report.produced[Good::Grain.index()],
+        sim.world.countries[0].report.produced[Good::Wheat.index()],
         3
     );
     assert_eq!(sim.world.total_money(), money);
@@ -454,7 +473,7 @@ fn same_country_producers_share_target_with_stock_in_transit_and_staged_output()
     resumed.step();
     assert_eq!(sim.world, resumed.world);
     assert_eq!(
-        sim.world.countries[0].report.produced[Good::Grain.index()],
+        sim.world.countries[0].report.produced[Good::Wheat.index()],
         0
     );
     assert_eq!(sim.world.total_money(), money);

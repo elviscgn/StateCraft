@@ -18,7 +18,7 @@ pub fn small_world() -> World {
         treasury: 8_000,
         industry_cash: 20_000,
         household_cash: 12_000,
-        stock,
+        stock: stock.into(),
         trade_open: true,
         ai: i != 0,
         report: CountryReport::default(),
@@ -27,7 +27,8 @@ pub fn small_world() -> World {
         army: Army::default(),
         wage: 1_000,
         month: Default::default(),
-        demand: [0; GOOD_COUNT],
+        demand: PerGood::splat(0),
+        progress: Default::default(),
     })
     .collect();
     // Adjacent polygons share exact border coordinates. Coastline leaves wide ocean margins.
@@ -153,13 +154,13 @@ pub fn small_world() -> World {
                     iron_deposit,
                     energy,
                     grid_level: 0,
-                    industries,
+                    industries: PerGood::from_industries(industries),
                     construction: None,
-                    status: [Bottleneck::Idle; INDUSTRY_COUNT],
-                    last_batches: [0; INDUSTRY_COUNT],
+                    status: PerGood::splat(Bottleneck::Idle),
+                    last_batches: PerGood::splat(0),
                     energy_used: 0,
                     workers_used: 0,
-                    neglected: [0; INDUSTRY_COUNT],
+                    neglected: PerGood::splat(0),
                 }
             },
         )
@@ -195,6 +196,7 @@ pub fn small_world() -> World {
         people_per_resident: 1,
         map: MapKind::Prototype,
         deposits: Vec::new(),
+        deposit_index: Default::default(),
         day: 0,
         countries,
         provinces,
@@ -227,10 +229,10 @@ pub fn small_world() -> World {
         ],
         shipments: Vec::with_capacity(128),
         market: Market {
-            prices: Good::ALL.map(Good::base_price),
-            supply: [0; GOOD_COUNT],
-            demand: [0; GOOD_COUNT],
-            traded: [0; GOOD_COUNT],
+            prices: PerGood(Good::ALL.map(Good::base_price)),
+            supply: PerGood::splat(0),
+            demand: PerGood::splat(0),
+            traded: PerGood::splat(0),
         },
         ledger: Ledger::default(),
         nation_chosen: false,
@@ -293,11 +295,11 @@ pub fn provincial_slice_world() -> World {
     use crate::inventory_migration::{StockAllocation, activate_local_freight};
     use crate::provincial_freight::Link;
     let mut world = small_world();
-    world.provinces[0].industries = [0; 5];
-    world.provinces[1].industries = [0, 1, 0, 0, 0];
+    world.provinces[0].industries = PerGood::splat(0);
+    world.provinces[1].industries = PerGood::from_industries([0, 1, 0, 0, 0]);
     world.provinces[1].iron_deposit = 1_000_000;
     world.provinces[1].energy = 48;
-    world.countries[0].stock = [60, 80, 0, 12, 24];
+    world.countries[0].stock = [60, 80, 0, 12, 24].into();
     let mut allocations: Vec<_> = world
         .provinces
         .iter()
@@ -305,7 +307,7 @@ pub fn provincial_slice_world() -> World {
             province: p.id,
             owner: p.owner,
             capacity: STOCK_CAPACITY,
-            stock: [0; 5],
+            stock: PerGood::splat(0),
         })
         .collect();
     for country in &world.countries {
@@ -315,8 +317,8 @@ pub fn provincial_slice_world() -> World {
             .expect("territory")
             .stock = country.stock;
     }
-    allocations[0].stock = [30, 40, 0, 6, 12];
-    allocations[1].stock = [30, 40, 0, 6, 12];
+    allocations[0].stock = [30, 40, 0, 6, 12].into();
+    allocations[1].stock = [30, 40, 0, 6, 12].into();
     activate_local_freight(
         &mut world,
         &allocations,

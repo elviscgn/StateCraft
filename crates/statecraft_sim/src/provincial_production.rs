@@ -101,7 +101,7 @@ impl ProductionWorld {
         }
         let mut produced = Vec::with_capacity(self.facilities.len());
         for f in &mut self.facilities {
-            let recipe = f.industry.recipe();
+            let recipe = f.industry.recipe_on(crate::MapKind::Prototype);
             let mut batches = 0;
             let wage_per_batch = crate::economy::wage_per_batch(recipe.workers);
             let account = self.accounts.as_mut().map(|accounts| {
@@ -121,7 +121,7 @@ impl ProductionWorld {
             while batches < limit
                 && self.freight.transform_local(
                     f.province,
-                    recipe.inputs,
+                    crate::PerGood::with(recipe.inputs),
                     recipe.output,
                     recipe.output_amount,
                 )?
