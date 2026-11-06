@@ -26,22 +26,33 @@ pub struct SettlementId(pub u16);
 pub enum Build {
     Industry(Industry),
     Grid,
+    /// Classrooms: seats that let funded teachers train more pupils at once.
+    /// A school without paid teachers trains nobody (see [`crate::Society`]).
+    School,
+    /// Lecture halls and laboratories for advanced and technical training.
+    /// They teach only as far as the workforce already supplies skilled staff.
+    University,
 }
 impl Build {
-    /// Every industry in catalogue order, then the local grid.
-    pub const ALL: [Self; INDUSTRY_COUNT + 1] = {
-        let mut out = [Self::Grid; INDUSTRY_COUNT + 1];
+    /// Every industry in catalogue order, then the local grid, schools and
+    /// universities.
+    pub const ALL: [Self; INDUSTRY_COUNT + 3] = {
+        let mut out = [Self::Grid; INDUSTRY_COUNT + 3];
         let mut i = 0;
         while i < INDUSTRY_COUNT {
             out[i] = Self::Industry(Industry::ALL[i]);
             i += 1;
         }
+        out[INDUSTRY_COUNT + 1] = Self::School;
+        out[INDUSTRY_COUNT + 2] = Self::University;
         out
     };
     pub fn name(self) -> &'static str {
         match self {
             Self::Industry(i) => i.recipe().name,
             Self::Grid => "Local grid (+24 MW)",
+            Self::School => "Schools",
+            Self::University => "University",
         }
     }
     /// [`Self::materials`] on a map: the prototype fixtures keep their original
@@ -59,6 +70,20 @@ impl Build {
     pub fn materials(self, level: u16) -> Inventory {
         match self {
             Self::Industry(i) => crate::goods::materials(i, level),
+            // Classrooms and lecture halls: building materials, plus computers
+            // and furniture for a university.
+            Self::School => PerGood::with(&[
+                (Good::Cement, 4),
+                (Good::Lumber, 4),
+                (Good::Steel, 2),
+                (Good::Furniture, 2),
+            ]),
+            Self::University => PerGood::with(&[
+                (Good::Concrete, 6),
+                (Good::Steel, 6),
+                (Good::Furniture, 4),
+                (Good::Computers, 2),
+            ]),
             // Lines and substations first; generating sets once the grid grows.
             Self::Grid if level < 2 => PerGood::with(&[
                 (Good::Steel, 4),
@@ -223,6 +248,14 @@ pub struct Province {
     pub grid_level: u16,
     pub industries: PerGood<u16>,
     pub construction: Option<Construction>,
+    /// Installed school levels; each seats [`crate::society::SCHOOL_SEATS`]
+    /// residents of school age. Older saves load with none.
+    #[serde(default)]
+    pub schools: u16,
+    /// Installed university levels; each enrols
+    /// [`crate::society::UNIVERSITY_SEATS`] residents of student age.
+    #[serde(default)]
+    pub universities: u16,
     pub status: PerGood<Bottleneck>,
     pub last_batches: PerGood<u32>,
     pub energy_used: u32,
@@ -338,6 +371,17 @@ pub struct World {
     #[serde(default)]
     pub news: Vec<crate::geopolitics::News>,
 }
+impl Province {
+    /// Levels of a build already installed here.
+    pub fn level_of(&self, build: Build) -> u16 {
+        match build {
+            Build::Industry(i) => self.industries[i.index()],
+            Build::Grid => self.grid_level,
+            Build::School => self.schools,
+            Build::University => self.universities,
+        }
+    }
+}
 impl Industry {
     /// The recipe in force on a map. The prototype fixtures keep the original
     /// two-step chains (food works from grain, steel works from iron ore) their
@@ -386,7 +430,7 @@ impl World {
     pub fn province_stock(&self, id: ProvinceId) -> Inventory {
         self.local_freight
             .as_ref()
-            .and_then(|f| f.warehouses().iter().find(|w| w.province == id))
+            .and_then(|f| f.warehouse_at(id))
             .map_or(
                 self.countries[self.provinces[id.0 as usize].owner.0 as usize].stock,
                 |w| w.stock,
@@ -428,7 +472,7 @@ impl World {
     /// [`Self::province_target`] for a province whose residents are already counted.
     pub fn province_target_for(&self, id: ProvinceId, population: u32) -> Inventory {
         let p = &self.provinces[id.0 as usize];
-        let mut target = crate::households::basic_needs(population).map(|n| n * 4);
+        let mut target = crate::households::basic_needs_on(population, self.map).map(|n| n * 4);
         target[Good::Steel] += 6;
         target[Good::Tools] += 6;
         for i in Industry::ALL {
@@ -472,7 +516,7 @@ impl World {
             .sum()
     }
     pub fn household_demand(&self, country: CountryId) -> Inventory {
-        crate::households::basic_needs(self.population(country))
+        crate::households::basic_needs_on(self.population(country), self.map)
     }
     pub fn total_money(&self) -> Money {
         self.countries
@@ -571,6 +615,17 @@ impl World {
                 }
                 (450, p.grid_level)
             }
+            Build::School => (600, p.schools),
+            Build::University => {
+                let s = &self.countries[p.owner.0 as usize].society;
+                if s.active && s.skills < crate::society::UNIVERSITY_SKILLS {
+                    return Err(format!(
+                        "Universities need {}% national skills to staff",
+                        crate::society::UNIVERSITY_SKILLS / 10_000
+                    ));
+                }
+                (1_800, p.universities)
+            }
         };
         if level >= MAX_LEVEL {
             return Err(format!(
@@ -598,10 +653,7 @@ impl World {
             }
             None => &self.countries[p.owner.0 as usize].stock,
         };
-        let level = match build {
-            Build::Industry(i) => p.industries[i.index()],
-            Build::Grid => p.grid_level,
-        };
+        let level = p.level_of(build);
         let materials = build.materials_on(self.map, level);
         for g in Good::ALL {
             if stock[g.index()] < materials[g.index()] {

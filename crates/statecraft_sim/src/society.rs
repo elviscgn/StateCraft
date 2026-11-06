@@ -32,6 +32,23 @@ const HALF_STAFF: i64 = 8;
 /// Workers in steel and tool works who count as one trainer: apprenticeship and
 /// on-the-job experience in advanced industry.
 const APPRENTICES: i64 = 10;
+/// School-age residents one installed school level seats. On the Earth map a
+/// resident is 10,000 people, so a level is about 200,000 pupils' classrooms.
+pub const SCHOOL_SEATS: u32 = 20;
+/// Student-age residents one university level enrols (about 50,000 students
+/// on the Earth map).
+pub const UNIVERSITY_SEATS: u32 = 5;
+/// National skills, in parts per million, below which a country cannot staff
+/// a university: lecturers come from an already-educated workforce.
+pub const UNIVERSITY_SKILLS: u32 = 400_000;
+/// Residents of university age who could study: about a twentieth.
+pub fn student_age(residents: u32) -> u32 {
+    residents / 20
+}
+/// Residents of school age: about a fifth of the population.
+pub fn school_age(residents: u32) -> u32 {
+    residents / 5
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Society {
@@ -121,7 +138,7 @@ impl Society {
     /// to households; this only decides how much was services, how much was
     /// diverted, and updates the stocks.
     pub fn fund(&mut self, disbursement: i64, residents: u32, wage: u32) -> ServiceDay {
-        self.fund_with(disbursement, residents, wage, 0)
+        self.fund_with(disbursement, residents, wage, 0, 0, 0)
     }
     /// [`Self::fund`] with `industrial` workers employed in steel and tool works,
     /// whose on-the-job training adds to schooling.
@@ -133,24 +150,50 @@ impl Society {
     ///   more skilled the workforce already is, because skilled people teach: a
     ///   country at 20% skills closes the gap about half as fast as one at 80%.
     /// - **Retention:** skills fade four times slower than they are built.
+    /// - **Classrooms:** `seated` school-age residents have a seat in a built
+    ///   school. Classrooms speed the climb toward the funded level, by up to
+    ///   the whole pace of the existing system when every pupil is seated and
+    ///   the teacher budget is generous, but only as far as paid teachers fill
+    ///   them: they never raise the funded level itself. Without teachers (or
+    ///   when corruption diverts their pay) a school trains nobody.
+    /// - **Universities:** `enrolled` students in built universities add the
+    ///   same kind of pace, but only in proportion to the skills of the
+    ///   workforce that staffs them, so a poorly educated country gains little
+    ///   from lecture halls it cannot fill with lecturers. Their lecturers are
+    ///   paid from the same education budget; universities add no budget, staff
+    ///   or funded level of their own.
     pub fn fund_with(
         &mut self,
         disbursement: i64,
         residents: u32,
         wage: u32,
         industrial: u32,
+        seated: u32,
+        enrolled: u32,
     ) -> ServiceDay {
-        self.fund_skilled(disbursement, residents, wage, industrial, 1_000, 1_000)
+        self.fund_skilled(
+            disbursement,
+            residents,
+            wage,
+            industrial,
+            seated,
+            enrolled,
+            1_000,
+            1_000,
+        )
     }
     /// [`Self::fund_with`] under national skills: `teaching` (permille, at least
     /// 1,000) multiplies what education staff achieve, and `clean` (permille, at
     /// most 1,000) is the share of the corrupt portion that is still diverted.
+    #[allow(clippy::too_many_arguments)]
     pub fn fund_skilled(
         &mut self,
         disbursement: i64,
         residents: u32,
         wage: u32,
         industrial: u32,
+        seated: u32,
+        enrolled: u32,
         teaching: u32,
         clean: u32,
     ) -> ServiceDay {
@@ -165,23 +208,38 @@ impl Society {
         let ppm = i64::from(PPM);
         // A day of staff costs the national wage: two Crowns at base.
         let daily_pay = 2 * wage;
+        let pupils = i64::from(school_age(residents as u32).max(1));
+        let students = i64::from(student_age(residents as u32).max(1));
+        let lecturers = i64::from(self.skills.min(PPM));
+        // Seats per million pupils, universities weighted by who can teach.
+        let classrooms = (i64::from(seated) * ppm / pupils).min(ppm)
+            + (i64::from(enrolled) * ppm / students).min(ppm) * lecturers / ppm;
         // `quality` (permille) scales what the staff achieve: the Education skill
         // for schooling, neutral for the other services.
-        let mut update =
-            |stock: &mut u32, share: u16, quality: u32, extra: i64, grow: i64, fade: i64| {
-                let spend = disbursement.max(0) * i64::from(share) / 1_000;
-                let effective = spend * honest / ppm;
-                day.spent += spend;
-                day.diverted += spend - effective;
-                // Staff per thousand residents, in thousandths of a person.
-                let staff = (effective * 1_000 * 1_000 * 1_000 / daily_pay / residents + extra)
-                    * i64::from(quality)
-                    / 1_000;
-                let target = ppm * staff / (staff + HALF_STAFF * 1_000);
-                let now = i64::from(*stock);
-                let days = if target < now { fade } else { grow };
-                *stock = (now + (target - now) / days).clamp(0, ppm) as u32;
-            };
+        #[allow(clippy::too_many_arguments)]
+        let mut update = |stock: &mut u32,
+                          share: u16,
+                          quality: u32,
+                          extra: i64,
+                          seats: i64,
+                          base: i64,
+                          fade: i64| {
+            let spend = disbursement.max(0) * i64::from(share) / 1_000;
+            let effective = spend * honest / ppm;
+            day.spent += spend;
+            day.diverted += spend - effective;
+            // Staff per thousand residents, in thousandths of a person.
+            let staff = (effective * 1_000 * 1_000 * 1_000 / daily_pay / residents + extra)
+                * i64::from(quality)
+                / 1_000;
+            let target = ppm * staff / (staff + HALF_STAFF * 1_000);
+            let now = i64::from(*stock);
+            // Seats help only as far as funded teachers fill them.
+            let filled = seats * target / ppm;
+            let grow = base * ppm / (ppm + filled);
+            let days = if target < now { fade } else { grow.max(1) };
+            *stock = (now + (target - now) / days).clamp(0, ppm) as u32;
+        };
         let trainers = i64::from(industrial) * 1_000 * 1_000 / APPRENTICES / residents;
         // Training capacity: a quarter of the pace comes from any school system,
         // the rest grows with the skills of the people who teach.
@@ -191,6 +249,7 @@ impl Society {
             self.education,
             teaching,
             trainers,
+            classrooms,
             capacity,
             SKILLS_FADE_DAYS,
         );
@@ -199,6 +258,7 @@ impl Society {
             self.healthcare,
             1_000,
             0,
+            0,
             HEALTH_DAYS,
             HEALTH_DAYS,
         );
@@ -206,6 +266,7 @@ impl Society {
             &mut self.institutions,
             self.governance,
             1_000,
+            0,
             0,
             INSTITUTIONS_DAYS,
             INSTITUTIONS_DAYS,

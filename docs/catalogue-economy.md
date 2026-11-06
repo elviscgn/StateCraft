@@ -78,6 +78,9 @@ Market prices then move with supply and demand as before.
   * spare parts for Advanced (one) and Frontier (two) works.
 * **Households** (`households.rs`): a food ration spread over eight food forms,
   with shortfalls sought as bread. Clothing, LPG and tools are also needs.
+  On Earth, basic household tool demand is one unit per 2,000 residents per day (rounded
+  up); maintenance and construction demand remain separate. The small prototype
+  retains its original basket.
   Discretionary spending goes to furniture, appliances, pharmaceuticals, petrol,
   phones, computers, cars and bicycles, so expensive durables arrive only as
   incomes rise.

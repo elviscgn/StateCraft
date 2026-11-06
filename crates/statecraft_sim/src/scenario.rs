@@ -154,6 +154,8 @@ pub fn small_world() -> World {
                     iron_deposit,
                     energy,
                     grid_level: 0,
+                    schools: 0,
+                    universities: 0,
                     industries: PerGood::from_industries(industries),
                     construction: None,
                     status: PerGood::splat(Bottleneck::Idle),

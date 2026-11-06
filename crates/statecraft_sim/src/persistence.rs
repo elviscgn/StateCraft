@@ -140,6 +140,8 @@ pub fn validate(world: &World) -> Result<(), String> {
             || p.energy > 10_000
             || p.energy_used > p.energy
             || p.grid_level > MAX_LEVEL
+            || p.schools > MAX_LEVEL
+            || p.universities > MAX_LEVEL
             || p.industries.iter().any(|l| *l > MAX_LEVEL)
             || p.iron_deposit > 1_000_000_000
             || (!p.fertile && p.industries[Industry::Farm.index()] > 0)
@@ -172,6 +174,8 @@ pub fn validate(world: &World) -> Result<(), String> {
         if let Some(job) = &p.construction {
             let level = match job.build {
                 Build::Grid => p.grid_level,
+                Build::School => p.schools,
+                Build::University => p.universities,
                 Build::Industry(i) => p.industries[i.index()],
             };
             if !(1..=5).contains(&job.days_left)

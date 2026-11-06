@@ -636,6 +636,21 @@ const fn site(
 /// Every good's recipe. Quantities are game units per batch; a level runs up to
 /// four batches a day, fewer where institutions are weak.
 pub const fn recipe(g: Good) -> Recipe {
+    RECIPES[g.index()]
+}
+
+// Build the match once at compile time; daily loops index this immutable table.
+static RECIPES: [Recipe; GOOD_COUNT] = {
+    let mut recipes = [recipe_spec(Good::ALL[0]); GOOD_COUNT];
+    let mut index = 0;
+    while index < GOOD_COUNT {
+        recipes[index] = recipe_spec(Good::ALL[index]);
+        index += 1;
+    }
+    recipes
+};
+
+const fn recipe_spec(g: Good) -> Recipe {
     use Good::*;
     use ResourceType as R;
     use Source::{Deposit as D, Land, Quarry};
