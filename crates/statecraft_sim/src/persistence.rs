@@ -152,6 +152,11 @@ pub fn validate(world: &World) -> Result<(), String> {
             || !p.polygon.iter().all(valid_point)
             || p.energy > 10_000
             || p.energy_used > p.energy
+            || p.generation.iter().map(|n| u64::from(*n)).sum::<u64>() > u64::from(p.energy)
+            || p.fuel_credit
+                .iter()
+                .any(|n| u32::from(*n) >= crate::power::FUEL_MW_DAYS)
+            || p.power_output > p.energy
             || p.grid_level > MAX_LEVEL
             || p.ports > MAX_LEVEL
             || (p.ports > 0 && !p.coastal)
@@ -188,7 +193,7 @@ pub fn validate(world: &World) -> Result<(), String> {
         }
         if let Some(job) = &p.construction {
             let level = match job.build {
-                Build::Grid => p.grid_level,
+                Build::Grid | Build::PowerPlant(_) => p.grid_level,
                 Build::School => p.schools,
                 Build::University => p.universities,
                 Build::Port => p.ports,
@@ -197,7 +202,7 @@ pub fn validate(world: &World) -> Result<(), String> {
             if !(1..=5).contains(&job.days_left)
                 || level >= MAX_LEVEL
                 || (job.build == Build::Port && !p.coastal)
-                || (job.build == Build::Grid && p.energy > 9_976)
+                || (matches!(job.build, Build::Grid | Build::PowerPlant(_)) && p.energy > 9_976)
                 || (job.build == Build::Industry(Industry::Farm) && !p.fertile)
             {
                 return fail("construction job");

@@ -448,10 +448,15 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
             Build::School,
             Build::University,
             Build::Port,
+            Build::PowerPlant(statecraft_sim::PowerKind::Coal),
+            Build::PowerPlant(statecraft_sim::PowerKind::Gas),
+            Build::PowerPlant(statecraft_sim::PowerKind::Solar),
+            Build::PowerPlant(statecraft_sim::PowerKind::Wind),
         ]) {
             let target = match build {
                 Build::Industry(i) => usize::from(p.industries[i.index()]),
                 Build::Grid => usize::from(p.grid_level),
+                Build::PowerPlant(k) => (p.generation[k.index()] / 24) as usize,
                 Build::School => usize::from(p.schools),
                 Build::University => usize::from(p.universities),
                 Build::Port => usize::from(p.ports),

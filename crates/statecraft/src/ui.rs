@@ -2476,7 +2476,12 @@ impl ProvinceValue {
                 .sum::<u32>()
                 .to_string(),
             Self::Workers => p.workers_used.to_string(),
-            Self::Energy => format!("{} / {}", power(p.energy_used), power(p.energy)),
+            Self::Energy => format!(
+                "{} used / {} available / {} installed",
+                power(p.energy_used),
+                power(if w.day == 0 { p.energy } else { p.power_output }),
+                power(p.energy)
+            ),
             Self::Iron => statecraft_sim::calibration::tonnes((i64::from(p.iron_deposit)) as u64),
             Self::Industry(i) => format!("{} · {}", p.industries[i.index()], p.status[i.index()]),
         }
@@ -3572,7 +3577,10 @@ pub fn workspace(
                         .with_children(|cards| {
                             let tools: Vec<crate::construction::Tool> = match nav.catalogue {
                                 Some(2) => vec![
-                                    crate::construction::Tool::Facility(Build::Grid),
+                                    crate::construction::Tool::Facility(Build::PowerPlant(statecraft_sim::PowerKind::Coal)),
+                                    crate::construction::Tool::Facility(Build::PowerPlant(statecraft_sim::PowerKind::Gas)),
+                                    crate::construction::Tool::Facility(Build::PowerPlant(statecraft_sim::PowerKind::Solar)),
+                                    crate::construction::Tool::Facility(Build::PowerPlant(statecraft_sim::PowerKind::Wind)),
                                     crate::construction::Tool::Route(
                                         crate::construction::RouteKind::Power,
                                     ),
@@ -4359,7 +4367,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             parent,
             &p.name,
             Some(format!(
-                "{} workers used / {} available · {} / {}",
+                "{} workers used / {} available · {} used / {} installed",
                 p.workers_used,
                 w.workers(p.id),
                 power(p.energy_used),

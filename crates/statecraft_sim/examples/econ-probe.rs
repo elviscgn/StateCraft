@@ -31,6 +31,7 @@ fn main() {
     let every: u32 = args.next().and_then(|a| a.parse().ok()).unwrap_or(3);
     let mut sim = Simulation::new(earth_world());
     let money = sim.world.total_money();
+    let initial_goods = sim.world.total_goods();
     let usd = calibration::USD_PER_CROWN as i64;
     println!(
         "month country       $GDP/person wage‰ labour‰ health skills | days: house firms treas | empl% svc  unmetfood"
@@ -66,6 +67,19 @@ fn main() {
             }
         }
         assert_eq!(sim.world.total_money(), money);
+        persistence::validate(&sim.world).expect("valid monthly checkpoint");
+        let goods = sim.world.total_goods();
+        for g in Good::ALL {
+            assert_eq!(
+                initial_goods[g] + sim.world.ledger.produced[g],
+                goods[g]
+                    + sim.world.ledger.recipe_inputs[g]
+                    + sim.world.ledger.consumed[g]
+                    + sim.world.ledger.construction[g]
+                    + sim.world.ledger.spoiled[g],
+                "goods conservation: {g:?}"
+            );
+        }
         if month % every != 0 {
             continue;
         }

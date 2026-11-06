@@ -190,6 +190,9 @@ pub fn earth_world() -> World {
             iron_deposit: p.iron_deposit,
             energy: 32,
             grid_level: 0,
+            generation: [0; 4],
+            fuel_credit: [0; 2],
+            power_output: 0,
             schools: 0,
             universities: 0,
             ports: 0,
@@ -268,6 +271,7 @@ pub fn earth_world() -> World {
         c.wage = (c.society.labour_permille() * 4 / 5)
             .clamp(crate::economy::WAGE_RANGE.0, crate::economy::WAGE_RANGE.1);
     }
+    crate::power::establish(&mut w);
     // Standing forces follow the authored military posture; neighbours with a lane
     // start on mildly friendly terms. Both then change only through play.
     for i in 0..w.countries.len() {
@@ -376,6 +380,7 @@ pub fn earth_world() -> World {
         crate::geopolitics::adjust(&mut w, r.a, r.b, 10);
     }
     crate::campaign_logistics::migrate_earth(&mut w).expect("authored Earth provincial economy");
+    crate::power::distribute_starting_fuel(&mut w);
     crate::development::equip_links(&mut w);
     crate::persistence::validate(&w).expect("developed Earth starting world");
     w
