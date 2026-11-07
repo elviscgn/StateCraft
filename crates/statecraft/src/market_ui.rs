@@ -315,7 +315,7 @@ mod tests {
         let mut app = App::new();
         app.add_systems(Startup, move |mut commands: Commands| {
             commands.spawn(Node::default()).with_children(|parent| {
-                crate::play::inventory(parent, &w, player, &icons, "", false);
+                crate::play::inventory(parent, &w, player, &icons, "", false, Action::Market);
             });
         });
         app.update();
@@ -584,4 +584,23 @@ mod order_tests {
             .1;
         assert_eq!(industry_used(&w, p, Good::Steel), u64::from(per_batch) * 3);
     }
+}
+
+/// Materials a build in `province` still lacks after its state stockpile, market
+/// stock and cargo already on the way.
+pub(crate) fn missing(
+    w: &World,
+    province: statecraft_sim::ProvinceId,
+    build: statecraft_sim::Build,
+) -> statecraft_sim::Inventory {
+    let p = &w.provinces[province.0 as usize];
+    let need = build.materials_on(w.map, p.level_of(build));
+    let stock = w.province_stock(province);
+    let reserve = w.province_reserve(province);
+    statecraft_sim::PerGood(std::array::from_fn(|g| {
+        let good = Good::ALL[g];
+        let have =
+            u64::from(stock[g]) + u64::from(reserve[g]) + w.province_incoming(province, good);
+        (u64::from(need[g]).saturating_sub(have)).min(u64::from(u32::MAX)) as u32
+    }))
 }

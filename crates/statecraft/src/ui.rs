@@ -1467,6 +1467,7 @@ pub fn button_colors(
             Action::BuildCategory(c) => nav.build_category == c,
             Action::GdpSort(s) => nav.gdp_sort == s,
             Action::InventoryView(country) => nav.inventory_country == country,
+            Action::PickGood(good) => nav.good == Some(good),
             Action::ChartSeries(code) => {
                 crate::play::chosen_series(&nav, &game.sim.world).contains(&code)
             }
@@ -2057,11 +2058,74 @@ fn country(
     icons: &Icons,
     game: &Game,
     query: &str,
+    feedback: Option<&crate::market_ui::OrderFeedback>,
 ) {
     let tab = nav.tab;
     let c = &w.countries[game.inspected_country().0 as usize];
     if tab == 4 {
-        crate::play::inventory(parent, w, c.id, icons, query, nav.inventory_country);
+        // The grid and the selected item's buy panel side by side: no trip to Markets.
+        parent
+            .spawn(Node {
+                width: percent(100),
+                column_gap: px(20),
+                align_items: AlignItems::FlexStart,
+                ..default()
+            })
+            .with_children(|cols| {
+                cols.spawn(Node {
+                    flex_grow: 1.,
+                    flex_basis: px(0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(10),
+                    ..default()
+                })
+                .with_children(|grid| {
+                    crate::play::inventory(
+                        grid,
+                        w,
+                        c.id,
+                        icons,
+                        query,
+                        nav.inventory_country,
+                        Action::PickGood,
+                    );
+                });
+                if let Some(good) = nav.good {
+                    cols.spawn((
+                        Node {
+                            width: px(340),
+                            flex_shrink: 0.,
+                            padding: UiRect::left(px(20)),
+                            border: UiRect::left(px(1)),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(10),
+                            ..default()
+                        },
+                        BorderColor::all(LINE),
+                    ))
+                    .with_children(|detail| {
+                        detail
+                            .spawn(Node {
+                                align_items: AlignItems::Center,
+                                column_gap: px(12),
+                                ..default()
+                            })
+                            .with_children(|head| {
+                                art(head, icons, crate::icons::good_art(good), 56., 56.);
+                                head.spawn(Node {
+                                    flex_direction: FlexDirection::Column,
+                                    row_gap: px(2),
+                                    ..default()
+                                })
+                                .with_children(|t| {
+                                    bold(t, good.name(), 22., INK);
+                                    bold(t, price_per_tonne(w.market.prices[good]), 16., INK2);
+                                });
+                            });
+                        crate::market_ui::buy(detail, w, nav, game, good, feedback);
+                    });
+                }
+            });
         return;
     }
     if tab == 2 {
@@ -3416,7 +3480,15 @@ pub fn workspace(
                                 logistics(parent, w, &game)
                             }
                         },
-                        Screen::Country => country(parent, w, &nav, &icons, &game, query),
+                        Screen::Country => country(
+                            parent,
+                            w,
+                            &nav,
+                            &icons,
+                            &game,
+                            query,
+                            order_feedback.as_deref(),
+                        ),
                         Screen::Provinces => provinces(parent, w, &game),
                         Screen::Skills => crate::play::national_skills(parent, w, &icons),
                         Screen::Technology => crate::play::technology(parent, w),
@@ -3702,7 +3774,28 @@ pub fn workspace(
                                                 },
                                                 true,
                                             ),
-                                            Err(e) => (e, needs, false),
+                                            Err(e) => {
+                                                let short = crate::market_ui::missing(w, game.selected, build);
+                                                let lacking: Vec<String> = Good::ALL
+                                                    .into_iter()
+                                                    .filter(|g| short[*g] > 0)
+                                                    .map(|g| format!("{} {}", statecraft_sim::calibration::tonnes(u64::from(short[g])), g.name().to_lowercase()))
+                                                    .collect();
+                                                let legal = w.build_site_quote(w.player(), game.selected, build, 0).is_ok();
+                                                if legal && !lacking.is_empty() && w.provincial_campaign() {
+                                                    let cost: i64 = Good::ALL
+                                                        .into_iter()
+                                                        .map(|g| i64::from(short[g]) * w.market.prices[g])
+                                                        .sum();
+                                                    (
+                                                        format!("Click to buy what's missing · about {}", money(cost)),
+                                                        format!("Short of {}", lacking.join(", ")),
+                                                        true,
+                                                    )
+                                                } else {
+                                                    (e, needs, false)
+                                                }
+                                            }
                                         }
                                     }
                                     crate::construction::Tool::Route(_) => (
@@ -3716,7 +3809,14 @@ pub fn workspace(
                                     .spawn((
                                         Button,
                                         Hovered::default(),
-                                        ClickAction(Action::Tool(tool)),
+                                        ClickAction(match tool {
+                                            crate::construction::Tool::Facility(build)
+                                                if w.build_quote(w.player(), game.selected, build).is_err() =>
+                                            {
+                                                Action::BuyMissing(build)
+                                            }
+                                            _ => Action::Tool(tool),
+                                        }),
                                         Available(ok),
                                         Style::Button,
                                         Node {

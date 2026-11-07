@@ -2037,6 +2037,7 @@ pub fn inventory(
     icons: &Icons,
     query: &str,
     whole_country: bool,
+    pick: fn(Good) -> Action,
 ) {
     let country = &w.countries[c.0 as usize];
     let stock = if whole_country {
@@ -2048,6 +2049,15 @@ pub fn inventory(
         .into_iter()
         .map(|g| stock[g] as i64 * w.market.prices[g])
         .sum();
+    // Treasury orders still at sea, or all inbound cargo for the market view.
+    let mut arriving = statecraft_sim::PerGood::splat(0_u64);
+    for s in w
+        .shipments
+        .iter()
+        .filter(|s| s.to == c && s.state != whole_country)
+    {
+        arriving[s.good] += u64::from(s.amount);
+    }
     parent
         .spawn(Node {
             column_gap: px(6),
@@ -2088,7 +2098,7 @@ pub fn inventory(
     );
     label(
         parent,
-        "Select a slot for its price chart and buying controls. Dim quantities mean none held.",
+        "Select a slot to buy it right here. Green figures are still on the way. Dim quantities mean none held.",
         12.,
         MUTED,
     );
@@ -2123,12 +2133,12 @@ pub fn inventory(
                         .spawn((
                             bevy::ui_widgets::Button,
                             bevy::picking::hover::Hovered::default(),
-                            crate::ui::ClickAction(Action::Market(good)),
+                            crate::ui::ClickAction(pick(good)),
                             crate::ui::Available(true),
                             crate::ui::Style::Button,
                             Node {
                                 width: px(100),
-                                height: px(116),
+                                height: px(128),
                                 padding: UiRect::all(px(6)),
                                 border: UiRect::all(px(2)),
                                 border_radius: BorderRadius::all(px(4)),
@@ -2176,6 +2186,17 @@ pub fn inventory(
                                 11.,
                                 if stock[good] == 0 { MUTED } else { ACCENT },
                             );
+                            if arriving[good] > 0 {
+                                label(
+                                    slot,
+                                    format!(
+                                        "+{} arriving",
+                                        statecraft_sim::calibration::tonnes(arriving[good])
+                                    ),
+                                    9.,
+                                    POS,
+                                );
+                            }
                         });
                 }
             });
