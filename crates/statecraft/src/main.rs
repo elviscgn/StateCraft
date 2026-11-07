@@ -18,6 +18,7 @@ mod market_ui;
 mod navigation;
 mod ocean;
 mod performance;
+mod plants;
 mod play;
 mod props;
 mod region;

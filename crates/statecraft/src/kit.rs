@@ -762,6 +762,12 @@ fn node_transform(node: &serde_json::Value) -> Transform {
     }
 }
 
+/// Every embedded model's key (`pack/name`), as `Kit::get` takes it.
+#[cfg(test)]
+pub fn keys() -> impl Iterator<Item = &'static str> {
+    FILES.iter().filter_map(|(p, _)| p.strip_suffix(".glb"))
+}
+
 pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
     let mut kit = Kit::default();
     let variants = ROOFS.iter().flat_map(|name| {
