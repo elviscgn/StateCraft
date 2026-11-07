@@ -879,6 +879,7 @@ pub fn visuals(
     state: Res<Construction>,
     land: Res<Land>,
     models: Res<Models>,
+    kit: Option<Res<crate::kit::Kit>>,
     geo: Res<Geometry>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut roots: Query<(Entity, &Visual, &mut Visibility)>,
@@ -926,6 +927,12 @@ pub fn visuals(
                                 );
                             }
                         }
+                    } else if let Some(kit) = kit
+                        .as_deref()
+                        .filter(|_| matches!(f.build, Build::School | Build::Port))
+                    {
+                        let yaw = f32::from(f.rotation) * std::f32::consts::FRAC_PI_2;
+                        compound(root, kit, &land, at, yaw, f.build);
                     } else {
                         models.get(crate::ground::model_key(f.build)).spawn(
                             root,
@@ -1131,6 +1138,103 @@ fn ground_unproject(w: &statecraft_sim::World, at: Vec2) -> Vec2 {
     }
     (at - Vec2::splat(100.)) / 18. * (hi - lo).max_element().max(0.001) + (lo + hi) * 0.5
 }
+/// Schools and ports read as places, not single towers: a few unchanged CC0 Kenney
+/// kit pieces arranged around the facility point. Purely visual.
+fn compound(
+    root: &mut ChildSpawnerCommands,
+    kit: &crate::kit::Kit,
+    land: &Land,
+    at: Vec2,
+    yaw: f32,
+    build: Build,
+) {
+    let turn = Quat::from_rotation_y(yaw);
+    let mut place = |key: &str, offset: Vec2, spin: f32, scale: f32| {
+        let o = turn * Vec3::new(offset.x, 0., offset.y);
+        let p = at + Vec2::new(o.x, o.z);
+        if land.wet(p) {
+            return;
+        }
+        kit.get(key).spawn(
+            root,
+            Transform::from_xyz(p.x, land.height(p) + 0.004, p.y)
+                .with_rotation(Quat::from_rotation_y(yaw + spin))
+                .with_scale(Vec3::splat(scale)),
+        );
+    };
+    match build {
+        Build::School => {
+            // A long, low classroom block facing a fenced schoolyard.
+            place(
+                "commercial/low-detail-building-wide-a",
+                Vec2::new(0., -0.06),
+                0.,
+                0.055,
+            );
+            place(
+                "commercial/low-detail-building-wide-b",
+                Vec2::new(0.12, -0.04),
+                -1.57,
+                0.045,
+            );
+            for x in [-0.09, -0.03, 0.03] {
+                place("suburban/fence-1x3", Vec2::new(x, 0.11), 0., 0.05);
+            }
+            place("suburban/fence-1x3", Vec2::new(-0.12, 0.06), 1.57, 0.05);
+            place("suburban/tree-large", Vec2::new(-0.13, -0.08), 0., 0.05);
+            place("suburban/tree-small", Vec2::new(0.1, 0.08), 0.7, 0.05);
+            place("suburban/planter", Vec2::new(0.0, 0.03), 0., 0.05);
+            place("car/van", Vec2::new(0.13, 0.05), 1.57, 0.03);
+        }
+        _ => {
+            // Quay stock: rows of containers, cargo piles, a tank and a crane-side shed.
+            for (i, key) in [
+                "industrial/shipping-container-a",
+                "industrial/shipping-container-b",
+                "industrial/shipping-container-c",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let x = -0.08 + i as f32 * 0.05;
+                place(key, Vec2::new(x, -0.03), 0., 0.04);
+                place(key, Vec2::new(x, 0.02), 0., 0.04);
+            }
+            place("watercraft/cargo-pile-a", Vec2::new(0.1, -0.05), 0.4, 0.05);
+            place("watercraft/cargo-pile-b", Vec2::new(0.1, 0.04), -0.3, 0.05);
+            place("industrial/building-e", Vec2::new(-0.02, -0.12), 0., 0.04);
+            place("industrial/detail-tank", Vec2::new(-0.13, 0.08), 0., 0.04);
+            place("car/truck-flat", Vec2::new(0.02, 0.08), 1.57, 0.03);
+        }
+    }
+    if build == Build::Port {
+        // Moor a ship and a tug on the first side of the facility that is water.
+        let side = (0..16)
+            .map(|k| {
+                let a = k as f32 * std::f32::consts::TAU / 16.;
+                Vec2::new(a.cos(), a.sin())
+            })
+            .find(|d| land.open_sea(at + *d * 0.33));
+        if let Some(d) = side {
+            let face = -d.y.atan2(d.x);
+            for (key, dist, scale) in [
+                ("watercraft/ship-cargo-a", 0.36, 0.024),
+                ("watercraft/boat-tug-a", 0.26, 0.012),
+            ] {
+                let p = at + d * dist + Vec2::new(-d.y, d.x) * (dist - 0.3);
+                if land.open_sea(p) {
+                    kit.get(key).spawn(
+                        root,
+                        Transform::from_xyz(p.x, land.height(p) - 0.002, p.y)
+                            .with_rotation(Quat::from_rotation_y(face + 1.57))
+                            .with_scale(Vec3::splat(scale)),
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
