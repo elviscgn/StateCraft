@@ -20,6 +20,7 @@ pub fn migrate_earth(world: &mut World) -> Result<(), String> {
             owner: p.owner,
             capacity: STOCK_CAPACITY,
             stock: PerGood::splat(0),
+            reserve: PerGood::splat(0),
         })
         .collect();
     let mut hubs = vec![None; world.countries.len()];

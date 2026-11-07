@@ -14,12 +14,14 @@ fn scenario() -> Result<ProductionWorld, String> {
             owner: CountryId(0),
             capacity: 20,
             stock: [0, 0, 12, 0, 0].into(),
+            reserve: PerGood::splat(0),
         },
         Warehouse {
             province: ProvinceId(1),
             owner: CountryId(0),
             capacity: 20,
             stock: PerGood::splat(0),
+            reserve: PerGood::splat(0),
         },
     ];
     let links = vec![Link {

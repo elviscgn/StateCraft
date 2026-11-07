@@ -31,8 +31,9 @@ pub(crate) fn availability(
         return Err("This province has no warehouse.");
     };
     let incoming = w.province_incoming(province, good);
-    let space =
-        u64::from(warehouse.capacity).saturating_sub(u64::from(warehouse.stock[good]) + incoming);
+    let space = u64::from(warehouse.capacity).saturating_sub(
+        u64::from(warehouse.stock[good]) + u64::from(warehouse.reserve[good]) + incoming,
+    );
     if space == 0 {
         return Err("The destination warehouse is full for this item.");
     }
@@ -112,6 +113,15 @@ pub(crate) fn buy(
         12.,
         INK2,
     );
+    label(
+        parent,
+        format!(
+            "State stockpile here: {} · reserved for your construction",
+            statecraft_sim::calibration::tonnes(u64::from(w.province_reserve(p.id)[good]))
+        ),
+        12.,
+        INK2,
+    );
     let amount = nav.order_amount();
     parent
         .spawn(Node {
@@ -172,7 +182,7 @@ pub(crate) fn buy(
     }
     label(
         parent,
-        "Orders need a real seller and a usable lane. Cargo takes time to arrive; the price shown is the current quote.",
+        "Orders need a real seller and a usable lane. Cargo takes time to arrive and lands in the state stockpile, which plants and households cannot use; the price shown is the current quote.",
         11.,
         MUTED,
     );
