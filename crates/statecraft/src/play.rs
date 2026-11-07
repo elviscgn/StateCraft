@@ -2002,20 +2002,16 @@ pub fn national_skills(parent: &mut ChildSpawnerCommands, w: &World, _icons: &Ic
                     label(
                         t,
                         format!(
-                            "Now {}{}% · next level costs {} points",
-                            if matches!(
-                                skill,
-                                NationalSkill::Education
-                                    | NationalSkill::Logistics
-                                    | NationalSkill::Attack
-                                    | NationalSkill::Defence
-                                    | NationalSkill::Mobilisation
-                            ) {
-                                "+"
+                            "{} · next level costs {} points",
+                            if k == 0 {
+                                "Not taken yet".to_string()
                             } else {
-                                "−"
+                                format!(
+                                    "So far: {}% {}",
+                                    k * skill.per_level() / 10,
+                                    skill.benefit()
+                                )
                             },
-                            k * skill.per_level() / 10,
                             k + 1
                         ),
                         12.,
