@@ -1468,6 +1468,7 @@ pub fn button_colors(
             Action::GdpSort(s) => nav.gdp_sort == s,
             Action::InventoryView(country) => nav.inventory_country == country,
             Action::PickGood(good) => nav.good == Some(good),
+            Action::Select(id) => game.selected == id,
             Action::ChartSeries(code) => {
                 crate::play::chosen_series(&nav, &game.sim.world).contains(&code)
             }
@@ -4437,375 +4438,506 @@ fn label_overlap(rect: Rect, occupied: &[Rect], retained: bool) -> bool {
     })
 }
 /// The physical inspector reads the same stocks and decisions as daily production.
+/// A thin horizontal meter: `filled` of `total`, in `color`.
+fn meter(parent: &mut ChildSpawnerCommands, filled: u64, total: u64, color: Color) {
+    let share = if total == 0 {
+        0.
+    } else {
+        (filled.min(total) as f32 / total as f32) * 100.
+    };
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                height: px(6),
+                border_radius: BorderRadius::all(px(3)),
+                ..default()
+            },
+            BackgroundColor(LINE),
+        ))
+        .with_children(|bar| {
+            bar.spawn((
+                Node {
+                    width: percent(share),
+                    height: percent(100),
+                    border_radius: BorderRadius::all(px(3)),
+                    ..default()
+                },
+                BackgroundColor(color),
+            ));
+        });
+}
+/// One table row of fixed-share cells: (text, width %, colour, bold).
+fn cells(parent: &mut ChildSpawnerCommands, row: &[(String, f32, Color, bool)]) {
+    parent
+        .spawn(Node {
+            width: percent(100),
+            padding: UiRect::vertical(px(5)),
+            border: UiRect::bottom(px(1)),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .insert(BorderColor::all(LINE))
+        .with_children(|r| {
+            for (text, width, color, strong) in row {
+                r.spawn(Node {
+                    width: percent(*width),
+                    ..default()
+                })
+                .with_children(|c| {
+                    if *strong {
+                        bold(c, text.clone(), 13., *color);
+                    } else {
+                        label(c, text.clone(), 13., *color);
+                    }
+                });
+            }
+        });
+}
+fn panel_card(parent: &mut ChildSpawnerCommands, body: impl FnOnce(&mut ChildSpawnerCommands)) {
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                padding: UiRect::all(px(14)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(8),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(6)),
+                ..default()
+            },
+            BackgroundColor(CARD),
+            BorderColor::all(LINE),
+        ))
+        .with_children(body);
+}
+fn chips(parent: &mut ChildSpawnerCommands, body: impl FnOnce(&mut ChildSpawnerCommands)) {
+    parent
+        .spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            column_gap: px(6),
+            row_gap: px(6),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(body);
+}
 fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
-    section(
-        parent,
-        "Provincial logistics",
-        Some(format!("Day {}", w.day)),
-    );
+    let tonnes = |n: u64| statecraft_sim::calibration::tonnes(n);
     let Some(f) = &w.local_freight else {
+        section(parent, "Logistics", Some(format!("Day {}", w.day)));
         label(
             parent,
-            "National campaign uses pooled stock. Launch --provincial-slice --save-dir DIRECTORY for the isolated experimental chain.",
+            "This ruleset pools goods nationally, so there are no provincial warehouses or corridors to manage.",
             14.,
             MUTED,
         );
         return;
     };
-    label(
-        parent,
-        if w.provincial_campaign() {
-            "Earth campaign · paid international trade and AI investment active. Strategic corridors carry goods; ground route drawings remain plans."
-        } else {
-            "Experimental · trade and AI building unavailable. Drawn roads remain plans. Corridors below carry actual cargo."
-        },
-        13.,
-        MUTED,
-    );
-    if !w.provincial_campaign() && game.inspected_country() == w.player() {
+    let me = game.inspected_country();
+    let mine = me == w.player();
+    if !w.provincial_campaign() && mine {
         label(
             parent,
-            "Build steel works in Greenfold and tool works in Westhaven (5 days). Starter steel pays construction. Send steel to Westhaven; step two days for arrival. Expand the corridor to lift its bottleneck.",
-            14.,
-            INK,
+            "Experiment: build steel works in Greenfold and tool works in Westhaven, send steel along the corridor, then expand it.",
+            13.,
+            INK2,
         );
     }
-    button(parent, "Advance one day", Action::Step, Val::Auto, None);
-    if w.provincial_campaign() {
-        label(
-            parent,
-            "Select a province below. Stocks and incoming reservations are separate; only delivered goods can be used. Corridor capacity is shared across goods and both directions.",
-            13.,
-            MUTED,
-        );
-        parent
-            .spawn(Node {
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: px(6),
-                row_gap: px(4),
-                ..default()
-            })
-            .with_children(|row| {
-                for p in w
-                    .provinces
-                    .iter()
-                    .filter(|p| p.owner == game.inspected_country())
-                {
-                    button(row, &p.name, Action::Select(p.id), Val::Auto, None);
-                }
-            });
-        if game.inspected_country() == w.player() {
-            button(
-                parent,
-                if f.automatic(w.player()) {
-                    "Automatic freight ON · switch to manual"
-                } else {
-                    "Automatic freight OFF · enable replenishment"
-                },
-                Action::AutoFreight(!f.automatic(w.player())),
+
+    // 1. Pick a province: one row of chips, the selected one highlighted.
+    section(parent, "Province", Some(format!("Day {}", w.day)));
+    chips(parent, |row| {
+        for p in w.provinces.iter().filter(|p| p.owner == me) {
+            control(
+                row,
+                &p.name,
+                Action::Select(p.id),
                 Val::Auto,
+                Style::Segment,
+                None,
                 None,
             );
         }
-    }
-    for warehouse in f.warehouses().iter().filter(|a| {
-        a.owner == game.inspected_country()
-            && (!w.provincial_campaign() || a.province == game.selected)
-    }) {
-        let p = &w.provinces[warehouse.province.0 as usize];
-        section(
-            parent,
-            &p.name,
-            Some(format!(
-                "{} workers used / {} available · {} used / {} installed",
-                p.workers_used,
-                w.workers(p.id),
-                power(p.energy_used),
-                power(p.energy)
-            )),
+        if mine && w.provincial_campaign() {
+            control(
+                row,
+                if f.automatic(me) {
+                    "Auto freight: on"
+                } else {
+                    "Auto freight: off"
+                },
+                Action::AutoFreight(!f.automatic(me)),
+                Val::Auto,
+                Style::Segment,
+                None,
+                None,
+            );
+        }
+    });
+
+    let Some(warehouse) = f
+        .warehouses()
+        .iter()
+        .find(|h| h.owner == me && (h.province == game.selected || !w.provincial_campaign()))
+    else {
+        label(parent, "Select one of your provinces.", 13., MUTED);
+        return;
+    };
+    let p = &w.provinces[warehouse.province.0 as usize];
+
+    // 2. Warehouse: what is here, who owns it, what is coming.
+    let held: u64 = Good::ALL
+        .into_iter()
+        .map(|g| u64::from(warehouse.stock[g]) + u64::from(warehouse.reserve[g]))
+        .sum();
+    section(
+        parent,
+        &format!("{} warehouse", p.name),
+        Some(format!(
+            "{} per item · {} workers free · {} power free",
+            tonnes(u64::from(warehouse.capacity)),
+            w.workers(p.id).saturating_sub(p.workers_used),
+            power(p.energy.saturating_sub(p.energy_used))
+        )),
+    );
+    panel_card(parent, |c| {
+        let rows: Vec<Good> = Good::ALL
+            .into_iter()
+            .filter(|g| {
+                warehouse.stock[*g] > 0
+                    || warehouse.reserve[*g] > 0
+                    || w.province_incoming(p.id, *g) > 0
+            })
+            .collect();
+        if rows.is_empty() || held == 0 && rows.is_empty() {
+            label(c, "Empty: nothing stored or on the way.", 13., MUTED);
+            return;
+        }
+        cells(
+            c,
+            &[
+                ("Item".into(), 34., MUTED, false),
+                ("State".into(), 18., MUTED, false),
+                ("Market".into(), 18., MUTED, false),
+                ("Arriving".into(), 18., MUTED, false),
+                ("Full".into(), 12., MUTED, false),
+            ],
         );
-        button(
-            parent,
-            &format!("Inspect {}", p.name),
-            Action::Select(p.id),
-            Val::Auto,
-            None,
-        );
+        for g in rows {
+            let state = u64::from(warehouse.reserve[g]);
+            let market = u64::from(warehouse.stock[g]);
+            let incoming = w.province_incoming(p.id, g);
+            let full = (state + market + incoming) * 100 / u64::from(warehouse.capacity.max(1));
+            cells(
+                c,
+                &[
+                    (g.name().into(), 34., INK, true),
+                    (
+                        tonnes(state),
+                        18.,
+                        if state > 0 { ACCENT } else { MUTED },
+                        state > 0,
+                    ),
+                    (
+                        tonnes(market),
+                        18.,
+                        if market > 0 { INK } else { MUTED },
+                        false,
+                    ),
+                    (
+                        if incoming > 0 {
+                            format!("+{}", tonnes(incoming))
+                        } else {
+                            "—".into()
+                        },
+                        18.,
+                        if incoming > 0 { POS } else { MUTED },
+                        false,
+                    ),
+                    (
+                        format!("{full}%"),
+                        12.,
+                        if full >= 90 { WARM } else { MUTED },
+                        false,
+                    ),
+                ],
+            );
+        }
         label(
-            parent,
-            format!(
-                "Capacity {} per good · on hand / reserved inbound",
-                statecraft_sim::calibration::tonnes(u64::from(warehouse.capacity))
-            ),
-            12.,
+            c,
+            "State is your government's stockpile. Market stock belongs to the economy and plants use it.",
+            11.,
             MUTED,
         );
-        let mut visible = 0;
-        for good in Good::ALL {
-            let stock = warehouse.stock[good.index()];
-            let incoming = w.province_incoming(p.id, good);
-            if stock == 0 && incoming == 0 {
-                continue;
-            }
-            ledger(
-                parent,
-                good.name(),
-                format!("{stock} units available · {incoming} units arriving"),
-                INK,
-            );
-            visible += 1;
-        }
-        if visible == 0 {
-            label(parent, "No goods stored or arriving.", 13., MUTED);
-        }
-        if let Some(job) = &p.construction {
-            label(
-                parent,
-                format!("{}: {} days remaining", job.build.name(), job.days_left),
-                13.,
-                INK,
-            );
-        }
-        for industry in Industry::ALL {
-            let i = industry.index();
-            if p.industries[i] == 0 {
-                continue;
-            }
-            let r = industry.recipe();
-            label(
-                parent,
-                format!(
-                    "{} ×{}: {} batches · {} · {} workers + {} MW a batch",
-                    r.name, p.industries[i], p.last_batches[i], p.status[i], r.workers, r.energy
-                ),
-                13.,
-                INK,
-            );
-            for &(good, q) in r.inputs {
-                label(
-                    parent,
-                    format!(
-                        "Requires {} {} per batch; {} arriving",
-                        statecraft_sim::calibration::tonnes(u64::from(q)),
-                        good.name(),
-                        statecraft_sim::calibration::tonnes(w.province_incoming(p.id, good))
-                    ),
-                    12.,
-                    MUTED,
-                );
-            }
-        }
-        // Uses the existing paid command and province construction timer.
-        if p.id == game.selected && p.owner == w.player() {
-            for build in Build::ALL {
-                let quote = w.build_quote(w.player(), p.id, build);
-                let text = match quote {
-                    Ok(cost) => {
-                        let level = p.level_of(build);
-                        let materials: Vec<String> = build
-                            .materials_on(w.map, level)
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, q)| **q > 0)
-                            .map(|(g, q)| {
-                                format!(
-                                    "{} {}",
-                                    statecraft_sim::calibration::tonnes(u64::from(*q)),
-                                    Good::ALL[g].name().to_lowercase()
-                                )
-                            })
-                            .collect();
-                        format!(
-                            "Build {} · {} · {}",
-                            build.name(),
-                            money(cost),
-                            materials.join(", ")
-                        )
-                    }
-                    Err(e) => format!("{} · {}", build.name(), e),
-                };
-                button(parent, &text, Action::Build(build), Val::Auto, None);
-            }
-            // Materials bought abroad by the treasury (no tariff): steel and tools,
-            // plus whatever this province's next level of any building still lacks,
-            // in the amount the largest of those projects needs.
-            let stock = w.province_stock(p.id);
-            let mut short = statecraft_sim::Inventory::default();
-            for build in Build::ALL {
-                let needed = build.materials_on(w.map, p.level_of(build));
-                for g in Good::ALL {
-                    let gap = needed[g].saturating_sub(stock[g]);
-                    short[g] = short[g].max(gap);
-                }
-            }
-            short[Good::Steel] = short[Good::Steel].max(10);
-            short[Good::Tools] = short[Good::Tools].max(10);
-            label(parent, "Import materials for building here", 12., MUTED);
-            for good in Good::ALL {
-                let amount = short[good].min(statecraft_sim::lanes::PURCHASE_MAX);
-                if amount == 0 {
-                    continue;
-                }
-                let text = format!(
-                    "Import {} {} · about {} from the treasury",
-                    statecraft_sim::calibration::tonnes(u64::from(amount)),
-                    good.name().to_lowercase(),
-                    money(w.market.prices[good.index()] * i64::from(amount))
-                );
-                button(
-                    parent,
-                    &text,
-                    Action::Purchase(good, amount),
-                    Val::Auto,
-                    None,
-                );
-            }
-        }
-    }
-    for (index, link) in f.links().iter().enumerate() {
-        if w.provinces[link.a.0 as usize].owner != game.inspected_country()
-            || w.provinces[link.b.0 as usize].owner != game.inspected_country()
-        {
-            continue;
-        }
-        if w.provincial_campaign() && link.a != game.selected && link.b != game.selected {
-            continue;
-        }
+    });
+
+    // 3. Plants here: one line each with a coloured status.
+    let plants: Vec<Industry> = Industry::ALL
+        .into_iter()
+        .filter(|i| p.industries[i.index()] > 0)
+        .collect();
+    if !plants.is_empty() || p.construction.is_some() {
         section(
             parent,
-            &format!(
-                "{} ↔ {}",
-                w.provinces[link.a.0 as usize].name, w.provinces[link.b.0 as usize].name
-            ),
-            None,
+            "Plants here",
+            Some(format!("{} types", plants.len())),
         );
-        label(
+        panel_card(parent, |c| {
+            if let Some(job) = &p.construction {
+                cells(
+                    c,
+                    &[
+                        (format!("Building {}", job.build.name()), 60., INK, true),
+                        (format!("{} days left", job.days_left), 40., ACCENT, false),
+                    ],
+                );
+            }
+            for industry in plants {
+                let i = industry.index();
+                let running = p.last_batches[i] > 0;
+                let r = industry.recipe();
+                let inputs: Vec<String> = r
+                    .inputs
+                    .iter()
+                    .map(|(g, _)| g.name().to_lowercase())
+                    .collect();
+                cells(
+                    c,
+                    &[
+                        (format!("{} ×{}", r.name, p.industries[i]), 40., INK, true),
+                        (
+                            if running {
+                                format!("Running · {} batches", p.last_batches[i])
+                            } else {
+                                format!("Stopped · {}", p.status[i])
+                            },
+                            30.,
+                            if running { POS } else { WARM },
+                            false,
+                        ),
+                        (
+                            if inputs.is_empty() {
+                                "No inputs".into()
+                            } else {
+                                format!("Uses {}", inputs.join(", "))
+                            },
+                            30.,
+                            MUTED,
+                            false,
+                        ),
+                    ],
+                );
+            }
+        });
+    }
+
+    // 4. Corridors touching this province.
+    let links: Vec<(usize, &statecraft_sim::provincial_freight::Link)> = f
+        .links()
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| {
+            w.provinces[l.a.0 as usize].owner == me
+                && w.provinces[l.b.0 as usize].owner == me
+                && (!w.provincial_campaign() || l.a == p.id || l.b == p.id)
+        })
+        .collect();
+    if !links.is_empty() {
+        section(
             parent,
-            format!(
-                "{} · {} of {} used today · {} days transit · shared by both directions and all goods",
-                if f.link_open(index) {
-                    "Open"
-                } else {
-                    "Disconnected"
-                },
-                statecraft_sim::calibration::tonnes(u64::from(link.used)),
-                statecraft_sim::calibration::tonnes(u64::from(link.capacity)),
-                link.travel_days
-            ),
-            13.,
-            INK,
+            "Corridors",
+            Some(format!("{} from {}", links.len(), p.name)),
         );
-        if game.inspected_country() != w.player() {
-            continue;
-        }
-        button(
-            parent,
-            if f.link_open(index) {
-                "Disconnect"
-            } else {
-                "Reconnect"
-            },
-            Action::LocalLink(index, !f.link_open(index)),
-            Val::Auto,
-            None,
-        );
-        button(
-            parent,
-            "Expand +2,000 t a day · $15M, 2,000 t steel + 1,000 t tools at first endpoint",
-            Action::ExpandLink(index),
-            Val::Auto,
-            None,
-        );
-        for (from, to) in [(link.a, link.b), (link.b, link.a)] {
-            label(
-                parent,
-                format!(
-                    "Send from {} to {}:",
-                    w.provinces[from.0 as usize].name, w.provinces[to.0 as usize].name
-                ),
-                12.,
-                MUTED,
-            );
-            parent
-                .spawn(Node {
-                    flex_wrap: FlexWrap::Wrap,
-                    column_gap: px(6),
-                    row_gap: px(4),
+        for (index, link) in links {
+            let open = f.link_open(index);
+            let other = if link.a == p.id { link.b } else { link.a };
+            panel_card(parent, |c| {
+                c.spawn(Node {
+                    width: percent(100),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
                     ..default()
                 })
-                .with_children(|row| {
-                    for good in Good::ALL {
-                        button(
-                            row,
-                            &format!("2 units {}", good.name()),
-                            Action::LocalDispatch(from, to, good, 2),
-                            Val::Auto,
-                            None,
-                        );
-                    }
+                .with_children(|head| {
+                    bold(
+                        head,
+                        format!("{} ↔ {}", p.name, w.provinces[other.0 as usize].name),
+                        14.,
+                        INK,
+                    );
+                    label(
+                        head,
+                        if open {
+                            format!("Open · {} days", link.travel_days)
+                        } else {
+                            "Disconnected".into()
+                        },
+                        12.,
+                        if open { POS } else { WARM },
+                    );
                 });
+                meter(
+                    c,
+                    u64::from(link.used),
+                    u64::from(link.capacity),
+                    if link.used * 10 >= link.capacity * 9 {
+                        WARM
+                    } else {
+                        ACCENT
+                    },
+                );
+                label(
+                    c,
+                    format!(
+                        "{} of {} a day used, both directions and all goods together",
+                        tonnes(u64::from(link.used)),
+                        tonnes(u64::from(link.capacity))
+                    ),
+                    11.,
+                    MUTED,
+                );
+                if !mine {
+                    return;
+                }
+                chips(c, |row| {
+                    control(
+                        row,
+                        if open { "Disconnect" } else { "Reconnect" },
+                        Action::LocalLink(index, !open),
+                        Val::Auto,
+                        Style::Segment,
+                        None,
+                        None,
+                    );
+                    control(
+                        row,
+                        "Expand +2,000 t/day · $15M + steel, tools",
+                        Action::ExpandLink(index),
+                        Val::Auto,
+                        Style::Segment,
+                        None,
+                        None,
+                    );
+                });
+                // Only goods this province actually has to send.
+                let sendable: Vec<Good> = Good::ALL
+                    .into_iter()
+                    .filter(|g| warehouse.stock[*g] >= 2)
+                    .take(8)
+                    .collect();
+                if open && !sendable.is_empty() {
+                    label(
+                        c,
+                        format!("Send 2 t to {}:", w.provinces[other.0 as usize].name),
+                        11.,
+                        MUTED,
+                    );
+                    chips(c, |row| {
+                        for g in sendable {
+                            control(
+                                row,
+                                g.name(),
+                                Action::LocalDispatch(p.id, other, g, 2),
+                                Val::Auto,
+                                Style::Segment,
+                                None,
+                                None,
+                            );
+                        }
+                    });
+                }
+            });
         }
     }
-    section(parent, "Shipments / destination reservations", None);
-    for cargo in f
-        .cargo()
-        .iter()
-        .filter(|c| c.owner == game.inspected_country())
-    {
-        label(
-            parent,
-            format!(
-                "{} {} · {} → {} · departed {} · arrives {} ({} days)",
-                statecraft_sim::calibration::tonnes(u64::from(cargo.quantity)),
-                cargo.good.name(),
-                w.provinces[cargo.from.0 as usize].name,
-                w.provinces[cargo.to.0 as usize].name,
-                cargo.departed,
-                cargo.arrival,
-                u64::from(cargo.arrival) - w.day
-            ),
-            13.,
-            INK,
-        );
-    }
-    for cargo in w
+
+    // 5. Everything on the move, with progress.
+    let domestic: Vec<_> = f.cargo().iter().filter(|c| c.owner == me).collect();
+    let foreign: Vec<_> = w
         .shipments
         .iter()
-        .filter(|s| s.to == game.inspected_country() || s.from == game.inspected_country())
-    {
-        let from = cargo.from_province.map_or_else(
-            || w.countries[cargo.from.0 as usize].name.clone(),
-            |p| w.provinces[p.0 as usize].name.clone(),
-        );
-        let to = cargo.to_province.map_or_else(
-            || w.countries[cargo.to.0 as usize].name.clone(),
-            |p| w.provinces[p.0 as usize].name.clone(),
-        );
-        label(
-            parent,
-            format!(
-                "International: {} {} · {} → {} · arrives day {} · paid at departure",
-                statecraft_sim::calibration::tonnes(u64::from(cargo.amount)),
-                cargo.good.name(),
-                from,
-                to,
-                cargo.arrives
-            ),
-            13.,
-            INK,
-        );
-    }
-    if !f
-        .cargo()
-        .iter()
-        .any(|c| c.owner == game.inspected_country())
-        && !w
-            .shipments
-            .iter()
-            .any(|s| s.to == game.inspected_country() || s.from == game.inspected_country())
-    {
-        label(parent, "No cargo in transit", 13., MUTED);
-    }
+        .filter(|s| s.to == me || s.from == me)
+        .collect();
+    section(
+        parent,
+        "On the way",
+        Some(format!("{} shipments", domestic.len() + foreign.len())),
+    );
+    panel_card(parent, |c| {
+        if domestic.is_empty() && foreign.is_empty() {
+            label(c, "Nothing in transit.", 13., MUTED);
+            return;
+        }
+        let name = |p: statecraft_sim::ProvinceId| w.provinces[p.0 as usize].name.clone();
+        let row = |c: &mut ChildSpawnerCommands,
+                   what: String,
+                   route: String,
+                   tag: (&str, Color),
+                   departed: u64,
+                   arrives: u64| {
+            cells(
+                c,
+                &[
+                    (what, 34., INK, true),
+                    (route, 36., INK2, false),
+                    (tag.0.to_string(), 14., tag.1, false),
+                    (
+                        format!("{} d", arrives.saturating_sub(w.day)),
+                        16.,
+                        MUTED,
+                        false,
+                    ),
+                ],
+            );
+            meter(
+                c,
+                w.day.saturating_sub(departed),
+                arrives.saturating_sub(departed),
+                POS,
+            );
+        };
+        for s in foreign {
+            let from = s
+                .from_province
+                .map_or_else(|| w.countries[s.from.0 as usize].name.clone(), name);
+            let to = s
+                .to_province
+                .map_or_else(|| w.countries[s.to.0 as usize].name.clone(), name);
+            let tag = if s.to != me {
+                ("Export", MUTED)
+            } else if s.state {
+                ("Your order", ACCENT)
+            } else {
+                ("Import", INK2)
+            };
+            row(
+                c,
+                format!(
+                    "{} {}",
+                    tonnes(u64::from(s.amount)),
+                    s.good.name().to_lowercase()
+                ),
+                format!("{from} → {to}"),
+                tag,
+                s.departed,
+                s.arrives,
+            );
+        }
+        for cargo in domestic {
+            row(
+                c,
+                format!(
+                    "{} {}",
+                    tonnes(u64::from(cargo.quantity)),
+                    cargo.good.name().to_lowercase()
+                ),
+                format!("{} → {}", name(cargo.from), name(cargo.to)),
+                ("Domestic", INK2),
+                u64::from(cargo.departed),
+                u64::from(cargo.arrival),
+            );
+        }
+    });
 }
 
 #[cfg(test)]
