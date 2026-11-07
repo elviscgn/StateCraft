@@ -112,9 +112,15 @@ pub(crate) fn buy(
     let tonnes = statecraft_sim::calibration::tonnes;
     ledger(
         parent,
-        "In this warehouse",
-        tonnes(u64::from(w.province_stock(p.id)[good])),
+        "Your state stockpile",
+        tonnes(u64::from(w.province_reserve(p.id)[good])),
         INK,
+    );
+    ledger(
+        parent,
+        "Market stock here",
+        tonnes(u64::from(w.province_stock(p.id)[good])),
+        INK2,
     );
     ledger(
         parent,
@@ -163,22 +169,13 @@ pub(crate) fn buy(
     }
     label(
         parent,
-        "Delivered goods enter the shared warehouse. Plants and construction can use them automatically.",
+        "Delivered goods enter your state stockpile. Only your own construction uses it; plants and companies cannot.",
         11.,
         MUTED,
     );
     label(
         parent,
         format!("Delivery: {} · paid from your treasury", p.name),
-        12.,
-        INK2,
-    );
-    label(
-        parent,
-        format!(
-            "State stockpile here: {} · reserved for your construction",
-            statecraft_sim::calibration::tonnes(u64::from(w.province_reserve(p.id)[good]))
-        ),
         12.,
         INK2,
     );
@@ -482,7 +479,7 @@ pub(crate) fn receipt(
                     label(
                         box_,
                         if w.day >= last {
-                            format!("Delivered by day {last}. Goods may already have been used.")
+                            format!("Delivered by day {last} into your state stockpile.")
                         } else if first == last {
                             format!(
                                 "Arrives day {first} · {} days remaining",
