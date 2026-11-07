@@ -402,6 +402,10 @@ pub enum Action {
     GdpSort(u8),
     /// Inventory view: false is the state stockpile, true the whole country.
     InventoryView(bool),
+    /// Selects an item on the current screen without opening Markets.
+    PickGood(statecraft_sim::Good),
+    /// Orders every material a build in the selected province still lacks.
+    BuyMissing(statecraft_sim::Build),
     Market(statecraft_sim::Good),
     Scene(bool),
     DismissCountry,
@@ -642,6 +646,7 @@ pub fn apply_intents(
             }
             Action::GdpSort(s) => navigation.gdp_sort = s,
             Action::InventoryView(country) => navigation.inventory_country = country,
+            Action::PickGood(good) => navigation.good = Some(good),
             Action::ChartSeries(code) => {
                 let chosen = navigation
                     .chart_series
@@ -1149,6 +1154,46 @@ pub fn apply_intents(
                         )
                     ),
                     Err(e) => e,
+                };
+            }
+            Action::BuyMissing(build) => {
+                let actor = game.sim.world.player();
+                let province = game.selected;
+                let short = crate::market_ui::missing(&game.sim.world, province, build);
+                let treasury = game.sim.world.countries[actor.0 as usize].treasury;
+                let mut ordered = Vec::new();
+                let mut failed = Vec::new();
+                for good in statecraft_sim::Good::ALL {
+                    let amount = short[good].min(statecraft_sim::lanes::PURCHASE_MAX);
+                    if amount == 0 {
+                        continue;
+                    }
+                    match game.sim.command(Command::Purchase {
+                        actor,
+                        province,
+                        good,
+                        amount,
+                    }) {
+                        Ok(()) => ordered.push(good.name().to_lowercase()),
+                        Err(e) => failed.push(format!("{}: {e}", good.name())),
+                    }
+                }
+                let paid = treasury - game.sim.world.countries[actor.0 as usize].treasury;
+                game.notice = match (ordered.is_empty(), failed.is_empty()) {
+                    (true, true) => format!("{} has everything it needs here.", build.name()),
+                    (true, false) => failed.join(" · "),
+                    _ => {
+                        let mut text = format!(
+                            "Ordered {} for {} · paid {} · it lands in your state stockpile.",
+                            ordered.join(", "),
+                            build.name(),
+                            crate::ui::money(paid)
+                        );
+                        if !failed.is_empty() {
+                            text += &format!(" Not available: {}", failed.join(" · "));
+                        }
+                        text
+                    }
                 };
             }
             Action::Recruit(divisions) => {
