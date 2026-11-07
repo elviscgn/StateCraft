@@ -44,6 +44,7 @@ fn purchases_wait_in_the_state_stockpile_until_the_state_uses_or_releases_them()
                 province,
                 good: *g,
                 amount: 5,
+                stockpile: true,
             })
             .is_ok()
         })
@@ -56,6 +57,7 @@ fn purchases_wait_in_the_state_stockpile_until_the_state_uses_or_releases_them()
         province,
         good,
         amount: 5,
+        stockpile: true,
     })
     .unwrap();
     let bought: u32 = sim

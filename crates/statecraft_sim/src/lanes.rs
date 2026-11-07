@@ -202,6 +202,7 @@ impl Simulation {
         province: ProvinceId,
         good: Good,
         amount: u32,
+        stockpile: bool,
     ) -> Result<(), String> {
         let w = &self.world;
         let p = w
@@ -321,7 +322,7 @@ impl Simulation {
                 amount: take,
                 departed: w.day,
                 arrives,
-                state: true,
+                state: stockpile,
             });
             left -= take;
             bought += take;

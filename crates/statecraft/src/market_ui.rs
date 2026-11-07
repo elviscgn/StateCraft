@@ -169,7 +169,7 @@ pub(crate) fn buy(
     }
     label(
         parent,
-        "Delivered goods enter your state stockpile. Only your own construction uses it; plants and companies cannot.",
+        "Construction orders wait in your state stockpile; plant orders go to market stock.",
         11.,
         MUTED,
     );
@@ -178,6 +178,36 @@ pub(crate) fn buy(
         format!("Delivery: {} · paid from your treasury", p.name),
         12.,
         INK2,
+    );
+    parent
+        .spawn(Node {
+            column_gap: px(4),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            label(row, "Deliver for", 12., MUTED);
+            for (name, plants) in [("Construction", false), ("Plants", true)] {
+                control(
+                    row,
+                    name,
+                    Action::OrderForPlants(plants),
+                    Val::Auto,
+                    Style::Segment,
+                    None,
+                    None,
+                );
+            }
+        });
+    label(
+        parent,
+        if nav.order_for_plants {
+            "Goes into market stock, where your plants use it as an input. Companies can also use it."
+        } else {
+            "Goes into your state stockpile, kept for your own construction. Plants cannot use it."
+        },
+        11.,
+        MUTED,
     );
     let amount = nav.order_amount();
     parent
@@ -239,7 +269,7 @@ pub(crate) fn buy(
     }
     label(
         parent,
-        "Orders need a real seller and a usable lane. Cargo takes time to arrive and lands in the state stockpile, which plants and households cannot use; the price shown is the current quote.",
+        "Orders need a real seller and a usable lane. Cargo takes time to arrive; the price shown is the current quote.",
         11.,
         MUTED,
     );
@@ -289,6 +319,7 @@ mod tests {
             province: target,
             good,
             amount: 1,
+            stockpile: true,
         })
         .unwrap();
         assert_eq!(sim.world.total_money(), money);
@@ -529,6 +560,7 @@ mod order_tests {
                 province,
                 good: Good::Steel,
                 amount: 1,
+                stockpile: true,
             })
             .unwrap_err();
         feedback.record(
@@ -557,6 +589,7 @@ mod order_tests {
             province,
             good,
             amount: 1,
+            stockpile: true,
         })
         .unwrap();
         feedback.record(

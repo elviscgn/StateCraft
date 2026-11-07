@@ -401,6 +401,7 @@ fn the_state_can_import_capital_goods() {
         province,
         good: Good::Steel,
         amount: 10,
+        stockpile: true,
     }) {
         Ok(()) => {
             assert!(sim.world.shipments.len() > before);
@@ -415,6 +416,7 @@ fn the_state_can_import_capital_goods() {
             province,
             good: Good::Steel,
             amount: 10_000,
+            stockpile: true,
         })
         .is_err()
     );

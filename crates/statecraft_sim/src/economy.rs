@@ -227,7 +227,8 @@ impl Simulation {
                 province,
                 good,
                 amount,
-            } => self.purchase(actor, province, good, amount)?,
+                stockpile,
+            } => self.purchase(actor, province, good, amount, stockpile)?,
             Command::ReleaseReserve {
                 actor,
                 province,
@@ -2213,6 +2214,7 @@ impl Simulation {
                         province,
                         good,
                         amount,
+                        stockpile: true,
                     });
                 }
             }
