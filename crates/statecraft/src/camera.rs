@@ -360,6 +360,7 @@ type Status<'w, 's> = (
     Res<'w, crate::input::Regions>,
     Res<'w, crate::construction::Construction>,
     Res<'w, crate::landscape::MapStyle>,
+    Option<Res<'w, crate::item_search::Search>>,
 );
 #[allow(clippy::too_many_arguments)]
 pub fn control(
@@ -398,6 +399,7 @@ pub fn control(
         regions,
         construction,
         style,
+        search,
     ) = status;
     pointer_state.click = None;
     pointer_state.double = false;
@@ -499,6 +501,14 @@ pub fn control(
             if camera.2.translation.distance_squared(transform.translation) < 0.0000001 {
                 *camera.2 = transform;
             }
+        }
+        return;
+    }
+    if search.as_ref().is_some_and(|s| s.block_shortcuts) {
+        if buttons.just_pressed(MouseButton::Left)
+            && window.cursor_position().is_some_and(|p| !regions.covers(p))
+        {
+            focus.clear();
         }
         return;
     }

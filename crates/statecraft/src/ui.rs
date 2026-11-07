@@ -2049,10 +2049,17 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game:
         }
     }
 }
-fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons, game: &Game) {
+fn country(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    tab: u8,
+    icons: &Icons,
+    game: &Game,
+    query: &str,
+) {
     let c = &w.countries[game.inspected_country().0 as usize];
     if tab == 4 {
-        crate::play::inventory(parent, w, c.id, icons);
+        crate::play::inventory(parent, w, c.id, icons, query);
         return;
     }
     if tab == 2 {
@@ -2641,6 +2648,7 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             });
         });
 }
+#[allow(clippy::too_many_arguments)]
 fn markets(
     parent: &mut ChildSpawnerCommands,
     w: &World,
@@ -2649,6 +2657,8 @@ fn markets(
     game: &Game,
     images: Option<&mut Assets<Image>>,
     chart: &mut Option<Handle<Image>>,
+    query: &str,
+    feedback: Option<&crate::market_ui::OrderFeedback>,
 ) {
     if w.local_freight.is_some() && !w.provincial_campaign() {
         label(
@@ -2660,7 +2670,23 @@ fn markets(
         return;
     }
     let c = &w.countries[game.inspected_country().0 as usize];
-    let good = nav.good.unwrap_or(Good::Wheat);
+    let selected = nav.good.unwrap_or(Good::Wheat);
+    let Some(good) = Some(selected)
+        .filter(|g| crate::item_search::matches(*g, query))
+        .or_else(|| {
+            Good::ALL
+                .into_iter()
+                .find(|g| crate::item_search::matches(*g, query))
+        })
+    else {
+        label(
+            parent,
+            "No matching items. Try another name or clear search.",
+            14.,
+            MUTED,
+        );
+        return;
+    };
     let i = good.index();
     parent
         .spawn(Node {
@@ -2684,8 +2710,10 @@ fn markets(
                 label(table, "Prices are per tonne. One model unit is a kilotonne; money converts at $50,000 per Crown. Wages and household money are not yet calibrated to the same scale.", 12., MUTED);
                 label(table, "Percentages compare with reference prices, not yesterday. Floor means the lowest price allowed by the current model.", 12., MUTED);
                 for category in statecraft_sim::Category::ALL {
+                    let goods: Vec<_> = Good::ALL.into_iter().filter(|g| g.category() == category && crate::item_search::matches(*g, query)).collect();
+                    if goods.is_empty() { continue; }
                     bold(table, category.name(), 12., MUTED);
-                    for g in Good::ALL.into_iter().filter(|g| g.category() == category) {
+                    for g in goods {
                         let price = w.market.prices[g.index()];
                         let base = g.base_price();
                         table
@@ -2796,11 +2824,11 @@ fn markets(
                     28.,
                     INK,
                 );
+                crate::market_ui::buy(detail, w, nav, game, good, feedback);
                 if let Some(images) = images {
                     let handle = chart.get_or_insert_with(|| images.add(crate::play::blank_market_chart())).clone();
                     crate::play::market_price_chart(detail, w, good, images, &handle);
                 }
-                crate::market_ui::buy(detail, w, nav, game, good);
                 let r = statecraft_sim::Industry(good).recipe_on(w.map);
                 let inputs: Vec<String> = r
                     .inputs
@@ -3272,6 +3300,8 @@ pub fn workspace(
     mut images: Option<ResMut<Assets<Image>>>,
     mut chart: Local<Option<Handle<Image>>>,
     mut market_chart: Local<Option<Handle<Image>>>,
+    search: Option<Res<crate::item_search::Search>>,
+    order_feedback: Option<Res<crate::market_ui::OrderFeedback>>,
     mut briefing: Local<crate::play::Briefing>,
     mut retained: Local<crate::retained_ui::RetainedUi>,
     clock: Option<Res<GameClock>>,
@@ -3291,10 +3321,11 @@ pub fn workspace(
             Option<u8>,
             (u16, bool),
             (bool, bool, bool, bool, Option<usize>, Option<Good>),
-            (u8, Option<Vec<u16>>, u8, u8, u8, u32),
+            (u8, Option<Vec<u16>>, u8, u8, u8, u32, String, u64),
         )>,
     >,
 ) {
+    let query = search.as_ref().map_or("", |s| s.query.as_str());
     let key = (
         game.revision,
         nav.page(),
@@ -3315,6 +3346,8 @@ pub fn workspace(
             nav.build_category,
             nav.build_page,
             nav.order_amount(),
+            query.to_string(),
+            order_feedback.as_ref().map_or(0, |f| f.revision),
         ),
     );
     if last.as_ref() == Some(&key) {
@@ -3348,6 +3381,12 @@ pub fn workspace(
         if body && nav.screen.is_some() && !nav.peek {
             retained.publish(&mut commands, entity, |parent| {
                 if let Some(screen) = nav.screen {
+                    if (screen == Screen::Country && nav.tab == 4)
+                        || (matches!(screen, Screen::Economy | Screen::Trade | Screen::Companies)
+                            && nav.tab == 2)
+                    {
+                        crate::item_search::bar(parent, query);
+                    }
                     match screen {
                         Screen::Economy | Screen::Trade | Screen::Companies => match nav.tab {
                             0 => today(parent, w, &icons, &game, &mut briefing),
@@ -3360,12 +3399,22 @@ pub fn workspace(
                                 &game,
                                 images.as_deref_mut(),
                                 &mut market_chart,
+                                query,
+                                order_feedback.as_deref(),
                             ),
                             3 => trade(parent, w, &icons, &game),
                             4 => crate::play::companies(parent, w, &game),
-                            _ => logistics(parent, w, &game),
+                            _ => {
+                                crate::market_ui::receipt(
+                                    parent,
+                                    w,
+                                    order_feedback.as_deref(),
+                                    None,
+                                );
+                                logistics(parent, w, &game)
+                            }
                         },
-                        Screen::Country => country(parent, w, nav.tab, &icons, &game),
+                        Screen::Country => country(parent, w, nav.tab, &icons, &game, query),
                         Screen::Provinces => provinces(parent, w, &game),
                         Screen::Skills => crate::play::national_skills(parent, w, &icons),
                         Screen::Technology => crate::play::technology(parent, w),

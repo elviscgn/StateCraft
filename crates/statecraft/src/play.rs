@@ -2030,7 +2030,13 @@ pub fn national_skills(parent: &mut ChildSpawnerCommands, w: &World, _icons: &Ic
 }
 
 /// National warehouse inventory in stable catalogue order, including empty items.
-pub fn inventory(parent: &mut ChildSpawnerCommands, w: &World, c: CountryId, icons: &Icons) {
+pub fn inventory(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    c: CountryId,
+    icons: &Icons,
+    query: &str,
+) {
     let country = &w.countries[c.0 as usize];
     let stock = w.country_stock(c);
     let value: i64 = Good::ALL
@@ -2051,8 +2057,11 @@ pub fn inventory(parent: &mut ChildSpawnerCommands, w: &World, c: CountryId, ico
     for category in statecraft_sim::Category::ALL {
         let goods: Vec<_> = Good::ALL
             .into_iter()
-            .filter(|g| g.category() == category)
+            .filter(|g| g.category() == category && crate::item_search::matches(*g, query))
             .collect();
+        if goods.is_empty() {
+            continue;
+        }
         section(
             parent,
             category.name(),

@@ -415,6 +415,7 @@ pub enum Action {
     Peek,
     Catalogue(u8),
     OrderAmount(u32),
+    ClearItemSearch,
     NextProvince(i8),
     /// A map click: on the World map the first click in a country chooses the country,
     /// a second click in the chosen country chooses the province under the cursor.
@@ -468,7 +469,20 @@ pub fn keyboard(
     mut intents: ResMut<Intents>,
     focus: Res<bevy::input_focus::InputFocus>,
     buttons: Query<(), With<bevy::ui_widgets::Button>>,
+    search: Option<Res<crate::item_search::Search>>,
+    text_inputs: Query<(), With<bevy::ui_widgets::TextInput>>,
 ) {
+    if focus
+        .get()
+        .is_some_and(|entity| text_inputs.contains(entity))
+        || search.as_ref().is_some_and(|s| s.block_shortcuts)
+    {
+        // Saving remains available while editing; printable shortcuts must not fire.
+        if keys.just_pressed(KeyCode::F5) {
+            intents.0.push(Action::Save);
+        }
+        return;
+    }
     if brand.open {
         return;
     }
@@ -576,7 +590,12 @@ pub fn apply_intents(
     telemetry: Option<Res<Telemetry>>,
     mut pending_lead: Local<Option<(u16, Instant, u64)>>,
     mut loading_overlay: Local<Option<Entity>>,
+    ui_state: (
+        Option<ResMut<crate::item_search::Search>>,
+        Option<ResMut<crate::market_ui::OrderFeedback>>,
+    ),
 ) {
+    let (mut search, mut order_feedback) = ui_state;
     if pending_lead.is_none() {
         if let Some(entity) = loading_overlay.take() {
             commands.entity(entity).despawn();
@@ -628,6 +647,12 @@ pub fn apply_intents(
                     chosen.remove(i);
                 } else {
                     chosen.push(code);
+                }
+            }
+            Action::ClearItemSearch => {
+                if let Some(search) = search.as_deref_mut() {
+                    search.clear = true;
+                    search.query.clear();
                 }
             }
             Action::OrderAmount(amount) => {
@@ -1088,12 +1113,26 @@ pub fn apply_intents(
                 let province = game.selected;
                 let before = game.sim.world.countries[actor.0 as usize].report.imported[good];
                 let treasury = game.sim.world.countries[actor.0 as usize].treasury;
-                game.notice = match game.sim.command(Command::Purchase {
+                let shipments = game.sim.world.shipments.len();
+                let result = game.sim.command(Command::Purchase {
                     actor,
                     province,
                     good,
                     amount,
-                }) {
+                });
+                if let Some(feedback) = order_feedback.as_deref_mut() {
+                    feedback.record(
+                        &game.sim.world,
+                        province,
+                        good,
+                        amount,
+                        before,
+                        treasury,
+                        shipments,
+                        result.as_ref().err().cloned(),
+                    );
+                }
+                game.notice = match result {
                     Ok(()) => format!(
                         "Ordered {} {} for {} · paid {} · cargo is on the way.",
                         statecraft_sim::calibration::tonnes(u64::from(

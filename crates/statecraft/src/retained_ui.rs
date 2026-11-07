@@ -39,6 +39,7 @@ struct Value {
     province: Option<ProvinceValue>,
     label: bool,
     icon: bool,
+    search: Option<String>,
 }
 impl Value {
     fn read(entity: EntityRef, column_parent: bool) -> Self {
@@ -64,6 +65,10 @@ impl Value {
             province: entity.get::<ProvinceValue>().copied(),
             label: entity.contains::<ButtonLabel>(),
             icon: entity.contains::<ButtonIcon>(),
+            search: entity
+                .get::<bevy::text::EditableText>()
+                .filter(|_| entity.contains::<crate::item_search::SearchField>())
+                .map(|v| v.value().to_string()),
         }
     }
     fn compatible(&self, old: &Self) -> bool {
@@ -75,6 +80,7 @@ impl Value {
             && self.province == old.province
             && self.label == old.label
             && self.icon == old.icon
+            && self.search.is_some() == old.search.is_some()
     }
     fn apply(&self, old: Option<&Self>, commands: &mut EntityCommands) {
         if old.is_none_or(|v| v.node != self.node) {
@@ -124,6 +130,15 @@ impl Value {
         property!(field, Field);
         property!(province, ProvinceValue);
         if old.is_none() {
+            if let Some(query) = &self.search {
+                let mut text = bevy::text::EditableText::new(query);
+                text.max_characters = Some(80);
+                commands.insert((
+                    crate::item_search::SearchField,
+                    bevy::ui_widgets::TextInput,
+                    text,
+                ));
+            }
             if self.action.is_some() {
                 commands.insert((Button, Hovered::default()));
             }

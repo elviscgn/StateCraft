@@ -10,6 +10,7 @@ mod earth_acceptance;
 mod ground;
 mod icons;
 mod input;
+mod item_search;
 mod kenney;
 mod kit;
 mod landscape;
@@ -125,6 +126,15 @@ fn main() {
         .insert_resource(rig)
         .insert_resource(options)
         .init_resource::<Intents>()
+        .insert_resource(item_search::Search {
+            query: if capture_scale {
+                std::env::var("STATECRAFT_UI_REVIEW_QUERY").unwrap_or_default()
+            } else {
+                String::new()
+            },
+            ..default()
+        })
+        .init_resource::<market_ui::OrderFeedback>()
         .init_resource::<input::Regions>()
         .init_resource::<input::MapPointer>()
         .insert_resource(navigation)
@@ -182,7 +192,7 @@ fn main() {
             (
                 warm_up_renderer,
                 capture_still,
-                branding::keyboard,
+                (item_search::sync, branding::keyboard).chain(),
                 keyboard,
                 apply_intents,
                 drive_simulation,

@@ -94,6 +94,7 @@ pub(crate) fn buy(
     nav: &Navigation,
     game: &Game,
     good: Good,
+    feedback: Option<&OrderFeedback>,
 ) {
     section(parent, "Buy for your country", None);
     if game.inspected_country() != w.player() {
@@ -106,6 +107,65 @@ pub(crate) fn buy(
         return;
     }
     let p = &w.provinces[game.selected.0 as usize];
+    receipt(parent, w, feedback, Some(good));
+    let tonnes = statecraft_sim::calibration::tonnes;
+    ledger(
+        parent,
+        "In this warehouse",
+        tonnes(u64::from(w.province_stock(p.id)[good])),
+        INK,
+    );
+    ledger(
+        parent,
+        "Used by industry today",
+        tonnes(industry_used(w, p.id, good)),
+        INK2,
+    );
+    if let Some(job) = &p.construction {
+        let materials = job.build.materials_on(w.map, p.level_of(job.build));
+        if materials[good] > 0 {
+            label(
+                parent,
+                format!(
+                    "{} used when {} construction started",
+                    tonnes(u64::from(materials[good])),
+                    job.build.name()
+                ),
+                11.,
+                MUTED,
+            );
+        }
+    }
+    let incoming = w.province_incoming(p.id, good);
+    ledger(
+        parent,
+        "Still arriving",
+        tonnes(incoming),
+        if incoming > 0 { POS } else { MUTED },
+    );
+    if let Some(arrives) = w
+        .shipments
+        .iter()
+        .filter(|s| s.to_province == Some(p.id) && s.good == good)
+        .map(|s| s.arrives)
+        .min()
+    {
+        label(
+            parent,
+            format!(
+                "Next delivery: day {arrives} · {} days remaining",
+                arrives.saturating_sub(w.day)
+            ),
+            12.,
+            POS,
+        );
+    }
+    label(
+        parent,
+        "Delivered goods enter the shared warehouse. Plants and construction can use them automatically.",
+        11.,
+        MUTED,
+    );
     label(
         parent,
         format!("Delivery: {} · paid from your treasury", p.name),
@@ -248,7 +308,7 @@ mod tests {
         let mut app = App::new();
         app.add_systems(Startup, move |mut commands: Commands| {
             commands.spawn(Node::default()).with_children(|parent| {
-                crate::play::inventory(parent, &w, player, &icons);
+                crate::play::inventory(parent, &w, player, &icons, "");
             });
         });
         app.update();
@@ -298,5 +358,223 @@ mod tests {
         assert_eq!(nav.order_amount(), 10);
         nav.order_amount = u32::MAX;
         assert_eq!(nav.order_amount(), statecraft_sim::lanes::PURCHASE_MAX);
+    }
+}
+
+#[derive(Resource, Default)]
+pub struct OrderFeedback {
+    pub revision: u64,
+    pub last: Option<OrderReceipt>,
+}
+pub struct OrderReceipt {
+    pub province: statecraft_sim::ProvinceId,
+    pub good: Good,
+    pub requested: u32,
+    pub filled: u32,
+    pub paid: statecraft_sim::Money,
+    pub day: u64,
+    pub arrival: Option<(u64, u64)>,
+    pub error: Option<String>,
+}
+impl OrderFeedback {
+    #[allow(clippy::too_many_arguments)]
+    pub fn record(
+        &mut self,
+        w: &World,
+        province: statecraft_sim::ProvinceId,
+        good: Good,
+        requested: u32,
+        imported_before: u32,
+        treasury_before: statecraft_sim::Money,
+        shipments_before: usize,
+        error: Option<String>,
+    ) {
+        self.revision = self.revision.wrapping_add(1);
+        let c = &w.countries[w.player().0 as usize];
+        let mut arrival = None;
+        for s in w
+            .shipments
+            .iter()
+            .skip(shipments_before)
+            .filter(|s| s.to_province == Some(province) && s.good == good)
+        {
+            arrival = Some(
+                arrival.map_or((s.arrives, s.arrives), |(first, last): (u64, u64)| {
+                    (first.min(s.arrives), last.max(s.arrives))
+                }),
+            );
+        }
+        self.last = Some(OrderReceipt {
+            province,
+            good,
+            requested,
+            filled: c.report.imported[good].saturating_sub(imported_before),
+            paid: treasury_before - c.treasury,
+            day: w.day,
+            arrival,
+            error,
+        });
+    }
+}
+pub(crate) fn receipt(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    feedback: Option<&OrderFeedback>,
+    good: Option<Good>,
+) {
+    let Some(r) = feedback
+        .and_then(|f| f.last.as_ref())
+        .filter(|r| good.is_none_or(|g| g == r.good))
+    else {
+        return;
+    };
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                padding: UiRect::all(px(10)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(4),
+                border: UiRect::all(px(1)),
+                ..default()
+            },
+            BackgroundColor(CARD),
+            BorderColor::all(if r.error.is_some() { WARM } else { POS }),
+        ))
+        .with_children(|box_| {
+            if let Some(error) = &r.error {
+                bold(box_, "Order NOT placed · nothing charged", 13., WARM);
+                label(box_, error, 12., INK2);
+            } else {
+                bold(
+                    box_,
+                    if r.filled < r.requested {
+                        "Order partly filled"
+                    } else {
+                        "Order placed"
+                    },
+                    13.,
+                    POS,
+                );
+                label(
+                    box_,
+                    format!(
+                        "{} {} → {} · paid {}",
+                        statecraft_sim::calibration::tonnes(u64::from(r.filled)),
+                        r.good.name().to_lowercase(),
+                        w.provinces[r.province.0 as usize].name,
+                        money(r.paid)
+                    ),
+                    12.,
+                    INK,
+                );
+                if let Some((first, last)) = r.arrival {
+                    label(
+                        box_,
+                        if w.day >= last {
+                            format!("Delivered by day {last}. Goods may already have been used.")
+                        } else if first == last {
+                            format!(
+                                "Arrives day {first} · {} days remaining",
+                                first.saturating_sub(w.day)
+                            )
+                        } else {
+                            format!("Arrives between days {first} and {last}")
+                        },
+                        12.,
+                        INK2,
+                    );
+                }
+                label(box_, format!("Ordered on day {}", r.day), 11., MUTED);
+            }
+        });
+}
+pub(crate) fn industry_used(w: &World, province: statecraft_sim::ProvinceId, good: Good) -> u64 {
+    let p = &w.provinces[province.0 as usize];
+    statecraft_sim::Industry::ALL
+        .into_iter()
+        .map(|i| {
+            i.recipe_on(w.map)
+                .inputs
+                .iter()
+                .filter(|(g, _)| *g == good)
+                .map(|(_, q)| u64::from(*q) * u64::from(p.last_batches[i.index()]))
+                .sum::<u64>()
+        })
+        .sum()
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+    #[test]
+    fn failed_order_records_no_charge_and_success_reports_actual_fill_and_eta() {
+        let mut w = statecraft_sim::earth_world();
+        let actor = w.player();
+        let province = w.provinces.iter().find(|p| p.owner == actor).unwrap().id;
+        let mut sim = statecraft_sim::Simulation::new(w.clone());
+        let mut feedback = OrderFeedback::default();
+        let before = sim.world.clone();
+        let treasury = w.countries[actor.0 as usize].treasury;
+        let error = sim
+            .command(statecraft_sim::Command::Purchase {
+                actor,
+                province,
+                good: Good::Steel,
+                amount: 1,
+            })
+            .unwrap_err();
+        feedback.record(
+            &sim.world,
+            province,
+            Good::Steel,
+            1,
+            0,
+            treasury,
+            0,
+            Some(error),
+        );
+        assert_eq!(sim.world, before);
+        assert!(feedback.last.as_ref().unwrap().error.is_some());
+        assert_eq!(feedback.last.as_ref().unwrap().paid, 0);
+        w.provinces[province.0 as usize].ports = 1;
+        let good = Good::ALL
+            .into_iter()
+            .find(|g| availability(&w, province, *g).is_ok_and(|n| n > 0))
+            .unwrap();
+        let imported = w.countries[actor.0 as usize].report.imported[good];
+        let shipments = w.shipments.len();
+        let mut sim = statecraft_sim::Simulation::new(w);
+        sim.command(statecraft_sim::Command::Purchase {
+            actor,
+            province,
+            good,
+            amount: 1,
+        })
+        .unwrap();
+        feedback.record(
+            &sim.world, province, good, 1, imported, treasury, shipments, None,
+        );
+        let receipt = feedback.last.as_ref().unwrap();
+        assert_eq!(receipt.filled, 1);
+        assert_eq!(receipt.paid, sim.world.market.prices[good]);
+        assert!(receipt.arrival.unwrap().0 > sim.world.day);
+    }
+    #[test]
+    fn industrial_use_is_derived_from_actual_completed_batches() {
+        let mut w = statecraft_sim::small_world();
+        let p = statecraft_sim::ProvinceId(0);
+        w.provinces[0].last_batches.fill(0);
+        assert_eq!(industry_used(&w, p, Good::Steel), 0);
+        let i = statecraft_sim::Industry::ToolWorks;
+        w.provinces[0].last_batches[i.index()] = 3;
+        let per_batch = i
+            .recipe_on(w.map)
+            .inputs
+            .iter()
+            .find(|(g, _)| *g == Good::Steel)
+            .unwrap()
+            .1;
+        assert_eq!(industry_used(&w, p, Good::Steel), u64::from(per_batch) * 3);
     }
 }
