@@ -5122,6 +5122,8 @@ mod label_stability {
         .init_resource::<Intents>()
         .add_systems(Update, workspace);
         app.world_mut().spawn((Node::default(), Workspace));
+        // The Logistics table shows the foreign warehouse's 90 units in tonnes.
+        let held = statecraft_sim::calibration::tonnes(90);
         for (screen, tab, expected) in [
             (Screen::Country, 0, "Marov"),
             (Screen::Provinces, 0, "Ironreach"),
@@ -5129,7 +5131,7 @@ mod label_stability {
             (Screen::Economy, 1, "Ironreach"),
             (Screen::Economy, 3, "Trade policy"),
             (Screen::Economy, 4, "Iron mine"),
-            (Screen::Economy, 5, "90 units available · 0 units arriving"),
+            (Screen::Economy, 5, held.as_str()),
         ] {
             app.world_mut()
                 .resource_mut::<Navigation>()

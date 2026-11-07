@@ -188,12 +188,28 @@ pub fn refresh(
                                 12.,
                                 INK2,
                             );
-                            label(
-                                bar,
-                                "Output comes from the province's simulated capacity.",
-                                12.,
-                                MUTED,
-                            );
+                            let c = &w.countries[p.owner.0 as usize];
+                            let about = match f.build {
+                                statecraft_sim::Build::School => format!(
+                                    "{} schools in {} · teachers are paid from the education budget ({} a day) and raise national skills, which unlock better industry.",
+                                    p.schools,
+                                    p.name,
+                                    crate::ui::money(c.report.public_services)
+                                ),
+                                statecraft_sim::Build::University => format!(
+                                    "{} universities in {} · train skilled workers for advanced plants; needs lecturers from the education budget.",
+                                    p.level_of(statecraft_sim::Build::University),
+                                    p.name
+                                ),
+                                statecraft_sim::Build::Port => format!(
+                                    "{} ports in {} · each adds {} a day of sea trade capacity to every shipping lane. Imports and your orders land here.",
+                                    p.ports,
+                                    p.name,
+                                    statecraft_sim::calibration::tonnes(u64::from(statecraft_sim::PORT_STEP))
+                                ),
+                                _ => "Output comes from the province's simulated capacity.".to_string(),
+                            };
+                            label(bar, about, 12., MUTED);
                         }
                         bar.spawn(Node {
                             column_gap: px(8),
