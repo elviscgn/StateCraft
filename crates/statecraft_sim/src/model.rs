@@ -507,6 +507,9 @@ pub struct World {
     pub relations: Vec<i8>,
     #[serde(default)]
     pub wars: Vec<crate::War>,
+    /// Pairs that made peace and may not fight again before the day given.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub truces: Vec<(CountryId, CountryId, u64)>,
     /// Monthly market snapshots, oldest first.
     #[serde(default)]
     pub history: Vec<crate::history::Snapshot>,

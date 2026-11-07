@@ -258,6 +258,7 @@ pub fn small_world() -> World {
         companies: vec![],
         relations: vec![],
         wars: vec![],
+        truces: vec![],
         history: vec![],
         news: vec![],
     }

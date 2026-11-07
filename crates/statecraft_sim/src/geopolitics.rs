@@ -65,6 +65,143 @@ pub const PROCUREMENT_MONTHS: Money = 60;
 pub const MANPOWER: u32 = 20;
 const PPM: u32 = 1_000_000;
 pub const WAR_TICK: u64 = 10;
+/// Days after a peace before the same two countries may fight again.
+pub const TRUCE_DAYS: u64 = 720;
+/// Relations lost each month between rivals from border incidents.
+pub const FRICTION: i32 = 8;
+/// Relations at or below which an AI government considers war on a rival.
+pub const WAR_RELATION: i32 = -50;
+/// Provinces an AI attacker takes before it is content to make peace.
+pub const WAR_AIM: usize = 3;
+/// Most AI-against-AI wars at once: one per six countries, at least two.
+pub fn war_cap(countries: usize) -> usize {
+    (countries / 6).max(2)
+}
+/// Days an AI attacker fights before it accepts peace on its war aims.
+pub const WAR_MIN_DAYS: u64 = 150;
+/// Relations rival neighbours start a new world with.
+pub const RIVAL_START: i8 = -35;
+/// Equipment each side wears out per war tick, in ppm of each type in service.
+pub const COMBAT_WEAR: u32 = 40_000;
+/// Stable integer mix for deterministic AI decisions (splitmix64 finaliser).
+pub(crate) fn mix(a: u64, b: u64, c: u64) -> u64 {
+    let mut z = a
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        .wrapping_add(b.wrapping_mul(0xBF58_476D_1CE4_E5B9))
+        .wrapping_add(c.wrapping_mul(0x94D0_49BB_1331_11EB));
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+/// Authored military posture (0 to 3); countries without a profile count as 1.
+pub fn posture(w: &World, c: CountryId) -> u32 {
+    u32::from(
+        crate::development::profile(&w.countries[c.0 as usize].name)
+            .map_or(1, |p| p.military.min(3)),
+    )
+}
+/// Whether two governments are rivals: AI neighbours across a land border with no
+/// treaty between them, where both keep sizeable forces or a stable per-pair draw
+/// (about one border in three) says the border is disputed. Fixed by the pair,
+/// never by the day, so rivalries are part of the world rather than random events.
+pub fn rivals(w: &World, a: CountryId, b: CountryId) -> bool {
+    w.countries[a.0 as usize].ai && w.countries[b.0 as usize].ai && disputed(w, a, b)
+}
+/// [`rivals`] without regard to who governs: the border itself is disputed.
+pub fn disputed(w: &World, a: CountryId, b: CountryId) -> bool {
+    if a == b {
+        return false;
+    }
+    let (lo, hi) = if a.0 < b.0 { (a, b) } else { (b, a) };
+    if !w.land_borders.contains(&(lo, hi)) {
+        return false;
+    }
+    let p = &w.countries[a.0 as usize].policy;
+    if p.allies.contains(&b) || p.agreements.contains(&b) {
+        return false;
+    }
+    posture(w, a) + posture(w, b) >= 4 || mix(u64::from(lo.0), u64::from(hi.0), 7).is_multiple_of(3)
+}
+pub fn in_truce(w: &World, a: CountryId, b: CountryId) -> bool {
+    w.truces
+        .iter()
+        .any(|(x, y, until)| ((*x == a && *y == b) || (*x == b && *y == a)) && *until > w.day)
+}
+/// Military goods the army of `c` holds or can buy: the state stockpile and the
+/// market stock of its own warehouses (or its national stock on prototype maps).
+pub fn army_available(w: &World, c: CountryId, g: Good) -> u32 {
+    if let Some(f) = &w.local_freight {
+        f.warehouses()
+            .iter()
+            .filter(|h| h.owner == c)
+            .map(|h| h.reserve[g] + h.stock[g])
+            .sum()
+    } else {
+        w.countries[c.0 as usize].stock[g]
+    }
+}
+/// Issues military goods to the army of `c`, consuming them. The state stockpile,
+/// already paid for, is used first; market stock is then bought from the country's
+/// own firms at the world price, paid from the treasury, as far as it reaches.
+/// Returns what was issued of each good. Nothing is issued that no one held.
+pub(crate) fn supply(w: &mut World, c: CountryId, need: Inventory) -> Inventory {
+    let ci = c.0 as usize;
+    let mut issued = PerGood::splat(0);
+    for g in Good::ALL {
+        if need[g] == 0 {
+            continue;
+        }
+        let price = w.market.prices[g].max(1);
+        let mut left = need[g];
+        let mut bought = 0_u32;
+        if let Some(f) = &mut w.local_freight {
+            let houses: Vec<ProvinceId> = f
+                .warehouses()
+                .iter()
+                .filter(|h| h.owner == c && h.reserve[g] + h.stock[g] > 0)
+                .map(|h| h.province)
+                .collect();
+            for p in &houses {
+                let house = f.warehouse_mut(*p).expect("listed");
+                let take = house.reserve[g].min(left);
+                house.reserve[g] -= take;
+                left -= take;
+            }
+            for p in houses {
+                let afford = ((w.countries[ci].treasury.max(0) / price) as u64 - u64::from(bought))
+                    .min(u64::from(u32::MAX)) as u32;
+                let house = f.warehouse_mut(p).expect("listed");
+                let take = house.stock[g].min(left).min(afford);
+                house.stock[g] -= take;
+                left -= take;
+                bought += take;
+            }
+        } else {
+            let afford = (w.countries[ci].treasury.max(0) / price).min(i64::from(u32::MAX)) as u32;
+            let take = w.countries[ci].stock[g].min(left).min(afford);
+            w.countries[ci].stock[g] -= take;
+            left -= take;
+            bought = take;
+        }
+        let paid = Money::from(bought) * price;
+        let country = &mut w.countries[ci];
+        country.treasury -= paid;
+        country.industry_cash += paid;
+        country.report.military += paid;
+        issued[g] = need[g] - left;
+        w.ledger.consumed[g] += u64::from(issued[g]);
+    }
+    issued
+}
+/// What an army at war uses each war tick: a tonne of ammunition per division, a
+/// tonne of diesel per two, and rifles to re-arm one division in ten.
+pub fn war_supplies(divisions: u32) -> Inventory {
+    PerGood::with(&[
+        (Good::Ammunition, divisions),
+        (Good::Diesel, divisions.div_ceil(2)),
+        (Good::InfantryWeapons, divisions.div_ceil(10)),
+    ])
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Act {
@@ -380,6 +517,9 @@ impl Simulation {
                 let w = &mut self.world;
                 w.wars.remove(index);
                 adjust(w, actor, target, 20);
+                let day = w.day;
+                w.truces.retain(|(_, _, until)| *until > day);
+                w.truces.push((actor, target, day + TRUCE_DAYS));
                 news(w, format!("{me} and {name} make peace"));
             }
         }
@@ -419,7 +559,15 @@ impl Simulation {
             return Err(format!("Requires {cost} Crowns in the treasury"));
         }
         let need = division_materials_for(w.map == MapKind::Earth).map(|q| q * count);
-        if !crate::enterprise::take_materials(w, actor, need) {
+        // Rifles and ammunition are bought at world prices (stockpile first).
+        let materials: Money = Good::ALL
+            .iter()
+            .map(|g| Money::from(need[*g]) * w.market.prices[*g])
+            .sum();
+        if Good::ALL
+            .iter()
+            .any(|g| army_available(w, actor, *g) < need[*g])
+        {
             let list: Vec<String> = Good::ALL
                 .iter()
                 .filter(|g| need[**g] > 0)
@@ -431,8 +579,16 @@ impl Simulation {
                     )
                 })
                 .collect();
-            return Err(format!("Requires {} in one warehouse", list.join(" and ")));
+            return Err(format!("Requires {} in its warehouses", list.join(" and ")));
         }
+        if w.countries[ci].treasury < cost + materials {
+            return Err(format!(
+                "Requires {} Crowns in the treasury",
+                cost + materials
+            ));
+        }
+        let issued = supply(w, actor, need);
+        debug_assert_eq!(issued, need);
         let c = &mut w.countries[ci];
         c.treasury -= cost;
         c.household_cash += cost;
@@ -480,7 +636,7 @@ impl Simulation {
             } else {
                 PerGood::with(&[(Good::Tools, divisions.div_ceil(4))])
             };
-            let ok = crate::enterprise::take_materials(&mut self.world, id, need);
+            let ok = supply(&mut self.world, id, need) == need;
             let army = &mut self.world.countries[ci].army;
             army.readiness = if ok {
                 (army.readiness + 100_000).min(PPM)
@@ -513,7 +669,13 @@ impl Simulation {
         if w.map != MapKind::Earth {
             return wanted;
         }
-        let mut budget = w.countries[c.0 as usize].treasury.max(0) / PROCUREMENT_MONTHS;
+        // At war the state replaces losses about five times faster.
+        let months = if w.wars.iter().any(|x| x.attacker == c || x.defender == c) {
+            PROCUREMENT_MONTHS / 5
+        } else {
+            PROCUREMENT_MONTHS
+        };
+        let mut budget = w.countries[c.0 as usize].treasury.max(0) / months;
         for (g, _, _) in EQUIPMENT {
             let price = w.market.prices[g].max(1);
             let units = Money::from(wanted[g]).min(budget / price);
@@ -579,6 +741,29 @@ impl Simulation {
                 self.world.wars[index].attacker,
                 self.world.wars[index].defender,
             );
+            let day = self.world.day;
+            // Fighting uses ammunition and fuel, bought from real stock; an army
+            // short of them loses readiness. Heavy equipment wears out in combat.
+            for side in [a, d] {
+                let divisions = self.world.countries[side.0 as usize].army.divisions;
+                if divisions == 0 {
+                    continue;
+                }
+                let need = war_supplies(divisions);
+                let issued = supply(&mut self.world, side, need);
+                let army = &mut self.world.countries[side.0 as usize].army;
+                if issued != need {
+                    army.readiness = army.readiness.saturating_sub(50_000).max(200_000);
+                }
+                // Fractions of a unit are lost on a stable draw, so small fleets
+                // wear out at the same expected rate as large ones.
+                for (k, (g, _, _)) in EQUIPMENT.into_iter().enumerate() {
+                    let worn = u64::from(army.equipment[g]) * u64::from(COMBAT_WEAR);
+                    let draw = mix(day, u64::from(side.0), k as u64) % u64::from(PPM);
+                    let lost = worn / u64::from(PPM) + u64::from(draw < worn % u64::from(PPM));
+                    army.equipment[g] -= lost as u32;
+                }
+            }
             let att = self.front_strength(a, d);
             let def = self.defence(d, a);
             let loss = |s: u64| (s / 30_000).max(u64::from(s > 0)) as u32;
@@ -645,6 +830,21 @@ impl Simulation {
                     .map(|(p, _)| *p)
                     .collect();
                 targets.retain(|p| taken.contains(p));
+            }
+            // Wars between AI governments are fought for border provinces, never
+            // to extinction: a country's last province does not change hands.
+            let both_ai = self.world.countries[winner.0 as usize].ai
+                && self.world.countries[loser.0 as usize].ai;
+            if both_ai
+                && self
+                    .world
+                    .provinces
+                    .iter()
+                    .filter(|p| p.owner == loser)
+                    .count()
+                    <= 1
+            {
+                targets.clear();
             }
             self.world.wars[index].siege = None;
             for p in targets {
@@ -716,6 +916,8 @@ impl Simulation {
                 }
                 if at_war(w, ia, ib) {
                     delta -= 5;
+                } else if rivals(w, ia, ib) && !in_truce(w, ia, ib) {
+                    delta -= FRICTION;
                 }
                 adjust(&mut self.world, ia, ib, delta);
             }
@@ -750,12 +952,14 @@ impl Simulation {
                 && c.treasury > 2_500
                 && (pay <= income * 2 / 5 || !wars.is_empty())
             {
-                let _ = self.recruit(me, 1);
+                let _ = self.recruit(me, if wars.is_empty() { 1 } else { 2 });
             } else if wars.is_empty() && c.army.divisions > 0 && pay > income * 3 / 5 {
                 let _ = self.recruit(me, -1);
             }
-            // Seek peace from losing or long wars against other AI countries; the
-            // player must ask (and may be refused).
+            // Seek peace from losing or long wars against other AI countries, and
+            // as an attacker once its war aims are met; the player must ask (and
+            // may be refused). Each war's length before weariness is a stable draw
+            // between eight and twenty months.
             for i in wars.iter().rev() {
                 let war = &self.world.wars[*i];
                 let enemy = if war.attacker == me {
@@ -766,23 +970,48 @@ impl Simulation {
                 let ours = self.front_strength(me, enemy);
                 let theirs = self.front_strength(enemy, me);
                 let age = self.world.day - war.started;
-                if self.world.countries[enemy.0 as usize].ai && (ours * 3 < theirs * 2 || age > 540)
+                let weary = 240
+                    + mix(
+                        war.started,
+                        u64::from(war.attacker.0),
+                        u64::from(war.defender.0),
+                    ) % 360;
+                let gained = war.taken.iter().filter(|(_, from)| *from == enemy).count();
+                let content = war.attacker == me && gained >= WAR_AIM && age >= WAR_MIN_DAYS;
+                if self.world.countries[enemy.0 as usize].ai
+                    && (ours * 3 < theirs * 2 || age > weary || content)
                 {
                     let _ = self.diplomacy(me, enemy, Act::Peace);
                 }
             }
-            if !wars.is_empty() || self.world.day < 365 {
+            if !wars.is_empty() || self.world.day < 90 {
                 continue;
             }
-            // Rare opportunistic wars: a militarised power against a hostile, much
-            // weaker neighbour across a land border.
-            if posture >= 2 {
+            // Wars between AI governments: a rival whose relations have fallen to
+            // [`WAR_RELATION`], across a land border, that this government judges
+            // it can match. Declarations are staggered by a stable weekly draw and
+            // capped worldwide, so conflicts start and end around the globe rather
+            // than all at once.
+            let active = self
+                .world
+                .wars
+                .iter()
+                .filter(|x| {
+                    self.world.countries[x.attacker.0 as usize].ai
+                        && self.world.countries[x.defender.0 as usize].ai
+                })
+                .count();
+            if posture >= 1 && active < war_cap(n) {
+                let day = self.world.day;
                 let mine = strength(&self.world, me);
                 let victim = (0..n).map(|j| CountryId(j as u16)).find(|other| {
                     *other != me
-                        && relation(&self.world, me, *other) <= -50
+                        && mix(day, u64::from(me.0), u64::from(other.0)).is_multiple_of(4)
+                        && relation(&self.world, me, *other) <= WAR_RELATION
+                        && rivals(&self.world, me, *other)
+                        && !in_truce(&self.world, me, *other)
                         && !self.land_neighbours(me, *other).is_empty()
-                        && mine > self.defence(*other, me) * 2
+                        && mine * 10 > self.defence(*other, me) * 9
                 });
                 if let Some(victim) = victim {
                     let _ = self.diplomacy(me, victim, Act::DeclareWar);
