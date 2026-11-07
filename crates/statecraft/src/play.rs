@@ -790,10 +790,16 @@ fn members(w: &World, code: u16) -> (String, Vec<CountryId>) {
     }
 }
 pub fn blank_chart() -> Image {
+    chart_image(CHART.0, CHART.1)
+}
+pub(crate) fn blank_market_chart() -> Image {
+    chart_image(640, 280)
+}
+fn chart_image(width: u32, height: u32) -> Image {
     Image::new_fill(
         bevy::render::render_resource::Extent3d {
-            width: CHART.0,
-            height: CHART.1,
+            width,
+            height,
             depth_or_array_layers: 1,
         },
         bevy::render::render_resource::TextureDimension::D2,
@@ -802,6 +808,109 @@ pub fn blank_chart() -> Image {
         bevy::asset::RenderAssetUsages::default(),
     )
 }
+/// Observed monthly quotes plus today's quote; never fabricate earlier prices.
+pub(crate) fn market_price_points(w: &World, good: Good) -> Vec<(u64, f64)> {
+    let usd = statecraft_sim::calibration::USD_PER_CROWN as f64
+        / statecraft_sim::calibration::TONNES_PER_UNIT as f64;
+    let mut points: Vec<_> = w
+        .history
+        .iter()
+        .map(|m| (m.day, m.prices[good] as f64 * usd))
+        .collect();
+    let current = (w.day, w.market.prices[good] as f64 * usd);
+    if points.last().is_some_and(|p| p.0 == w.day) {
+        *points.last_mut().expect("last point") = current;
+    } else {
+        points.push(current);
+    }
+    points
+}
+
+pub(crate) fn market_price_chart(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    good: Good,
+    images: &mut Assets<Image>,
+    handle: &Handle<Image>,
+) {
+    let points = market_price_points(w, good);
+    let first = points.first().expect("current quote").0;
+    let last = w.day.max(first + 1);
+    let high = nice(points.iter().map(|p| p.1).fold(1_f64, f64::max) * 1.1);
+    section(parent, "Price history · $ / t", None);
+    draw(
+        images,
+        handle,
+        &[(good.name().into(), PALETTE[0], points)],
+        first,
+        last,
+        0.,
+        high,
+    );
+    parent
+        .spawn(Node {
+            width: percent(100),
+            height: px(142),
+            flex_shrink: 0.,
+            ..default()
+        })
+        .with_children(|frame| {
+            frame.spawn((
+                ImageNode::new(handle.clone()),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(38),
+                    right: px(0),
+                    top: px(0),
+                    bottom: px(22),
+                    ..default()
+                },
+            ));
+            for (top, value) in [(0., high), (44., high / 2.), (85., 0.)] {
+                frame
+                    .spawn(Node {
+                        position_type: PositionType::Absolute,
+                        left: px(0),
+                        top: percent(top),
+                        ..default()
+                    })
+                    .with_children(|tick| {
+                        label(tick, format!("${}", short(value)), 10., MUTED);
+                    });
+            }
+            frame
+                .spawn(Node {
+                    position_type: PositionType::Absolute,
+                    left: px(38),
+                    bottom: px(0),
+                    ..default()
+                })
+                .with_children(|tick| {
+                    label(tick, format!("Day {first}"), 10., MUTED);
+                });
+            frame
+                .spawn(Node {
+                    position_type: PositionType::Absolute,
+                    right: px(0),
+                    bottom: px(0),
+                    ..default()
+                })
+                .with_children(|tick| {
+                    label(tick, format!("Now · day {}", w.day), 10., MUTED);
+                });
+        });
+    label(
+        parent,
+        if w.history.is_empty() {
+            "Current quote only. Run the simulation to build history; a price is recorded every 30 days."
+        } else {
+            "Monthly closing prices and the current quote."
+        },
+        11.,
+        MUTED,
+    );
+}
+
 pub(crate) fn per_person(gdp: i64, people: u64) -> String {
     if people == 0 {
         return "—".into();
@@ -1194,7 +1303,10 @@ fn draw(
     let Some(mut image) = images.get_mut(handle) else {
         return;
     };
-    let (width, height) = (CHART.0 as i32, CHART.1 as i32);
+    let (width, height) = (
+        image.texture_descriptor.size.width as i32,
+        image.texture_descriptor.size.height as i32,
+    );
     let mut px = vec![0_u8; (width * height * 4) as usize];
     let mut put = |x: i32, y: i32, c: [u8; 3], a: u8| {
         if x >= 0 && y >= 0 && x < width && y < height {
@@ -1917,154 +2029,109 @@ pub fn national_skills(parent: &mut ChildSpawnerCommands, w: &World, _icons: &Ic
     }
 }
 
-/// Country › Inventory: everything the nation holds, makes, uses and trades,
-/// one row per item, most valuable stock first, with what it is short of on top.
-pub fn inventory(parent: &mut ChildSpawnerCommands, w: &World, c: CountryId) {
+/// National warehouse inventory in stable catalogue order, including empty items.
+pub fn inventory(parent: &mut ChildSpawnerCommands, w: &World, c: CountryId, icons: &Icons) {
     let country = &w.countries[c.0 as usize];
-    let r = &country.report;
     let stock = w.country_stock(c);
-    let prices = &w.market.prices;
-    let t = |kt: u64| statecraft_sim::calibration::tonnes(kt);
     let value: i64 = Good::ALL
-        .iter()
-        .map(|g| stock[g.index()] as i64 * prices[g.index()])
+        .into_iter()
+        .map(|g| stock[g] as i64 * w.market.prices[g])
         .sum();
     section(
         parent,
-        &format!("What {} has", country.name),
-        Some(format!("stock worth {}", money(value))),
+        &format!("{} inventory", country.name),
+        Some(format!("{} in stock", money(value))),
     );
     label(
         parent,
-        "Stock is held in your provinces' warehouses. Today's figures: made by your works, bought by households, and traded abroad. Select an item to open its market.",
-        12.,
-        MUTED,
+        "Your warehouses, item by item. Select a slot for its price chart, production details and buying controls. Dim quantities mean none in stock.",
+        13.,
+        INK2,
     );
-    // Shortages first: what households wanted today and could not buy.
-    let mut short: Vec<(Good, u32)> = Good::ALL
-        .into_iter()
-        .filter_map(|g| {
-            let gap = r.wanted[g.index()].saturating_sub(r.household_consumed[g.index()]);
-            (gap > 0).then_some((g, gap))
-        })
-        .collect();
-    short.sort_by_key(|(g, gap)| {
-        (
-            std::cmp::Reverse(i64::from(*gap) * prices[g.index()]),
-            g.index(),
-        )
-    });
-    if !short.is_empty() {
-        bold(parent, "Short of today", 14., WARM);
+    for category in statecraft_sim::Category::ALL {
+        let goods: Vec<_> = Good::ALL
+            .into_iter()
+            .filter(|g| g.category() == category)
+            .collect();
+        section(
+            parent,
+            category.name(),
+            Some(format!(
+                "{} / {} held",
+                goods.iter().filter(|g| stock[**g] > 0).count(),
+                goods.len()
+            )),
+        );
         parent
             .spawn(Node {
                 width: percent(100),
-                column_gap: px(6),
-                row_gap: px(6),
                 flex_wrap: FlexWrap::Wrap,
+                column_gap: px(8),
+                row_gap: px(8),
                 ..default()
             })
-            .with_children(|chips| {
-                for (g, gap) in short.iter().take(12) {
-                    crate::ui::control(
-                        chips,
-                        &format!("{} · {} missing", g.name(), t(u64::from(*gap))),
-                        Action::Market(*g),
-                        Val::Auto,
-                        crate::ui::Style::Segment,
-                        None,
-                        None,
-                    );
+            .with_children(|slots| {
+                for good in goods {
+                    slots
+                        .spawn((
+                            bevy::ui_widgets::Button,
+                            bevy::picking::hover::Hovered::default(),
+                            crate::ui::ClickAction(Action::Market(good)),
+                            crate::ui::Available(true),
+                            crate::ui::Style::Button,
+                            Node {
+                                width: px(100),
+                                height: px(116),
+                                padding: UiRect::all(px(6)),
+                                border: UiRect::all(px(2)),
+                                border_radius: BorderRadius::all(px(4)),
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::SpaceBetween,
+                                flex_shrink: 0.,
+                                ..default()
+                            },
+                            BackgroundColor(CARD),
+                            BorderColor::all(LINE),
+                        ))
+                        .with_children(|slot| {
+                            if icons.find(crate::icons::good_art(good)).is_some() {
+                                art(slot, icons, crate::icons::good_art(good), 48., 48.);
+                            } else {
+                                slot.spawn((
+                                    Node {
+                                        width: px(48),
+                                        height: px(48),
+                                        align_items: AlignItems::Center,
+                                        justify_content: JustifyContent::Center,
+                                        ..default()
+                                    },
+                                    BackgroundColor(LINE),
+                                ))
+                                .with_children(|fallback| {
+                                    bold(
+                                        fallback,
+                                        good.name().chars().take(2).collect::<String>(),
+                                        20.,
+                                        ACCENT,
+                                    );
+                                });
+                            }
+                            label(
+                                slot,
+                                good.name(),
+                                10.,
+                                if stock[good] == 0 { MUTED } else { INK },
+                            );
+                            bold(
+                                slot,
+                                statecraft_sim::calibration::tonnes(stock[good]),
+                                11.,
+                                if stock[good] == 0 { MUTED } else { ACCENT },
+                            );
+                        });
                 }
             });
-    }
-    let mut rows: Vec<Good> = Good::ALL
-        .into_iter()
-        .filter(|g| {
-            let i = g.index();
-            stock[i] > 0
-                || r.produced[i] > 0
-                || r.household_consumed[i] > 0
-                || r.imported[i] > 0
-                || r.exported[i] > 0
-        })
-        .collect();
-    rows.sort_by_key(|g| {
-        (
-            std::cmp::Reverse(stock[g.index()] as i64 * prices[g.index()]),
-            g.index(),
-        )
-    });
-    if rows.is_empty() {
-        label(
-            parent,
-            "Nothing in stock yet. Build works or import materials.",
-            14.,
-            INK2,
-        );
-        return;
-    }
-    let header = [
-        "In stock",
-        "Made today",
-        "Households",
-        "Imported",
-        "Exported",
-        "Price",
-    ];
-    let widths = [104., 96., 96., 88., 88., 96.];
-    table_row(parent, false, |row| {
-        row.spawn(Node {
-            flex_grow: 1.,
-            ..default()
-        })
-        .with_children(|c| {
-            label(c, "Item", 12., MUTED);
-        });
-        for (name, width) in header.iter().zip(widths) {
-            cell(row, width, |c| {
-                label(c, *name, 12., MUTED);
-            });
-        }
-    });
-    for g in rows {
-        let i = g.index();
-        table_row(parent, false, |row| {
-            row.spawn(Node {
-                flex_grow: 1.,
-                flex_basis: px(0),
-                overflow: Overflow::clip(),
-                ..default()
-            })
-            .with_children(|name| {
-                crate::ui::control(
-                    name,
-                    g.name(),
-                    Action::Market(g),
-                    Val::Auto,
-                    crate::ui::Style::Ghost,
-                    None,
-                    None,
-                );
-            });
-            let figure = |row: &mut ChildSpawnerCommands, width: f32, kt: u64, color: Color| {
-                cell(row, width, |c| {
-                    if kt == 0 {
-                        label(c, "—", 13., MUTED);
-                    } else {
-                        label(c, t(kt), 13., color);
-                    }
-                });
-            };
-            figure(row, widths[0], stock[i], INK);
-            figure(row, widths[1], u64::from(r.produced[i]), POS);
-            figure(row, widths[2], u64::from(r.household_consumed[i]), INK2);
-            figure(row, widths[3], u64::from(r.imported[i]), INK2);
-            figure(row, widths[4], u64::from(r.exported[i]), INK2);
-            cell(row, widths[5], |c| {
-                label(c, price_per_tonne(prices[i]), 13., INK2);
-            });
-        });
     }
 }
 

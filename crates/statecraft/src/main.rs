@@ -13,6 +13,7 @@ mod input;
 mod kenney;
 mod kit;
 mod landscape;
+mod market_ui;
 mod navigation;
 mod ocean;
 mod performance;
@@ -83,6 +84,7 @@ fn main() {
             "budget" => navigation.open_tab(Screen::Country, 1),
             "people" => navigation.open_tab(Screen::Country, 2),
             "country-economy" => navigation.open_tab(Screen::Country, 3),
+            "inventory" => navigation.open_tab(Screen::Country, 4),
             "diplomacy" => navigation.open(Screen::Diplomacy),
             "military" => navigation.open(Screen::Military),
             "technology" => navigation.open(Screen::Technology),

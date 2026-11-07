@@ -58,8 +58,6 @@ pub struct ButtonIcon;
 #[derive(Component)]
 pub struct PanelFrame;
 #[derive(Component)]
-pub struct PanelBuild;
-#[derive(Component)]
 pub struct PanelTabs;
 #[derive(Component)]
 pub struct Workspace;
@@ -919,16 +917,6 @@ pub fn setup(
                             });
                             dynamic(title, Field::PanelSubtitle, 13., MUTED, false);
                         });
-                    let build_button = control(
-                        header,
-                        "Build on the ground",
-                        Action::GroundBuild(0),
-                        Val::Auto,
-                        Style::Primary,
-                        None,
-                        None,
-                    );
-                    header.commands().entity(build_button).insert(PanelBuild);
                     control(
                         header,
                         "",
@@ -1002,7 +990,7 @@ pub fn setup(
             crate::input::PointerRegion::Overlay,
         ))
         .with_children(|p| {
-            bold(p, "Build on the ground", 13., INK2);
+            bold(p, "Construction", 13., INK2);
             for (i, title) in ["Industry", "Logistics", "Energy"].into_iter().enumerate() {
                 control(
                     p,
@@ -1473,6 +1461,8 @@ pub fn button_colors(
                 nav.catalogue == Some(tab) && (nav.screen.is_none() || nav.peek)
             }
             Action::Tab(tab) => nav.tab == tab,
+            Action::OrderAmount(amount) => nav.order_amount() == amount,
+            Action::Market(good) => nav.good == Some(good),
             Action::ChartMetric(m) => nav.chart_metric == m,
             Action::BuildCategory(c) => nav.build_category == c,
             Action::GdpSort(s) => nav.gdp_sort == s,
@@ -1929,15 +1919,6 @@ fn today(
                                     13.,
                                     MUTED,
                                 );
-                                control(
-                                    p,
-                                    "Build on the ground",
-                                    Action::GroundBuild(0),
-                                    Val::Auto,
-                                    Style::Button,
-                                    None,
-                                    None,
-                                );
                             });
                     }
                     section(
@@ -2071,7 +2052,7 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game:
 fn country(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons, game: &Game) {
     let c = &w.countries[game.inspected_country().0 as usize];
     if tab == 4 {
-        crate::play::inventory(parent, w, c.id);
+        crate::play::inventory(parent, w, c.id, icons);
         return;
     }
     if tab == 2 {
@@ -2666,6 +2647,8 @@ fn markets(
     nav: &Navigation,
     icons: &Icons,
     game: &Game,
+    images: Option<&mut Assets<Image>>,
+    chart: &mut Option<Handle<Image>>,
 ) {
     if w.local_freight.is_some() && !w.provincial_campaign() {
         label(
@@ -2813,6 +2796,11 @@ fn markets(
                     28.,
                     INK,
                 );
+                if let Some(images) = images {
+                    let handle = chart.get_or_insert_with(|| images.add(crate::play::blank_market_chart())).clone();
+                    crate::play::market_price_chart(detail, w, good, images, &handle);
+                }
+                crate::market_ui::buy(detail, w, nav, game, good);
                 let r = statecraft_sim::Industry(good).recipe_on(w.map);
                 let inputs: Vec<String> = r
                     .inputs
@@ -2831,7 +2819,7 @@ fn markets(
                         },
                         r.workers,
                         r.energy,
-                        r.output_amount
+                        statecraft_sim::calibration::tonnes(u64::from(r.output_amount))
                     ),
                     12.,
                     INK2,
@@ -2858,7 +2846,7 @@ fn markets(
                         ledger(
                             detail,
                             name,
-                            format!("{} · {}%", number(made as i64), made * 100 / total.max(1)),
+                            format!("{} · {}%", statecraft_sim::calibration::tonnes(made), made * 100 / total.max(1)),
                             INK,
                         );
                     }
@@ -3283,6 +3271,7 @@ pub fn workspace(
     fonts: Res<MapFonts>,
     mut images: Option<ResMut<Assets<Image>>>,
     mut chart: Local<Option<Handle<Image>>>,
+    mut market_chart: Local<Option<Handle<Image>>>,
     mut briefing: Local<crate::play::Briefing>,
     mut retained: Local<crate::retained_ui::RetainedUi>,
     clock: Option<Res<GameClock>>,
@@ -3302,7 +3291,7 @@ pub fn workspace(
             Option<u8>,
             (u16, bool),
             (bool, bool, bool, bool, Option<usize>, Option<Good>),
-            (u8, Option<Vec<u16>>, u8, u8, u8),
+            (u8, Option<Vec<u16>>, u8, u8, u8, u32),
         )>,
     >,
 ) {
@@ -3325,6 +3314,7 @@ pub fn workspace(
             nav.gdp_sort,
             nav.build_category,
             nav.build_page,
+            nav.order_amount(),
         ),
     );
     if last.as_ref() == Some(&key) {
@@ -3345,9 +3335,9 @@ pub fn workspace(
     {
         return;
     }
-    let reset_scroll = last
-        .as_ref()
-        .is_none_or(|previous| previous.1 != key.1 || previous.2 != key.2 || previous.5 != key.5);
+    let reset_scroll = last.as_ref().is_none_or(|previous| {
+        previous.1 != key.1 || previous.2 != key.2 || previous.5 != key.5 || previous.4.5 != key.4.5
+    });
     *published = Some(std::time::Instant::now());
     *last = Some(key);
     let w = &game.sim.world;
@@ -3362,7 +3352,15 @@ pub fn workspace(
                         Screen::Economy | Screen::Trade | Screen::Companies => match nav.tab {
                             0 => today(parent, w, &icons, &game, &mut briefing),
                             1 => production(parent, w, &icons, &game),
-                            2 => markets(parent, w, &nav, &icons, &game),
+                            2 => markets(
+                                parent,
+                                w,
+                                &nav,
+                                &icons,
+                                &game,
+                                images.as_deref_mut(),
+                                &mut market_chart,
+                            ),
                             3 => trade(parent, w, &icons, &game),
                             4 => crate::play::companies(parent, w, &game),
                             _ => logistics(parent, w, &game),
@@ -4237,19 +4235,16 @@ pub fn scrolling(
 pub fn responsive(
     window: Single<&Window, With<PrimaryWindow>>,
     options: Res<Options>,
-    nav: Res<Navigation>,
-    game: Res<Game>,
     mut nodes: Query<(
         &mut Node,
         Option<&Style>,
         Has<RailGroup>,
-        Has<PanelBuild>,
         Option<&TopFigure>,
     )>,
 ) {
     let size = options.ui_size(&window);
     let compact = size.y < 820.;
-    for (mut node, style, group, panel_build, figure) in &mut nodes {
+    for (mut node, style, group, figure) in &mut nodes {
         if let Some(figure) = figure {
             let visible = match figure.0 {
                 Field::Research | Field::Stability => size.x >= 1280.,
@@ -4257,13 +4252,6 @@ pub fn responsive(
                 _ => true,
             };
             set_display(&mut node, visible);
-        }
-        if panel_build {
-            set_display(
-                &mut node,
-                nav.panel_width(size) >= 700.
-                    && game.inspected_country() == game.sim.world.player(),
-            );
         }
         if style == Some(&Style::Nav) {
             let h = px(if compact { 34. } else { 40. });

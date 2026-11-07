@@ -386,3 +386,21 @@ provinces can buy it through Road access in Logistics. It neither invents a new
 international lane nor increases inter-province freight capacity. Removing access
 or losing all grid output removes the park preference, without deleting factories.
 Legacy saves default to no parks or site access and keep their existing factories.
+
+## Inventory and item markets
+
+Country → Inventory presents every catalogue good in stable category/slot order,
+with existing artwork, held tonnes and dim zero quantities. Missing illustrations
+use letter badges. Selecting an item opens its market; the market inspector now
+contains a compact price chart and treasury-funded ordering controls for the
+selected owned province. Charts use recorded monthly closing prices plus the
+current observed quote, never invented earlier prices. Day zero therefore shows
+one observation and explains when monthly history starts.
+
+Purchase availability is a read-only presentation estimate of partner surplus,
+free route/port capacity, money and warehouse space. Execution still calls the
+existing validated paid Purchase command; final settlement can fill less than
+the estimate, and the notice reports actual filled tonnes and actual payment.
+No inventory, budget, price or simulation rule is changed by opening either view.
+The market chart reuses one 640×280 image; retained inventory slots wrap with the
+panel width. This remains staged UI publication, not allocation-free binding.

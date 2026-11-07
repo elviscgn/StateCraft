@@ -114,6 +114,7 @@ impl Options {
                             "budget",
                             "people",
                             "country-economy",
+                            "inventory",
                             "provinces",
                             "economy",
                             "production",
@@ -413,6 +414,7 @@ pub enum Action {
     BackPanel,
     Peek,
     Catalogue(u8),
+    OrderAmount(u32),
     NextProvince(i8),
     /// A map click: on the World map the first click in a country chooses the country,
     /// a second click in the chosen country chooses the province under the cursor.
@@ -627,6 +629,9 @@ pub fn apply_intents(
                 } else {
                     chosen.push(code);
                 }
+            }
+            Action::OrderAmount(amount) => {
+                navigation.order_amount = amount.clamp(1, statecraft_sim::lanes::PURCHASE_MAX)
             }
             Action::Market(good) => {
                 navigation.open_tab(crate::navigation::Screen::Economy, 2);
@@ -1081,6 +1086,8 @@ pub fn apply_intents(
             Action::Purchase(good, amount) => {
                 let actor = game.sim.world.player();
                 let province = game.selected;
+                let before = game.sim.world.countries[actor.0 as usize].report.imported[good];
+                let treasury = game.sim.world.countries[actor.0 as usize].treasury;
                 game.notice = match game.sim.command(Command::Purchase {
                     actor,
                     province,
@@ -1088,9 +1095,16 @@ pub fn apply_intents(
                     amount,
                 }) {
                     Ok(()) => format!(
-                        "Ordered {} abroad for {}. It arrives by lane.",
+                        "Ordered {} {} for {} · paid {} · cargo is on the way.",
+                        statecraft_sim::calibration::tonnes(u64::from(
+                            game.sim.world.countries[actor.0 as usize].report.imported[good]
+                                - before
+                        )),
                         good.name().to_lowercase(),
-                        game.sim.world.provinces[province.0 as usize].name
+                        game.sim.world.provinces[province.0 as usize].name,
+                        crate::ui::money(
+                            treasury - game.sim.world.countries[actor.0 as usize].treasury
+                        )
                     ),
                     Err(e) => e,
                 };
