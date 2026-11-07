@@ -685,7 +685,6 @@ pub(crate) struct Geometry {
     good: Handle<StandardMaterial>,
     bad: Handle<StandardMaterial>,
     scaffold: Handle<StandardMaterial>,
-    concrete: Handle<StandardMaterial>,
     fender: Handle<StandardMaterial>,
     crane: Handle<StandardMaterial>,
 }
@@ -734,11 +733,6 @@ pub fn setup_visuals(
         scaffold: materials.add(StandardMaterial {
             base_color: Color::srgb_u8(221, 166, 63),
             unlit: true,
-            ..default()
-        }),
-        concrete: materials.add(StandardMaterial {
-            base_color: Color::srgb_u8(168, 166, 158),
-            perceptual_roughness: 0.95,
             ..default()
         }),
         fender: materials.add(StandardMaterial {
@@ -945,6 +939,10 @@ pub fn visuals(
                                 );
                             }
                         }
+                    } else if let (Some(kit), Build::Industry(industry)) = (kit.as_deref(), f.build)
+                    {
+                        let yaw = f32::from(f.rotation) * std::f32::consts::FRAC_PI_2;
+                        plant(root, kit, &models, &land, at, yaw, industry);
                     } else if let Some(kit) = kit
                         .as_deref()
                         .filter(|_| matches!(f.build, Build::School | Build::Port))
@@ -1156,6 +1154,45 @@ fn ground_unproject(w: &statecraft_sim::World, at: Vec2) -> Vec2 {
     }
     (at - Vec2::splat(100.)) / 18. * (hi - lo).max_element().max(0.001) + (lo + hi) * 0.5
 }
+/// A player plant as its industry's site (`plants`), turned to the facility.
+fn plant(
+    root: &mut ChildSpawnerCommands,
+    kit: &crate::kit::Kit,
+    models: &Models,
+    land: &Land,
+    at: Vec2,
+    yaw: f32,
+    industry: Industry,
+) {
+    let site = crate::plants::site(industry);
+    let turn = Vec2::from_angle(-yaw);
+    for (key, x, z, spin, scale, lift) in crate::plants::pieces(site, industry.output()) {
+        let p = at + turn.rotate(Vec2::new(x, z));
+        let boat = key.starts_with("watercraft/")
+            && key != "watercraft/cargo-pile-a"
+            && key != "watercraft/cargo-pile-b";
+        if boat {
+            if !land.open_sea(p) {
+                continue;
+            }
+        } else if land.wet(p) {
+            continue;
+        }
+        let y = if boat {
+            land.height(p) - 0.003
+        } else {
+            land.height(p) + 0.002 + lift
+        };
+        let transform = Transform::from_xyz(p.x, y, p.y)
+            .with_rotation(Quat::from_rotation_y(yaw + spin))
+            .with_scale(Vec3::splat(scale));
+        match key.strip_prefix("k:") {
+            Some(model) => models.get(model).spawn(root, transform),
+            None => kit.get(key).spawn(root, transform),
+        }
+    }
+}
+
 /// A flat-topped box from `a` to `b` on the ground, `width` across, between heights
 /// `low` and `high` above the higher end's terrain.
 #[allow(clippy::too_many_arguments)]
@@ -1293,28 +1330,6 @@ fn compound(
     let sea = -inland;
     let half = 0.21;
     let quay = shore + inland * 0.05;
-    block(
-        root,
-        geo,
-        land,
-        &geo.concrete,
-        quay - along * half,
-        quay + along * half,
-        0.1,
-        -0.01,
-        0.006,
-    );
-    block(
-        root,
-        geo,
-        land,
-        &geo.fender,
-        shore - along * half,
-        shore + along * half,
-        0.012,
-        -0.01,
-        0.008,
-    );
     // One berth: a cargo ship alongside and two gantry cranes over it.
     // Moor alongside, or a little further out where the shallows run wide.
     if let Some(berth) = [0.055, 0.08, 0.11, 0.14, 0.17]
@@ -1391,17 +1406,6 @@ fn compound(
         "industrial/shipping-container-c",
     ];
     let yard = shore + inland * 0.13;
-    block(
-        root,
-        geo,
-        land,
-        &geo.concrete,
-        yard + inland * 0.03 - along * half,
-        yard + inland * 0.03 + along * half,
-        0.1,
-        -0.01,
-        0.004,
-    );
     for r in 0..2 {
         for c in 0..5 {
             let q = yard + inland * (r as f32 * 0.034) + along * ((c as f32 - 2.) * 0.066);
