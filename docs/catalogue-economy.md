@@ -111,7 +111,7 @@ none for 360 game days. At two game days per second, a 7-day cooldown would last
 | Construction | −3% | the Crown price of every build |
 | Logistics | +6% | capacity of the country's international lanes |
 | Trade | −3% | the unit-labour-cost ranking that decides whose exporters sell first |
-| Governance | −8% | the corrupt share of public spending that is diverted |
+| Governance | −8% | of the corrupt share of public spending diverted (shown as "less money lost to corruption") |
 | Attack / Defence | +5% | front strength attacking / defending |
 | Mobilisation | +10% / −5% | manpower / division raising cost |
 | Intelligence | −4% | own division losses in every battle |

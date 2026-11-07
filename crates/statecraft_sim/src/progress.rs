@@ -91,18 +91,31 @@ impl NationalSkill {
     /// What one level does, in words, for the panel.
     pub const fn effect(self) -> &'static str {
         match self {
-            Self::Education => {
-                "+8% teaching effectiveness: education staff and schools raise skills further"
-            }
-            Self::Production => "−2.5% workers per batch in every industry (labour productivity)",
-            Self::Construction => "−3% construction price for every build",
-            Self::Logistics => "+6% capacity on your international trade lanes",
-            Self::Trade => "−3% export cost ranking: your exporters are chosen first more often",
-            Self::Governance => "−8% of the corrupt share of public spending is diverted",
-            Self::Attack => "+5% strength when your armies attack",
-            Self::Defence => "+5% strength when defending your territory",
-            Self::Mobilisation => "+10% manpower and −5% division raising cost",
-            Self::Intelligence => "−4% of your losses in every battle",
+            Self::Education => "Each level: schools and teachers raise skills 8% faster",
+            Self::Production => "Each level: every plant needs 2.5% fewer workers",
+            Self::Construction => "Each level: every build costs 3% less",
+            Self::Logistics => "Each level: your trade lanes carry 6% more",
+            Self::Trade => "Each level: buyers pick your exporters first more often (3% cost edge)",
+            Self::Governance => "Each level: 8% less public money is lost to corruption",
+            Self::Attack => "Each level: armies hit 5% harder when attacking",
+            Self::Defence => "Each level: armies hold 5% better when defending",
+            Self::Mobilisation => "Each level: 10% more manpower, divisions 5% cheaper",
+            Self::Intelligence => "Each level: 4% fewer losses in every battle",
+        }
+    }
+    /// The total benefit so far, as a noun phrase after a percentage.
+    pub const fn benefit(self) -> &'static str {
+        match self {
+            Self::Education => "faster skill growth",
+            Self::Production => "fewer workers needed",
+            Self::Construction => "cheaper building",
+            Self::Logistics => "more lane capacity",
+            Self::Trade => "export cost edge",
+            Self::Governance => "less money lost to corruption",
+            Self::Attack => "stronger attacks",
+            Self::Defence => "stronger defence",
+            Self::Mobilisation => "more manpower",
+            Self::Intelligence => "fewer battle losses",
         }
     }
 }
