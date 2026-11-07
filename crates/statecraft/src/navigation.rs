@@ -81,6 +81,7 @@ pub struct Navigation {
     pub history: Vec<Page>,
     pub catalogue: Option<u8>,
     pub good: Option<Good>,
+    pub order_amount: u32,
     pub activity: bool,
     pub summary_hidden: bool,
     /// Rankings › Graphs: `0` real GDP, `1` per person, `2` nominal, `3` population,
@@ -96,6 +97,14 @@ pub struct Navigation {
     pub build_page: u8,
 }
 impl Navigation {
+    pub fn order_amount(&self) -> u32 {
+        if self.order_amount == 0 {
+            10
+        } else {
+            self.order_amount
+                .clamp(1, statecraft_sim::lanes::PURCHASE_MAX)
+        }
+    }
     pub fn page(&self) -> Option<Page> {
         self.screen.map(|screen| Page {
             screen,

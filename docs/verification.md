@@ -1,5 +1,23 @@
 # Verification record
 
+## Inventory grid and item purchasing — 7 November 2026
+
+- Country Inventory now displays all 112 goods as illustrated slots with real
+  stock quantities, including empty items. Item markets have a monthly/current
+  quote graph and quantity/cost/delivery controls using the existing paid command.
+  The redundant “Build on the ground” buttons were removed.
+- Required checks passed with two jobs: workspace tests **187 passed, zero failed,
+  four ignored**; clippy with warnings denied; formatting. New regressions verify
+  every inventory item opens its market, previews leave the world unchanged,
+  missing ports block orders, real purchases conserve money/goods, and charts
+  contain only observed quotes. Simulation rules were not modified.
+- `./scripts/bundle-macos.sh --debug` rebuilt and signed the app; strict signature
+  verification passed. Isolated native Inventory and Markets captures were
+  visually inspected, including the day-zero empty-history explanation and the
+  missing-port purchase blocker. Local images/logs are under
+  `artifacts/local/inventory-market-2026-11-07/` (ignored generated artifacts).
+  These short captures establish layout/launch behavior, not sustained performance.
+
 ## Ports, generation and industrial parks — 6 November 2026
 
 - Ports, power choices and industrial parks were committed separately on `main`.

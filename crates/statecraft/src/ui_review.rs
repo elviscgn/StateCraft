@@ -22,7 +22,7 @@ impl Default for Review {
     fn default() -> Self {
         let mut cases = vec![];
         for (screen, count) in [
-            (Screen::Country, 4),
+            (Screen::Country, 5),
             (Screen::Provinces, 1),
             (Screen::Economy, 6),
             (Screen::Diplomacy, 2),
