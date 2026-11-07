@@ -193,7 +193,9 @@ impl Simulation {
     /// cheapest sellers (unit labour cost) holding stock above their working
     /// target, over open lanes with spare capacity. The seller is paid the world
     /// price like any export (its sales tax included); goods arrive after the
-    /// lane's sailing days. Fails without effect when nothing can be bought.
+    /// lane's sailing days, into the province's state stockpile, which only the
+    /// state's construction or a paid release can draw on. Fails without effect
+    /// when nothing can be bought.
     pub fn purchase(
         &mut self,
         actor: CountryId,
@@ -227,9 +229,9 @@ impl Simulation {
                 .iter()
                 .find(|h| h.province == province)
                 .ok_or("No warehouse in that province")?;
-            house
-                .capacity
-                .saturating_sub(house.stock[g] + w.province_incoming(province, good) as u32)
+            house.capacity.saturating_sub(
+                house.stock[g] + house.reserve[g] + w.province_incoming(province, good) as u32,
+            )
         };
         let mut left = amount.min(space);
         let mut sellers: Vec<CountryId> = w
@@ -319,6 +321,7 @@ impl Simulation {
                 amount: take,
                 departed: w.day,
                 arrives,
+                state: true,
             });
             left -= take;
             bought += take;
@@ -329,6 +332,61 @@ impl Simulation {
                 good.name().to_lowercase()
             ));
         }
+        Ok(())
+    }
+}
+
+impl Simulation {
+    /// Moves up to `amount` t of `good` from the state stockpile in `province` to
+    /// the market stock beside it. The country's enterprises are the buyer and
+    /// pay the world price to the treasury; the sale is cut to what they can pay.
+    pub fn release_reserve(
+        &mut self,
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+        amount: u32,
+    ) -> Result<(), String> {
+        let w = &self.world;
+        let p = w
+            .provinces
+            .get(province.0 as usize)
+            .ok_or("Unknown province")?;
+        if p.owner != actor {
+            return Err("Only your own stockpile can be released".into());
+        }
+        if amount == 0 {
+            return Err("Release at least 1 t".into());
+        }
+        let g = good.index();
+        let held = w.province_reserve(province)[g];
+        let price = w.market.prices[g].max(1);
+        let c = &w.countries[actor.0 as usize];
+        let afford = (c.industry_cash.max(0) / price).min(i64::from(u32::MAX)) as u32;
+        let take = amount.min(held).min(afford);
+        if take == 0 {
+            return Err(if held == 0 {
+                format!(
+                    "No {} in the state stockpile here",
+                    good.name().to_lowercase()
+                )
+            } else {
+                "Local enterprises cannot afford to buy it now".into()
+            });
+        }
+        let paid = Money::from(take) * price;
+        let c = &mut self.world.countries[actor.0 as usize];
+        c.industry_cash -= paid;
+        c.treasury += paid;
+        let house = self
+            .world
+            .local_freight
+            .as_mut()
+            .ok_or("No provincial warehouses")?
+            .warehouse_mut(province)
+            .ok_or("No warehouse in that province")?;
+        house.reserve[g] -= take;
+        house.stock[g] += take;
         Ok(())
     }
 }

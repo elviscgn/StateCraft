@@ -404,3 +404,17 @@ the estimate, and the notice reports actual filled tonnes and actual payment.
 No inventory, budget, price or simulation rule is changed by opening either view.
 The market chart reuses one 640×280 image; retained inventory slots wrap with the
 panel width. This remains staged UI publication, not allocation-free binding.
+
+## State stockpile
+
+Each provincial warehouse holds two stocks: market stock and the owner's state
+stockpile (`Warehouse::reserve`). `Command::Purchase` shipments are marked `state`
+and arrive in the stockpile, so plants, households, freight, spoilage and private
+investors cannot draw on goods the treasury bought. State construction
+(`Command::Build`, including AI public projects) takes materials from the stockpile
+first and market stock second. `Command::ReleaseReserve` sells stockpile goods
+into the same warehouse's market stock; domestic enterprises pay the world price
+to the treasury, capped by their cash. Stockpile and market stock share the
+warehouse capacity and both count in goods totals. Other paid works that use
+`take_materials` (lanes, military) still draw on market stock only. Legacy saves
+load with empty stockpiles; goods already delivered stay in market stock.

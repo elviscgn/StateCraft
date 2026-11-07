@@ -10,6 +10,7 @@ fn example() -> FreightWorld {
         owner: CountryId(0),
         capacity: 20,
         stock: [grain, 0, 0, 0, 0].into(),
+        reserve: PerGood::splat(0),
     };
     FreightWorld::new(
         vec![w(0, 10), w(1, 0), w(2, 0)],
@@ -80,12 +81,14 @@ fn route_capacity_is_shared_and_reservations_block_overbooking() {
         owner: CountryId(0),
         capacity: 20,
         stock: [10, 0, 0, 0, 0].into(),
+        reserve: PerGood::splat(0),
     };
     let b = Warehouse {
         province: ProvinceId(1),
         owner: CountryId(0),
         capacity: 6,
         stock: PerGood::splat(0),
+        reserve: PerGood::splat(0),
     };
     let link = Link {
         a: ProvinceId(0),
@@ -137,12 +140,14 @@ fn simultaneous_goods_and_reverse_direction_share_capacity() {
         owner: CountryId(0),
         capacity: 20,
         stock: [5, 5, 0, 0, 0].into(),
+        reserve: PerGood::splat(0),
     };
     let b = Warehouse {
         province: ProvinceId(1),
         owner: CountryId(0),
         capacity: 20,
         stock: [3, 0, 0, 0, 0].into(),
+        reserve: PerGood::splat(0),
     };
     let link = Link {
         a: ProvinceId(0),

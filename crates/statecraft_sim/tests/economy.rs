@@ -408,6 +408,7 @@ fn damaged_saves_reject_versions_references_negative_money_and_overbooked_cargo(
         amount: 1,
         departed: 0,
         arrives: 2,
+        state: false,
     });
     broken.routes[0].last_volume = 1;
     assert!(persistence::validate(&broken).is_err());

@@ -79,6 +79,7 @@ fn refuses_to_allocate_while_paid_international_cargo_is_unresolved() {
         amount: 1,
         departed: 0,
         arrives: 2,
+        state: false,
     });
     assert!(persistence::validate(&world).is_ok());
     let plan = allocation(&world);
