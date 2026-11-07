@@ -29,7 +29,7 @@ impl Default for Review {
             (Screen::Military, 1),
             (Screen::Technology, 1),
             (Screen::Skills, 1),
-            (Screen::Rankings, 6),
+            (Screen::Rankings, 7),
         ] {
             for tab in 0..count {
                 cases.push((format!("{screen:?}-{tab}"), Some(screen), tab, None, 0));

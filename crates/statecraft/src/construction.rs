@@ -685,6 +685,9 @@ pub(crate) struct Geometry {
     good: Handle<StandardMaterial>,
     bad: Handle<StandardMaterial>,
     scaffold: Handle<StandardMaterial>,
+    concrete: Handle<StandardMaterial>,
+    fender: Handle<StandardMaterial>,
+    crane: Handle<StandardMaterial>,
 }
 #[derive(Default)]
 pub(crate) struct VisualCache {
@@ -731,6 +734,21 @@ pub fn setup_visuals(
         scaffold: materials.add(StandardMaterial {
             base_color: Color::srgb_u8(221, 166, 63),
             unlit: true,
+            ..default()
+        }),
+        concrete: materials.add(StandardMaterial {
+            base_color: Color::srgb_u8(168, 166, 158),
+            perceptual_roughness: 0.95,
+            ..default()
+        }),
+        fender: materials.add(StandardMaterial {
+            base_color: Color::srgb_u8(72, 74, 78),
+            perceptual_roughness: 0.9,
+            ..default()
+        }),
+        crane: materials.add(StandardMaterial {
+            base_color: Color::srgb_u8(214, 98, 44),
+            perceptual_roughness: 0.7,
             ..default()
         }),
     });
@@ -932,7 +950,7 @@ pub fn visuals(
                         .filter(|_| matches!(f.build, Build::School | Build::Port))
                     {
                         let yaw = f32::from(f.rotation) * std::f32::consts::FRAC_PI_2;
-                        compound(root, kit, &land, at, yaw, f.build);
+                        compound(root, kit, &geo, &land, at, yaw, f.build);
                     } else {
                         models.get(crate::ground::model_key(f.build)).spawn(
                             root,
@@ -1138,100 +1156,289 @@ fn ground_unproject(w: &statecraft_sim::World, at: Vec2) -> Vec2 {
     }
     (at - Vec2::splat(100.)) / 18. * (hi - lo).max_element().max(0.001) + (lo + hi) * 0.5
 }
-/// Schools and ports read as places, not single towers: a few unchanged CC0 Kenney
-/// kit pieces arranged around the facility point. Purely visual.
+/// A flat-topped box from `a` to `b` on the ground, `width` across, between heights
+/// `low` and `high` above the higher end's terrain.
+#[allow(clippy::too_many_arguments)]
+fn block(
+    parent: &mut ChildSpawnerCommands,
+    geo: &Geometry,
+    land: &Land,
+    material: &Handle<StandardMaterial>,
+    a: Vec2,
+    b: Vec2,
+    width: f32,
+    low: f32,
+    high: f32,
+) {
+    let base = land.height(a).max(land.height(b));
+    let d = b - a;
+    let mid = (a + b) * 0.5;
+    parent.spawn((
+        Mesh3d(geo.cube.clone()),
+        MeshMaterial3d(material.clone()),
+        Transform::from_xyz(mid.x, base + (low + high) * 0.5, mid.y)
+            .with_rotation(Quat::from_rotation_y(-d.y.atan2(d.x)))
+            .with_scale(Vec3::new(d.length().max(0.001), high - low, width)),
+    ));
+}
+
+/// Schools and ports drawn as places, using the same CC0 Kenney pieces and scales
+/// as town lots and the decorative harbours (`props`). Purely visual.
 fn compound(
     root: &mut ChildSpawnerCommands,
     kit: &crate::kit::Kit,
+    geo: &Geometry,
     land: &Land,
     at: Vec2,
     yaw: f32,
     build: Build,
 ) {
-    let turn = Quat::from_rotation_y(yaw);
-    let mut place = |key: &str, offset: Vec2, spin: f32, scale: f32| {
-        let o = turn * Vec3::new(offset.x, 0., offset.y);
-        let p = at + Vec2::new(o.x, o.z);
-        if land.wet(p) {
-            return;
+    let put =
+        |root: &mut ChildSpawnerCommands, key: &str, p: Vec2, yaw: f32, scale: f32, lift: f32| {
+            kit.get(key).spawn(
+                root,
+                Transform::from_xyz(p.x, land.height(p) + 0.002 + lift, p.y)
+                    .with_rotation(Quat::from_rotation_y(yaw))
+                    .with_scale(Vec3::splat(scale)),
+            );
+        };
+    if build == Build::School {
+        // Compact campus at town-lot scale: a classroom block, a low hall wing,
+        // and a fenced yard with trees in front.
+        let turn = |v: Vec2| Vec2::from_angle(-yaw).rotate(v);
+        let dry = |p: Vec2| !land.wet(p);
+        let main = at + turn(Vec2::new(0., -0.03));
+        if dry(main) {
+            put(root, "commercial/building-g", main, yaw, 0.058, 0.);
         }
-        kit.get(key).spawn(
-            root,
-            Transform::from_xyz(p.x, land.height(p) + 0.004, p.y)
-                .with_rotation(Quat::from_rotation_y(yaw + spin))
-                .with_scale(Vec3::splat(scale)),
-        );
-    };
-    match build {
-        Build::School => {
-            // A long, low classroom block facing a fenced schoolyard.
-            place(
+        let wing = at + turn(Vec2::new(0.065, -0.025));
+        if dry(wing) {
+            put(
+                root,
                 "commercial/low-detail-building-wide-a",
-                Vec2::new(0., -0.06),
+                wing,
+                yaw + std::f32::consts::FRAC_PI_2,
+                0.05,
                 0.,
-                0.055,
             );
-            place(
-                "commercial/low-detail-building-wide-b",
-                Vec2::new(0.12, -0.04),
-                -1.57,
-                0.045,
-            );
-            for x in [-0.09, -0.03, 0.03] {
-                place("suburban/fence-1x3", Vec2::new(x, 0.11), 0., 0.05);
-            }
-            place("suburban/fence-1x3", Vec2::new(-0.12, 0.06), 1.57, 0.05);
-            place("suburban/tree-large", Vec2::new(-0.13, -0.08), 0., 0.05);
-            place("suburban/tree-small", Vec2::new(0.1, 0.08), 0.7, 0.05);
-            place("suburban/planter", Vec2::new(0.0, 0.03), 0., 0.05);
-            place("car/van", Vec2::new(0.13, 0.05), 1.57, 0.03);
         }
-        _ => {
-            // Quay stock: rows of containers, cargo piles, a tank and a crane-side shed.
-            for (i, key) in [
-                "industrial/shipping-container-a",
-                "industrial/shipping-container-b",
-                "industrial/shipping-container-c",
-            ]
+        let yard = at + turn(Vec2::new(0.0, 0.05));
+        for k in 0..4 {
+            let edge = Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_2 - yaw);
+            let p = yard + edge * 0.03;
+            if dry(p) {
+                put(
+                    root,
+                    "suburban/fence-low",
+                    p,
+                    edge.x.atan2(edge.y) + std::f32::consts::FRAC_PI_2,
+                    0.045,
+                    0.,
+                );
+            }
+        }
+        for (k, key) in ["suburban/tree-large", "suburban/tree-small"]
             .into_iter()
             .enumerate()
-            {
-                let x = -0.08 + i as f32 * 0.05;
-                place(key, Vec2::new(x, -0.03), 0., 0.04);
-                place(key, Vec2::new(x, 0.02), 0., 0.04);
+        {
+            let p = yard + turn(Vec2::new(if k == 0 { -0.015 } else { 0.016 }, 0.008));
+            if dry(p) {
+                put(root, key, p, 0., 0.05, 0.);
             }
-            place("watercraft/cargo-pile-a", Vec2::new(0.1, -0.05), 0.4, 0.05);
-            place("watercraft/cargo-pile-b", Vec2::new(0.1, 0.04), -0.3, 0.05);
-            place("industrial/building-e", Vec2::new(-0.02, -0.12), 0., 0.04);
-            place("industrial/detail-tank", Vec2::new(-0.13, 0.08), 0., 0.04);
-            place("car/truck-flat", Vec2::new(0.02, 0.08), 1.57, 0.03);
+        }
+        let bus = at + turn(Vec2::new(0.07, 0.04));
+        if dry(bus) {
+            put(root, "car/van", bus, yaw, 0.011, 0.);
+        }
+        return;
+    }
+    // Port: a quay on the nearest real sea coast, like the decorative harbours.
+    let quayside = land
+        .shores_near(at, 0.9)
+        .into_iter()
+        .filter_map(|(shore, along)| {
+            let n = along.perp();
+            let inland = if land.land_at(shore + n * 0.06).is_some() {
+                n
+            } else {
+                -n
+            };
+            [0.08, 0.2, 0.35]
+                .into_iter()
+                .all(|d| land.open_sea(shore - inland * d))
+                .then_some((shore, along, inland))
+        })
+        .next();
+    let Some((shore, along, inland)) = quayside else {
+        // No open sea in reach: a small cargo depot only.
+        for (k, key) in [
+            "industrial/shipping-container-a",
+            "industrial/shipping-container-b",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            put(
+                root,
+                key,
+                at + Vec2::X * (k as f32 * 0.07 - 0.035),
+                yaw,
+                0.074,
+                0.,
+            );
+        }
+        return;
+    };
+    let face = along.x.atan2(along.y);
+    let sea = -inland;
+    let half = 0.21;
+    let quay = shore + inland * 0.05;
+    block(
+        root,
+        geo,
+        land,
+        &geo.concrete,
+        quay - along * half,
+        quay + along * half,
+        0.1,
+        -0.01,
+        0.006,
+    );
+    block(
+        root,
+        geo,
+        land,
+        &geo.fender,
+        shore - along * half,
+        shore + along * half,
+        0.012,
+        -0.01,
+        0.008,
+    );
+    // One berth: a cargo ship alongside and two gantry cranes over it.
+    // Moor alongside, or a little further out where the shallows run wide.
+    if let Some(berth) = [0.055, 0.08, 0.11, 0.14, 0.17]
+        .into_iter()
+        .map(|d| shore + sea * d)
+        .find(|p| land.open_sea(*p))
+    {
+        put(
+            root,
+            ["watercraft/ship-cargo-a", "watercraft/ship-cargo-b"][usize::from(at.x > 0.)],
+            berth,
+            face,
+            0.024,
+            -0.004,
+        );
+    }
+    for c in [-0.06, 0.06] {
+        let foot = quay + along * c;
+        let back = foot + inland * 0.025;
+        let front = foot + sea * 0.025;
+        for leg in [back, front] {
+            block(
+                root,
+                geo,
+                land,
+                &geo.crane,
+                leg,
+                leg + along * 0.006,
+                0.006,
+                0.,
+                0.07,
+            );
+        }
+        block(
+            root,
+            geo,
+            land,
+            &geo.crane,
+            back + inland * 0.02,
+            front + sea * 0.075,
+            0.008,
+            0.066,
+            0.075,
+        );
+        block(
+            root,
+            geo,
+            land,
+            &geo.fender,
+            foot,
+            foot + along * 0.014,
+            0.016,
+            0.075,
+            0.083,
+        );
+    }
+    for (k, x) in [-0.16_f32, 0.16].into_iter().enumerate() {
+        let q = quay + along * x + inland * 0.015;
+        if !land.wet(q) {
+            put(
+                root,
+                ["watercraft/cargo-pile-a", "watercraft/cargo-pile-b"][k],
+                q,
+                face,
+                0.022,
+                0.004,
+            );
         }
     }
-    if build == Build::Port {
-        // Moor a ship and a tug on the first side of the facility that is water.
-        let side = (0..16)
-            .map(|k| {
-                let a = k as f32 * std::f32::consts::TAU / 16.;
-                Vec2::new(a.cos(), a.sin())
-            })
-            .find(|d| land.open_sea(at + *d * 0.33));
-        if let Some(d) = side {
-            let face = -d.y.atan2(d.x);
-            for (key, dist, scale) in [
-                ("watercraft/ship-cargo-a", 0.36, 0.024),
-                ("watercraft/boat-tug-a", 0.26, 0.012),
-            ] {
-                let p = at + d * dist + Vec2::new(-d.y, d.x) * (dist - 0.3);
-                if land.open_sea(p) {
-                    kit.get(key).spawn(
-                        root,
-                        Transform::from_xyz(p.x, land.height(p) - 0.002, p.y)
-                            .with_rotation(Quat::from_rotation_y(face + 1.57))
-                            .with_scale(Vec3::splat(scale)),
-                    );
-                }
+    // Container yard behind the apron.
+    let cont = [
+        "industrial/shipping-container-a",
+        "industrial/shipping-container-b",
+        "industrial/shipping-container-c",
+    ];
+    let yard = shore + inland * 0.13;
+    block(
+        root,
+        geo,
+        land,
+        &geo.concrete,
+        yard + inland * 0.03 - along * half,
+        yard + inland * 0.03 + along * half,
+        0.1,
+        -0.01,
+        0.004,
+    );
+    for r in 0..2 {
+        for c in 0..5 {
+            let q = yard + inland * (r as f32 * 0.034) + along * ((c as f32 - 2.) * 0.066);
+            if land.wet(q) {
+                continue;
+            }
+            let tall = 1 + (r + c) % 3;
+            for k in 0..tall {
+                put(
+                    root,
+                    cont[(r * 3 + c + k) % 3],
+                    q,
+                    face,
+                    0.074,
+                    k as f32 * 0.0258,
+                );
             }
         }
+    }
+    let shed = yard + inland * 0.11;
+    if !land.wet(shed) {
+        put(root, "industrial/building-o", shed, face, 0.06, 0.);
+    }
+    let truck = yard + inland * 0.017 + along * 0.17;
+    if !land.wet(truck) {
+        put(root, "car/truck", truck, face, 0.011, 0.);
+    }
+    let tug = shore + sea * 0.16 + along * (half * 0.6);
+    if land.open_sea(tug) {
+        put(
+            root,
+            "watercraft/boat-tug-a",
+            tug,
+            face + 0.6,
+            0.012,
+            -0.003,
+        );
     }
 }
 

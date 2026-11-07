@@ -2199,6 +2199,112 @@ pub fn inventory(
     }
 }
 
+/// Rankings › Education: countries by national skills, the model's education stock.
+/// There is no separate literacy figure; skills is what schooling builds.
+pub fn education_rankings(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
+    let mut order: Vec<&statecraft_sim::Country> =
+        w.countries.iter().filter(|c| c.society.active).collect();
+    order.sort_by_key(|c| (std::cmp::Reverse(c.society.skills), c.id.0));
+    let rank = order
+        .iter()
+        .position(|c| c.id == w.player())
+        .map_or("—".to_string(), |i| format!("#{}", i + 1));
+    section(
+        parent,
+        "Most skilled countries",
+        Some(format!("You: {rank} of {}", order.len())),
+    );
+    label(
+        parent,
+        "Skills is the share of a modern, educated workforce, built by schools, teachers and the education budget. It unlocks advanced industry.",
+        12.,
+        MUTED,
+    );
+    for (i, c) in order.iter().take(40).enumerate() {
+        let mine = c.id == w.player();
+        parent
+            .spawn((
+                Node {
+                    width: percent(100),
+                    column_gap: px(10),
+                    padding: UiRect::axes(px(8), px(5)),
+                    align_items: AlignItems::Center,
+                    border_radius: BorderRadius::all(px(4)),
+                    ..default()
+                },
+                BackgroundColor(if mine { CARD } else { Color::NONE }),
+            ))
+            .with_children(|row| {
+                row.spawn(Node {
+                    width: px(36),
+                    ..default()
+                })
+                .with_children(|n| {
+                    bold(
+                        n,
+                        format!("{}", i + 1),
+                        13.,
+                        if i < 3 { ACCENT } else { MUTED },
+                    );
+                });
+                flag(row, icons, &c.flag, 22.);
+                row.spawn(Node {
+                    flex_grow: 1.,
+                    ..default()
+                })
+                .with_children(|n| {
+                    bold(n, c.name.clone(), 13., if mine { ACCENT } else { INK });
+                });
+                row.spawn(Node {
+                    width: px(160),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(3),
+                    ..default()
+                })
+                .with_children(|m| {
+                    bold(
+                        m,
+                        format!("{}% skills", c.society.skills / 10_000),
+                        13.,
+                        INK,
+                    );
+                    m.spawn((
+                        Node {
+                            width: percent(100),
+                            height: px(5),
+                            border_radius: BorderRadius::all(px(3)),
+                            ..default()
+                        },
+                        BackgroundColor(LINE),
+                    ))
+                    .with_children(|bar| {
+                        bar.spawn((
+                            Node {
+                                width: percent(c.society.skills as f32 / 10_000.),
+                                height: percent(100),
+                                border_radius: BorderRadius::all(px(3)),
+                                ..default()
+                            },
+                            BackgroundColor(if mine { ACCENT } else { POS }),
+                        ));
+                    });
+                });
+                row.spawn(Node {
+                    width: px(90),
+                    ..default()
+                })
+                .with_children(|n| {
+                    label(
+                        n,
+                        format!("{}% health", c.society.health / 10_000),
+                        12.,
+                        MUTED,
+                    );
+                });
+            });
+    }
+}
+
 #[cfg(test)]
 mod clarity_tests {
     use super::*;
