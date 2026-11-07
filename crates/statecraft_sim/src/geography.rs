@@ -266,6 +266,16 @@ pub fn earth_world() -> World {
         }
     }
     w.relations = vec![0; w.countries.len() * w.countries.len()];
+    // Disputed borders start tense; relations between rivals then fall with
+    // border incidents until one side judges a war worth fighting.
+    let n = w.countries.len();
+    for a in 0..n {
+        for b in 0..n {
+            if crate::geopolitics::disputed(&w, CountryId(a as u16), CountryId(b as u16)) {
+                w.relations[a * n + b] = crate::geopolitics::RIVAL_START;
+            }
+        }
+    }
     w.routes.clear();
     // A bounded initial corridor graph; this is still the existing paid trade model,
     // not a port network or an entitlement to international trade.
