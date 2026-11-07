@@ -405,8 +405,12 @@ pub enum Action {
     InventoryView(bool),
     /// Selects an item on the current screen without opening Markets.
     PickGood(statecraft_sim::Good),
+    /// Where new orders are delivered: true for plants (market stock).
+    OrderForPlants(bool),
     /// Orders every material a build in the selected province still lacks.
     BuyMissing(statecraft_sim::Build),
+    /// Orders five days of a plant's short inputs into market stock.
+    BuyInputs(statecraft_sim::Industry),
     Market(statecraft_sim::Good),
     Scene(bool),
     DismissCountry,
@@ -648,6 +652,7 @@ pub fn apply_intents(
             Action::GdpSort(s) => navigation.gdp_sort = s,
             Action::InventoryView(country) => navigation.inventory_country = country,
             Action::PickGood(good) => navigation.good = Some(good),
+            Action::OrderForPlants(plants) => navigation.order_for_plants = plants,
             Action::ChartSeries(code) => {
                 let chosen = navigation
                     .chart_series
@@ -1128,6 +1133,7 @@ pub fn apply_intents(
                     province,
                     good,
                     amount,
+                    stockpile: !navigation.order_for_plants,
                 });
                 if let Some(feedback) = order_feedback.as_deref_mut() {
                     feedback.record(
@@ -1157,6 +1163,61 @@ pub fn apply_intents(
                     Err(e) => e,
                 };
             }
+            Action::BuyInputs(industry) => {
+                let actor = game.sim.world.player();
+                let province = game.selected;
+                let w = &game.sim.world;
+                let p = &w.provinces[province.0 as usize];
+                let max = u32::from(p.industries[industry.index()]) * 4;
+                let stock = w.province_stock(province);
+                let wants: Vec<(statecraft_sim::Good, u32)> = industry
+                    .recipe_on(w.map)
+                    .inputs
+                    .iter()
+                    .map(|&(g, per)| {
+                        let have = u64::from(stock[g]) + w.province_incoming(province, g);
+                        let want = (u64::from(per * max) * 5).saturating_sub(have);
+                        (
+                            g,
+                            want.min(u64::from(statecraft_sim::lanes::PURCHASE_MAX)) as u32,
+                        )
+                    })
+                    .filter(|(_, n)| *n > 0)
+                    .collect();
+                let treasury = w.countries[actor.0 as usize].treasury;
+                let mut ordered = Vec::new();
+                let mut failed = Vec::new();
+                for (good, amount) in wants {
+                    match game.sim.command(Command::Purchase {
+                        actor,
+                        province,
+                        good,
+                        amount,
+                        stockpile: false,
+                    }) {
+                        Ok(()) => ordered.push(good.name().to_lowercase()),
+                        Err(e) => failed.push(format!("{}: {e}", good.name())),
+                    }
+                }
+                let paid = treasury - game.sim.world.countries[actor.0 as usize].treasury;
+                game.notice = if ordered.is_empty() {
+                    if failed.is_empty() {
+                        "This plant already has its inputs.".into()
+                    } else {
+                        failed.join(" · ")
+                    }
+                } else {
+                    let mut text = format!(
+                        "Ordered {} for the plant · paid {} · delivered to market stock.",
+                        ordered.join(", "),
+                        crate::ui::money(paid)
+                    );
+                    if !failed.is_empty() {
+                        text += &format!(" Not available: {}", failed.join(" · "));
+                    }
+                    text
+                };
+            }
             Action::BuyMissing(build) => {
                 let actor = game.sim.world.player();
                 let province = game.selected;
@@ -1174,6 +1235,7 @@ pub fn apply_intents(
                         province,
                         good,
                         amount,
+                        stockpile: true,
                     }) {
                         Ok(()) => ordered.push(good.name().to_lowercase()),
                         Err(e) => failed.push(format!("{}: {e}", good.name())),

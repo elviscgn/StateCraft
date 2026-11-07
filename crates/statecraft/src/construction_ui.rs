@@ -210,6 +210,11 @@ pub fn refresh(
                                 _ => "Output comes from the province's simulated capacity.".to_string(),
                             };
                             label(bar, about, 12., MUTED);
+                            if let statecraft_sim::Build::Industry(industry) = f.build
+                                && f.ready_day <= w.day
+                            {
+                                plant_status(bar, w, p, industry);
+                            }
                         }
                         bar.spawn(Node {
                             column_gap: px(8),
@@ -249,5 +254,94 @@ pub fn refresh(
                     None => {}
                 },
             });
+    }
+}
+
+/// How a plant is doing: share of capacity used today, the plain reason when it
+/// is held back, and each input it is short of, with a one-click order.
+fn plant_status(
+    bar: &mut ChildSpawnerCommands,
+    w: &statecraft_sim::World,
+    p: &statecraft_sim::Province,
+    industry: statecraft_sim::Industry,
+) {
+    use statecraft_sim::{Bottleneck, calibration::tonnes};
+    let i = industry.index();
+    let max = u32::from(p.industries[i]) * 4;
+    let ran = p.last_batches[i].min(max);
+    let share = ran * 100 / max.max(1);
+    let colour = if share >= 90 {
+        crate::ui::POS
+    } else if share > 0 {
+        crate::ui::ACCENT
+    } else {
+        crate::ui::WARM
+    };
+    bold(
+        bar,
+        format!(
+            "Running at {share}% · {ran} of {max} batches today ({} levels)",
+            p.industries[i]
+        ),
+        14.,
+        colour,
+    );
+    let why = match p.status[i] {
+        Bottleneck::Operating if share >= 90 => None,
+        Bottleneck::Operating => Some("Partly running: inputs or workers ran short part of the day.".to_string()),
+        Bottleneck::Idle => Some("Idle: nothing has run yet.".to_string()),
+        Bottleneck::Labour => Some("Short of workers: the province has no free labour. Grow population or raise Production skill.".to_string()),
+        Bottleneck::Power => Some("Short of electricity: build power plants or a grid here.".to_string()),
+        Bottleneck::Input(g) => Some(format!("Missing input: {}. Buy it for plants below, or build a plant that makes it.", g.name().to_lowercase())),
+        Bottleneck::Storage => Some("Warehouse full of its output: nothing is buying it. Open trade lanes or add a port.".to_string()),
+        Bottleneck::Cash => Some("Owners cannot pay wages right now.".to_string()),
+        Bottleneck::Deposit => Some("The deposit here is used up.".to_string()),
+        Bottleneck::Demand => Some("Paused on purpose: enough output is already stocked.".to_string()),
+        Bottleneck::Unprofitable => Some("Paused: its output sells for less than wages and inputs cost at world prices.".to_string()),
+    };
+    if let Some(why) = why {
+        label(
+            bar,
+            why,
+            12.,
+            if share == 0 { crate::ui::WARM } else { INK2 },
+        );
+    }
+    let r = industry.recipe_on(w.map);
+    if r.inputs.is_empty() {
+        return;
+    }
+    let stock = w.province_stock(p.id);
+    let mut short = false;
+    for &(g, per) in r.inputs {
+        let day = per * max;
+        let have = stock[g];
+        let incoming = w.province_incoming(p.id, g);
+        label(
+            bar,
+            format!(
+                "{}: {} here · {} arriving · needs {} a day at full speed",
+                g.name(),
+                tonnes(u64::from(have)),
+                tonnes(incoming),
+                tonnes(u64::from(day))
+            ),
+            12.,
+            if u64::from(have) + incoming < u64::from(day) {
+                crate::ui::WARM
+            } else {
+                INK2
+            },
+        );
+        short |= u64::from(have) + incoming < u64::from(day) * 5;
+    }
+    if short && p.owner == w.player() && w.provincial_campaign() {
+        button(
+            bar,
+            "Buy 5 days of missing inputs for this plant",
+            Action::BuyInputs(industry),
+            Val::Auto,
+            None,
+        );
     }
 }

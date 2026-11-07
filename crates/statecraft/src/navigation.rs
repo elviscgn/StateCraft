@@ -84,6 +84,8 @@ pub struct Navigation {
     pub order_amount: u32,
     /// Inventory shows the whole country's market stock instead of the state stockpile.
     pub inventory_country: bool,
+    /// Orders go to market stock for plants instead of the state stockpile.
+    pub order_for_plants: bool,
     pub activity: bool,
     pub summary_hidden: bool,
     /// Rankings › Graphs: `0` real GDP, `1` per person, `2` nominal, `3` population,

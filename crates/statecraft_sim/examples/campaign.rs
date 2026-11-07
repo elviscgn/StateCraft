@@ -120,6 +120,8 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
             province,
             good,
             amount,
+            // Inputs for plants: deliver to market stock, as before the stockpile.
+            stockpile: false,
         });
     }
     if let Some((_, province, build)) = best {
@@ -145,6 +147,8 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
                         province,
                         good: Good::ALL[g],
                         amount: q,
+                        // Inputs for plants: deliver to market stock, as before the stockpile.
+                        stockpile: false,
                     });
                 }
             }

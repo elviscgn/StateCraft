@@ -946,6 +946,9 @@ pub enum Command {
         province: ProvinceId,
         good: Good,
         amount: u32,
+        /// Deliver into the state stockpile (construction) rather than market
+        /// stock, where plants can use the goods as inputs.
+        stockpile: bool,
     },
     /// Sells goods from the state stockpile in a province to its own market
     /// stock. Domestic enterprises pay the world price into the treasury.

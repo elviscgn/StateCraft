@@ -1470,6 +1470,7 @@ pub fn button_colors(
             Action::GdpSort(s) => nav.gdp_sort == s,
             Action::InventoryView(country) => nav.inventory_country == country,
             Action::PickGood(good) => nav.good == Some(good),
+            Action::OrderForPlants(plants) => nav.order_for_plants == plants,
             Action::Select(id) => game.selected == id,
             Action::ChartSeries(code) => {
                 crate::play::chosen_series(&nav, &game.sim.world).contains(&code)
@@ -3025,6 +3026,78 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
             metric(row, "Imports", money(c.report.imports), "", INK);
             metric(row, "Incoming", incoming.to_string(), "shipments", INK);
             metric(row, "Outgoing", outgoing.to_string(), "shipments", INK);
+        });
+    // What actually crossed the border today, by item and value.
+    let prices = &w.market.prices;
+    let top = |amounts: &statecraft_sim::Inventory| {
+        let mut v: Vec<(Good, u32, i64)> = Good::ALL
+            .into_iter()
+            .filter(|g| amounts[*g] > 0)
+            .map(|g| (g, amounts[g], i64::from(amounts[g]) * prices[g]))
+            .collect();
+        v.sort_by_key(|(g, _, value)| (std::cmp::Reverse(*value), g.index()));
+        v.truncate(10);
+        v
+    };
+    parent
+        .spawn(Node {
+            width: percent(100),
+            column_gap: px(20),
+            align_items: AlignItems::FlexStart,
+            ..default()
+        })
+        .with_children(|cols| {
+            for (title, list, color) in [
+                ("You export", top(&c.report.exported), POS),
+                ("You import", top(&c.report.imported), INK),
+            ] {
+                cols.spawn(Node {
+                    flex_grow: 1.,
+                    flex_basis: px(0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(4),
+                    ..default()
+                })
+                .with_children(|col| {
+                    section(col, title, Some("today, by value".into()));
+                    if list.is_empty() {
+                        label(col, "Nothing today.", 13., MUTED);
+                    }
+                    for (good, amount, value) in list {
+                        col.spawn((
+                            Button,
+                            Hovered::default(),
+                            ClickAction(Action::Market(good)),
+                            Available(true),
+                            Style::Button,
+                            Node {
+                                width: percent(100),
+                                column_gap: px(8),
+                                padding: UiRect::axes(px(6), px(4)),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                        ))
+                        .with_children(|row| {
+                            art(row, icons, crate::icons::good_art(good), 24., 24.);
+                            row.spawn(Node {
+                                flex_grow: 1.,
+                                ..default()
+                            })
+                            .with_children(|n| {
+                                bold(n, good.name(), 13., INK);
+                            });
+                            label(
+                                row,
+                                statecraft_sim::calibration::tonnes(u64::from(amount)),
+                                12.,
+                                MUTED,
+                            );
+                            bold(row, money(value), 13., color);
+                        });
+                    }
+                });
+            }
         });
     section(parent, "Trade policy", None);
     parent
