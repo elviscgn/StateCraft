@@ -418,3 +418,35 @@ to the treasury, capped by their cash. Stockpile and market stock share the
 warehouse capacity and both count in goods totals. Other paid works that use
 `take_materials` (lanes, military) still draw on market stock only. Legacy saves
 load with empty stockpiles; goods already delivered stay in market stock.
+
+## Wars between AI governments
+
+AI governments now fight wars without the player. Rivalries are fixed by the
+pair, not by the day: AI neighbours across a recorded land border with no
+treaty, where both keep sizeable forces (posture sum 4+) or a stable per-pair
+draw marks about one border in three as disputed. New worlds start rival
+relations at -35; border incidents cost rivals 8 relations a month on top of the
+usual drift. From day 90 an AI government at peace may declare war on a rival at
+-50 or worse, across a land border, when its strength exceeds nine tenths of the
+target's defence. A stable weekly draw staggers declarations, and AI-against-AI
+wars are capped at one per six countries.
+
+Wars end through peace, never extinction between AI governments: the loser's
+last province does not change hands. AI governments seek peace when clearly
+losing, after a stable 8–20 months of weariness, or, as attackers, after taking
+three provinces and fighting at least 150 days. Peace records a two-year truce
+for the pair (`World::truces`), during which they are not rivals for incidents
+or war.
+
+Every war tick (10 days) each side's army uses a tonne of ammunition per
+division, a tonne of diesel per two and rifles for one division in ten, and
+wears 4% of its heavy equipment (fractions on a stable draw). Supplies come
+from the state stockpile first, then are bought from the country's own
+warehouse market stock at world price, treasury to firms; nothing is issued that
+no one held, and a short army loses readiness. At war the equipment budget is a
+twelfth of the treasury a month instead of a sixtieth, and the army's depot
+target holds three war ticks of supplies, so shortages become ordinary import
+bids. Recruitment and peacetime maintenance also buy their rifles, ammunition,
+diesel or tools rather than taking them unpaid. Supplies are drawn from any of
+the country's warehouses at once without freight: an abstraction of military
+logistics.

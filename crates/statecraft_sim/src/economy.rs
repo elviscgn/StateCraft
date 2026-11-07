@@ -1184,7 +1184,23 @@ impl Simulation {
             }
             for (ci, slot) in depot.into_iter().enumerate() {
                 let Some((_, pi)) = slot else { continue };
-                let wanted = Simulation::equipment_order(&self.world, CountryId(ci as u16));
+                let id = CountryId(ci as u16);
+                let mut wanted = Simulation::equipment_order(&self.world, id);
+                // An army at war keeps three war ticks of ammunition and fuel.
+                if self
+                    .world
+                    .wars
+                    .iter()
+                    .any(|x| x.attacker == id || x.defender == id)
+                {
+                    let divisions = self.world.countries[ci].army.divisions;
+                    for (g, q) in crate::geopolitics::war_supplies(divisions)
+                        .into_iter()
+                        .enumerate()
+                    {
+                        wanted[g] += q * 3;
+                    }
+                }
                 let target = &mut self.scratch.provincial_targets[pi];
                 for (g, q) in wanted.into_iter().enumerate() {
                     target[g] = (target[g] + q).min(STOCK_CAPACITY / 2);
