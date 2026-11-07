@@ -23,7 +23,8 @@ pub struct Profile {
     /// Proposed population in people. Settlements are scaled to sum to this.
     pub population: u64,
     pub strengths: Vec<String>,
-    /// Authored posture, 0 (none) to 3 (extensive). Presentation only for now.
+    /// Authored posture, 0 (none) to 3 (extensive). Sizes standing forces and
+    /// military industry, and decides rivalries and AI war-making.
     pub military: u8,
 }
 impl Profile {
