@@ -400,6 +400,8 @@ pub enum Action {
     ChartSeries(u16),
     /// Rankings › GDP order.
     GdpSort(u8),
+    /// Inventory view: false is the state stockpile, true the whole country.
+    InventoryView(bool),
     Market(statecraft_sim::Good),
     Scene(bool),
     DismissCountry,
@@ -639,6 +641,7 @@ pub fn apply_intents(
                 };
             }
             Action::GdpSort(s) => navigation.gdp_sort = s,
+            Action::InventoryView(country) => navigation.inventory_country = country,
             Action::ChartSeries(code) => {
                 let chosen = navigation
                     .chart_series

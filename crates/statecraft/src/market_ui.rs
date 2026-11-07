@@ -315,7 +315,7 @@ mod tests {
         let mut app = App::new();
         app.add_systems(Startup, move |mut commands: Commands| {
             commands.spawn(Node::default()).with_children(|parent| {
-                crate::play::inventory(parent, &w, player, &icons, "");
+                crate::play::inventory(parent, &w, player, &icons, "", false);
             });
         });
         app.update();
