@@ -94,6 +94,7 @@ fn main() {
             "rankings-resources" => navigation.open_tab(Screen::Rankings, 1),
             "rankings-untracked" | "rankings-gdp" => navigation.open_tab(Screen::Rankings, 4),
             "rankings-graphs" => navigation.open_tab(Screen::Rankings, 5),
+            "rankings-education" => navigation.open_tab(Screen::Rankings, 6),
             "provinces" => navigation.open(Screen::Provinces),
             name => navigation.open_tab(
                 Screen::Economy,

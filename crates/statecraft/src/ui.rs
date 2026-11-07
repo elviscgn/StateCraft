@@ -3356,6 +3356,7 @@ fn tabs(screen: Screen) -> &'static [&'static str] {
             "Population",
             "GDP",
             "Graphs",
+            "Education",
         ],
     }
 }
@@ -3508,6 +3509,9 @@ pub fn workspace(
                                     .clone();
                                 crate::play::graphs(parent, w, &nav, images, &handle)
                             }
+                        }
+                        Screen::Rankings if nav.tab == 6 => {
+                            crate::play::education_rankings(parent, w, &icons)
                         }
                         Screen::Rankings => rankings(parent, w, nav.tab, &icons, &game),
                     }

@@ -131,7 +131,8 @@ impl Options {
                             "rankings-resources",
                             "rankings-untracked",
                             "rankings-gdp",
-                            "rankings-graphs"
+                            "rankings-graphs",
+                            "rankings-education"
                         ]
                         .contains(&screen.as_str()),
                         "unknown capture screen"
