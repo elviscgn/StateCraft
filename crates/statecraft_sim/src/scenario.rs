@@ -251,6 +251,7 @@ pub fn small_world() -> World {
             purchase_plans: PerGood::splat(0),
             public_project: None,
             traded: PerGood::splat(0),
+            recent: Vec::new(),
         },
         ledger: Ledger::default(),
         nation_chosen: false,

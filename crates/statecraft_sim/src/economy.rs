@@ -1414,6 +1414,11 @@ impl Simulation {
         ))
     }
     fn trade(&mut self) {
+        let market = &mut self.world.market;
+        market.recent.push(market.prices);
+        if market.recent.len() > crate::RECENT_DAYS {
+            market.recent.remove(0);
+        }
         self.scratch.lane_capacities.clear();
         self.scratch.lane_capacities.extend(
             self.world

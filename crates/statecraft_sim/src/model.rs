@@ -433,6 +433,20 @@ pub struct Market {
     #[serde(default)]
     pub public_project: Option<(ProvinceId, Build)>,
     pub traded: Inventory,
+    /// Opening world prices of the last [`RECENT_DAYS`] days, oldest first, for
+    /// week-on-week price changes. Display only; saves without it start empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent: Vec<PerGood<Money>>,
+}
+/// Days of opening prices kept in [`Market::recent`].
+pub const RECENT_DAYS: usize = 8;
+impl Market {
+    /// Percent change of `good`'s price against the oldest kept day (up to a
+    /// week ago); `None` until a day has been recorded.
+    pub fn weekly_change(&self, good: Good) -> Option<i64> {
+        let then = self.recent.first()?[good];
+        Some((self.prices[good] - then) * 100 / then.max(1))
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

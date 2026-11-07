@@ -2778,14 +2778,13 @@ fn markets(
                     Some(format!("{} goods", Good::ALL.len())),
                 );
                 label(table, "Prices are per tonne. One model unit is a kilotonne; money converts at $50,000 per Crown. Wages and household money are not yet calibrated to the same scale.", 12., MUTED);
-                label(table, "Percentages compare with reference prices, not yesterday. Floor means the lowest price allowed by the current model.", 12., MUTED);
+                label(table, "Percentages show how much each price rose or fell over the past week.", 12., MUTED);
                 for category in statecraft_sim::Category::ALL {
                     let goods: Vec<_> = Good::ALL.into_iter().filter(|g| g.category() == category && crate::item_search::matches(*g, query)).collect();
                     if goods.is_empty() { continue; }
                     bold(table, category.name(), 12., MUTED);
                     for g in goods {
                         let price = w.market.prices[g.index()];
-                        let base = g.base_price();
                         table
                             .spawn((
                                 Node {
@@ -2830,9 +2829,13 @@ fn markets(
                                 bold(row, price_per_tonne(price), 13., INK);
                                 label(
                                     row,
-                                    format!("{:+}%{}", (price - base) * 100 / base.max(1), if price == (base / 4).max(1) { " · floor" } else { "" }),
+                                    w.market.weekly_change(g).map_or("—".to_string(), |d| format!("{d:+}% this week")),
                                     11.,
-                                    if price >= base { POS } else { WARM },
+                                    match w.market.weekly_change(g) {
+                                        Some(d) if d > 0 => POS,
+                                        Some(d) if d < 0 => WARM,
+                                        _ => MUTED,
+                                    },
                                 );
                             });
                     }
