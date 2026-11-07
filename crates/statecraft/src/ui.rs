@@ -560,7 +560,7 @@ pub fn setup(
                 figure(ledger, "Treasury", Field::Treasury, INK);
                 figure(ledger, "Tax − transfers", Field::Net, POS);
                 figure(ledger, "People", Field::People, INK);
-                figure(ledger, "Research", Field::Research, INK);
+                figure(ledger, "Skills", Field::Research, INK);
                 figure(ledger, "Stability", Field::Stability, INK);
             });
             bar.spawn(Node {
@@ -1305,6 +1305,8 @@ pub fn refresh(
             Field::Treasury => money(c.treasury),
             Field::Net => signed_money(c.report.tax - c.report.public_transfers),
             Field::People => people(w.people(c.id)),
+            // National skills: what schools build and what unlocks industries.
+            Field::Research if c.society.active => format!("{}%", c.society.skills / 10_000),
             Field::Research | Field::Stability => "—".into(),
             Field::Date => format!("Day {:04}", w.day),
             Field::Clock => {
