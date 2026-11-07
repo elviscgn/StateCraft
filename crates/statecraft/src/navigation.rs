@@ -82,6 +82,8 @@ pub struct Navigation {
     pub catalogue: Option<u8>,
     pub good: Option<Good>,
     pub order_amount: u32,
+    /// Inventory shows the whole country's market stock instead of the state stockpile.
+    pub inventory_country: bool,
     pub activity: bool,
     pub summary_hidden: bool,
     /// Rankings › Graphs: `0` real GDP, `1` per person, `2` nominal, `3` population,

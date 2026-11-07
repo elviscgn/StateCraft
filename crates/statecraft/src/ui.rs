@@ -1466,6 +1466,7 @@ pub fn button_colors(
             Action::ChartMetric(m) => nav.chart_metric == m,
             Action::BuildCategory(c) => nav.build_category == c,
             Action::GdpSort(s) => nav.gdp_sort == s,
+            Action::InventoryView(country) => nav.inventory_country == country,
             Action::ChartSeries(code) => {
                 crate::play::chosen_series(&nav, &game.sim.world).contains(&code)
             }
@@ -2052,14 +2053,15 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game:
 fn country(
     parent: &mut ChildSpawnerCommands,
     w: &World,
-    tab: u8,
+    nav: &crate::navigation::Navigation,
     icons: &Icons,
     game: &Game,
     query: &str,
 ) {
+    let tab = nav.tab;
     let c = &w.countries[game.inspected_country().0 as usize];
     if tab == 4 {
-        crate::play::inventory(parent, w, c.id, icons, query);
+        crate::play::inventory(parent, w, c.id, icons, query, nav.inventory_country);
         return;
     }
     if tab == 2 {
@@ -3414,7 +3416,7 @@ pub fn workspace(
                                 logistics(parent, w, &game)
                             }
                         },
-                        Screen::Country => country(parent, w, nav.tab, &icons, &game, query),
+                        Screen::Country => country(parent, w, &nav, &icons, &game, query),
                         Screen::Provinces => provinces(parent, w, &game),
                         Screen::Skills => crate::play::national_skills(parent, w, &icons),
                         Screen::Technology => crate::play::technology(parent, w),

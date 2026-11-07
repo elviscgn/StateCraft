@@ -2036,23 +2036,61 @@ pub fn inventory(
     c: CountryId,
     icons: &Icons,
     query: &str,
+    whole_country: bool,
 ) {
     let country = &w.countries[c.0 as usize];
-    let stock = w.country_stock(c);
+    let stock = if whole_country {
+        w.country_stock(c)
+    } else {
+        w.country_reserve(c)
+    };
     let value: i64 = Good::ALL
         .into_iter()
         .map(|g| stock[g] as i64 * w.market.prices[g])
         .sum();
+    parent
+        .spawn(Node {
+            column_gap: px(6),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|r| {
+            for (name, view) in [("State stockpile", false), ("Country market", true)] {
+                crate::ui::control(
+                    r,
+                    name,
+                    Action::InventoryView(view),
+                    Val::Auto,
+                    crate::ui::Style::Segment,
+                    None,
+                    None,
+                );
+            }
+        });
     section(
         parent,
-        &format!("{} inventory", country.name),
+        &if whole_country {
+            format!("{} market stock", country.name)
+        } else {
+            format!("{} state stockpile", country.name)
+        },
         Some(format!("{} in stock", money(value))),
     );
     label(
         parent,
-        "Your warehouses, item by item. Select a slot for its price chart, production details and buying controls. Dim quantities mean none in stock.",
+        if whole_country {
+            "Goods in your country's warehouses that plants, households and companies trade and use. It is not the government's; anyone in the economy can take it."
+        } else {
+            "What your government owns: goods your treasury bought. Only your own construction uses it; companies cannot touch it."
+        },
         13.,
         INK2,
+    );
+    label(
+        parent,
+        "Select a slot for its price chart and buying controls. Dim quantities mean none held.",
+        12.,
+        MUTED,
     );
     for category in statecraft_sim::Category::ALL {
         let goods: Vec<_> = Good::ALL
