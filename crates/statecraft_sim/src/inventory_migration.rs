@@ -85,6 +85,7 @@ pub fn activate_local_freight(
             owner: a.owner,
             capacity: a.capacity,
             stock: a.stock,
+            reserve: PerGood::splat(0),
         })
         .collect();
     let freight = crate::provincial_freight::FreightWorld::new(warehouses, links)?;

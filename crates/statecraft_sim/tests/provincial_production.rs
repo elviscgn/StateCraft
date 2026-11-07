@@ -12,18 +12,21 @@ fn scenario(capacity: u32) -> ProductionWorld {
             owner: CountryId(0),
             capacity: 20,
             stock: [0, 0, 12, 0, 0].into(),
+            reserve: PerGood::splat(0),
         },
         Warehouse {
             province: ProvinceId(1),
             owner: CountryId(0),
             capacity: 20,
             stock: PerGood::splat(0),
+            reserve: PerGood::splat(0),
         },
         Warehouse {
             province: ProvinceId(2),
             owner: CountryId(0),
             capacity: 20,
             stock: PerGood::splat(0),
+            reserve: PerGood::splat(0),
         },
     ];
     let links = vec![Link {
@@ -167,6 +170,7 @@ fn labor_energy_and_inbound_reservations_restrict_output() {
         owner: CountryId(0),
         capacity: 3,
         stock,
+        reserve: PerGood::splat(0),
     };
     let link = Link {
         a: ProvinceId(0),

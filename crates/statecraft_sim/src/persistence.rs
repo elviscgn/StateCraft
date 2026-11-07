@@ -334,8 +334,10 @@ pub fn validate(world: &World) -> Result<(), String> {
             local_incoming[c.to.0 as usize][c.good.index()] += u64::from(c.quantity);
         }
         for warehouse in freight.warehouses() {
-            for (g, stock) in warehouse.stock.iter().enumerate() {
-                if u64::from(*stock) + local_incoming[warehouse.province.0 as usize][g]
+            for (g, (stock, reserve)) in warehouse.stock.iter().zip(warehouse.reserve).enumerate() {
+                if u64::from(*stock)
+                    + u64::from(reserve)
+                    + local_incoming[warehouse.province.0 as usize][g]
                     > u64::from(warehouse.capacity)
                 {
                     return fail("combined domestic/international reservation");

@@ -228,6 +228,12 @@ impl Simulation {
                 good,
                 amount,
             } => self.purchase(actor, province, good, amount)?,
+            Command::ReleaseReserve {
+                actor,
+                province,
+                good,
+                amount,
+            } => self.release_reserve(actor, province, good, amount)?,
             Command::ExpandLane { actor, route } => self.expand_lane(actor, route)?,
             Command::Diplomacy { actor, target, act } => self.diplomacy(actor, target, act)?,
             Command::Recruit { actor, divisions } => self.recruit(actor, divisions)?,
@@ -346,10 +352,13 @@ impl Simulation {
                     .enumerate()
                 {
                     if let Some(freight) = &mut self.world.local_freight {
-                        freight
+                        // The state's own stockpile pays first; market stock covers the rest.
+                        let house = freight
                             .warehouse_mut(province)
-                            .expect("validated warehouse")
-                            .stock[g] -= material;
+                            .expect("validated warehouse");
+                        let from_reserve = material.min(house.reserve[g]);
+                        house.reserve[g] -= from_reserve;
+                        house.stock[g] -= material - from_reserve;
                     } else {
                         c.stock[g] -= material;
                     }
@@ -581,13 +590,17 @@ impl Simulation {
         world.shipments.retain(|s| {
             if s.arrives <= world.day {
                 if let Some(to) = s.to_province {
-                    world
+                    let house = world
                         .local_freight
                         .as_mut()
                         .expect("provincial trade")
                         .warehouse_mut(to)
-                        .expect("validated destination")
-                        .stock[s.good.index()] += s.amount;
+                        .expect("validated destination");
+                    if s.state {
+                        house.reserve[s.good.index()] += s.amount;
+                    } else {
+                        house.stock[s.good.index()] += s.amount;
+                    }
                 } else {
                     world.countries[s.to.0 as usize].stock[s.good.index()] += s.amount;
                 }
@@ -1630,6 +1643,7 @@ impl Simulation {
                         amount,
                         departed: self.world.day,
                         arrives: self.world.day + u64::from(route.travel_days),
+                        state: false,
                     });
                     if let Some((from, to, _, _, _)) = provincial {
                         self.world
@@ -2154,8 +2168,9 @@ impl Simulation {
             return;
         };
         let materials = self.project_goods(province, build);
+        let reserve = self.world.province_reserve(province);
         for good in Good::ALL {
-            let stock = self.world.province_stock(province)[good];
+            let stock = self.world.province_stock(province)[good] + reserve[good];
             let incoming = self
                 .world
                 .province_incoming(province, good)
@@ -2202,11 +2217,9 @@ impl Simulation {
                 }
             }
         }
-        if materials
-            .iter()
-            .enumerate()
-            .any(|(g, q)| self.world.province_stock(province)[g] < *q)
-        {
+        if materials.iter().enumerate().any(|(g, q)| {
+            self.world.province_stock(province)[g] + self.world.province_reserve(province)[g] < *q
+        }) {
             return;
         }
         if self
@@ -2473,5 +2486,55 @@ mod procurement_tests {
         sim.advance(9);
         resumed.advance(9);
         assert_eq!(sim.world, resumed.world);
+    }
+    #[test]
+    fn state_construction_uses_the_stockpile_before_market_stock() {
+        let mut world = crate::earth_world();
+        let actor = world
+            .countries
+            .iter()
+            .find(|c| c.name == "Zanzibar")
+            .unwrap()
+            .id;
+        world.choose_nation(actor).unwrap();
+        let province = world
+            .provinces
+            .iter()
+            .find(|p| p.owner == actor)
+            .unwrap()
+            .id;
+        let materials = Build::School.materials_on(world.map, 0);
+        // Move the school's materials into the stockpile from market stock; nothing is created.
+        let house = world
+            .local_freight
+            .as_mut()
+            .unwrap()
+            .warehouse_mut(province)
+            .unwrap();
+        for g in Good::ALL {
+            house.stock[g] = house.stock[g].max(materials[g]);
+        }
+        let before = world.total_goods();
+        let house = world
+            .local_freight
+            .as_mut()
+            .unwrap()
+            .warehouse_mut(province)
+            .unwrap();
+        for g in Good::ALL {
+            house.stock[g] -= materials[g];
+            house.reserve[g] += materials[g];
+        }
+        assert_eq!(world.total_goods(), before);
+        let market = world.province_stock(province);
+        let mut sim = Simulation::new(world);
+        sim.command(Command::Build {
+            actor,
+            province,
+            build: Build::School,
+        })
+        .unwrap();
+        assert_eq!(sim.world.province_reserve(province), PerGood::splat(0));
+        assert_eq!(sim.world.province_stock(province), market);
     }
 }

@@ -415,6 +415,9 @@ pub struct Shipment {
     pub amount: u32,
     pub departed: u64,
     pub arrives: u64,
+    /// Bought by the receiving treasury: delivered into its state stockpile.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub state: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -579,6 +582,26 @@ impl World {
                 self.countries[self.provinces[id.0 as usize].owner.0 as usize].stock,
                 |w| w.stock,
             )
+    }
+    /// The owning state's stockpile in a province (empty without provincial
+    /// warehouses). Market consumers never see it.
+    pub fn province_reserve(&self, id: ProvinceId) -> Inventory {
+        self.local_freight
+            .as_ref()
+            .and_then(|f| f.warehouse_at(id))
+            .map_or(PerGood::splat(0), |w| w.reserve)
+    }
+    /// The state stockpile summed over a country's warehouses.
+    pub fn country_reserve(&self, owner: CountryId) -> PerGood<u64> {
+        let mut total = PerGood::splat(0);
+        if let Some(f) = &self.local_freight {
+            for w in f.warehouses().iter().filter(|w| w.owner == owner) {
+                for (t, r) in total.iter_mut().zip(w.reserve) {
+                    *t += u64::from(r);
+                }
+            }
+        }
+        total
     }
     pub fn province_incoming(&self, id: ProvinceId, good: Good) -> u64 {
         self.local_freight
@@ -746,7 +769,7 @@ impl World {
         province: ProvinceId,
         build: Build,
     ) -> Result<Money, String> {
-        let price = self.build_check(actor, province, build, 0)?;
+        let price = self.materials_check(actor, province, build, 0, true)?;
         let c = &self.countries[actor.0 as usize];
         if c.treasury < price {
             return Err(format!("Requires {price} {} in the treasury", c.currency));
@@ -873,17 +896,31 @@ impl World {
         build: Build,
         know_how: u32,
     ) -> Result<Money, String> {
+        self.materials_check(actor, province, build, know_how, false)
+    }
+    /// As [`Self::build_check`]; `state` also counts the owner's state stockpile,
+    /// which only the state's own construction may draw on.
+    fn materials_check(
+        &self,
+        actor: CountryId,
+        province: ProvinceId,
+        build: Build,
+        know_how: u32,
+        state: bool,
+    ) -> Result<Money, String> {
         let price = self.build_site_quote(actor, province, build, know_how)?;
         let p = &self.provinces[province.0 as usize];
         let stock = match &self.local_freight {
             Some(freight) => {
-                &freight
+                let w = freight
                     .warehouse_at(province)
                     .filter(|w| w.owner == p.owner)
-                    .ok_or("No owned warehouse in province")?
-                    .stock
+                    .ok_or("No owned warehouse in province")?;
+                PerGood(std::array::from_fn(|g| {
+                    w.stock[g] + if state { w.reserve[g] } else { 0 }
+                }))
             }
-            None => &self.countries[p.owner.0 as usize].stock,
+            None => self.countries[p.owner.0 as usize].stock,
         };
         let level = p.level_of(build);
         let materials = build.materials_on(self.map, level);
@@ -905,6 +942,14 @@ pub enum Command {
     /// The treasury buys goods abroad at the world price, shipped to one of the
     /// buyer's provinces: how a state imports capital goods.
     Purchase {
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+        amount: u32,
+    },
+    /// Sells goods from the state stockpile in a province to its own market
+    /// stock. Domestic enterprises pay the world price into the treasury.
+    ReleaseReserve {
         actor: CountryId,
         province: ProvinceId,
         good: Good,
