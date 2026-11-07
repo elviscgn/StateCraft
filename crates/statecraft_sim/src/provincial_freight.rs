@@ -24,6 +24,15 @@ pub struct Warehouse {
     pub owner: CountryId,
     pub capacity: u32,
     pub stock: Inventory,
+    /// The owning state's stockpile: goods its treasury bought, held apart from
+    /// the market stock so plants, households and freight cannot draw on them.
+    /// Only the state's own construction uses it, or a paid release to market.
+    #[serde(default, skip_serializing_if = "crate::provincial_freight::is_empty")]
+    pub reserve: Inventory,
+}
+
+pub(crate) fn is_empty(goods: &Inventory) -> bool {
+    goods.iter().all(|g| *g == 0)
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -445,8 +454,8 @@ impl FreightWorld {
     pub fn total_goods(&self) -> PerGood<u64> {
         let mut totals = PerGood::splat(0);
         for w in &self.warehouses {
-            for (total, stock) in totals.iter_mut().zip(w.stock) {
-                *total += u64::from(stock);
+            for ((total, stock), reserve) in totals.iter_mut().zip(w.stock).zip(w.reserve) {
+                *total += u64::from(stock) + u64::from(reserve);
             }
         }
         for c in &self.cargo {
@@ -487,7 +496,10 @@ impl FreightWorld {
         for (i, w) in self.warehouses.iter().enumerate() {
             if w.capacity == 0
                 || w.capacity > LIMIT
-                || w.stock.iter().any(|v| *v > w.capacity)
+                || w.stock
+                    .iter()
+                    .zip(w.reserve)
+                    .any(|(v, r)| u64::from(*v) + u64::from(r) > u64::from(w.capacity))
                 || self.warehouses[..i]
                     .iter()
                     .any(|x| x.province == w.province)
@@ -640,6 +652,7 @@ mod path_search_tests {
                 owner: CountryId(0),
                 capacity: 20,
                 stock: PerGood::splat(10),
+                reserve: PerGood::splat(0),
             })
             .collect();
         let mut links = vec![];
