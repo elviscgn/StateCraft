@@ -94,8 +94,12 @@ physical maritime routing and paid port mechanics remain future work.
 | Alt+1–9 | Open management destinations |
 | F1 / F8 / F3 | Menu / light–dark theme / diagnostics |
 | F10 | Toggle continuous uncapped rendering for measurement |
-| O | Open/close the player's borders to new trade |
 | F5 / F9 | Save / load checkpoint |
+| F1 → New game | Start a fresh campaign and replace the current checkpoint |
+
+Use **Trade → Open borders / Close borders** to change automatic imports and
+exports. The sidebar shows **Trade · Open** or **Trade · Closed**; pressing O
+no longer changes border policy.
 
 Ground movement stays within the **country being viewed** plus a small margin,
 with a maximum camera distance of 24. Select another country's province in World
@@ -111,9 +115,11 @@ When a UI button has keyboard focus, Enter/Space activate that button; clicking
 the map restores the global shortcuts.
 
 The simulation stops advancing when the window loses focus. Sleep and slow frames
-do not accumulate hours of catch-up. Viewing runs at about 30 updates/second,
-camera input renders continuously with VSync. Paused Ground targets 30 Hz for
-cosmetic water motion; paused World and unfocused idle use low-frequency updates.
+do not accumulate hours of catch-up. Running views target 30 updates/second and
+camera movement targets 60 with VSync. Paused Ground, paused World, menus and
+background idle use a one-second update timer; input still wakes the game
+immediately. Water and cloud animation stop while paused or unfocused. See the
+[performance record](docs/performance-2026-11-08.md) for measurements and limits.
 These are pacing targets, not a guarantee of minimum FPS.
 
 Checkpoints default to `~/Library/Application Support/StateCraft/earth-checkpoint.json`.
@@ -171,3 +177,13 @@ A local screenshot pack is `artifacts/local/current-state/statecraft-current-scr
 it predates the latest river revision. Latest river captures are in
 `artifacts/local/world-fix/river-sahelia-final.png` and `river-close-final.png`.
 Local captures are development artifacts and may not exist in a fresh checkout.
+
+
+Country controls: click **Your country** or your name in the top bar for the home
+dashboard. **Budget & education** funds workforce training. **Development** explains
+industrial requirements, **Production** shows operating plants, and **Upgrades**
+contains optional earned-point bonuses. Upgrade points do not replace education.
+The opening guide is opt-in. New factories require a road or railway drawn to the
+port/warehouse; existing completed plants retain their prior service. See
+[industrial progression](docs/industrial-progression-2026-11-08.md) for stage gates,
+paid priority supply, saved-route timing and remaining transport limits.

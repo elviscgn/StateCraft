@@ -548,6 +548,11 @@ impl Land {
     pub fn geo(&self, ground: Vec2) -> Vec2 {
         (ground - Vec2::splat(100.)) / 18. * self.frame.1 + self.frame.0
     }
+    /// Reuse the region's frame instead of rescanning every national polygon
+    /// for every point along an animated freight route.
+    pub fn project(&self, map: Vec2) -> Vec2 {
+        (map - self.frame.0) / self.frame.1 * 18. + Vec2::splat(100.)
+    }
     pub fn anchor(&self, id: ProvinceId) -> Vec2 {
         self.try_anchor(id).unwrap_or(Vec2::splat(100.))
     }
@@ -808,7 +813,7 @@ fn area(ring: &[Vec2]) -> f32 {
         .sum::<f32>()
         * 0.5
 }
-fn inside(p: Vec2, ring: &[Vec2]) -> bool {
+pub(crate) fn inside(p: Vec2, ring: &[Vec2]) -> bool {
     let mut hit = false;
     for (a, b) in ring
         .iter()
@@ -1184,7 +1189,7 @@ pub struct Cloud {
 /// sits between the camera and the land, so it fades out as the player zooms in: it is
 /// gone at distance 10 and fully back at 20, where it reads as weather, not fog.
 pub fn drift_clouds(
-    time: Res<Time<Real>>,
+    time: Res<crate::performance::SceneryTime>,
     rig: Res<camera::Rig>,
     mut clouds: Query<(
         &Cloud,
@@ -1194,11 +1199,17 @@ pub fn drift_clouds(
     )>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let t = time.elapsed_secs() * 0.03;
+    let t = time.0 * 0.03;
     let alpha = smooth_step(18., 32., rig.shown);
     for (cloud, mut transform, mut visibility, handle) in &mut clouds {
-        transform.translation.x = cloud.home.x + t.sin() * 3.0;
-        transform.translation.z = cloud.home.y + (t * 0.7).cos() * 1.6;
+        if alpha > 0.01 {
+            let mut translation = transform.translation;
+            translation.x = cloud.home.x + t.sin() * 3.0;
+            translation.z = cloud.home.y + (t * 0.7).cos() * 1.6;
+            if translation != transform.translation {
+                transform.translation = translation;
+            }
+        }
         visibility.set_if_neq(if alpha > 0.01 {
             Visibility::Inherited
         } else {
@@ -1219,7 +1230,7 @@ pub(crate) struct Facilities;
 pub(crate) struct GroundCache {
     owner: Option<CountryId>,
     revision: u64,
-    signature: Vec<(statecraft_sim::PerGood<u16>, Option<Build>, u8)>,
+    signature: Vec<(statecraft_sim::PerGood<u16>, Option<Build>, u16)>,
 }
 #[allow(clippy::too_many_arguments)]
 fn terrain(
@@ -1654,7 +1665,7 @@ pub struct CoarseDistrict(usize);
 pub struct DetailedDistrict(usize);
 #[derive(Default)]
 pub struct TownStream {
-    key: Option<(CountryId, u64)>,
+    key: Option<(CountryId, u64, u64)>,
     live: BTreeSet<usize>,
 }
 
@@ -1668,11 +1679,17 @@ pub fn stream_towns(
     land: Res<Land>,
     models: Res<Models>,
     kit: Res<crate::kit::Kit>,
+    clearing: Res<crate::clearing::Clearing>,
     detailed: Query<(Entity, &DetailedDistrict)>,
     mut coarse: Query<(&CoarseDistrict, &mut Visibility), Without<DetailedDistrict>>,
     mut cache: Local<TownStream>,
 ) {
-    let key = (game.ground_country, game.scene_revision);
+    let clear = (game.ground_country == game.sim.world.player()).then_some(clearing.as_ref());
+    let key = (
+        game.ground_country,
+        game.scene_revision,
+        clear.map_or(0, |c| c.revision),
+    );
     if cache.key != Some(key) {
         for (entity, _) in &detailed {
             commands.entity(entity).despawn();
@@ -1724,6 +1741,7 @@ pub fn stream_towns(
                     land.towns.get(index),
                     &models,
                     &kit,
+                    clear,
                 )
             });
     }
@@ -1757,6 +1775,7 @@ fn district_scenery(
     town: Option<&Town>,
     models: &Models,
     kit: &crate::kit::Kit,
+    clearing: Option<&crate::clearing::Clearing>,
 ) {
     let (people, tier) = town.map_or((0, 0), |t| (t.people, t.tier));
     let put =
@@ -1772,6 +1791,9 @@ fn district_scenery(
         |p: Vec2, salt: u32| crate::scatter::hash((p.x * 613.) as i32, (p.y * 619.) as i32, salt);
     for lot in &district.lots {
         if lot.park {
+            if clearing.is_some_and(|c| c.contains(lot.at)) {
+                continue;
+            }
             models.get("oak").spawn(
                 parent,
                 Transform::from_xyz(lot.at.x, land.height(lot.at) + 0.004, lot.at.y)
@@ -1793,6 +1815,9 @@ fn district_scenery(
             for k in 0..4 {
                 let at = lot.at + Vec2::from_angle(k as f32 * 1.571 + 0.4) * 0.024;
                 let key = ["suburban/tree-large", "suburban/tree-small"][k % 2];
+                if clearing.is_some_and(|c| c.contains(at)) {
+                    continue;
+                }
                 kit.get(key).spawn(
                     parent,
                     Transform::from_xyz(at.x, land.height(at) + 0.004, at.y)
@@ -1823,8 +1848,9 @@ fn district_scenery(
             // driveway out front.
             let house = lot.model.starts_with("kit:suburban/");
             let roll = hash(lot.at, 23);
-            if house && roll < 0.7 {
-                let at = lot.at - lot.front * 0.042 + lot.front.perp() * (roll - 0.35) * 0.06;
+            let garden_at = lot.at - lot.front * 0.042 + lot.front.perp() * (roll - 0.35) * 0.06;
+            if house && roll < 0.7 && clearing.is_none_or(|c| !c.contains(garden_at)) {
+                let at = garden_at;
                 let key = if roll < 0.35 {
                     "suburban/tree-large"
                 } else {
@@ -2281,7 +2307,7 @@ pub fn model_key(build: Build) -> &'static str {
         Build::Industry(Industry::FoodWorks) => "food-works",
         Build::Industry(Industry::SteelWorks) => "steel-works",
         Build::Industry(Industry::ToolWorks) => "tools-works",
-        Build::Port | Build::IndustrialPark => "tools-works",
+        Build::MachineToolWorkshop | Build::Port | Build::IndustrialPark => "tools-works",
         Build::RoadAccess => "urban-building-f",
         Build::Grid | Build::PowerPlant(_) => "power",
         Build::School => "urban-building-f",
@@ -2521,6 +2547,16 @@ mod tests {
         assert_ne!(congo, led);
         let land = Land::from_world_for(&world, congo);
         assert_eq!(land.viewed, Some(congo));
+        for province in world.provinces.iter().filter(|p| p.owner == congo) {
+            let map = Vec2::new(province.center[0] as f32, province.center[1] as f32) / 100.;
+            let expected = camera::ground_projection_for(&world, congo, map);
+            assert!(
+                land.project(map)
+                    .distance(Vec2::new(expected.x, expected.z))
+                    < 1e-5
+            );
+            assert!(land.geo(land.project(map)).distance(map) < 1e-5);
+        }
         assert!(
             land.islands
                 .iter()

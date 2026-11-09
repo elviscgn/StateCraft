@@ -2,15 +2,19 @@ mod banners;
 mod branding;
 mod camera;
 mod chrome;
+mod clearing;
 mod coast;
 mod construction;
 mod construction_ui;
 mod earth;
 mod earth_acceptance;
+mod facility_inspector;
+mod freight_visuals;
 mod ground;
 mod icons;
 mod input;
 mod item_search;
+mod journey_ui;
 mod kenney;
 mod kit;
 mod landscape;
@@ -81,12 +85,18 @@ fn main() {
     if let Some(screen) = &options.capture_screen {
         use navigation::Screen;
         match screen.as_str() {
-            "summary" => navigation.close(),
+            "summary" | "plant" | "inspect-road" | "inspect-port" | "inspect-school"
+            | "inspect-university" | "inspect-generator" | "inspect-grid" | "inspect-park"
+            | "inspect-access" => navigation.close(),
             "country" => navigation.open(Screen::Country),
             "budget" => navigation.open_tab(Screen::Country, 1),
             "people" => navigation.open_tab(Screen::Country, 2),
             "country-economy" => navigation.open_tab(Screen::Country, 3),
             "inventory" => navigation.open_tab(Screen::Country, 4),
+            "opportunities" => {
+                navigation.open_tab(Screen::Economy, 2);
+                navigation.show_margins = true;
+            }
             "diplomacy" => navigation.open(Screen::Diplomacy),
             "military" => navigation.open(Screen::Military),
             "technology" => navigation.open(Screen::Technology),
@@ -115,12 +125,12 @@ fn main() {
     app.insert_resource(ClearColor(Color::srgb_u8(32, 32, 29)))
         .insert_resource(if measure_run {
             WinitSettings {
-                focused_mode: UpdateMode::Continuous,
-                unfocused_mode: UpdateMode::Continuous,
+                focused_mode: camera::capped_mode(60),
+                unfocused_mode: UpdateMode::reactive_low_power(Duration::from_secs(1)),
             }
         } else {
             WinitSettings {
-                focused_mode: UpdateMode::reactive(Duration::from_secs_f64(1.0 / 30.0)),
+                focused_mode: UpdateMode::reactive_low_power(Duration::from_secs_f64(1.0 / 30.0)),
                 unfocused_mode: UpdateMode::reactive_low_power(Duration::from_secs(1)),
             }
         })
@@ -143,6 +153,7 @@ fn main() {
         .init_resource::<branding::BrandState>()
         .init_resource::<GameClock>()
         .init_resource::<Telemetry>()
+        .init_resource::<clearing::Clearing>()
         .init_resource::<earth::EarthCache>()
         .init_resource::<landscape::MapStyle>()
         .init_resource::<worldtiles::Tiles>()
@@ -174,6 +185,7 @@ fn main() {
                 scene::setup,
                 kenney::setup,
                 kit::setup,
+                freight_visuals::setup,
                 ground::setup,
                 runtime::frame_settlement,
                 icons::setup,
@@ -184,6 +196,7 @@ fn main() {
                 construction::setup,
                 construction::setup_visuals,
                 construction_ui::setup,
+                journey_ui::setup,
                 branding::setup,
                 settlements::labels,
             )
@@ -192,13 +205,12 @@ fn main() {
         .add_systems(
             Update,
             (
-                warm_up_renderer,
-                capture_still,
+                (warm_up_renderer, capture_still).chain(),
                 (item_search::sync, branding::keyboard).chain(),
                 keyboard,
                 apply_intents,
                 drive_simulation,
-                camera::control,
+                (camera::control, camera::pace).chain(),
                 (scene::sync_scene, ground::sync).chain(),
                 landscape::update,
                 earth::update,
@@ -225,7 +237,16 @@ fn main() {
                 .before(ui::button_colors),
         )
         .add_systems(Update, earth_acceptance::run.after(ui::workspace))
-        .add_systems(Update, measure.before(camera::control))
+        .add_systems(
+            Update,
+            journey_ui::refresh
+                .after(ui::workspace)
+                .before(ui::button_colors),
+        )
+        .add_systems(
+            Update,
+            measure.after(drive_simulation).before(camera::control),
+        )
         .add_systems(Update, worldtiles::drift_world_clouds)
         .add_systems(
             PostUpdate,
@@ -247,6 +268,9 @@ fn main() {
         .add_systems(
             Update,
             (
+                construction::pointer,
+                construction::reconcile,
+                clearing::update,
                 scatter::stream,
                 ground::stream_towns,
                 props::stream,
@@ -255,9 +279,8 @@ fn main() {
                 ground::fade_streets,
                 ground::stream_tiles,
                 ground::selection_glow,
-                construction::pointer,
-                construction::reconcile,
                 construction::visuals,
+                freight_visuals::animate,
                 construction_ui::refresh,
             )
                 .chain()

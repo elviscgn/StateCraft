@@ -661,7 +661,7 @@ pub fn spawn_clouds(
     }
 }
 pub fn drift_world_clouds(
-    time: Res<Time<Real>>,
+    time: Res<crate::performance::SceneryTime>,
     game: Res<Game>,
     rig: Res<Rig>,
     style: Res<crate::landscape::MapStyle>,
@@ -669,7 +669,7 @@ pub fn drift_world_clouds(
 ) {
     // Clouds must not obscure the thematic province fills.
     let show = !game.detail && !matches!(style.mode, 4 | 5) && rig.distance > 8.;
-    let t = time.elapsed_secs() * 0.02;
+    let t = time.0 * 0.02;
     for (cloud, mut transform, mut visibility) in &mut clouds {
         visibility.set_if_neq(if show {
             Visibility::Inherited
@@ -677,8 +677,12 @@ pub fn drift_world_clouds(
             Visibility::Hidden
         });
         if show {
-            transform.translation.x = cloud.home.x + (t + cloud.phase).sin() * 1.5;
-            transform.translation.z = cloud.home.y + (t * 0.6 + cloud.phase).cos() * 0.8;
+            let mut translation = transform.translation;
+            translation.x = cloud.home.x + (t + cloud.phase).sin() * 1.5;
+            translation.z = cloud.home.y + (t * 0.6 + cloud.phase).cos() * 0.8;
+            if translation != transform.translation {
+                transform.translation = translation;
+            }
         }
     }
 }

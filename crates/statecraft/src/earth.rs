@@ -266,6 +266,7 @@ pub struct WorldSurface {
 #[derive(Resource, Default)]
 pub struct EarthCache {
     owners: Vec<u16>,
+    marker_positions: Vec<Option<Vec3>>,
     mode: i32,
     border_bucket: i32,
     selected: u16,
@@ -371,29 +372,39 @@ fn subdivide(out: &mut Vec<[f32; 3]>, t: [Vec2; 3], depth: u8) {
 }
 fn province_mesh(p: &statecraft_sim::Province) -> Mesh {
     let mut vertices = Vec::new();
-    for polygon in &p.geometry {
-        let mut coords = Vec::new();
-        let mut points = Vec::new();
-        let mut holes = Vec::new();
-        for (i, ring) in polygon.rings.iter().enumerate() {
-            if i > 0 {
-                holes.push(points.len());
+    if statecraft_sim::coastline::covers(p) {
+        crate::coast::cells(|id, q| {
+            if id == p.id {
+                for t in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
+                    subdivide(&mut vertices, t, 0);
+                }
             }
-            for q in ring {
-                let v = geo(*q);
-                coords.extend([v.x as f64, v.y as f64]);
-                points.push(v);
+        });
+    } else {
+        for polygon in &p.geometry {
+            let mut coords = Vec::new();
+            let mut points = Vec::new();
+            let mut holes = Vec::new();
+            for (i, ring) in polygon.rings.iter().enumerate() {
+                if i > 0 {
+                    holes.push(points.len());
+                }
+                for q in ring {
+                    let v = geo(*q);
+                    coords.extend([v.x as f64, v.y as f64]);
+                    points.push(v);
+                }
             }
-        }
-        for tri in earcutr::earcut(&coords, &holes, 2)
-            .expect("valid imported polygon")
-            .chunks_exact(3)
-        {
-            subdivide(
-                &mut vertices,
-                [points[tri[0]], points[tri[1]], points[tri[2]]],
-                6,
-            );
+            for tri in earcutr::earcut(&coords, &holes, 2)
+                .expect("valid imported polygon")
+                .chunks_exact(3)
+            {
+                subdivide(
+                    &mut vertices,
+                    [points[tri[0]], points[tri[1]], points[tri[2]]],
+                    6,
+                );
+            }
         }
     }
     let colors = vertices
@@ -591,6 +602,9 @@ fn trade_lanes(w: &World) -> Mesh {
 fn borders(w: &World, _regional: bool, scale: f32) -> Mesh {
     let mut edges: BTreeMap<([i32; 2], [i32; 2]), Vec<u16>> = BTreeMap::new();
     for p in &w.provinces {
+        if statecraft_sim::coastline::covers(p) {
+            continue;
+        }
         for poly in &p.geometry {
             for ring in &poly.rings {
                 for (a, b) in ring
@@ -648,6 +662,9 @@ fn selection(w: &World, selected: usize, picked: bool, scale: f32) -> Mesh {
     let owner = w.provinces[selected].owner;
     let mut boundary = BTreeMap::new();
     for province in w.provinces.iter().filter(|p| p.owner == owner) {
+        if statecraft_sim::coastline::covers(province) {
+            continue;
+        }
         for poly in &province.geometry {
             for ring in &poly.rings {
                 for (a, b) in ring
@@ -680,7 +697,14 @@ fn selection(w: &World, selected: usize, picked: bool, scale: f32) -> Mesh {
             ribbon(&mut v, &mut c, a, b, 0.012 * scale, [0.95, 0.77, 0.34, 1.]);
         }
     });
-    if picked {
+    if picked && statecraft_sim::coastline::covers(&w.provinces[selected]) {
+        crate::coast::edges(|a, b, left, right| {
+            if (left == Some(w.provinces[selected].id)) != (right == Some(w.provinces[selected].id))
+            {
+                ribbon(&mut v, &mut c, a, b, 0.016 * scale, [1., 1., 1., 1.]);
+            }
+        });
+    } else if picked {
         // A picked province is drawn inside the national outline in white.
         for ring in w.provinces[selected].geometry.iter().flat_map(|p| &p.rings) {
             for (a, b) in ring
@@ -956,6 +980,16 @@ pub fn update(
         cache.border_request = None;
         cache.border_ready = None;
         cache.selection_ready = None;
+        cache.marker_positions = vec![None; w.countries.len()];
+        for province in &w.provinces {
+            cache.marker_positions[province.owner.0 as usize].get_or_insert_with(|| {
+                let pt = Vec2::new(
+                    province.center[0] as f32 / 100.,
+                    province.center[1] as f32 / 100.,
+                );
+                Vec3::new(pt.x, height(pt) + 0.09, pt.y)
+            });
+        }
     }
     if cache.paints.len() != w.countries.len() {
         cache.paints = w
@@ -1140,11 +1174,18 @@ pub fn update(
         });
     }
     for (marker, mut t, mut v) in &mut markers {
+        let position = cache.marker_positions[marker.0];
+        if let Some(position) = position
+            && t.translation != position
+        {
+            t.translation = position;
+        }
         let scale = (rig.distance * 0.06).clamp(0.2, 6.);
         if t.scale != Vec3::new(scale, 1., scale) {
             t.scale = Vec3::new(scale, 1., scale);
         }
-        let visible = if game.detail
+        let visible = if position.is_none()
+            || game.detail
             || style.mode == 5
             || (marker.0 != w.player().0 as usize
                 && marker.0 != w.provinces[game.selected.0 as usize].owner.0 as usize)
@@ -1156,7 +1197,6 @@ pub fn update(
         if *v != visible {
             *v = visible;
         }
-        let _ = marker.0;
     }
 }
 pub fn pick(w: &World, p: Vec2) -> Option<ProvinceId> {
@@ -1501,6 +1541,31 @@ mod tests {
             Some(&Visibility::Hidden)
         );
     }
+    #[test]
+    fn island_fill_stays_inside_the_detailed_coast_instead_of_coarse_triangles() {
+        let w = statecraft_sim::earth_world();
+        let m = province_mesh(&w.provinces[0]);
+        let Some(bevy::mesh::VertexAttributeValues::Float32x3(vertices)) =
+            m.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("positions");
+        };
+        assert!(vertices.len() > 1000);
+        let indices: Vec<_> = m.indices().expect("indexed triangles").iter().collect();
+        for indices in indices.chunks_exact(3) {
+            let tri = [
+                vertices[indices[0]],
+                vertices[indices[1]],
+                vertices[indices[2]],
+            ];
+            let mid = Vec2::new(
+                (tri[0][0] + tri[1][0] + tri[2][0]) / 3.,
+                (tri[0][2] + tri[1][2] + tri[2][2]) / 3.,
+            );
+            assert_eq!(crate::coast::pick(mid), Some(ProvinceId(0)));
+        }
+    }
+
     #[test]
     fn real_elevation_and_projection_are_consistent() {
         assert!(height(Vec2::new(86.9 * 0.25, -28. * 0.25)) > 0.1);

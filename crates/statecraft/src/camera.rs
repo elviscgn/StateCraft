@@ -81,7 +81,6 @@ pub struct Rig {
     pub yaw: f32,
     pub pitch: f32,
     active_until: f64,
-    cadence: u8,
     pub unlimited: bool,
     zoom_cursor: Option<Vec2>,
 }
@@ -94,7 +93,6 @@ impl Default for Rig {
             yaw: 0.0,
             pitch: 0.90,
             active_until: 0.0,
-            cadence: 0,
             unlimited: false,
             zoom_cursor: None,
         }
@@ -352,7 +350,6 @@ fn contains(point: Vec2, polygon: &[[i32; 2]]) -> bool {
 /// Press position and whether the current left press has become a drag.
 type Status<'w, 's> = (
     Res<'w, crate::branding::BrandState>,
-    Res<'w, GameClock>,
     Res<'w, crate::runtime::Options>,
     MessageReader<'w, 's, PinchGesture>,
     Local<'s, crate::input::Gesture>,
@@ -371,7 +368,7 @@ pub fn control(
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
-    mut window: Single<&mut Window, With<PrimaryWindow>>,
+    window: Single<&Window, With<PrimaryWindow>>,
     mut camera: Single<
         (
             &mut Camera,
@@ -385,13 +382,11 @@ pub fn control(
     mut rig: ResMut<Rig>,
     game: Res<Game>,
     mut intents: ResMut<Intents>,
-    mut pacing: ResMut<WinitSettings>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
     mut focus: ResMut<bevy::input_focus::InputFocus>,
 ) {
     let (
         brand,
-        clock,
         options,
         mut pinch,
         mut drag,
@@ -457,11 +452,9 @@ pub fn control(
             rig.shown = rig.shown.min(24.);
         }
     }
-    if let Projection::Orthographic(projection) = &mut *camera.3 {
-        projection.scale = rig.shown;
-    }
+    set_scale(&mut camera.3, rig.shown);
     if options.still() {
-        *camera.2 = rig.transform();
+        camera.2.set_if_neq(rig.transform());
         return;
     }
     if brand.open {
@@ -498,9 +491,6 @@ pub fn control(
             if camera.2.translation.distance_squared(transform.translation) < 0.0000001 {
                 *camera.2 = transform;
             }
-            if camera.2.translation.distance_squared(transform.translation) < 0.0000001 {
-                *camera.2 = transform;
-            }
         }
         return;
     }
@@ -514,14 +504,6 @@ pub fn control(
     }
     if keys.just_pressed(KeyCode::F10) {
         rig.unlimited = !rig.unlimited;
-    }
-    let present = if rig.unlimited {
-        bevy::window::PresentMode::AutoNoVsync
-    } else {
-        bevy::window::PresentMode::AutoVsync
-    };
-    if window.present_mode != present {
-        window.present_mode = present;
     }
     let dt = time.delta_secs().min(0.05);
     let previous = rig.transform();
@@ -768,33 +750,122 @@ pub fn control(
     if moved {
         rig.active_until = time.elapsed_secs_f64() + 0.2;
     }
-    *camera.2 = transform;
-    if let Projection::Orthographic(projection) = &mut *camera.3 {
-        projection.scale = rig.shown;
+    camera.2.set_if_neq(transform);
+    set_scale(&mut camera.3, rig.shown);
+}
+
+fn set_scale(projection: &mut Mut<Projection>, scale: f32) {
+    if matches!(&**projection, Projection::Orthographic(p) if p.scale != scale)
+        && let Projection::Orthographic(p) = &mut **projection
+    {
+        p.scale = scale;
     }
-    // Interaction renders at 60 FPS (vsync on top); only F10/--measure is uncapped.
-    let cadence = if rig.unlimited {
+}
+
+fn frame_cadence(paused: bool, menu: bool, unlimited: bool, moving: bool) -> u8 {
+    if menu {
+        1
+    } else if unlimited {
         255
-    } else if time.elapsed_secs_f64() < rig.active_until {
+    } else if moving {
         60
-    } else if clock.paused && !game.detail {
+    } else if paused {
         1
     } else {
         30
+    }
+}
+
+/// Runs even when camera input returns early for menus, search or focus loss.
+/// Window events still wake paused views immediately; unrelated raw device
+/// events no longer drive the renderer while the pointer is outside the game.
+pub fn pace(
+    time: Res<Time<Real>>,
+    clock: Res<GameClock>,
+    options: Res<crate::runtime::Options>,
+    brand: Res<crate::branding::BrandState>,
+    rig: Res<Rig>,
+    mut window: Single<&mut Window, With<PrimaryWindow>>,
+    mut pacing: ResMut<WinitSettings>,
+) {
+    if options.still() {
+        return;
+    }
+    let unlimited = rig.unlimited && window.focused && !brand.open;
+    let present = if unlimited {
+        bevy::window::PresentMode::AutoNoVsync
+    } else {
+        bevy::window::PresentMode::AutoVsync
     };
-    if cadence != rig.cadence {
-        pacing.focused_mode = if cadence == 255 {
-            UpdateMode::Continuous
-        } else {
-            UpdateMode::reactive(Duration::from_secs_f64(1.0 / f64::from(cadence)))
-        };
-        rig.cadence = cadence;
+    if window.present_mode != present {
+        window.present_mode = present;
+    }
+    let cadence = if options.measure && !clock.paused && !brand.open {
+        60
+    } else {
+        frame_cadence(
+            clock.paused,
+            brand.open,
+            unlimited,
+            time.elapsed_secs_f64() < rig.active_until,
+        )
+    };
+    let mode = if cadence == 255 {
+        UpdateMode::Continuous
+    } else {
+        capped_mode(cadence)
+    };
+    if pacing.focused_mode != mode {
+        pacing.focused_mode = mode;
+    }
+    let unfocused = UpdateMode::reactive_low_power(Duration::from_secs(1));
+    if pacing.unfocused_mode != unfocused {
+        pacing.unfocused_mode = unfocused;
+    }
+}
+
+/// Coalesce input during animation into the next scheduled frame. Sleeping
+/// paused views still wake on window input; active input waits at most one frame.
+pub fn capped_mode(cadence: u8) -> UpdateMode {
+    if cadence == 1 {
+        return UpdateMode::reactive_low_power(Duration::from_secs(1));
+    }
+    UpdateMode::Reactive {
+        wait: Duration::from_secs_f64(1.0 / f64::from(cadence)),
+        react_to_device_events: false,
+        react_to_user_events: false,
+        react_to_window_events: false,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn paused_scenes_and_menus_sleep_but_camera_motion_and_benchmarks_stay_responsive() {
+        assert_eq!(frame_cadence(true, false, false, false), 1);
+        assert_eq!(frame_cadence(true, false, false, true), 60);
+        assert_eq!(frame_cadence(false, false, false, false), 30);
+        assert_eq!(frame_cadence(false, true, true, true), 1);
+        assert_eq!(frame_cadence(true, false, true, false), 255);
+    }
+    #[test]
+    fn an_unchanged_view_does_not_invalidate_camera_extraction() {
+        let mut world = bevy::prelude::World::new();
+        let entity = world
+            .spawn(Projection::Orthographic(OrthographicProjection {
+                scale: 6.,
+                ..OrthographicProjection::default_3d()
+            }))
+            .id();
+        world.clear_trackers();
+        let mut entity = world.entity_mut(entity);
+        let mut projection = entity.get_mut::<Projection>().unwrap();
+        set_scale(&mut projection, 6.);
+        assert!(!projection.is_changed());
+        set_scale(&mut projection, 3.);
+        assert!(projection.is_changed());
+    }
     #[test]
     fn longitude_wraps_without_a_jump_in_either_direction() {
         assert_eq!(wrap_x(0.), 0.);

@@ -86,6 +86,8 @@ pub(crate) struct Scratch {
     pub(crate) provincial_incoming: Vec<Inventory>,
     pub(crate) provincial_targets: Vec<Inventory>,
     pub(crate) routes: Vec<Option<usize>>,
+    /// Stable depot indices grouped by province, rebuilt before production.
+    plant_depots: Vec<Vec<usize>>,
     freight_path: crate::provincial_freight::PathSearch,
 }
 
@@ -171,9 +173,7 @@ impl Simulation {
                     || stock[Good::Steel.index()] < 2
                     || stock[Good::Tools.index()] < 1
                 {
-                    return Err(
-                        "Expansion needs 300 Crowns, 2 steel and 1 tool at endpoint A".into(),
-                    );
+                    return Err("Expansion needs $15.00M, 2 steel and 1 tool at endpoint A".into());
                 }
                 country.treasury -= 300;
                 country.industry_cash += 300;
@@ -271,6 +271,18 @@ impl Simulation {
                     );
                 }
                 match build {
+                    Build::MachineToolWorkshop => {
+                        if p.machine_tool_workshops == 0 {
+                            return Err("No basic machine-tool workshop to close".into());
+                        }
+                        p.machine_tool_workshops -= 1;
+                        let previous_batches = p.workshop_last_batches;
+                        p.workshop_last_batches = p
+                            .workshop_last_batches
+                            .min(u32::from(p.machine_tool_workshops));
+                        p.last_batches[Good::MachineTools] -=
+                            previous_batches - p.workshop_last_batches;
+                    }
                     Build::Industry(i) => {
                         if p.industries[i.index()] == 0 {
                             return Err("No installed facility of this type".into());
@@ -282,6 +294,14 @@ impl Simulation {
                         }
                         let p = &mut self.world.provinces[province.0 as usize];
                         p.industries[i.index()] -= 1;
+                        p.last_batches[i.index()] = p.last_batches[i.index()].min(
+                            crate::society::batches_for(p.industries[i.index()], 1300)
+                                + if i.output() == Good::MachineTools {
+                                    p.workshop_last_batches
+                                } else {
+                                    0
+                                },
+                        );
                     }
                     Build::PowerPlant(k) => {
                         if p.grid_level == 0 || p.generation[k.index()] < 24 {
@@ -367,7 +387,7 @@ impl Simulation {
                 }
                 self.world.provinces[province.0 as usize].construction = Some(Construction {
                     build,
-                    days_left: BUILD_DAYS,
+                    days_left: build.days_on(self.world.map),
                     investor: None,
                 });
             }
@@ -394,20 +414,21 @@ impl Simulation {
         to: ProvinceId,
         good: Good,
         amount: u32,
-        path: Option<Vec<usize>>,
+        path: Option<crate::provincial_freight::ReservedPath>,
     ) -> Result<(), String> {
         if self.world.besieged(from) || self.world.besieged(to) {
             return Err("The province is under siege".into());
         }
         if let Some(f) = &self.world.local_freight {
-            let warehouse = f
-                .warehouses()
-                .iter()
-                .find(|w| w.province == to)
-                .ok_or("Unknown destination")?;
-            if u64::from(warehouse.stock[good.index()])
-                + self.world.province_incoming(to, good)
-                + u64::from(amount)
+            let warehouse = f.warehouse_at(to).ok_or("Unknown destination")?;
+            let incoming = path.as_ref().map_or_else(
+                || {
+                    u64::from(warehouse.reserve[good.index()])
+                        + self.world.province_incoming(to, good)
+                },
+                |p| p.incoming,
+            );
+            if u64::from(warehouse.stock[good.index()]) + incoming + u64::from(amount)
                 > u64::from(warehouse.capacity)
             {
                 return Err(
@@ -421,7 +442,7 @@ impl Simulation {
             .as_mut()
             .ok_or("Local logistics is not enabled")?;
         match path {
-            Some(path) => freight.dispatch_path(actor, from, to, good, amount, path),
+            Some(path) => freight.dispatch_reserved(actor, from, to, good, amount, path),
             None => freight.dispatch(actor, from, to, good, amount),
         }
     }
@@ -443,17 +464,31 @@ impl Simulation {
             return;
         }
         let start = Instant::now();
+        // Preserve paid orders placed between days before prepare clears their
+        // reports. Day zero is recorded only if an actual payment occurred.
+        if self.world.day > 0
+            || self
+                .world
+                .countries
+                .iter()
+                .any(|c| c.report.imports > 0 || c.report.exports > 0)
+        {
+            crate::reporting::record(&mut self.world);
+        }
         self.prepare();
         self.arrive();
         if let Some(freight) = &mut self.world.local_freight {
             freight.step().expect("local logistics day limit");
         }
-        self.refresh_provincial_incoming();
         self.construct();
+        crate::plant_freight::prepare(&mut self.world);
+        self.refresh_provincial_incoming();
         self.plan_targets();
         self.working_capital();
         let production = Instant::now();
         self.produce();
+        crate::plant_freight::dispatch(&mut self.world);
+        self.refresh_provincial_incoming();
         self.timings.production = production.elapsed();
         // Households buy existing domestic stocks before any goods depart for export.
         if self.world.local_freight.is_some() {
@@ -464,7 +499,7 @@ impl Simulation {
         let market = Instant::now();
         if self.world.local_freight.is_none() || self.world.provincial_campaign() {
             if self.world.provincial_campaign() {
-                self.replenish_provinces();
+                self.replenish_provinces::<true>();
             }
             self.trade();
         }
@@ -479,6 +514,7 @@ impl Simulation {
         self.army_upkeep();
         self.fiscal_budget();
         self.household_income();
+        crate::industrialisation::learn(&mut self.world);
         crate::history::tally(&mut self.world);
         let open = self.world.local_freight.is_none() || self.world.provincial_campaign();
         // Campaign rules run on Earth; prototype worlds keep their original economy.
@@ -510,6 +546,7 @@ impl Simulation {
             crate::history::snapshot(&mut self.world);
             self.award_progress();
         }
+        crate::reporting::record(&mut self.world);
         self.timings.total = start.elapsed();
     }
 
@@ -614,6 +651,9 @@ impl Simulation {
     }
 
     fn construct(&mut self) {
+        let physical = self.world.map == MapKind::Earth && self.world.provincial_campaign();
+        let player = self.world.player();
+        let mut new_terminals = vec![];
         for p in &mut self.world.provinces {
             let Some(job) = &mut p.construction else {
                 continue;
@@ -623,6 +663,7 @@ impl Simulation {
                 continue;
             }
             match job.build {
+                Build::MachineToolWorkshop => p.machine_tool_workshops += 1,
                 Build::Industry(i) => {
                     p.industries[i.index()] += 1;
                     if let Some(home) = job.investor
@@ -650,7 +691,44 @@ impl Simulation {
                 Build::IndustrialPark => p.industrial_parks += 1,
                 Build::RoadAccess => p.road_access += 1,
             }
+            if physical
+                && (p.owner == player || job.build == Build::MachineToolWorkshop)
+                && let Some(industry) = job.build.industry()
+            {
+                let workshop = job.build == Build::MachineToolWorkshop;
+                let level = if workshop {
+                    p.machine_tool_workshops
+                } else {
+                    p.industries[industry.index()]
+                };
+                new_terminals.push((
+                    crate::plant_freight::Terminal {
+                        workshop,
+                        unit: level - 1,
+                        province: p.id,
+                        industry: Some(industry),
+                    },
+                    p.owner == player,
+                ));
+            }
             p.construction = None;
+        }
+        // Registration cannot fall back to pooled production for newly built player plants.
+        for (terminal, requires_connection) in new_terminals {
+            if let Some(d) = self.world.plant_freight.depot_index(terminal) {
+                self.world.plant_freight.depots[d].requires_connection = requires_connection;
+            } else if self.world.plant_freight.depots.len() < 4096 {
+                self.world
+                    .plant_freight
+                    .depots
+                    .push(crate::plant_freight::Depot {
+                        requires_connection,
+                        terminal,
+                        stock: PerGood::splat(0),
+                        last_batches: 0,
+                        status: Bottleneck::Freight,
+                    });
+            }
         }
     }
 
@@ -678,11 +756,21 @@ impl Simulation {
         }
         // Rotate scarce input/cash priority without privileging an owner or insertion tail.
         let province_count = self.world.provinces.len();
+        self.scratch
+            .plant_depots
+            .resize_with(province_count, Vec::new);
+        for depots in &mut self.scratch.plant_depots {
+            depots.clear();
+        }
+        for (index, depot) in self.world.plant_freight.depots.iter().enumerate() {
+            self.scratch.plant_depots[depot.terminal.province.0 as usize].push(index);
+        }
         for offset in 0..province_count {
             let index = (offset + self.world.day as usize % province_count) % province_count;
             let p = &mut self.world.provinces[index];
             p.status.fill(Bottleneck::Idle);
             p.last_batches.fill(0);
+            p.workshop_last_batches = 0;
             p.energy_used = 0;
             p.workers_used = 0;
             let owner = p.owner.0 as usize;
@@ -703,24 +791,75 @@ impl Simulation {
             c.report.power_fuel[0] += burned[Good::Coal];
             c.report.power_fuel[1] += burned[Good::NaturalGas];
             let power = p.power_output;
-            let mut plans = PerGood::splat(0);
-            let mut causes = PerGood::splat(Bottleneck::Idle);
+            // Each installed player factory plans from its own arrived stock.
+            // Countries outside the local-factory rollout keep their aggregate work item.
+            let mut work = Vec::new();
+            let mut individual_workshops = 0;
+            for i in Industry::ALL {
+                let mut individual = 0;
+                let mut any = false;
+                for &d in &self.scratch.plant_depots[index] {
+                    let depot = &self.world.plant_freight.depots[d];
+                    let t = depot.terminal;
+                    let installed = if t.workshop {
+                        p.machine_tool_workshops
+                    } else {
+                        p.industries[i.index()]
+                    };
+                    if t.province == p.id && t.industry == Some(i) && t.unit < installed {
+                        work.push((
+                            i,
+                            Some(d),
+                            1,
+                            t.recipe(self.world.map).expect("plant"),
+                            t.workshop,
+                        ));
+                        if t.workshop {
+                            individual_workshops += 1;
+                        } else {
+                            individual += 1;
+                        }
+                        any = true;
+                    }
+                }
+                let pooled = p.industries[i.index()].saturating_sub(individual);
+                if pooled > 0 || !any {
+                    work.push((i, None, pooled, i.recipe_on(self.world.map), false));
+                }
+            }
+            let pooled_workshops = p
+                .machine_tool_workshops
+                .saturating_sub(individual_workshops);
+            if pooled_workshops > 0 {
+                work.push((
+                    Industry(Good::MachineTools),
+                    None,
+                    pooled_workshops,
+                    crate::goods::MACHINE_TOOL_WORKSHOP,
+                    true,
+                ));
+            }
+            if work.iter().any(|(_, depot, ..)| depot.is_some()) {
+                let rotate = self.world.day as usize % work.len();
+                work.rotate_left(rotate);
+            }
+            let mut plans = vec![0; work.len()];
+            let mut causes = vec![Bottleneck::Idle; work.len()];
             // Skills and health set workers per batch; institutions set batches per level.
             let labour = c.labour();
             let capacity = c.society.capacity_permille();
-            let crew = |i: Industry| {
-                crate::society::workers_per_batch(i.recipe_on(self.world.map).workers, labour)
-            };
-            let pay = |i: Industry, level: u32| {
-                batch_pay(i.recipe_on(self.world.map).workers, labour, level)
-            };
+            let crew = |r: Recipe| crate::society::workers_per_batch(r.workers, labour);
+            let pay = |r: Recipe, level: u32| batch_pay(r.workers, labour, level);
             let level = c.wage;
             let credit = self.scratch.credit.get(owner).copied().unwrap_or(0);
             // Prototype worlds keep their original rules.
             let active_society = c.society.active;
-            for i in Industry::ALL {
-                let r = i.recipe_on(self.world.map);
-                let installed = crate::society::batches_for(p.industries[i.index()], capacity);
+            for (job, &(_, depot, levels, r, workshop)) in work.iter().enumerate() {
+                let installed = if workshop {
+                    u32::from(levels)
+                } else {
+                    crate::society::batches_for(levels, capacity)
+                };
                 if installed == 0 {
                     continue;
                 }
@@ -732,11 +871,21 @@ impl Simulation {
                         cause = reason;
                     }
                 };
+                if depot.is_some_and(|d| {
+                    self.world.plant_freight.depots[d].requires_connection
+                        && !self.world.plant_freight.connected_to_warehouse(
+                            self.world.plant_freight.depots[d].terminal,
+                            p.owner,
+                            p.ports,
+                        )
+                }) {
+                    limit(0, Bottleneck::Freight);
+                }
                 // Firms stop batches that lose money at world prices: output value
                 // below wages plus inputs valued at what they would sell for.
                 let prices = &self.world.market.prices;
                 let margin = Money::from(r.output_amount) * prices[r.output.index()]
-                    - pay(i, level)
+                    - pay(r, level)
                     - r.inputs
                         .iter()
                         .map(|&(g, q)| Money::from(q) * prices[g])
@@ -745,9 +894,14 @@ impl Simulation {
                     limit(0, Bottleneck::Unprofitable);
                 }
                 for &(g, input) in r.inputs {
-                    let stock = freight.as_ref().map_or(c.stock[g.index()], |f| {
-                        f.warehouse_at(p.id).expect("validated warehouse").stock[g.index()]
-                    });
+                    let stock = depot.map_or_else(
+                        || {
+                            freight.as_ref().map_or(c.stock[g.index()], |f| {
+                                f.warehouse_at(p.id).expect("validated warehouse").stock[g.index()]
+                            })
+                        },
+                        |d| self.world.plant_freight.depots[d].stock[g],
+                    );
                     if let Some(available) = stock.checked_div(input) {
                         limit(available, Bottleneck::Input(g));
                     }
@@ -769,7 +923,12 @@ impl Simulation {
                     _ => {}
                 }
                 let output = r.output.index();
-                let (committed, capacity) = if let Some(f) = freight.as_ref() {
+                let (committed, capacity) = if let Some(d) = depot {
+                    (
+                        self.world.plant_freight.depots[d].stock[r.output],
+                        crate::plant_freight::CAPACITY,
+                    )
+                } else if let Some(f) = freight.as_ref() {
                     let warehouse = f
                         .warehouses()
                         .iter()
@@ -777,6 +936,7 @@ impl Simulation {
                         .expect("validated warehouse");
                     (
                         warehouse.stock[output]
+                            + warehouse.reserve[output]
                             + if campaign {
                                 self.scratch.provincial_incoming[index][output]
                             } else {
@@ -797,6 +957,21 @@ impl Simulation {
                     capacity.saturating_sub(committed) / r.output_amount,
                     Bottleneck::Storage,
                 );
+                if let Some(d) = depot {
+                    let terminal = self.world.plant_freight.depots[d].terminal;
+                    let occupied = self.world.plant_freight.occupied(terminal);
+                    let consumed: u32 = r.inputs.iter().map(|(_, q)| *q).sum();
+                    // Consumed inputs free the same store used by finished output.
+                    let net = r.output_amount.saturating_sub(consumed);
+                    if net > 0 {
+                        limit(
+                            (u64::from(crate::plant_freight::CAPACITY).saturating_sub(occupied)
+                                / u64::from(net))
+                            .min(u64::from(u32::MAX)) as u32,
+                            Bottleneck::Storage,
+                        );
+                    }
+                }
                 // Firms replenish working buffers and observable export orders, rather than
                 // spending their last wages filling a mine's store with unsaleable ore.
                 // In the provincial campaign a province produces against its
@@ -821,46 +996,70 @@ impl Simulation {
                 } else {
                     u64::from(committed)
                 };
-                limit(
-                    (operating_target.saturating_sub(demand_committed) / u64::from(r.output_amount))
+                if depot.is_none() {
+                    limit(
+                        (operating_target.saturating_sub(demand_committed)
+                            / u64::from(r.output_amount))
                         .min(u64::from(u32::MAX)) as u32,
-                    Bottleneck::Demand,
-                );
+                        Bottleneck::Demand,
+                    );
+                }
                 if campaign {
                     // Output nobody collects stays at the plant. A province stops
                     // once it holds four days of its own output beyond twice its
                     // working target, so orders it cannot reach (no open corridor,
                     // full links) are left to imports instead of a growing pile.
+                    // A factory store empties into the shared warehouse, so its
+                    // limit has to count what is already waiting there.
+                    let held = match (depot, freight.as_ref()) {
+                        (Some(_), Some(f)) => {
+                            let warehouse = f
+                                .warehouses()
+                                .iter()
+                                .find(|w| w.province == p.id)
+                                .expect("validated warehouse");
+                            committed
+                                + warehouse.stock[output]
+                                + warehouse.reserve[output]
+                                + self.scratch.provincial_incoming[index][output]
+                                + self.scratch.local_output[index][output]
+                        }
+                        _ => committed,
+                    };
+                    // Two weeks gives a factory room to start above an opening
+                    // stock of its own product, while still ending a glut early.
+                    let days = if depot.is_some() { 14 } else { 4 };
                     let own = self.scratch.provincial_targets[index][output] * 2
-                        + installed * r.output_amount * 4;
+                        + installed * r.output_amount * days;
                     limit(
-                        own.saturating_sub(committed) / r.output_amount,
+                        own.saturating_sub(held) / r.output_amount,
                         Bottleneck::Demand,
                     );
                 }
                 limit(
-                    ((c.industry_cash + credit) / pay(i, level)).clamp(0, i64::from(u32::MAX))
+                    ((c.industry_cash + credit) / pay(r, level)).clamp(0, i64::from(u32::MAX))
                         as u32,
                     Bottleneck::Cash,
                 );
-                plans[i.index()] = batches;
-                causes[i.index()] = cause;
+                plans[job] = batches;
+                causes[job] = cause;
             }
             // Inactive, input-starved or fully stocked industries do not reserve
             // fictitious vacancies and power at the expense of viable employers.
-            let labour_demand: u32 = Industry::ALL
+            let labour_demand: u32 = work
                 .iter()
-                .map(|i| plans[i.index()] * crew(*i))
+                .enumerate()
+                .map(|(job, (_, _, _, r, _))| plans[job] * crew(*r))
                 .sum();
-            let energy_demand: u32 = Industry::ALL
+            let energy_demand: u32 = work
                 .iter()
-                .map(|i| plans[i.index()] * i.recipe_on(self.world.map).energy)
+                .enumerate()
+                .map(|(job, (_, _, _, r, _))| plans[job] * r.energy)
                 .sum();
-            for i in Industry::ALL {
-                let r = i.recipe_on(self.world.map);
-                let planned = plans[i.index()];
+            for (job, &(i, depot, _, r, workshop)) in work.iter().enumerate() {
+                let planned = plans[job];
                 let mut batches = planned;
-                let mut cause = causes[i.index()];
+                let mut cause = causes[job];
                 let mut limit = |amount: u32, reason| {
                     if amount < batches {
                         batches = amount;
@@ -877,7 +1076,7 @@ impl Simulation {
                     limit(planned * power / energy_demand.max(1), Bottleneck::Power);
                 }
                 limit(
-                    ((c.industry_cash + credit) / pay(i, level)).clamp(0, i64::from(u32::MAX))
+                    ((c.industry_cash + credit) / pay(r, level)).clamp(0, i64::from(u32::MAX))
                         as u32,
                     Bottleneck::Cash,
                 );
@@ -885,17 +1084,43 @@ impl Simulation {
                 // steel works and cement works): each takes from what earlier plants
                 // in this province left.
                 for &(good, input) in r.inputs {
-                    let left = match freight.as_ref() {
-                        Some(f) => f.warehouse_at(p.id).expect("validated warehouse").stock[good],
-                        None => c.stock[good],
+                    let left = if let Some(d) = depot {
+                        self.world.plant_freight.depots[d].stock[good]
+                    } else {
+                        match freight.as_ref() {
+                            Some(f) => {
+                                f.warehouse_at(p.id).expect("validated warehouse").stock[good]
+                            }
+                            None => c.stock[good],
+                        }
                     };
                     limit(left / input, Bottleneck::Input(good));
+                }
+                // Multiple individual mines may share a finite deposit. Recheck after
+                // earlier factories consumed their allocation, before subtracting stock.
+                match r.source {
+                    Source::Deposit(crate::natural::ResourceType::IronOre) => {
+                        limit(p.iron_deposit / r.output_amount, Bottleneck::Deposit)
+                    }
+                    Source::Deposit(kind) => limit(
+                        (crate::natural::reserve(
+                            &self.world.deposits,
+                            &self.world.deposit_index,
+                            p.id,
+                            kind,
+                        ) / u64::from(r.output_amount))
+                        .min(u64::from(u32::MAX)) as u32,
+                        Bottleneck::Deposit,
+                    ),
+                    _ => {}
                 }
                 // Every input is removed now; all outputs become available together after planning.
                 for &(good, input) in r.inputs {
                     let g = good.index();
                     let used = input * batches;
-                    if let Some(f) = freight.as_mut() {
+                    if let Some(d) = depot {
+                        self.world.plant_freight.depots[d].stock[good] -= used;
+                    } else if let Some(f) = freight.as_mut() {
                         f.warehouse_mut(p.id).expect("validated warehouse").stock[g] -= used;
                         self.scratch.local_committed[owner][g] -= u64::from(used);
                     } else {
@@ -909,7 +1134,9 @@ impl Simulation {
                     let open = &mut self.scratch.orders[owner][output];
                     *open = open.saturating_sub(u64::from(made));
                 }
-                if freight.is_some() {
+                if let Some(d) = depot {
+                    self.world.plant_freight.depots[d].stock[r.output] += made;
+                } else if freight.is_some() {
                     self.scratch.local_output[index][output] += made;
                     self.scratch.local_committed[owner][output] += u64::from(made);
                 } else {
@@ -931,16 +1158,25 @@ impl Simulation {
                     ),
                     _ => {}
                 }
-                let workers = batches * crew(i);
-                let wages = Money::from(batches) * pay(i, level);
+                let workers = batches * crew(r);
+                let wages = Money::from(batches) * pay(r, level);
                 c.industry_cash -= wages;
                 c.household_cash += wages;
                 c.report.workers += workers;
                 c.report.wages += wages;
                 p.workers_used += workers;
                 p.energy_used += batches * r.energy;
-                p.last_batches[i.index()] = batches;
-                p.status[i.index()] = cause;
+                p.last_batches[i.index()] += batches;
+                if workshop {
+                    p.workshop_last_batches += batches;
+                }
+                if p.status[i.index()] == Bottleneck::Idle || cause != Bottleneck::Operating {
+                    p.status[i.index()] = cause;
+                }
+                if let Some(d) = depot {
+                    self.world.plant_freight.depots[d].last_batches = batches;
+                    self.world.plant_freight.depots[d].status = cause;
+                }
             }
         }
         for (c, output) in self.world.countries.iter_mut().zip(&self.scratch.output) {
@@ -1134,6 +1370,28 @@ impl Simulation {
                     .province_target_for(p.id, self.scratch.local_population[p.id.0 as usize])
             })
             .collect();
+        let inbound_days = self.inbound_days();
+        for d in &self.world.plant_freight.depots {
+            let needs = crate::plant_freight::target(&self.world, d.terminal);
+            let daily = crate::plant_freight::daily_inputs(&self.world, d.terminal);
+            let province = d.terminal.province.0 as usize;
+            let target = &mut self.scratch.provincial_targets[province];
+            for g in Good::ALL {
+                let missing = needs[g].saturating_sub(d.stock[g]);
+                // Arrivals cannot create a shortage when stock already meets the target.
+                let shortage = if missing == 0 {
+                    0
+                } else {
+                    missing.saturating_sub(self.world.plant_freight.incoming(d.terminal, g))
+                };
+                // Cargo on its way to the warehouse counts against the order, so
+                // the target must cover the trip or the factory outruns its supply.
+                let transit = inbound_days
+                    .get(&(province, g.index()))
+                    .map_or(0, |days| daily[g] * days);
+                target[g] = (target[g] + shortage + transit).min(STOCK_CAPACITY / 2);
+            }
+        }
         if self.world.map == MapKind::Earth {
             // Retailers stock four days of what households asked for beyond the
             // basic need already in the targets, in each province by population.
@@ -1310,10 +1568,53 @@ impl Simulation {
                 self.scratch.provincial_incoming[to.0 as usize][s.good.index()] += s.amount;
             }
         }
+        for c in &self.world.plant_freight.cargo {
+            if c.to.industry.is_none() {
+                self.scratch.provincial_incoming[c.to.province.0 as usize][c.good] += c.amount;
+            }
+        }
+    }
+    /// Mean trip, weighted by quantity and rounded up, of goods now travelling to
+    /// each province that has factory stores, keyed by province and good. Observed
+    /// cargo, not a forecast: nothing in transit means no allowance is needed.
+    fn inbound_days(&self) -> std::collections::BTreeMap<(usize, usize), u32> {
+        let mut sited = vec![false; self.world.provinces.len()];
+        for d in &self.world.plant_freight.depots {
+            sited[d.terminal.province.0 as usize] = true;
+        }
+        let mut trips = std::collections::BTreeMap::<(usize, usize), (u64, u64)>::new();
+        let mut add = |to: usize, good: Good, amount: u32, days: u64| {
+            if sited[to] {
+                let trip = trips.entry((to, good.index())).or_default();
+                trip.0 += u64::from(amount);
+                trip.1 += u64::from(amount) * days;
+            }
+        };
+        if !self.world.plant_freight.depots.is_empty() {
+            for s in &self.world.shipments {
+                if let Some(to) = s.to_province {
+                    add(to.0 as usize, s.good, s.amount, s.arrives - s.departed);
+                }
+            }
+            if let Some(f) = &self.world.local_freight {
+                for c in f.cargo() {
+                    add(
+                        c.to.0 as usize,
+                        c.good,
+                        c.quantity,
+                        u64::from(c.arrival - c.departed),
+                    );
+                }
+            }
+        }
+        trips
+            .into_iter()
+            .map(|(key, (amount, days))| (key, days.div_ceil(amount) as u32))
+            .collect()
     }
     /// Deterministic standing warehouse orders. Buyers cannot consume inbound cargo;
     /// every movement uses the ordinary path/capacity/reservation validator.
-    fn replenish_provinces(&mut self) {
+    fn replenish_provinces<const CACHED: bool>(&mut self) {
         let n = self.world.provinces.len();
         let graph = self
             .world
@@ -1343,7 +1644,7 @@ impl Simulation {
                 {
                     continue;
                 }
-                let stock = self.world.province_stock(to)[g];
+                let stock = self.world.province_stock_ref(to)[g];
                 let mut need = self.scratch.provincial_targets[to.0 as usize][g]
                     .saturating_sub(stock + self.scratch.provincial_incoming[to.0 as usize][g]);
                 if need == 0 {
@@ -1357,7 +1658,7 @@ impl Simulation {
                     {
                         continue;
                     }
-                    let available = self.world.province_stock(from)[g]
+                    let available = self.world.province_stock_ref(from)[g]
                         .saturating_sub(self.scratch.provincial_targets[from.0 as usize][g]);
                     if available == 0 {
                         continue;
@@ -1378,9 +1679,28 @@ impl Simulation {
                         .min()
                         .unwrap_or(0);
                     let amount = need.min(available).min(capacity);
+                    // The table was rebuilt after plant dispatch. During this
+                    // phase only successful domestic departures add reservations.
+                    // The uncached specialization is a reference for regression tests.
+                    let incoming =
+                        if CACHED {
+                            u64::from(self.scratch.provincial_incoming[to.0 as usize][g])
+                        } else {
+                            self.world.province_incoming(to, good)
+                        } + u64::from(f.warehouse_at(to).expect("destination").reserve[g]);
                     if amount > 0
                         && self
-                            .dispatch_checked(owner, from, to, good, amount, Some(path))
+                            .dispatch_checked(
+                                owner,
+                                from,
+                                to,
+                                good,
+                                amount,
+                                Some(crate::provincial_freight::ReservedPath {
+                                    links: path,
+                                    incoming,
+                                }),
+                            )
                             .is_ok()
                     {
                         self.scratch.provincial_incoming[to.0 as usize][g] += amount;
@@ -1426,7 +1746,7 @@ impl Simulation {
             to.province,
             available,
             self.scratch.provincial_targets[to.province.0 as usize][good].saturating_sub(committed),
-            to.capacity.saturating_sub(committed),
+            to.capacity.saturating_sub(committed + to.reserve[good]),
         ))
     }
     fn trade(&mut self) {
@@ -1489,8 +1809,13 @@ impl Simulation {
                         if p.status[i.index()] == Bottleneck::Demand {
                             let r = i.recipe_on(self.world.map);
                             let idle =
-                                crate::society::batches_for(p.industries[i.index()], capacity)
-                                    .saturating_sub(p.last_batches[i.index()]);
+                                (crate::society::batches_for(p.industries[i.index()], capacity)
+                                    + if i.output() == Good::MachineTools {
+                                        u32::from(p.machine_tool_workshops)
+                                    } else {
+                                        0
+                                    })
+                                .saturating_sub(p.last_batches[i.index()]);
                             spare[p.owner.0 as usize][r.output.index()] += idle * r.output_amount;
                         }
                     }
@@ -1689,7 +2014,9 @@ impl Simulation {
             let demand = i64::from(self.world.market.demand[gi]);
             let supply = i64::from(self.world.market.supply[gi]);
             let imbalance = demand - supply;
-            if imbalance != 0 {
+            if self.world.map == MapKind::Earth {
+                crate::pricing::discover(&mut self.world.market, Good::ALL[gi]);
+            } else if imbalance != 0 {
                 let delta = (price * imbalance / (demand + supply).max(1) / 20)
                     .abs()
                     .max(1)
@@ -1913,7 +2240,7 @@ impl Simulation {
                     continue;
                 }
                 let p = &mut w.provinces[pi];
-                if p.last_batches[i.index()] > 0 || p.construction.is_some() {
+                if p.industry_batches(i) > 0 || p.construction.is_some() {
                     continue;
                 }
                 p.neglected[i.index()] += 1;
@@ -2012,9 +2339,12 @@ impl Simulation {
                 let c = &self.world.countries[p.owner.0 as usize];
                 let labour = c.labour();
                 for i in Industry::ALL {
-                    running[p.owner.0 as usize] += Money::from(p.last_batches[i.index()])
+                    let batches = p.industry_batches(i);
+                    running[p.owner.0 as usize] += Money::from(batches)
                         * batch_pay(i.recipe_on(self.world.map).workers, labour, c.wage);
                 }
+                running[p.owner.0 as usize] += Money::from(p.workshop_last_batches)
+                    * batch_pay(crate::goods::MACHINE_TOOL_WORKSHOP.workers, labour, c.wage);
             }
         }
         for ci in 0..self.world.countries.len() {
@@ -2036,6 +2366,12 @@ impl Simulation {
                                 )
                         })
                         .sum::<Money>()
+                        + Money::from(p.machine_tool_workshops)
+                            * batch_pay(
+                                crate::goods::MACHINE_TOOL_WORKSHOP.workers,
+                                self.world.countries[ci].labour(),
+                                self.world.countries[ci].wage,
+                            )
                 })
                 .sum();
             // Owners can invest up to a quarter of their savings to maintain a
@@ -2177,9 +2513,14 @@ impl Simulation {
     fn project_goods(&self, province: ProvinceId, build: Build) -> Inventory {
         let p = &self.world.provinces[province.0 as usize];
         let mut goods = build.materials_on(self.world.map, p.level_of(build));
-        if let Build::Industry(i) = build {
-            for &(g, q) in i.recipe_on(self.world.map).inputs {
-                goods[g] += q * 4;
+        if let Some(r) = build.recipe_on(self.world.map) {
+            let batches = if build == Build::MachineToolWorkshop {
+                1
+            } else {
+                4
+            };
+            for &(g, q) in r.inputs {
+                goods[g] += q * batches;
             }
         }
         goods
@@ -2308,6 +2649,24 @@ impl Simulation {
                 }
                 let stock = self.world.province_stock(p.id);
                 for build in Build::ALL {
+                    // The scoring match below always gives these candidates zero.
+                    // Quoting them cannot affect project selection or settlement.
+                    if match build {
+                        Build::School
+                        | Build::University
+                        | Build::Port
+                        | Build::IndustrialPark
+                        | Build::RoadAccess => true,
+                        Build::Industry(i) => {
+                            crate::enterprise::batch_margin(&self.world, i, actor) <= 0
+                        }
+                        Build::Grid | Build::PowerPlant(_) => {
+                            !p.status.contains(&Bottleneck::Power)
+                        }
+                        Build::MachineToolWorkshop => false,
+                    } {
+                        continue;
+                    }
                     let Ok(cost) = self.world.build_site_quote(actor, p.id, build, 0) else {
                         continue;
                     };
@@ -2339,6 +2698,30 @@ impl Simulation {
                         | Build::Port
                         | Build::IndustrialPark
                         | Build::RoadAccess => 0,
+                        Build::MachineToolWorkshop => {
+                            let r = crate::goods::MACHINE_TOOL_WORKSHOP;
+                            let g = Good::MachineTools;
+                            let margin = self.world.market.prices[g]
+                                - batch_pay(r.workers, c.labour(), c.wage)
+                                - r.inputs
+                                    .iter()
+                                    .map(|(g, q)| self.world.market.prices[*g] * Money::from(*q))
+                                    .sum::<Money>();
+                            let shortage = self.world.market.demand[g]
+                                .saturating_sub(self.world.market.supply[g]);
+                            if shortage > 0
+                                && margin > 0
+                                && p.power_output.saturating_sub(p.energy_used) >= r.energy
+                                && r.inputs.iter().all(|(g, q)| {
+                                    u64::from(stock[*g]) + accessible[*g] >= u64::from(*q) * 5
+                                })
+                            {
+                                Money::from(shortage.min(1)) * self.world.market.prices[g] * 10
+                                    / cost
+                            } else {
+                                0
+                            }
+                        }
                         Build::Industry(i) => {
                             let r = i.recipe_on(self.world.map);
                             let g = r.output.index();
@@ -2390,6 +2773,205 @@ impl Simulation {
 #[cfg(test)]
 mod procurement_tests {
     use super::*;
+    #[test]
+    fn cached_freight_reservations_match_live_cargo_scans_and_survive_reload() {
+        let mut sim = Simulation::new(crate::earth_world());
+        for day in 0..21 {
+            sim.step();
+            sim.refresh_provincial_incoming();
+            let mut reference = Simulation::new(sim.world.clone());
+            reference.refresh_provincial_incoming();
+            reference.scratch.provincial_targets = sim.scratch.provincial_targets.clone();
+            let before = sim.world.total_goods();
+            let money = sim.world.total_money();
+            sim.replenish_provinces::<true>();
+            reference.replenish_provinces::<false>();
+            assert_eq!(sim.world, reference.world, "dispatch order on day {day}");
+            assert_eq!(sim.world.total_goods(), before);
+            assert_eq!(sim.world.total_money(), money);
+            crate::persistence::validate(&sim.world).unwrap();
+            if day == 10 {
+                sim = Simulation::new(
+                    crate::persistence::decode(&crate::persistence::encode(&sim.world).unwrap())
+                        .unwrap(),
+                );
+            }
+        }
+    }
+    #[test]
+    fn earth_factories_finish_only_after_their_paid_construction_period() {
+        for good in [Good::Flour, Good::Cars, Good::FighterJets] {
+            let mut w = crate::earth_world();
+            let actor = w.player();
+            let province = crate::projects::zanzibar(&w).unwrap().province;
+            let build = Build::Industry(Industry(good));
+            // Explicit test endowment, measured before the real command. No
+            // production inputs: commissioning must not manufacture output.
+            w.countries[actor.0 as usize].society.skills = 1_000_000;
+            w.countries[actor.0 as usize].progress.industry =
+                crate::industrialisation::Experience {
+                    tracked: true,
+                    engineering_days: 720,
+                    electronics_days: 360,
+                };
+            w.provinces[province.0 as usize].industrial_parks = 1;
+            w.provinces[province.0 as usize].universities = 1;
+            w.provinces[province.0 as usize].energy = 1000;
+            w.countries[actor.0 as usize].treasury = 1_000_000;
+            let need = build.materials_on(w.map, w.provinces[province.0 as usize].level_of(build));
+            let house = w
+                .local_freight
+                .as_mut()
+                .unwrap()
+                .warehouse_mut(province)
+                .unwrap();
+            house.reserve = need;
+            let goods = w.total_goods();
+            let money = w.total_money();
+            let original = w.provinces[province.0 as usize].industries[good];
+            let mut sim = Simulation::new(w);
+            sim.command(Command::Build {
+                actor,
+                province,
+                build,
+            })
+            .unwrap();
+            let paid = sim.world.clone();
+            assert_eq!(paid.total_money(), money);
+            assert_eq!(
+                paid.provinces[province.0 as usize]
+                    .construction
+                    .as_ref()
+                    .unwrap()
+                    .days_left,
+                build.days_on(MapKind::Earth)
+            );
+            // A long job, including more than 255 days, round-trips without a
+            // byte-sized truncation. Existing jobs keep their saved remainder.
+            assert_eq!(
+                persistence::decode(&persistence::encode(&paid).unwrap()).unwrap(),
+                paid
+            );
+            for _ in 1..build.days_on(MapKind::Earth) {
+                sim.construct();
+                assert_eq!(
+                    sim.world.provinces[province.0 as usize].industries[good],
+                    original
+                );
+                assert_eq!(
+                    sim.world.countries[actor.0 as usize].report.produced[good],
+                    0
+                );
+                assert_eq!(sim.world.total_money(), money);
+            }
+            sim.construct();
+            assert!(
+                sim.world.provinces[province.0 as usize]
+                    .construction
+                    .is_none()
+            );
+            assert_eq!(
+                sim.world.provinces[province.0 as usize].industries[good],
+                original + 1
+            );
+            assert_eq!(sim.world.total_money(), money);
+            for g in Good::ALL {
+                assert_eq!(
+                    goods[g],
+                    sim.world.total_goods()[g] + sim.world.ledger.construction[g]
+                        - paid.ledger.construction[g]
+                        + u64::from(need[g])
+                );
+            }
+            persistence::validate(&sim.world).unwrap();
+        }
+    }
+
+    #[test]
+    fn warehouse_orders_cover_the_trip_of_factory_inputs_at_sea() {
+        let target_with = |cargo: Option<u64>| {
+            let mut w = crate::earth_world();
+            let nation = crate::projects::zanzibar(&w).unwrap().province;
+            let owner = w.provinces[nation.0 as usize].owner;
+            w.choose_nation(owner).unwrap();
+            let flour = Industry(Good::Flour);
+            let p = &mut w.provinces[nation.0 as usize];
+            p.industries[flour.index()] = 1;
+            p.road_access = 1;
+            crate::plant_freight::prepare(&mut w);
+            if let Some(days) = cargo {
+                w.shipments.push(Shipment {
+                    from_province: None,
+                    to_province: Some(nation),
+                    from: CountryId(1),
+                    to: owner,
+                    route: 0,
+                    good: Good::Wheat,
+                    amount: 30,
+                    departed: w.day,
+                    arrives: w.day + days,
+                    state: false,
+                });
+            }
+            let mut sim = Simulation::new(w);
+            sim.prepare();
+            sim.refresh_provincial_incoming();
+            sim.plan_targets();
+            let terminal = crate::plant_freight::PlantFreight::port(nation, 0);
+            let mill = crate::plant_freight::Terminal {
+                industry: Some(flour),
+                ..terminal
+            };
+            (
+                sim.scratch.provincial_targets[nation.0 as usize][Good::Wheat],
+                crate::plant_freight::daily_inputs(&sim.world, mill)[Good::Wheat],
+            )
+        };
+        let (bare, daily) = target_with(None);
+        let (ordered, _) = target_with(Some(9));
+        assert!(daily > 0);
+        // Bound for the warehouse, so only the trip allowance differs.
+        assert_eq!(ordered, bare + daily * 9);
+    }
+
+    #[test]
+    fn old_earth_jobs_keep_their_remaining_days_and_invalid_timers_are_rejected() {
+        let mut w = crate::earth_world();
+        let p = crate::projects::zanzibar(&w).unwrap().province;
+        w.provinces[p.0 as usize].construction = Some(Construction {
+            build: Build::Industry(Industry(Good::Flour)),
+            days_left: 3,
+            investor: None,
+        });
+        let raw = persistence::encode(&w)
+            .unwrap()
+            .replace("earth-provincial-6", "earth-provincial-2");
+        let mut sim = Simulation::new(persistence::decode(&raw).unwrap());
+        sim.construct();
+        assert_eq!(
+            sim.world.provinces[p.0 as usize]
+                .construction
+                .as_ref()
+                .unwrap()
+                .days_left,
+            2
+        );
+        sim.construct();
+        sim.construct();
+        assert!(sim.world.provinces[p.0 as usize].construction.is_none());
+        w.provinces[p.0 as usize]
+            .construction
+            .as_mut()
+            .unwrap()
+            .days_left = 16;
+        assert!(persistence::validate(&w).is_err());
+        w.provinces[p.0 as usize]
+            .construction
+            .as_mut()
+            .unwrap()
+            .days_left = 0;
+        assert!(persistence::validate(&w).is_err());
+    }
     #[test]
     fn retail_working_capital_is_paid_by_owners_not_created() {
         let mut sim = Simulation::new(crate::earth_world());

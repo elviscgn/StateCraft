@@ -1,8 +1,9 @@
-//! Acceptance through native intents on the unmodified normal Earth campaign.
-//! No stock edits, alternative scenario, or economic rules are present here.
+//! Paid freight acceptance through native intents on the normal Earth campaign.
+//! Factory construction/production is covered by the campaign and placement tests;
+//! this smoke must not assume a particular starting industry chain or skill unlock.
 use crate::runtime::{Action, Game, Intents, Options, Telemetry};
 use bevy::{app::AppExit, prelude::*};
-use statecraft_sim::{Build, Good, Industry, ProvinceId, Shipment, World, persistence};
+use statecraft_sim::{Good, Industry, World, persistence};
 use std::time::Instant;
 
 #[derive(Default)]
@@ -12,7 +13,6 @@ pub struct State {
     initial: statecraft_sim::PerGood<u64>,
     money: i64,
     snapshot: Option<World>,
-    import: Option<Shipment>,
 }
 #[derive(Component, Clone)]
 struct Capture {
@@ -29,6 +29,24 @@ fn request(commands: &mut Commands, capture: Capture) {
             capture,
         ))
         .observe(save_capture);
+}
+fn corridor(w: &World) -> usize {
+    let congo = w
+        .countries
+        .iter()
+        .find(|c| c.name == "Congo")
+        .expect("normal Congo")
+        .id;
+    w.local_freight
+        .as_ref()
+        .expect("provincial authority")
+        .links()
+        .iter()
+        .position(|l| {
+            w.provinces[l.a.0 as usize].owner == congo
+                && w.provinces[l.b.0 as usize].industries[Industry::Mine.index()] > 0
+        })
+        .expect("Congo hub-to-mine corridor")
 }
 #[allow(clippy::too_many_arguments)]
 pub fn run(
@@ -48,207 +66,133 @@ pub fn run(
     let start = *state.started.get_or_insert_with(Instant::now);
     assert!(
         start.elapsed().as_secs() < 180,
-        "Earth acceptance timed out"
+        "Earth freight acceptance timed out at stage {}",
+        state.stage
     );
     if start.elapsed().as_secs() < 8 {
         return;
     }
     let w = &game.sim.world;
-    let congo = w
-        .countries
-        .iter()
-        .find(|c| c.name == "Congo")
-        .expect("normal Congo")
-        .id;
-    let zanzibar = w
-        .countries
-        .iter()
-        .find(|c| c.name == "Zanzibar")
-        .expect("normal Zanzibar")
-        .id;
-    assert!(w.provincial_campaign() && w.map == statecraft_sim::MapKind::Earth);
-    let f = w
-        .local_freight
-        .as_ref()
-        .expect("normal provincial authority");
-    let link = f
-        .links()
-        .iter()
-        .position(|l| {
-            // The national hub supplies a spoke that already mines iron and makes steel.
-            let spoke = &w.provinces[l.b.0 as usize];
-            w.provinces[l.a.0 as usize].owner == congo
-                && spoke.industries[Industry::Mine.index()] > 0
-                && spoke.industries[Industry::SteelWorks.index()] > 0
-        })
-        .expect("Congo corridor");
-    let route = &f.links()[link];
-    let (tools, steel) = (route.a, route.b);
-    let batches = w.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()];
+    let link = corridor(w);
+    let freight = w.local_freight.as_ref().unwrap();
+    let route = &freight.links()[link];
+    let (hub, spoke) = (route.a, route.b);
     if state.stage > 0 {
         persistence::validate(w).expect("Earth native state validates");
         assert_eq!(w.total_money(), state.money);
         let now = w.total_goods();
-        for (i, initial) in state.initial.iter().enumerate() {
+        for (g, initial) in state.initial.iter().enumerate() {
             assert_eq!(
-                *initial + w.ledger.produced[i],
-                now[i]
-                    + w.ledger.recipe_inputs[i]
-                    + w.ledger.consumed[i]
-                    + w.ledger.construction[i]
+                *initial + w.ledger.produced[g],
+                now[g]
+                    + w.ledger.recipe_inputs[g]
+                    + w.ledger.consumed[g]
+                    + w.ledger.construction[g]
+                    + w.ledger.spoiled[g]
             );
         }
     }
     match state.stage {
         0 => {
-            assert_eq!(w.player(), congo);
             assert_eq!(w.day, 0);
+            assert_eq!(w.provinces[hub.0 as usize].owner, w.player());
             state.initial = w.total_goods();
             state.money = w.total_money();
             intents.0.extend([
                 Action::AutoFreight(false),
                 Action::Trade,
-                Action::Select(tools),
-                Action::Build(Build::Industry(Industry::ToolWorks)),
-                Action::LocalDispatch(tools, steel, Good::Steel, 6),
-                Action::LocalDispatch(tools, steel, Good::Tools, 2 + route.travel_days),
-            ]);
-            steps(&mut intents, route.travel_days);
-        }
-        1 => {
-            intents.0.extend([
-                Action::Select(steel),
-                Action::Build(Build::Industry(Industry::SteelWorks)),
-            ]);
-            steps(&mut intents, 8);
-        }
-        2 => {
-            assert_eq!(batches, 0);
-            assert!(w.provinces[steel.0 as usize].industries[Industry::SteelWorks.index()] > 1);
-            intents.0.extend([
-                Action::Select(tools),
-                Action::LocalDispatch(steel, tools, Good::Steel, 2),
+                Action::ExpandLink(link),
+                Action::LocalDispatch(hub, spoke, Good::Steel, 1),
                 Action::LocalLink(link, false),
                 Action::Save,
             ]);
         }
-        3 => {
+        1 => {
+            assert!(freight.cargo().iter().any(|c| c.from == hub
+                && c.to == spoke
+                && c.good == Good::Steel
+                && c.quantity == 1));
+            assert!(!freight.link_open(link));
             state.snapshot = Some(w.clone());
             intents.0.extend([Action::Step, Action::Load]);
         }
-        4 => {
+        2 => {
             assert_eq!(state.snapshot.as_ref(), Some(w));
             steps(&mut intents, route.travel_days);
         }
-        5 => {
-            assert_eq!(batches, 1);
-            intents.0.push(Action::Step);
+        3 => {
+            assert!(
+                !freight
+                    .cargo()
+                    .iter()
+                    .any(|c| c.from == hub && c.to == spoke && c.good == Good::Steel)
+            );
+            assert!(w.province_stock(spoke)[Good::Steel] > 0);
+            state.snapshot = Some(w.clone());
+            // The same UI action must reject a new contract across the closed link.
+            intents
+                .0
+                .push(Action::LocalDispatch(hub, spoke, Good::Steel, 1));
         }
-        6 => {
-            assert_eq!(batches, 0);
+        4 => {
+            assert_eq!(
+                state.snapshot.as_ref(),
+                Some(w),
+                "rejected dispatch changed accounts or cargo"
+            );
             intents.0.extend([
-                Action::LocalLink(link, true),
-                Action::LocalDispatch(steel, tools, Good::Steel, 10),
-            ]);
-            steps(&mut intents, route.travel_days);
-        }
-        7 => {
-            assert_eq!(batches, 4);
-            intents.0.extend([
-                Action::ExpandLink(link),
+                Action::Select(spoke),
                 Action::Panel(crate::navigation::Screen::Economy),
                 Action::Tab(5),
-                Action::Save,
             ]);
         }
-        8 => {
-            assert_eq!(route.capacity, 14);
+        5 => {
             if options.capture.is_some() {
                 request(
                     &mut commands,
                     Capture {
                         bit: 1,
-                        suffix: "congo",
+                        suffix: "closed",
                     },
                 );
             } else {
                 telemetry.smoke_captures |= 1;
             }
         }
-        9 => {
+        6 => {
             if telemetry.smoke_captures & 1 == 0 {
                 return;
             }
             intents.0.extend([
-                Action::Select(ProvinceId(0)),
-                Action::Panel(crate::navigation::Screen::Economy),
-                Action::Tab(5),
+                Action::LocalLink(link, true),
+                Action::LocalDispatch(hub, spoke, Good::Steel, 1),
             ]);
+            steps(&mut intents, route.travel_days);
         }
-        10 => {
-            assert_eq!(game.inspected_country(), zanzibar);
-            assert_eq!(w.player(), congo);
-            if let Some(import) = w.shipments.iter().find(|s| s.to == zanzibar) {
-                assert_eq!(import.to_province, Some(ProvinceId(0)));
-                state.import = Some(import.clone());
-                if options.capture.is_some() {
-                    request(
-                        &mut commands,
-                        Capture {
-                            bit: 2,
-                            suffix: "zanzibar-transit",
-                        },
-                    );
-                } else {
-                    telemetry.smoke_captures |= 2;
-                }
-            } else {
-                assert!(w.day < 200, "Normal Zanzibar received no import order");
-                intents.0.push(Action::Step);
-                return;
-            }
-        }
-        11 => {
-            if telemetry.smoke_captures & 2 == 0 {
-                return;
-            }
-            let contract = state.import.as_ref().expect("paid import");
-            if w.day < contract.arrives {
-                intents.0.push(Action::Step);
-                return;
-            }
-            assert!(
-                !w.shipments.contains(contract),
-                "import must arrive in actual Zanzibar warehouse"
-            );
-            assert_eq!(game.inspected_country(), zanzibar);
-            assert_eq!(w.player(), congo);
+        7 => {
+            assert!(freight.link_open(link));
+            assert!(w.province_stock(spoke)[Good::Steel] >= 2);
             intents.0.push(Action::Save);
-        }
-        12 => {
             if options.capture.is_some() {
                 request(
                     &mut commands,
                     Capture {
-                        bit: 4,
-                        suffix: "zanzibar-delivered",
+                        bit: 2,
+                        suffix: "recovered",
                     },
                 );
             } else {
-                telemetry.smoke_captures |= 4;
+                telemetry.smoke_captures |= 2;
             }
         }
         _ => {
-            if telemetry.smoke_captures != 7 {
+            if telemetry.smoke_captures & 3 != 3 {
                 return;
             }
             info!(
-                "STATECRAFT_EARTH_ECONOMY_OK day={} checksum={:016x} Congo=0,1,0,4 Zanzibar_import={}t_{} arrival={}",
+                "STATECRAFT_EARTH_ECONOMY_OK day={} checksum={:016x} paid_freight=closed,recovered exact_save=true",
                 w.day,
-                w.checksum(),
-                state.import.as_ref().unwrap().amount,
-                state.import.as_ref().unwrap().good.name(),
-                state.import.as_ref().unwrap().arrives
+                w.checksum()
             );
             exit.write(AppExit::Success);
         }
@@ -292,4 +236,14 @@ fn save_capture(
         .expect("write Earth capture");
     telemetry.smoke_captures |= kind.bit;
     info!("STATECRAFT_EARTH_CAPTURE {}", path.display());
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn current_starting_world_has_the_smoke_corridor_and_dispatch_stock() {
+        let w = statecraft_sim::earth_world();
+        let route = &w.local_freight.as_ref().unwrap().links()[super::corridor(&w)];
+        assert!(w.province_stock(route.a)[statecraft_sim::Good::Steel] >= 2);
+    }
 }

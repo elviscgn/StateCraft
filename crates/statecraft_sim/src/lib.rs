@@ -1,12 +1,18 @@
 //! StateCraft's renderer-independent, deterministic economic simulation.
 
 pub mod calibration;
+pub mod coastline;
 pub mod economy;
 pub mod goods;
 pub mod households;
+pub mod industrialisation;
 mod model;
 pub mod persistence;
+pub mod plant_freight;
+pub mod pricing;
 pub mod progress;
+pub mod projects;
+pub mod reporting;
 mod scenario;
 pub mod services;
 

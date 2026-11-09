@@ -52,7 +52,10 @@ impl Simulation {
     ) -> Result<(), String> {
         let ci = actor.0 as usize;
         if self.world.countries[ci].treasury < cost {
-            return Err(format!("Requires {cost} Crowns in the treasury"));
+            return Err(format!(
+                "Requires {} in the treasury",
+                crate::calibration::usd(cost)
+            ));
         }
         if !crate::enterprise::take_materials(&mut self.world, actor, materials) {
             return Err(format!(
@@ -188,14 +191,308 @@ impl Simulation {
 /// Most a state may order in one purchase.
 pub const PURCHASE_MAX: u32 = 500;
 
+#[cfg(test)]
+mod quote_regressions {
+    use super::*;
+
+    #[test]
+    fn cached_quotes_match_original_supplier_selection_prices_and_rejections() {
+        let mut original = small_world();
+        original.map = MapKind::Earth;
+        for c in &mut original.countries {
+            c.treasury = 100_000;
+            c.stock = PerGood::splat(150);
+        }
+        crate::campaign_logistics::migrate_earth(&mut original).unwrap();
+        for variant in 0..5 {
+            let mut w = original.clone();
+            match variant {
+                1 => {
+                    for c in &mut w.countries {
+                        c.trade_open = false;
+                    }
+                }
+                2 => {
+                    for r in &mut w.routes {
+                        r.last_volume = r.capacity;
+                    }
+                }
+                3 => {
+                    for c in &mut w.countries {
+                        c.treasury = 1;
+                    }
+                }
+                4 => {
+                    for h in w.local_freight.as_mut().unwrap().warehouses().to_vec() {
+                        w.local_freight
+                            .as_mut()
+                            .unwrap()
+                            .warehouse_mut(h.province)
+                            .unwrap()
+                            .stock = PerGood::splat(STOCK_CAPACITY);
+                    }
+                }
+                _ => {}
+            }
+            let before = w.clone();
+            for p in &w.provinces {
+                for good in Good::ALL {
+                    for amount in [0, 1, 17, PURCHASE_MAX, PURCHASE_MAX + 1] {
+                        assert_eq!(
+                            w.purchase_quote(p.owner, p.id, good, amount),
+                            w.purchase_quote_with::<false>(p.owner, p.id, good, amount),
+                            "variant={variant} province={:?} good={good:?} amount={amount}",
+                            p.id
+                        );
+                    }
+                }
+            }
+            assert_eq!(w, before);
+        }
+        // Normal sea lanes, ports, zero stocks and large provincial populations.
+        let w = earth_world();
+        for owner in [w.player(), CountryId(1), CountryId(3)] {
+            let to = w.provinces.iter().find(|p| p.owner == owner).unwrap().id;
+            for good in [Good::Bread, Good::Tools, Good::Steel, Good::MachineTools] {
+                assert_eq!(
+                    w.purchase_quote(owner, to, good, PURCHASE_MAX),
+                    w.purchase_quote_with::<false>(owner, to, good, PURCHASE_MAX)
+                );
+            }
+        }
+    }
+}
+
+/// A read-only executable quote. Regular surplus is used first; additional working
+/// stock costs twice spot, retaining at least one day's working needs at the seller.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PurchaseQuote {
+    pub amount: u32,
+    pub cost: Money,
+    pub premium_amount: u32,
+    pub lines: Vec<PurchaseLine>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PurchaseLine {
+    pub seller: CountryId,
+    pub from: ProvinceId,
+    pub route: usize,
+    pub amount: u32,
+    pub unit_price: Money,
+}
+impl World {
+    pub fn purchase_quote(
+        &self,
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+        amount: u32,
+    ) -> Result<PurchaseQuote, &'static str> {
+        self.purchase_quote_with::<true>(actor, province, good, amount)
+    }
+
+    /// The uncached specialization is used to check the exact original quote,
+    /// including supplier order, partial fills, premiums and rejection reasons.
+    fn purchase_quote_with<const CACHED: bool>(
+        &self,
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+        amount: u32,
+    ) -> Result<PurchaseQuote, &'static str> {
+        let p = self
+            .provinces
+            .get(province.0 as usize)
+            .ok_or("Unknown province")?;
+        if p.owner != actor {
+            return Err("Select one of your own provinces for delivery.");
+        }
+        if !self.provincial_campaign() {
+            return Err("Purchases need the provincial campaign.");
+        }
+        if amount == 0 || amount > PURCHASE_MAX {
+            return Err("Choose an order within the purchase limit.");
+        }
+        if self.besieged(province) {
+            return Err("This province is under siege.");
+        }
+        let f = self
+            .local_freight
+            .as_ref()
+            .ok_or("No provincial warehouses.")?;
+        let h = f
+            .warehouse_at(province)
+            .ok_or("This province has no warehouse.")?;
+        let space = u64::from(h.capacity).saturating_sub(
+            u64::from(h.stock[good])
+                + u64::from(h.reserve[good])
+                + self.province_incoming(province, good),
+        );
+        if space == 0 {
+            return Err("The destination warehouse is full for this item.");
+        }
+        let spot = self.market.prices[good];
+        let mut cash = self.countries[actor.0 as usize].treasury;
+        if cash < spot {
+            return Err("The treasury cannot afford this item.");
+        }
+        let mut quote = PurchaseQuote {
+            amount: 0,
+            cost: 0,
+            premium_amount: 0,
+            lines: vec![],
+        };
+        let mut left = amount.min(space.min(u64::from(u32::MAX)) as u32);
+        // These facts cannot change during one immutable quote. Stocks, cash,
+        // route usage and inbound reservations are still read at every quote.
+        let mut population = Vec::new();
+        let mut ports = Vec::new();
+        let mut targets = Vec::new();
+        if CACHED {
+            population.resize(self.provinces.len(), 0_u32);
+            ports.resize(self.countries.len(), 0_u32);
+            targets.resize(self.provinces.len(), None);
+            for s in &self.settlements {
+                population[s.province.0 as usize] += s.population;
+            }
+            for p in &self.provinces {
+                ports[p.owner.0 as usize] += u32::from(p.ports) * PORT_STEP;
+            }
+        }
+        let mut capacities: Vec<_> = self
+            .routes
+            .iter()
+            .map(|r| {
+                let capacity = if CACHED && r.sea {
+                    r.capacity
+                        .min(ports[r.a.0 as usize])
+                        .min(ports[r.b.0 as usize])
+                } else if CACHED {
+                    r.capacity
+                } else {
+                    self.lane_capacity(r)
+                };
+                capacity.saturating_sub(r.last_volume)
+            })
+            .collect();
+        let mut sellers: Vec<_> = self
+            .countries
+            .iter()
+            .filter(|c| {
+                c.id != actor && c.trade_open && crate::policy::may_trade(self, actor, c.id)
+            })
+            .map(|c| c.id)
+            .collect();
+        sellers.sort_by_key(|s| {
+            let c = &self.countries[s.0 as usize];
+            (u64::from(c.wage) * 1000 / u64::from(c.labour().max(1)), s.0)
+        });
+        let mut connected = false;
+        let mut port_missing = false;
+        let mut lane_room = false;
+        let mut exportable = false;
+        // Regular contracts always precede priority contracts, across all suppliers.
+        for priority in [false, true] {
+            let price = spot * if priority { 2 } else { 1 };
+            for &seller in &sellers {
+                let Some(route) = self.routes.iter().position(|r| {
+                    r.enabled
+                        && ((r.a == actor && r.b == seller) || (r.b == actor && r.a == seller))
+                }) else {
+                    continue;
+                };
+                connected = true;
+                let r = &self.routes[route];
+                port_missing |= r.sea
+                    && if CACHED {
+                        ports[actor.0 as usize] == 0
+                    } else {
+                        self.port_capacity(actor) == 0
+                    };
+                lane_room |= capacities[route] > 0;
+                if self.day + u64::from(r.travel_days)
+                    > u64::from(crate::provincial_freight::MAX_DAY)
+                {
+                    continue;
+                }
+                for h in f
+                    .warehouses()
+                    .iter()
+                    .filter(|h| h.owner == seller && !self.besieged(h.province))
+                {
+                    if CACHED && h.stock[good] == 0 {
+                        continue;
+                    }
+                    let target = if CACHED {
+                        let index = h.province.0 as usize;
+                        *targets[index].get_or_insert_with(|| {
+                            self.province_target_for(h.province, population[index])[good]
+                        })
+                    } else {
+                        self.province_target(h.province)[good]
+                    };
+                    let regular = h.stock[good].saturating_sub(target);
+                    // State orders may bid for a working buffer, but cannot empty a
+                    // supplier's next day's needs. It is a paid spot bid, not free stock.
+                    let total = h.stock[good].saturating_sub(target.div_ceil(5));
+                    let already: u32 = quote
+                        .lines
+                        .iter()
+                        .filter(|l| l.from == h.province)
+                        .map(|l| l.amount)
+                        .sum();
+                    let spare = (if priority { total } else { regular }).saturating_sub(already);
+                    exportable |= spare > 0;
+                    let take = left
+                        .min(spare)
+                        .min(capacities[route])
+                        .min((cash / price).clamp(0, i64::from(u32::MAX)) as u32);
+                    if take == 0 {
+                        continue;
+                    }
+                    if self.shipments.len() + quote.lines.len() >= 32_768 {
+                        continue;
+                    }
+                    let paid = Money::from(take) * price;
+                    quote.lines.push(PurchaseLine {
+                        seller,
+                        from: h.province,
+                        route,
+                        amount: take,
+                        unit_price: price,
+                    });
+                    quote.amount += take;
+                    quote.cost += paid;
+                    if priority {
+                        quote.premium_amount += take;
+                    }
+                    capacities[route] -= take;
+                    cash -= paid;
+                    left -= take;
+                    if left == 0 {
+                        return Ok(quote);
+                    }
+                }
+            }
+        }
+        if quote.amount > 0 {
+            return Ok(quote);
+        }
+        Err(if port_missing && !lane_room {
+            "Build a port first to receive sea imports."
+        } else if !connected {
+            "No open shipping lane connects you to a trading partner. Open a lane in Trade."
+        } else if !lane_room {
+            "No shipping capacity is free today. Advance a day or expand your ports and lanes."
+        } else if !exportable {
+            "Connected suppliers have no stock above their next day's needs. Other producers may need a new shipping lane."
+        } else {
+            "The treasury cannot afford a supplier's priority price, or the shipment limit was reached."
+        })
+    }
+}
 impl Simulation {
-    /// The treasury buys `amount` t of `good` abroad for `province`, from the
-    /// cheapest sellers (unit labour cost) holding stock above their working
-    /// target, over open lanes with spare capacity. The seller is paid the world
-    /// price like any export (its sales tax included); goods arrive after the
-    /// lane's sailing days, into the province's state stockpile, which only the
-    /// state's construction or a paid release can draw on. Fails without effect
-    /// when nothing can be bought.
+    /// Execute exactly the read-only quote, re-evaluated at the command boundary.
     pub fn purchase(
         &mut self,
         actor: CountryId,
@@ -204,134 +501,44 @@ impl Simulation {
         amount: u32,
         stockpile: bool,
     ) -> Result<(), String> {
-        let w = &self.world;
-        let p = w
-            .provinces
-            .get(province.0 as usize)
-            .ok_or("Unknown province")?;
-        if p.owner != actor {
-            return Err("Goods can be delivered only to your own provinces".into());
-        }
-        if amount == 0 || amount > PURCHASE_MAX {
-            return Err(format!("Order 1 to {PURCHASE_MAX} t"));
-        }
-        if w.besieged(province) {
-            return Err("The province is under siege".into());
-        }
-        if !w.provincial_campaign() {
-            return Err("Purchases need the provincial campaign".into());
-        }
-        let g = good.index();
-        let price = w.market.prices[g];
-        let space = {
-            let f = w.local_freight.as_ref().expect("campaign");
-            let house = f
-                .warehouses()
-                .iter()
-                .find(|h| h.province == province)
-                .ok_or("No warehouse in that province")?;
-            house.capacity.saturating_sub(
-                house.stock[g] + house.reserve[g] + w.province_incoming(province, good) as u32,
-            )
-        };
-        let mut left = amount.min(space);
-        let mut sellers: Vec<CountryId> = w
-            .countries
-            .iter()
-            .filter(|c| c.id != actor && c.trade_open && crate::policy::may_trade(w, actor, c.id))
-            .map(|c| c.id)
-            .collect();
-        sellers.sort_by_key(|s| {
-            let c = &w.countries[s.0 as usize];
-            (
-                u64::from(c.wage) * 1_000 / u64::from(c.labour().max(1)),
-                s.0,
-            )
-        });
-        let mut bought = 0;
-        for seller in sellers {
-            if left == 0 {
-                break;
-            }
-            let w = &self.world;
-            let Some(route) = w.routes.iter().position(|r| {
-                r.enabled && ((r.a == actor && r.b == seller) || (r.b == actor && r.a == seller))
-            }) else {
-                continue;
-            };
-            let r = &w.routes[route];
-            let arrives = w.day + u64::from(r.travel_days);
-            if arrives > u64::from(crate::provincial_freight::MAX_DAY)
-                || w.shipments.len() >= 32_768
-            {
-                continue;
-            }
-            let lane = w.lane_capacity(r).saturating_sub(r.last_volume);
-            // The seller's warehouse with most stock above its working target.
-            let Some((from, spare)) = w
-                .local_freight
-                .as_ref()
-                .expect("campaign")
-                .warehouses()
-                .iter()
-                .filter(|h| h.owner == seller && !w.besieged(h.province))
-                .map(|h| {
-                    (
-                        h.province,
-                        h.stock[g].saturating_sub(w.province_target(h.province)[g]),
-                    )
-                })
-                .max_by_key(|(id, spare)| (*spare, std::cmp::Reverse(id.0)))
-            else {
-                continue;
-            };
-            let afford = (self.world.countries[actor.0 as usize].treasury / price)
-                .clamp(0, i64::from(u32::MAX)) as u32;
-            let take = left.min(lane).min(spare).min(afford);
-            if take == 0 {
-                continue;
-            }
-            let paid = Money::from(take) * price;
-            let w = &mut self.world;
-            let sc = &mut w.countries[seller.0 as usize];
+        let quote = self
+            .world
+            .purchase_quote(actor, province, good, amount)
+            .map_err(str::to_string)?;
+        let w = &mut self.world;
+        for line in quote.lines {
+            let paid = Money::from(line.amount) * line.unit_price;
+            let sc = &mut w.countries[line.seller.0 as usize];
             let tax = sc.policy.tax_on(paid);
             sc.industry_cash += paid - tax;
             sc.treasury += tax;
             sc.report.tax += tax;
             sc.report.exports += paid;
-            sc.report.exported[g] += take;
+            sc.report.exported[good] += line.amount;
             let bc = &mut w.countries[actor.0 as usize];
             bc.treasury -= paid;
             bc.report.imports += paid;
-            bc.report.imported[g] += take;
+            bc.report.imported[good] += line.amount;
             w.local_freight
                 .as_mut()
                 .expect("campaign")
-                .warehouse_mut(from)
+                .warehouse_mut(line.from)
                 .expect("seller")
-                .stock[g] -= take;
-            w.routes[route].last_volume += take;
-            w.ledger.traded[g] += u64::from(take);
+                .stock[good] -= line.amount;
+            w.routes[line.route].last_volume += line.amount;
+            w.ledger.traded[good] += u64::from(line.amount);
             w.shipments.push(Shipment {
-                from_province: Some(from),
+                from_province: Some(line.from),
                 to_province: Some(province),
-                from: seller,
+                from: line.seller,
                 to: actor,
-                route: route as u16,
+                route: line.route as u16,
                 good,
-                amount: take,
+                amount: line.amount,
                 departed: w.day,
-                arrives,
+                arrives: w.day + u64::from(w.routes[line.route].travel_days),
                 state: stockpile,
             });
-            left -= take;
-            bought += take;
-        }
-        if bought == 0 {
-            return Err(format!(
-                "No {} for sale abroad over your lanes, or not enough in the treasury",
-                good.name().to_lowercase()
-            ));
         }
         Ok(())
     }

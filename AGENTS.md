@@ -11,6 +11,10 @@
   `cargo clippy --workspace --all-targets --locked -- -D warnings`.
 - For native changes, launch the app and inspect it. Use `--smoke --save-dir /tmp/...`
   for isolated command checks. Build with `./scripts/bundle-macos.sh --debug`.
+- After focused checks pass, make the playable debug bundle available before
+  waiting for long workspace checks. Run those checks in the background at lower
+  CPU priority so the user can play meanwhile. Keep test saves isolated, avoid
+  interactive smoke windows during play, and clearly report pending checks.
 - Preserve licence/provenance for copied assets; do not add runtime network access.
 - Document abstractions and measured limits candidly. Do not claim minimum FPS,
   energy efficiency, thermal stability or long-session performance from short tests.

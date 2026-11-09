@@ -56,7 +56,7 @@ pub(crate) fn tally(w: &mut World) {
         let (mut used, mut real) = (0, 0);
         for i in Industry::ALL {
             let r = i.recipe_on(w.map);
-            let batches = p.last_batches[i.index()];
+            let batches = p.industry_batches(i);
             if batches == 0 {
                 continue;
             }
@@ -65,6 +65,11 @@ pub(crate) fn tally(w: &mut World) {
                 used += tonnes * prices[g];
                 real += tonnes * g.base_price();
             }
+        }
+        for &(g, q) in crate::goods::MACHINE_TOOL_WORKSHOP.inputs {
+            let quantity = Money::from(p.workshop_last_batches * q);
+            used += quantity * prices[g];
+            real += quantity * g.base_price();
         }
         let month = &mut w.countries[p.owner.0 as usize].month;
         month.value_added -= used;

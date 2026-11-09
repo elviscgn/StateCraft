@@ -80,7 +80,8 @@ fn earth_ports_follow_profiles_and_sea_lanes() {
     let w = earth_world();
     assert!(!w.land_borders.is_empty());
     assert!(w.provinces[0].coastal);
-    assert_eq!(w.port_capacity(CountryId(0)), 0);
+    assert_eq!(w.provinces[0].ports, 1);
+    assert!(w.port_capacity(CountryId(0)) > 0);
     assert!(
         w.routes
             .iter()
@@ -96,7 +97,7 @@ fn earth_ports_follow_profiles_and_sea_lanes() {
 }
 
 #[test]
-fn zanzibar_can_fund_its_first_port_from_starting_materials() {
+fn zanzibar_can_fund_an_expansion_port_from_starting_materials() {
     let w = earth_world();
     assert!(
         w.build_check(CountryId(0), ProvinceId(0), Build::Port, 0)
