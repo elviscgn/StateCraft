@@ -123,6 +123,11 @@ impl NationalSkill {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Progress {
     pub xp: u64,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::industrialisation::Experience::is_empty"
+    )]
+    pub industry: crate::industrialisation::Experience,
     pub skills: [u8; SKILL_COUNT],
     /// Day a respec window last opened; withdrawals are allowed on that day and
     /// again from `respec + RESPEC_DAYS`.

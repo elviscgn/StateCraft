@@ -147,6 +147,8 @@ pub fn small_world() -> World {
         .map(
             |(i, (name, owner, center, polygon, fertile, iron_deposit, energy, industries))| {
                 Province {
+                    machine_tool_workshops: 0,
+                    workshop_last_batches: 0,
                     id: ProvinceId(i as u16),
                     geometry: Vec::new(),
                     name: name.into(),
@@ -245,6 +247,8 @@ pub fn small_world() -> World {
         ],
         shipments: Vec::with_capacity(128),
         market: Market {
+            quote_remainder: PerGood::splat(0),
+            quote_pressure: PerGood::splat(0),
             prices: PerGood(Good::ALL.map(Good::base_price)),
             supply: PerGood::splat(0),
             demand: PerGood::splat(0),
@@ -260,6 +264,8 @@ pub fn small_world() -> World {
         wars: vec![],
         truces: vec![],
         history: vec![],
+        recent_flows: vec![],
+        plant_freight: crate::plant_freight::PlantFreight::default(),
         news: vec![],
     }
 }

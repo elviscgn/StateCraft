@@ -115,7 +115,7 @@ fn legacy_earth_migration_preserves_paid_cargo_jobs_goods_and_accounts() {
         assert!(a.to_province.is_some());
     }
     let encoded = persistence::encode(&migrated).unwrap();
-    assert!(encoded.contains("earth-provincial-2"));
+    assert!(encoded.contains("earth-provincial-11"));
     assert_eq!(persistence::decode(&encoded).unwrap(), migrated);
 }
 #[test]
@@ -124,7 +124,7 @@ fn normal_congo_commands_are_local_paid_and_capacity_limited() {
     let actor = country(&sim.world, "Congo");
     sim.world.lead(actor).unwrap();
     // These are logistics checks: a trained workforce lets Congo build tool works,
-    // which otherwise need 45% national skills.
+    // which otherwise need 30% national skills.
     sim.world.countries[actor.0 as usize].society.skills = 500_000;
     sim.command(Command::SetAutoFreight {
         actor,
@@ -204,13 +204,15 @@ fn normal_congo_commands_are_local_paid_and_capacity_limited() {
 
 #[test]
 fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection() {
-    // No edited quantities, disabled factories or replacement world. These are
-    // player commands on the exact world returned by normal campaign startup.
+    // Normal Earth topology/capital, with an explicit route-material fixture
+    // reserve counted before the conservation baseline. This regression isolates
+    // cross-province disconnection and paid local freight; public procurement is
+    // checked separately, including in the normal Zanzibar project.
     let mut sim = Simulation::new(earth_world());
     let actor = country(&sim.world, "Congo");
     sim.world.lead(actor).unwrap();
     // These are logistics checks: a trained workforce lets Congo build tool works,
-    // which otherwise need 45% national skills.
+    // which otherwise need 30% national skills.
     sim.world.countries[actor.0 as usize].society.skills = 500_000;
     sim.command(Command::SetTrade { actor, open: false })
         .unwrap();
@@ -254,8 +256,22 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     let want = |sim: &mut Simulation| {
         sim.world.countries[actor.0 as usize].demand[Good::Tools.index()] = 20_000;
     };
+    // Author only the road materials and protected factory tools before the
+    // baseline; none are added by the economy, construction or a test observer.
+    let mut reserve = sim.world.province_reserve(tools);
+    reserve[Good::Concrete] += 2;
+    reserve[Good::Tools] += 3;
+    let mut authored = serde_json::to_value(&sim.world).unwrap();
+    authored["local_freight"]["warehouses"][tools.0 as usize]["reserve"] =
+        serde_json::to_value(reserve).unwrap();
+    sim.world = serde_json::from_value(authored).unwrap();
     let money = sim.world.total_money();
     let initial = sim.world.total_goods();
+    // Fund the corridor while its construction stock is available. The new
+    // industrial build takes months; households and maintenance legitimately
+    // consume the unreserved market tools during that wait.
+    sim.command(Command::UpgradeLocalLink { actor, link })
+        .unwrap();
     // Construction materials travel first: six steel, two cement, two tools, plus
     // what the spoke's households buy on the day the cargo lands (one tool per 500
     // residents).
@@ -274,13 +290,24 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     sim.dispatch_local(actor, steel, tools, Good::Tools, 2 + eaten)
         .unwrap();
     sim.advance(route.travel_days);
+    let delivery = sim
+        .world
+        .shipments
+        .iter()
+        .filter(|s| s.to_province == Some(tools))
+        .map(|s| s.arrives)
+        .max()
+        .unwrap_or(sim.world.day);
+    while sim.world.day < delivery {
+        sim.step();
+    }
     sim.command(Command::Build {
         actor,
         province: tools,
         build: Build::Industry(Industry::ToolWorks),
     })
     .unwrap();
-    for _ in 0..8 {
+    for _ in 0..Build::Industry(Industry::ToolWorks).days_on(MapKind::Earth) + 3 {
         want(&mut sim);
         sim.step();
     }
@@ -288,7 +315,52 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
         0
     );
-    // One tonne of steel is exactly one tool batch.
+    // The route materials were bought and reserved before the construction wait.
+    let p = &sim.world.provinces[tools.0 as usize];
+    let mut points = vec![];
+    'land: for poly in &p.geometry {
+        let ring = &poly.rings[0];
+        let minx = ring.iter().map(|q| q[0]).min().unwrap();
+        let maxx = ring.iter().map(|q| q[0]).max().unwrap();
+        let miny = ring.iter().map(|q| q[1]).min().unwrap();
+        let maxy = ring.iter().map(|q| q[1]).max().unwrap();
+        for x in 1..40 {
+            for y in 1..40 {
+                let a = [minx + (maxx - minx) * x / 40, miny + (maxy - miny) * y / 40];
+                let b = [a[0] + 400, a[1] + 400];
+                if poly.contains(a) && poly.contains(b) {
+                    points = vec![
+                        plant_freight::Point {
+                            x: a[0] / 4,
+                            z: -a[1] / 4,
+                        },
+                        plant_freight::Point {
+                            x: b[0] / 4,
+                            z: -b[1] / 4,
+                        },
+                    ];
+                    break 'land;
+                }
+            }
+        }
+    }
+    assert!(!points.is_empty());
+    let terminal = plant_freight::Terminal {
+        province: tools,
+        industry: Some(Industry::ToolWorks),
+        unit: 0,
+        workshop: false,
+    };
+    sim.build_plant_route(
+        actor,
+        plant_freight::PlantFreight::hub(tools),
+        terminal,
+        plant_freight::Mode::Road,
+        points,
+    )
+    .unwrap();
+    let local_days = u32::from(sim.world.plant_freight.routes.last().unwrap().days);
+    // One model unit of steel is one batch; warehouse arrival still needs last-mile delivery.
     sim.dispatch_local(actor, steel, tools, Good::Steel, 1)
         .unwrap();
     sim.command(Command::SetLocalLink {
@@ -299,7 +371,7 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
     .unwrap();
     let mut restored =
         Simulation::new(persistence::decode(&persistence::encode(&sim.world).unwrap()).unwrap());
-    for day in 1..=route.travel_days {
+    for day in 1..=route.travel_days + local_days {
         want(&mut sim);
         want(&mut restored);
         sim.step();
@@ -307,7 +379,7 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         assert_eq!(sim.world, restored.world);
         assert_eq!(
             sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
-            u32::from(day == route.travel_days),
+            u32::from(day == route.travel_days + local_days),
             "day {day}: {:?}",
             sim.world.provinces[tools.0 as usize].status[Industry::ToolWorks.index()]
         );
@@ -324,9 +396,9 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         open: true,
     })
     .unwrap();
-    sim.dispatch_local(actor, steel, tools, Good::Steel, 10)
+    sim.dispatch_local(actor, steel, tools, Good::Steel, 6)
         .unwrap();
-    for _ in 0..route.travel_days {
+    for _ in 0..route.travel_days + local_days {
         want(&mut sim);
         sim.step();
     }
@@ -340,8 +412,6 @@ fn normal_congo_builds_a_cross_province_chain_and_recovers_after_disconnection()
         sim.world.provinces[tools.0 as usize].last_batches[Industry::ToolWorks.index()],
         statecraft_sim::society::batches_for(1, capacity)
     );
-    sim.command(Command::UpgradeLocalLink { actor, link })
-        .unwrap();
     assert_eq!(
         sim.world.local_freight.as_ref().unwrap().links()[link].capacity,
         route.capacity + 2

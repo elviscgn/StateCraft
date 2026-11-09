@@ -27,7 +27,7 @@ pub struct Options {
     pub capture_town: Option<String>,
     /// Lead this country at launch (same rules as the in-game lead action).
     pub lead: Option<String>,
-    /// Scripted, uncapped frame-time run on the real window; logs and exits.
+    /// Capped frame-time run on the real window, including paused/background phases.
     pub measure: bool,
 }
 impl Options {
@@ -119,10 +119,20 @@ impl Options {
                             "economy",
                             "production",
                             "markets",
+                            "opportunities",
                             "trade",
                             "companies",
                             "logistics",
                             "summary",
+                            "plant",
+                            "inspect-port",
+                            "inspect-road",
+                            "inspect-school",
+                            "inspect-university",
+                            "inspect-generator",
+                            "inspect-grid",
+                            "inspect-park",
+                            "inspect-access",
                             "diplomacy",
                             "military",
                             "technology",
@@ -170,7 +180,7 @@ impl Options {
                 }
                 "--help" => {
                     println!(
-                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel / two-finger scroll / pinch zoom\nLeft click select | left/right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools | O toggle trade\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-economy-smoke --save-dir DIRECTORY validates Congo freight and Zanzibar imports on normal Earth.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political|resources selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene.\n--capture-screen NAME selects a review panel (country, budget, people, country-economy, provinces, economy, production, markets, trade, companies, logistics, diplomacy, military, technology, skills, summary).\n--provincial-slice --save-dir DIRECTORY opens the experimental physical chain.\n--peak-test --save-dir DIRECTORY starts an isolated peak Earth planning fixture.\n--capture-town NAME frames a settlement; --capture-view X,Z,DISTANCE sets zoom."
+                        "StateCraft [--save-dir DIRECTORY] [--smoke] [--capture FILE.png]\nSpace pause | . step | 1/2/3 speed | WASD/arrows pan | Q/E orbit | wheel / two-finger scroll / pinch zoom\nLeft click select | left/right drag pan | middle drag orbit | G Ground/World\nTab next province | A all provinces | H peek | J focus nation | B lead | P map mode\nF1 menu | F8 theme | F3 diagnostics | F10 uncapped FPS | Home reset | F5 save | F9 load\nAlt+1–9 panels | Esc close | F farm, M mine, C food, L steel, T tools\n--smoke runs a scripted native interaction check and exits; isolate with --save-dir.\n--earth-economy-smoke --save-dir DIRECTORY validates paid Congo freight, disconnection and exact save recovery on normal Earth.\n--earth-smoke checks the global campaign; --smoke checks the small fixture.\n--capture without --smoke captures the normal launch view and exits.\n--focus-country NAME frames that nation; --capture-mode terrain|political|resources selects the mode.\n--capture-menu captures the branded menu; --light selects the light theme.\n--world opens World; --capture-panel opens Economy over the current scene.\n--capture-screen NAME selects a review panel (country, budget, people, country-economy, provinces, economy, production, markets, trade, companies, logistics, diplomacy, military, technology, skills, summary).\n--provincial-slice --save-dir DIRECTORY opens the experimental physical chain.\n--peak-test --save-dir DIRECTORY starts an isolated peak Earth planning fixture.\n--capture-town NAME frames a settlement; --capture-view X,Z,DISTANCE sets zoom."
                     );
                     std::process::exit(0);
                 }
@@ -235,6 +245,72 @@ pub struct Game {
     pub revision: u64,
     pub scene_revision: u64,
 }
+/// The authored starting world for these options, before any checkpoint is consulted.
+fn starting_simulation(options: &Options) -> Simulation {
+    if options.smoke && !options.earth_smoke && !options.provincial_slice && !options.peak_test {
+        Simulation::default()
+    } else if options.provincial_slice {
+        Simulation::new(statecraft_sim::provincial_slice_world())
+    } else if options.peak_test {
+        Simulation::new(statecraft_sim::peak_earth_world())
+    } else {
+        Simulation::new(statecraft_sim::earth_world())
+    }
+}
+
+/// Presentation-only preparation shared by launch and a new campaign.
+fn prepare_world(options: &Options, sim: &mut Simulation) {
+    if sim.world.map == statecraft_sim::MapKind::Earth {
+        for country in &mut sim.world.countries {
+            if country.flag.is_empty()
+                && let Some(author) = statecraft_sim::earth_catalog()
+                    .countries
+                    .iter()
+                    .find(|c| c.name == country.name)
+            {
+                country.flag = author.flag.clone();
+            }
+        }
+    }
+    // Saves from before the Crown carry national labels ("ZSh", "credits", "units")
+    // for what was always one shared money. The label is display-only.
+    for country in &mut sim.world.countries {
+        country.currency = statecraft_sim::CURRENCY.into();
+    }
+    if let Some(name) = &options.lead
+        && let Some(id) = sim
+            .world
+            .countries
+            .iter()
+            .find(|c| &c.name == name)
+            .map(|c| c.id)
+    {
+        let _ = sim.world.choose_nation(id);
+    }
+}
+
+fn starting_selection(sim: &Simulation, options: &Options) -> ProvinceId {
+    options
+        .focus_country
+        .as_ref()
+        .or(options.lead.as_ref())
+        .map(|name| {
+            let c = sim
+                .world
+                .countries
+                .iter()
+                .find(|c| c.name.eq_ignore_ascii_case(name))
+                .unwrap_or_else(|| panic!("Unknown country: {name}"));
+            sim.world
+                .provinces
+                .iter()
+                .find(|p| p.owner == c.id)
+                .expect("selected country has territory")
+                .id
+        })
+        .unwrap_or(ProvinceId(0))
+}
+
 impl Game {
     pub fn open(options: &Options) -> Self {
         let (mut sim, notice) = if options.provincial_slice {
@@ -253,14 +329,7 @@ impl Game {
         } else if options.peak_test {
             (Simulation::new(statecraft_sim::peak_earth_world()), "Peak Earth planning fixture · 1,000,000 people per settlement · authored maximum installed capacity. Real costs, shortages and conservation still apply.".into())
         } else if options.smoke {
-            (
-                if options.earth_smoke {
-                    Simulation::new(statecraft_sim::earth_world())
-                } else {
-                    Simulation::default()
-                },
-                "Native smoke check".into(),
-            )
+            (starting_simulation(options), "Native smoke check".into())
         } else if options.save.exists() {
             match persistence::load(&options.save) {
                 Ok(world) => (
@@ -273,63 +342,19 @@ impl Game {
                         format!("Recovered previous checkpoint. Current save: {error}"),
                     ),
                     Err(_) => (
-                        Simulation::new(statecraft_sim::earth_world()),
+                        starting_simulation(options),
                         format!("Checkpoint could not be loaded; a fresh world is paused. {error}"),
                     ),
                 },
             }
         } else {
             (
-                Simulation::new(statecraft_sim::earth_world()),
+                starting_simulation(options),
                 "Build an economy that can stand on its own. Select a province to begin.".into(),
             )
         };
-        if sim.world.map == statecraft_sim::MapKind::Earth {
-            for country in &mut sim.world.countries {
-                if country.flag.is_empty()
-                    && let Some(author) = statecraft_sim::earth_catalog()
-                        .countries
-                        .iter()
-                        .find(|c| c.name == country.name)
-                {
-                    country.flag = author.flag.clone();
-                }
-            }
-        }
-        // Saves from before the Crown carry national labels ("ZSh", "credits", "units")
-        // for what was always one shared money. The label is display-only.
-        for country in &mut sim.world.countries {
-            country.currency = statecraft_sim::CURRENCY.into();
-        }
-        if let Some(name) = &options.lead
-            && let Some(id) = sim
-                .world
-                .countries
-                .iter()
-                .find(|c| &c.name == name)
-                .map(|c| c.id)
-        {
-            let _ = sim.world.choose_nation(id);
-        }
-        let selected = options
-            .focus_country
-            .as_ref()
-            .or(options.lead.as_ref())
-            .map(|name| {
-                let c = sim
-                    .world
-                    .countries
-                    .iter()
-                    .find(|c| c.name.eq_ignore_ascii_case(name))
-                    .unwrap_or_else(|| panic!("Unknown country: {name}"));
-                sim.world
-                    .provinces
-                    .iter()
-                    .find(|p| p.owner == c.id)
-                    .expect("selected country has territory")
-                    .id
-            })
-            .unwrap_or(ProvinceId(0));
+        prepare_world(options, &mut sim);
+        let selected = starting_selection(&sim, options);
         let ground_country = sim.world.provinces[selected.0 as usize].owner;
         Self {
             sim,
@@ -386,6 +411,15 @@ pub struct Telemetry {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
+    /// Open the led Zanzibar project's details; never commission anything.
+    Project,
+    ProjectTask(statecraft_sim::projects::Task),
+    ProjectMaterials(Build),
+    HideProject(bool),
+    CountryTab(u8),
+    Markets,
+    HoldTrade(bool),
+    MarketMargins(bool),
     Panel(crate::navigation::Screen),
     Tab(u8),
     /// Raise (`true`) or withdraw one level of a national skill.
@@ -410,7 +444,7 @@ pub enum Action {
     /// Orders every material a build in the selected province still lacks.
     BuyMissing(statecraft_sim::Build),
     /// Orders five days of a plant's short inputs into market stock.
-    BuyInputs(statecraft_sim::Industry),
+    BuyInputs(statecraft_sim::plant_freight::Terminal),
     Market(statecraft_sim::Good),
     Scene(bool),
     DismissCountry,
@@ -451,6 +485,7 @@ pub enum Action {
     RotateSite,
     MoveSite,
     FinishRoute,
+    CancelRoute,
     CancelTool,
     Trade,
     LocalDispatch(ProvinceId, ProvinceId, statecraft_sim::Good, u32),
@@ -470,6 +505,7 @@ pub enum Action {
     Purchase(statecraft_sim::Good, u32),
     Save,
     Load,
+    NewGame,
 }
 #[derive(Resource, Default)]
 pub struct Intents(pub Vec<Action>);
@@ -512,7 +548,6 @@ pub fn keyboard(
         (KeyCode::KeyB, Action::Lead),
         (KeyCode::F5, Action::Save),
         (KeyCode::F9, Action::Load),
-        (KeyCode::KeyO, Action::Trade),
         (KeyCode::KeyR, Action::RotateSite),
         (KeyCode::Enter, Action::FinishRoute),
         (
@@ -628,7 +663,92 @@ pub fn apply_intents(
     }
     for action in intents.0.drain(..) {
         debug!(?action, "Applying player intent");
+        // Deep links resolve the led country's actual project site, independent
+        // of a foreign province the player happened to inspect. Execution still
+        // uses the ordinary placement or paid purchase command below.
+        let action = match action {
+            Action::Project | Action::ProjectTask(_) | Action::ProjectMaterials(_) => {
+                let Some(project) = statecraft_sim::projects::zanzibar(&game.sim.world) else {
+                    continue;
+                };
+                game.selected = project.province;
+                game.province_picked = true;
+                game.selected_deposit = None;
+                match action {
+                    Action::ProjectTask(statecraft_sim::projects::Task::Build(build)) => {
+                        Action::Tool(crate::construction::Tool::Facility(build))
+                    }
+                    Action::ProjectMaterials(build) => Action::BuyMissing(build),
+                    Action::ProjectTask(statecraft_sim::projects::Task::Inputs(terminal)) => {
+                        Action::BuyInputs(terminal)
+                    }
+                    Action::ProjectTask(statecraft_sim::projects::Task::Connect) => Action::Tool(
+                        crate::construction::Tool::Route(crate::construction::RouteKind::Road),
+                    ),
+                    Action::ProjectTask(statecraft_sim::projects::Task::Budget) => {
+                        navigation.open_tab(crate::navigation::Screen::Country, 1);
+                        game.change();
+                        continue;
+                    }
+                    Action::ProjectTask(task) => {
+                        navigation.open_tab(
+                            crate::navigation::Screen::Economy,
+                            if task == statecraft_sim::projects::Task::Trade {
+                                3
+                            } else {
+                                1
+                            },
+                        );
+                        game.change();
+                        continue;
+                    }
+                    _ => Action::Panel(crate::navigation::Screen::Economy),
+                }
+            }
+            _ => action,
+        };
         match action {
+            Action::Project | Action::ProjectTask(_) | Action::ProjectMaterials(_) => {
+                unreachable!("project action resolved above")
+            }
+            Action::MarketMargins(show) => navigation.show_margins = show,
+            Action::HoldTrade(hold) => {
+                navigation.trade_snapshot = hold.then(|| {
+                    let country = game.inspected_country();
+                    (
+                        country,
+                        statecraft_sim::reporting::recent(&game.sim.world, country),
+                    )
+                });
+            }
+            Action::HideProject(hidden) => {
+                navigation.project_visible = !hidden;
+                if !hidden {
+                    navigation.close();
+                    let owner = game.sim.world.player();
+                    if game.ground_country != owner {
+                        game.ground_country = owner;
+                        game.scene_revision += 1;
+                    }
+                    if !game.detail {
+                        game.detail = true;
+                        rig.focus(&game);
+                    }
+                }
+            }
+            Action::CountryTab(tab) => {
+                let player = game.sim.world.player();
+                if game.inspected_country() != player {
+                    if let Some(p) = game.sim.world.provinces.iter().find(|p| p.owner == player) {
+                        game.selected = p.id;
+                    }
+                    game.selected_deposit = None;
+                    game.province_picked = false;
+                    game.change();
+                }
+                navigation.open_tab(crate::navigation::Screen::Country, tab);
+            }
+            Action::Markets => navigation.open_tab(crate::navigation::Screen::Economy, 2),
             Action::Panel(screen) => navigation.open(screen),
             Action::Tab(tab) => navigation.tab = tab,
             Action::ChartMetric(m) => navigation.chart_metric = m,
@@ -765,7 +885,19 @@ pub fn apply_intents(
             }
             Action::ConfirmSite => match construction.confirm(&mut game, &land) {
                 Ok(()) => {
-                    game.notice = "Commissioned. Paid from the treasury; ready in 5 days.".into()
+                    game.notice = format!(
+                        "Commissioned. Paid from the treasury; {}.",
+                        construction
+                            .selection
+                            .and_then(|s| match s {
+                                crate::construction::Selection::Facility(id) => construction
+                                    .layout
+                                    .facility(id)
+                                    .map(|f| format!("ready on day {}", f.ready_day)),
+                                _ => None,
+                            })
+                            .unwrap_or_else(|| "capacity retained".into())
+                    )
                 }
                 Err(error) => construction.reason = error,
             },
@@ -784,11 +916,17 @@ pub fn apply_intents(
             }
             Action::FinishRoute => {
                 if matches!(construction.tool, Some(crate::construction::Tool::Route(_))) {
-                    match construction.finish_route(&game.sim.world, &land) {
-                        Ok(()) => game.notice = "Route plan saved. It adds no capacity yet.".into(),
+                    match construction.finish_route(&mut game, &land) {
+                        Ok(()) => {}
                         Err(error) => construction.reason = error,
                     }
                 }
+            }
+            Action::CancelRoute => {
+                construction.route.clear();
+                construction.tool = None;
+                construction.reason.clear();
+                construction.revision += 1;
             }
             Action::CancelTool => {
                 construction.cancel_step();
@@ -969,9 +1107,10 @@ pub fn apply_intents(
                 }) {
                     Ok(()) => {
                         game.notice = format!(
-                            "{} commissioned in {}. Ready in 5 days.",
+                            "{} commissioned in {}. Ready in {} days.",
                             build.name(),
-                            game.sim.world.provinces[province.0 as usize].name
+                            game.sim.world.provinces[province.0 as usize].name,
+                            build.days_on(game.sim.world.map)
                         )
                     }
                     Err(error) => game.notice = error,
@@ -1163,19 +1302,25 @@ pub fn apply_intents(
                     Err(e) => e,
                 };
             }
-            Action::BuyInputs(industry) => {
+            Action::BuyInputs(terminal) => {
+                let province = terminal.province;
                 let actor = game.sim.world.player();
-                let province = game.selected;
                 let w = &game.sim.world;
                 let p = &w.provinces[province.0 as usize];
-                let max = u32::from(p.industries[industry.index()]) * 4;
+                let max =
+                    terminal.batches(w.countries[p.owner.0 as usize].society.capacity_permille());
                 let stock = w.province_stock(province);
-                let wants: Vec<(statecraft_sim::Good, u32)> = industry
-                    .recipe_on(w.map)
+                let wants: Vec<(statecraft_sim::Good, u32)> = terminal
+                    .recipe(w.map)
+                    .expect("production building")
                     .inputs
                     .iter()
                     .map(|&(g, per)| {
-                        let have = u64::from(stock[g]) + w.province_incoming(province, g);
+                        let depot = w.plant_freight.depot_index(terminal);
+                        let held = depot.map_or(0, |d| w.plant_freight.depots[d].stock[g]);
+                        let inbound = w.plant_freight.incoming(terminal, g);
+                        let have =
+                            u64::from(stock[g] + held + inbound) + w.province_incoming(province, g);
                         let want = (u64::from(per * max) * 5).saturating_sub(have);
                         (
                             g,
@@ -1308,6 +1453,7 @@ pub fn apply_intents(
                         let layout =
                             crate::construction::Layout::load(&options.save, &game.sim.world);
                         construction.reset(layout);
+                        navigation.trade_snapshot = None;
                         if game.selected.0 as usize >= game.sim.world.provinces.len() {
                             game.selected = ProvinceId(0);
                         }
@@ -1328,6 +1474,37 @@ pub fn apply_intents(
                     }
                     Err(error) => game.notice = format!("Load failed: {error}"),
                 }
+            }
+            Action::NewGame => {
+                let mut sim = starting_simulation(&options);
+                prepare_world(&options, &mut sim);
+                let selected = starting_selection(&sim, &options);
+                let saved = persistence::save_atomic(&options.save, &sim.world);
+                game.sim = sim;
+                game.selected = selected;
+                game.province_picked = false;
+                game.ground_country = game.sim.world.provinces[selected.0 as usize].owner;
+                game.selected_deposit = None;
+                game.scene_revision += 1;
+                navigation.trade_snapshot = None;
+                construction.reset(crate::construction::Layout::default());
+                let sidecar = construction.layout.save(&options.save, &game.sim.world);
+                if game.detail {
+                    rig.focus(&game);
+                }
+                clock.paused = true;
+                clock.accumulator = 0.0;
+                brand.open = false;
+                brand.credits = false;
+                game.notice = match (saved, sidecar) {
+                    (Ok(()), Ok(())) => {
+                        "New game started. The previous checkpoint is kept as a backup. Press Space to begin.".into()
+                    }
+                    (Ok(()), Err(e)) => format!("New game started. Layout reset failed: {e}"),
+                    (Err(e), _) => format!(
+                        "New game started, but it could not be saved: {e}. The old checkpoint will reload next launch."
+                    ),
+                };
             }
         }
         game.change();
@@ -1791,24 +1968,26 @@ pub struct MeasureState {
     started: Option<f64>,
     phase: usize,
     phase_started: f64,
-    samples: Vec<f32>,
-    rendered_start: u64,
-    last_rendered: u64,
-    last_present_sample: f64,
+    announced: bool,
+    background_started: bool,
 }
-const PHASES: [(&str, f64); 4] = [
-    ("world-wrap-pan", 5.),
-    ("zoom-to-zanzibar", 6.),
-    ("regional-hold", 4.),
-    ("ground", 5.),
+const PHASES: [(&str, f64); 6] = [
+    ("world-pan", 8.),
+    ("world-zoom", 8.),
+    ("regional-hold", 8.),
+    ("ground", 12.),
+    ("paused", 8.),
+    ("background", 8.),
 ];
 #[allow(clippy::too_many_arguments)]
 pub fn measure(
     options: Res<Options>,
     time: Res<Time<Real>>,
-    telemetry: Res<Telemetry>,
+    frames: Res<crate::performance::RenderedFrames>,
+    land: Res<crate::ground::Land>,
     mut rig: ResMut<crate::camera::Rig>,
     mut game: ResMut<Game>,
+    mut clock: ResMut<GameClock>,
     mut state: Local<MeasureState>,
     mut exit: MessageWriter<AppExit>,
     meshes: Query<&ViewVisibility, With<Mesh3d>>,
@@ -1817,94 +1996,127 @@ pub fn measure(
     if !options.measure {
         return;
     }
-    if !window.focused {
-        // Background app-update throughput is not rendering performance.
-        *state = MeasureState::default();
+    let now = time.elapsed_secs_f64();
+    rig.unlimited = false;
+    if !window.focused && state.phase < 5 {
+        clock.paused = true;
+        if state.phase_started > 0. {
+            eprintln!("STATECRAFT_MEASURE_ABORT unexpected focus loss");
+            exit.write(AppExit::error());
+        }
         return;
     }
-    let now = time.elapsed_secs_f64();
-    // Let startup, glTF loading and the detail bake finish before timing.
     let start = *state.started.get_or_insert(now + 8.);
     if now < start {
+        clock.paused = true;
         return;
     }
-    let t = now - state.phase_started.max(start);
     if state.phase_started == 0. {
-        state.phase_started = start;
-        state.rendered_start = telemetry.rendered_frames;
-        state.last_rendered = telemetry.rendered_frames;
-        state.last_present_sample = now;
+        state.phase_started = now;
+        frames.take_samples();
     }
     let phase = state.phase;
     let (name, length) = PHASES[phase];
-    let dt = time.delta_secs();
-    let presented = telemetry
-        .rendered_frames
-        .saturating_sub(state.last_rendered);
-    if presented > 0 {
-        let interval = ((now - state.last_present_sample) * 1000. / presented as f64) as f32;
-        state.samples.push(interval);
-        state.last_rendered = telemetry.rendered_frames;
-        state.last_present_sample = now;
+    clock.paused = phase >= 4;
+    clock.speed = 1;
+    if phase == 5 && !state.background_started {
+        if window.focused {
+            if !state.announced {
+                println!("STATECRAFT_MEASURE_AWAIT_BACKGROUND");
+                state.announced = true;
+            }
+            frames.take_samples();
+            return;
+        }
+        state.background_started = true;
+        state.phase_started = now;
+        state.announced = false;
+        frames.take_samples();
     }
-    rig.unlimited = true;
-    let progress = (t / length).clamp(0., 1.) as f32;
+    if !state.announced {
+        println!(
+            "STATECRAFT_MEASURE_START {}",
+            serde_json::json!({ "phase": name, "day": game.sim.world.day, "wall_s": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("system time").as_secs_f64() })
+        );
+        state.announced = true;
+    }
+    let elapsed = now - state.phase_started;
+    let progress = (elapsed / length).clamp(0., 1.) as f32;
     match phase {
         0 => {
             game.detail = false;
-            rig.distance = 60.;
+            rig.target = Vec3::new(-45. + 90. * progress, 0., -3.25);
+            rig.distance = 35.5;
             rig.pitch = std::f32::consts::FRAC_PI_2 - 0.001;
-            rig.target.x += 20. * dt;
+            rig.yaw = 0.;
         }
         1 => {
-            let from = 60_f32.ln();
-            let to = 1.2_f32.ln();
-            rig.distance = (from + (to - from) * progress).exp();
-            rig.target.x += (9.8 - rig.target.x) * (dt * 2.).min(1.);
-            rig.target.z += (1.5 - rig.target.z) * (dt * 2.).min(1.);
+            rig.distance = (35.5_f32.ln() + (1.2_f32.ln() - 35.5_f32.ln()) * progress).exp();
+            rig.target = Vec3::new(9.8, 0., 1.5);
         }
         2 => {
             rig.distance = 6.;
-            rig.target.x = 9.8 + (progress * 6.).sin() * 0.4;
+            rig.target = Vec3::new(9.8, 0., 1.5);
         }
-        _ => {
+        3 => {
             if !game.detail {
                 game.detail = true;
                 rig.focus(&game);
             }
-            rig.yaw += dt * 0.3;
+            if let Some(town) = land
+                .towns
+                .iter()
+                .find(|t| t.capital && t.owner == game.ground_country)
+            {
+                rig.target = Vec3::new(town.centre.x, land.height(town.centre), town.centre.y);
+                rig.distance = 3.2;
+            }
+            rig.yaw = std::f32::consts::FRAC_PI_4 + progress * 0.6;
         }
+        _ => {}
     }
-    if t >= length {
-        assert!(
-            telemetry.rendered_frames > state.rendered_start + 3 && !state.samples.is_empty(),
-            "each native measurement phase requires rendered window frames"
-        );
-        let mut v = std::mem::take(&mut state.samples);
-        v.sort_by(f32::total_cmp);
-        let mean = v.iter().sum::<f32>() / v.len().max(1) as f32;
-        let p95 = v[((v.len() as f32 * 0.95) as usize).min(v.len().saturating_sub(1))];
-        info!(
-            "STATECRAFT_MEASURE phase={name} frames={} mean_ms={mean:.2} p95_ms={p95:.2} max_ms={:.2} mesh_entities={} visible={} rendered_frames={}",
-            v.len(),
-            v.last().copied().unwrap_or(0.),
-            meshes.iter().count(),
-            meshes.iter().filter(|v| v.get()).count(),
-            telemetry.rendered_frames
-        );
-        state.phase += 1;
-        state.phase_started = now;
-        state.rendered_start = telemetry.rendered_frames;
-        state.last_present_sample = now;
-        if state.phase >= PHASES.len() {
-            assert!(
-                telemetry.rendered_frames > 0,
-                "native measurement requires rendered frames"
-            );
-            exit.write(AppExit::Success);
-        }
+    rig.shown = rig.distance;
+    if elapsed < length {
+        return;
+    }
+    let samples = frames.take_samples();
+    assert!(
+        phase >= 4 || samples.len() > 3,
+        "active measurement requires rendered window frames"
+    );
+    let mut intervals: Vec<f64> = samples
+        .windows(2)
+        .map(|p| p[1].duration_since(p[0]).as_secs_f64() * 1000.)
+        .collect();
+    intervals.sort_by(f64::total_cmp);
+    let percentile = |p: usize| {
+        intervals
+            .get(intervals.len().saturating_sub(1) * p / 100)
+            .copied()
+    };
+    println!(
+        "STATECRAFT_MEASURE {}",
+        serde_json::json!({
+            "phase": name, "profile": if cfg!(debug_assertions) { "debug" } else { "release" },
+            "frames": samples.len(), "elapsed_s": elapsed, "fps": samples.len() as f64 / elapsed,
+            "p50_ms": percentile(50), "p95_ms": percentile(95), "p99_ms": percentile(99),
+            "max_ms": intervals.last(), "over_33ms": intervals.iter().filter(|v| **v > 33.333).count(),
+            "over_50ms": intervals.iter().filter(|v| **v > 50.).count(),
+            "over_100ms": intervals.iter().filter(|v| **v > 100.).count(),
+            "physical_size": [window.physical_width(), window.physical_height()],
+            "scale_factor": window.scale_factor(), "cap_fps": if phase < 4 { 60 } else { 1 },
+            "mesh_entities": meshes.iter().count(), "visible": meshes.iter().filter(|v| v.get()).count(),
+            "day": game.sim.world.day,
+        })
+    );
+    state.phase += 1;
+    state.phase_started = now;
+    state.announced = false;
+    if state.phase == PHASES.len() {
+        exit.write(AppExit::Success);
     }
 }
+
 /// Native vertical-slice acceptance runs through the same intents as panel buttons.
 #[allow(clippy::too_many_arguments)]
 pub fn provincial_smoke(
@@ -2078,6 +2290,21 @@ mod panel_acceptance {
         navigation::{Navigation, Screen},
     };
     #[test]
+    fn stray_o_does_not_queue_a_trade_policy_change() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<crate::branding::BrandState>()
+            .init_resource::<Intents>()
+            .init_resource::<bevy::input_focus::InputFocus>()
+            .add_systems(Update, keyboard);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyO);
+        app.update();
+        assert!(app.world().resource::<Intents>().0.is_empty());
+    }
+
+    #[test]
     fn every_panel_preserves_scene_camera_and_province_in_both_views() {
         let options = Options {
             peak_test: false,
@@ -2133,6 +2360,8 @@ mod panel_acceptance {
                     Action::BackPanel,
                     Action::ClosePanel,
                     Action::DismissCountry,
+                    Action::MarketMargins(true),
+                    Action::MarketMargins(false),
                 ] {
                     app.world_mut().resource_mut::<Intents>().0.push(action);
                     app.update();
@@ -2209,5 +2438,171 @@ mod panel_acceptance {
         assert_eq!(back.ground_country, foreign);
         assert_eq!(back.sim.world.player(), led);
         assert_eq!(back.sim.world, world_before);
+
+        // The explicit home controls return to the player's dashboard without
+        // moving the camera, changing authority or touching economic state.
+        let before_home = app.world().resource::<Rig>().transform();
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::CountryTab(0));
+        app.update();
+        assert_eq!(app.world().resource::<Game>().inspected_country(), led);
+        assert_eq!(app.world().resource::<Game>().sim.world, world_before);
+        assert_eq!(app.world().resource::<Rig>().transform(), before_home);
+        assert_eq!(
+            app.world().resource::<Navigation>().page(),
+            Some(crate::navigation::Page {
+                screen: Screen::Country,
+                tab: 0
+            })
+        );
+        assert!(!app.world().resource::<Navigation>().project_visible);
+
+        // Project deep links always return to the led Zanzibar site, even after
+        // inspecting abroad. Opening placement must not spend or install anything.
+        let earth = statecraft_sim::earth_world();
+        let project = statecraft_sim::projects::zanzibar(&earth).unwrap();
+        let foreign = earth
+            .provinces
+            .iter()
+            .find(|p| p.owner != earth.player())
+            .unwrap()
+            .id;
+        {
+            let mut g = app.world_mut().resource_mut::<Game>();
+            g.sim = Simulation::new(earth.clone());
+            g.selected = foreign;
+            g.ground_country = earth.player();
+            g.detail = true;
+        }
+        for action in [
+            Action::Project,
+            Action::ProjectTask(statecraft_sim::projects::Task::Build(Build::Port)),
+        ] {
+            app.world_mut().resource_mut::<Intents>().0.push(action);
+            app.update();
+            let g = app.world().resource::<Game>();
+            assert_eq!(g.selected, project.province);
+            assert_eq!(g.sim.world, earth);
+        }
+        assert_eq!(
+            app.world()
+                .resource::<crate::construction::Construction>()
+                .tool,
+            Some(crate::construction::Tool::Facility(Build::Port))
+        );
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::HoldTrade(true));
+        app.update();
+        let snapshot = app.world().resource::<Navigation>().trade_snapshot.clone();
+        assert!(snapshot.is_some());
+        assert_eq!(app.world().resource::<Game>().sim.world, earth);
+        let mut control = Simulation::new(earth);
+        control.step();
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::Step);
+        app.update();
+        assert_eq!(app.world().resource::<Game>().sim.world, control.world);
+        assert_eq!(
+            app.world().resource::<Navigation>().trade_snapshot,
+            snapshot
+        );
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::HoldTrade(false));
+        app.update();
+        assert!(
+            app.world()
+                .resource::<Navigation>()
+                .trade_snapshot
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn new_game_discards_progress_and_replaces_the_checkpoint() {
+        let dir = std::env::temp_dir().join(format!("statecraft-new-game-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let save = dir.join("checkpoint.json");
+        let options = Options {
+            peak_test: false,
+            provincial_slice: false,
+            save: save.clone(),
+            smoke: true,
+            earth_smoke: false,
+            earth_economy_smoke: false,
+            capture: None,
+            capture_size: [1440, 900],
+            focus_country: None,
+            capture_mode: 2,
+            light_theme: false,
+            capture_menu: false,
+            capture_panel: false,
+            capture_screen: None,
+            world_view: false,
+            capture_view: None,
+            capture_town: None,
+            lead: None,
+            measure: false,
+        };
+        let mut game = Game::open(&options);
+        game.sim.step();
+        persistence::save_atomic(&save, &game.sim.world).expect("old checkpoint");
+        let old = game.sim.world.clone();
+        let land = crate::ground::Land::from_world(&game.sim.world);
+        let mut app = App::new();
+        app.insert_resource(land)
+            .insert_resource(game)
+            .insert_resource(options)
+            .init_resource::<crate::landscape::MapStyle>()
+            .init_resource::<Rig>()
+            .init_resource::<Navigation>()
+            .init_resource::<Intents>()
+            .init_resource::<GameClock>()
+            .init_resource::<crate::construction::Construction>()
+            .init_resource::<crate::branding::BrandState>()
+            .add_message::<bevy::window::RequestRedraw>()
+            .add_systems(Update, apply_intents);
+        app.world_mut()
+            .spawn((crate::camera::WorldCamera, Transform::default()));
+        {
+            let mut brand = app
+                .world_mut()
+                .resource_mut::<crate::branding::BrandState>();
+            brand.open = true;
+            brand.credits = true;
+        }
+        {
+            let mut clock = app.world_mut().resource_mut::<GameClock>();
+            clock.paused = false;
+            clock.accumulator = 0.5;
+        }
+        app.world_mut()
+            .resource_mut::<Intents>()
+            .0
+            .push(Action::NewGame);
+        app.update();
+
+        let game = app.world().resource::<Game>();
+        assert_ne!(game.sim.world, old);
+        assert_eq!(game.sim.world.day, 0);
+        assert!(game.notice.contains("New game started"));
+        assert_eq!(
+            persistence::load(&save).expect("new checkpoint"),
+            game.sim.world
+        );
+        let clock = app.world().resource::<GameClock>();
+        assert!(clock.paused);
+        assert_eq!(clock.accumulator, 0.0);
+        let brand = app.world().resource::<crate::branding::BrandState>();
+        assert!(!brand.open);
+        assert!(!brand.credits);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

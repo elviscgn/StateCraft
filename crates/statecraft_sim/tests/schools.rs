@@ -134,7 +134,7 @@ fn building_a_school_costs_treasury_and_materials() {
     let before = sim.world.provinces[province.0 as usize].schools;
     let mut resumed =
         Simulation::new(persistence::decode(&persistence::encode(&sim.world).unwrap()).unwrap());
-    for _ in 0..10 {
+    for _ in 0..Build::School.days_on(sim.world.map) + 1 {
         sim.step();
         resumed.step();
         assert_eq!(sim.world, resumed.world);

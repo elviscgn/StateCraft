@@ -460,7 +460,7 @@ impl Simulation {
             }
             Act::Aid(amount) => {
                 if !(100..=1_000_000).contains(&amount) {
-                    return Err("Aid is 100 to 1,000,000 Crowns".into());
+                    return Err("Aid is $5.0M to $50.00B".into());
                 }
                 if w.countries[actor.0 as usize].treasury < amount {
                     return Err("Not enough in the treasury".into());
@@ -556,7 +556,10 @@ impl Simulation {
             )
             / 1_000;
         if w.countries[ci].treasury < cost {
-            return Err(format!("Requires {cost} Crowns in the treasury"));
+            return Err(format!(
+                "Requires {} in the treasury",
+                crate::calibration::usd(cost)
+            ));
         }
         let need = division_materials_for(w.map == MapKind::Earth).map(|q| q * count);
         // Rifles and ammunition are bought at world prices (stockpile first).
@@ -583,8 +586,8 @@ impl Simulation {
         }
         if w.countries[ci].treasury < cost + materials {
             return Err(format!(
-                "Requires {} Crowns in the treasury",
-                cost + materials
+                "Requires {} in the treasury",
+                crate::calibration::usd((cost + materials) as i64)
             ));
         }
         let issued = supply(w, actor, need);

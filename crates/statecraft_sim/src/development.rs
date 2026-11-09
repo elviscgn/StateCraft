@@ -196,6 +196,7 @@ const SECTORS: &[Sector] = {
                 (JetFuel, 1),
                 (Lpg, 1),
                 (IndustrialChemicals, 1),
+                (Lubricants, 1),
                 (Plastics, 1),
             ],
         ),
@@ -235,6 +236,8 @@ const SECTORS: &[Sector] = {
                 (Transmissions, 1),
                 (AgriculturalMachinery, 1),
                 (IndustrialSpareParts, 2),
+                (Locomotives, 1),
+                (FreightWagons, 1),
                 (Generators, 1),
                 (Transformers, 1),
             ],
@@ -284,12 +287,19 @@ const SECTORS: &[Sector] = {
                 (Pharmaceuticals, 2),
                 (MedicalSupplies, 1),
                 (Fertiliser, 1),
+                (MiningExplosives, 1),
+                (Lubricants, 1),
             ],
         ),
         (&["shipping", "ports"], &[(CargoShips, 1)]),
         (
             &["hydropower", "energy"],
-            &[(ElectricalCables, 1), (Transformers, 1)],
+            &[
+                (ElectricalCables, 1),
+                (Transformers, 1),
+                (Generators, 1),
+                (WindTurbines, 1),
+            ],
         ),
     ]
 };
@@ -459,6 +469,37 @@ pub(crate) fn establish(w: &mut World) {
                     * crate::society::workers_per_batch(Industry::Mine.recipe().workers, labour),
             );
         }
+        // Reserve a minimum specialist base before household chains consume all
+        // available industrial workers. These are real installed plants with
+        // finite crews and site/resource checks, not an external market source.
+        let mut wanted: Vec<(Good, u32)> = vec![
+            (Good::Clothing, 1),
+            (Good::Cement, 1),
+            (Good::Lumber, 1),
+            (Good::Tools, 1),
+        ];
+        for (tags, goods) in SECTORS {
+            if profile.has(tags) {
+                wanted.extend_from_slice(goods);
+            }
+        }
+        wanted.extend_from_slice(arsenal(profile.military));
+        let mut seeded = [false; GOOD_COUNT];
+        for &(good, _) in &wanted {
+            if seeded[good.index()] || good.tier() > ceiling {
+                continue;
+            }
+            seeded[good.index()] = true;
+            place(
+                &mut w.provinces,
+                &owned,
+                &mut spare,
+                &hosts,
+                Industry(good),
+                1,
+                labour,
+            );
+        }
         // Food first: the share of households' food ration domestic producers meet,
         // in each form, with the farms, mills and ranches behind it.
         let people: u32 = owned.iter().map(|&i| residents[i]).sum();
@@ -501,19 +542,7 @@ pub(crate) fn establish(w: &mut World) {
         // Then industry by specialism, sized for the whole country so large plants
         // are not rounded away. Every country makes some basic manufactures.
         let jobs = people / 2 * EMPLOYED[tier] / 100;
-        let mut wanted: Vec<(Good, u32)> = vec![
-            (Good::Clothing, 1),
-            (Good::Cement, 1),
-            (Good::Lumber, 1),
-            (Good::Tools, 1),
-        ];
-        for (tags, goods) in SECTORS {
-            if profile.has(tags) {
-                wanted.extend_from_slice(goods);
-            }
-        }
-        wanted.extend_from_slice(arsenal(profile.military));
-        let total: u32 = wanted.iter().map(|(_, w)| w).sum();
+        let total: u32 = wanted.iter().map(|(_, weight)| weight).sum();
         // The most sophisticated plants are placed first, in the provinces with the
         // most workers to spare; simpler works fill in around them.
         wanted.sort_by_key(|(g, _)| (std::cmp::Reverse(g.tier()), g.index()));
@@ -521,8 +550,12 @@ pub(crate) fn establish(w: &mut World) {
             let per = 4
                 * crate::society::workers_per_batch(Industry(good).recipe().workers, labour)
                 * total.max(1);
-            let levels =
-                (u64::from(jobs) * u64::from(weight) * 2 / u64::from(per)).div_ceil(2) as u32;
+            // A positive specialist allocation must not disappear because its
+            // fraction rounds below one plant. Placement still checks real
+            // remaining workers, resources, sophistication and site limits.
+            let levels = ((u64::from(jobs) * u64::from(weight) * 2 / u64::from(per)).div_ceil(2)
+                as u32)
+                .max(u32::from(jobs > 0));
             let daily = levels * 4 * good.recipe_output();
             chain(
                 &mut w.provinces,
@@ -593,6 +626,10 @@ pub(crate) fn establish(w: &mut World) {
                 for &(g, input) in industry.recipe().inputs {
                     stock[g] += input * level * 4 * 3;
                 }
+                // Mature producers begin with a finite two-day finished-goods
+                // buffer as well as inputs. This is authored opening inventory,
+                // never an ongoing supply source or a recorded campaign sale.
+                stock[industry.output()] += industry.recipe().output_amount * level * 4 * 2;
                 // One maintenance round for what is installed.
                 let (g, q) = crate::goods::maintenance(industry);
                 stock[g] += q * level;

@@ -590,6 +590,19 @@ pub struct Recipe {
     pub cost: Money,
 }
 
+/// One hand-built batch per day; no advanced component or machine-tool dependency.
+/// Ordinary tools consumed here represent the workshop's tooling and wear.
+pub const MACHINE_TOOL_WORKSHOP: Recipe = Recipe {
+    name: "Basic machine-tool workshop",
+    source: Source::Works,
+    inputs: &[(Good::Steel, 4), (Good::Tools, 1)],
+    output: Good::MachineTools,
+    output_amount: 1,
+    workers: 40,
+    energy: 4,
+    cost: 1_200,
+};
+
 const fn works(
     name: &'static str,
     output: Good,
@@ -1517,6 +1530,14 @@ mod tests {
                 {
                     used[i] |= *q > 0;
                 }
+            }
+        }
+        for mode in [
+            crate::plant_freight::Mode::Road,
+            crate::plant_freight::Mode::Rail,
+        ] {
+            for g in Good::ALL {
+                used[g.index()] |= mode.materials()[g] > 0;
             }
         }
         for (g, _) in crate::households::FOOD {

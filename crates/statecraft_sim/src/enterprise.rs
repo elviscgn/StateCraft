@@ -228,7 +228,7 @@ impl Simulation {
         }
         w.provinces[province.0 as usize].construction = Some(Construction {
             build,
-            days_left: BUILD_DAYS,
+            days_left: build.days_on(w.map),
             investor: Some(investor),
         });
         if let Some(c) = w
@@ -270,6 +270,11 @@ impl Simulation {
             .iter()
             .map(|p| {
                 Industry::ALL.map(|i| {
+                    // These projects cannot score positively; do not format a
+                    // construction/materials rejection for each ineligible site.
+                    if p.construction.is_some() || batch_margin(&self.world, i, p.owner) <= 0 {
+                        return None;
+                    }
                     let cost = self
                         .world
                         .build_check(p.owner, p.id, Build::Industry(i), know_how)
@@ -413,7 +418,8 @@ impl Simulation {
                 continue;
             }
             let r = co.industry.recipe_on(w.map);
-            let value = Money::from(p.last_batches[co.industry.index()])
+            let batches = p.industry_batches(co.industry);
+            let value = Money::from(batches)
                 * Money::from(r.output_amount)
                 * w.market.prices[r.output.index()]
                 * Money::from(co.levels)
