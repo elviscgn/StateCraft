@@ -123,6 +123,28 @@ impl Layout {
             unit,
         }
     }
+    /// Whether this record is a production line inside an earlier building: it
+    /// stands on the same spot, and is neither drawn nor selected on its own.
+    pub fn is_annex(&self, f: &Facility) -> bool {
+        (f.build.industry().is_some() || matches!(f.build, Build::PowerPlant(_)))
+            && self.facilities.iter().any(|o| {
+                o.id < f.id
+                    && o.province == f.province
+                    && o.build == f.build
+                    && o.point == f.point
+                    && o.rotation == f.rotation
+            })
+    }
+    /// The production lines added inside this building.
+    pub fn annexes<'a>(&'a self, f: &'a Facility) -> impl Iterator<Item = &'a Facility> {
+        self.facilities.iter().filter(move |o| {
+            o.id > f.id
+                && o.province == f.province
+                && o.build == f.build
+                && o.point == f.point
+                && o.rotation == f.rotation
+        })
+    }
     pub fn facility(&self, id: u64) -> Option<&Facility> {
         self.facilities.iter().find(|f| f.id == id)
     }
@@ -211,7 +233,7 @@ pub struct Pending {
     pub point: Point,
     pub rotation: u8,
 }
-type ProvinceSignature = (statecraft_sim::PerGood<u16>, [u32; 11], Option<Build>, u16);
+type ProvinceSignature = (statecraft_sim::PerGood<u16>, [u32; 11], Option<Build>);
 
 #[derive(Resource, Default)]
 pub struct Construction {
@@ -322,7 +344,7 @@ impl Construction {
                 let p = at + offset;
                 land.towns
                     .iter()
-                    .any(|t| p.distance(t.centre) < t.reach() * 1.05)
+                    .any(|t| p.distance(t.centre) < t.reach() * 0.85)
             })
         {
             return Err("A town is here: build on open ground".into());
@@ -334,7 +356,7 @@ impl Construction {
             .filter(|f| {
                 Some(f.id) != ignore && w.provinces[f.province.0 as usize].owner == w.player()
             })
-            .any(|f| f.point.ground(w).distance(at) < 0.60)
+            .any(|f| f.point.ground(w).distance(at) < 0.45)
         {
             return Err("Too close to another facility".into());
         }
@@ -346,7 +368,7 @@ impl Construction {
             .any(|r| {
                 r.points
                     .windows(2)
-                    .any(|pair| segment_distance(at, pair[0].ground(w), pair[1].ground(w)) < 0.30)
+                    .any(|pair| segment_distance(at, pair[0].ground(w), pair[1].ground(w)) < 0.22)
             })
         {
             return Err("Keep the building clear of the road or railway".into());
@@ -419,14 +441,21 @@ impl Construction {
         let at = pending.point.ground(&game.sim.world);
         let (province, _) = self.quote(&game.sim.world, land, build, at, pending.rotation)?;
         if let Some(id) = self.moving.take() {
-            let f = self
+            let old = self
                 .layout
-                .facilities
-                .iter_mut()
-                .find(|f| f.id == id)
-                .ok_or("Facility is no longer available")?;
-            f.point = pending.point;
-            f.rotation = pending.rotation;
+                .facility(id)
+                .ok_or("Facility is no longer available")?
+                .clone();
+            // Lines added inside the building move with it.
+            for f in self.layout.facilities.iter_mut().filter(|f| {
+                f.province == old.province
+                    && f.build == old.build
+                    && f.point == old.point
+                    && f.rotation == old.rotation
+            }) {
+                f.point = pending.point;
+                f.rotation = pending.rotation;
+            }
             self.selection = Some(Selection::Facility(id));
         } else {
             game.sim.command(Command::Build {
@@ -450,6 +479,70 @@ impl Construction {
         self.reason.clear();
         self.revision += 1;
         Ok(())
+    }
+    /// Adds a production line inside a factory, paid in steel like any level.
+    /// Returns the days until it opens.
+    pub fn upgrade(&mut self, game: &mut Game, id: u64) -> Result<(), String> {
+        let f = self
+            .layout
+            .facility(id)
+            .ok_or("Facility is no longer available")?
+            .clone();
+        game.sim.command(Command::UpgradePlant {
+            actor: game.sim.world.player(),
+            province: f.province,
+            build: f.build,
+            anchor: self.layout.terminal(&f).unit,
+        })?;
+        self.add_line(game.sim.world.day, f);
+        Ok(())
+    }
+    /// Upgrades a province's power plant of this kind, adding 24 MW at once.
+    pub fn upgrade_power(
+        &mut self,
+        game: &mut Game,
+        province: ProvinceId,
+        kind: statecraft_sim::PowerKind,
+    ) -> Result<(), String> {
+        let build = Build::PowerPlant(kind);
+        game.sim.command(Command::UpgradePlant {
+            actor: game.sim.world.player(),
+            province,
+            build,
+            anchor: 0,
+        })?;
+        // A starting plant has no building on the map until it reaches 24 MW.
+        let built = self
+            .layout
+            .facilities
+            .iter()
+            .find(|f| f.province == province && f.build == build)
+            .cloned();
+        if let Some(f) = built {
+            self.add_line(game.sim.world.day, f);
+        }
+        self.revision += 1;
+        Ok(())
+    }
+    /// Records a new level inside `building`, open today, along with any line
+    /// an older save still had on order for this kind of building.
+    fn add_line(&mut self, day: u64, building: Facility) {
+        for line in &mut self.layout.facilities {
+            if line.province == building.province
+                && line.build == building.build
+                && line.point == building.point
+                && line.rotation == building.rotation
+            {
+                line.ready_day = line.ready_day.min(day);
+            }
+        }
+        let id = self.layout.id();
+        self.layout.facilities.push(Facility {
+            id,
+            ready_day: day,
+            ..building
+        });
+        self.revision += 1;
     }
     pub fn finish_route(&mut self, game: &mut Game, land: &Land) -> Result<(), String> {
         let w = &game.sim.world;
@@ -536,6 +629,7 @@ impl Construction {
             .iter()
             .filter(|f| {
                 f.ready_day <= w.day
+                    && !self.layout.is_annex(f)
                     && w.provinces[f.province.0 as usize].owner == w.player()
                     && (f.build == Build::Port
                         || (f.build.industry().is_some()
@@ -740,7 +834,6 @@ pub fn reconcile(
                     p.generation[3],
                 ],
                 p.construction.as_ref().map(|c| c.build),
-                p.construction.as_ref().map_or(0, |c| c.days_left),
             )
         })
         .collect();
@@ -752,7 +845,8 @@ pub fn reconcile(
     }
     restore_routes(&mut state.layout, w);
     // Reconcile legacy aggregate capacities without changing any simulated account or stock.
-    let sites = crate::ground::facility_sites(w, &land);
+    // Costly, so worked out only when a building actually needs a site.
+    let mut sites = None;
     // Older layouts could put works on a town's blocks; move them to open ground.
     // Facility points are presentation layout only, so no simulated state changes.
     for f in state
@@ -760,6 +854,8 @@ pub fn reconcile(
         .facilities
         .iter_mut()
         .filter(|f| w.provinces[f.province.0 as usize].owner == w.player())
+        // Only provinces on the current board: elsewhere there is no ground to test.
+        .filter(|f| land.try_anchor(f.province).is_some())
     {
         let at = f.point.ground(w);
         let connected = w.plant_freight.routes.iter().any(|r| {
@@ -783,6 +879,7 @@ pub fn reconcile(
             Build::Port,
             Build::IndustrialPark,
             Build::RoadAccess,
+            Build::MilitaryBase,
             Build::PowerPlant(statecraft_sim::PowerKind::Coal),
             Build::PowerPlant(statecraft_sim::PowerKind::Gas),
             Build::PowerPlant(statecraft_sim::PowerKind::Solar),
@@ -799,6 +896,7 @@ pub fn reconcile(
                 Build::Port => usize::from(p.ports),
                 Build::IndustrialPark => usize::from(p.industrial_parks),
                 Build::RoadAccess => usize::from(p.road_access),
+                Build::MilitaryBase => usize::from(p.military_bases),
             };
             let mut existing = state
                 .layout
@@ -812,6 +910,7 @@ pub fn reconcile(
                 .count();
             while existing < target {
                 let candidate = sites
+                    .get_or_insert_with(|| crate::ground::facility_sites(w, &land))
                     .iter()
                     .filter(|(province, b, _)| *province == p.id && *b == build)
                     .nth(existing)
@@ -996,6 +1095,7 @@ pub fn pointer(
             .facilities
             .iter()
             .filter(|f| w.provinces[f.province.0 as usize].owner == w.player())
+            .filter(|f| !state.layout.is_annex(f))
             .filter_map(|f| {
                 let d = f.point.ground(w).distance(at);
                 (d < 0.4).then_some((d, f.id))
@@ -1331,6 +1431,7 @@ pub fn visuals(
                     .facilities
                     .iter()
                     .filter(|f| w.provinces[f.province.0 as usize].owner == w.player())
+                    .filter(|f| !state.layout.is_annex(f))
                 {
                     let at = f.point.ground(w);
                     if closed.contains(&f.id) {
@@ -1616,17 +1717,8 @@ pub fn visuals(
 }
 
 fn ground_unproject(w: &statecraft_sim::World, at: Vec2) -> Vec2 {
-    let mut lo = Vec2::splat(f32::MAX);
-    let mut hi = Vec2::splat(f32::MIN);
-    for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
-        for ring in camera::ground_rings(p) {
-            for v in ring {
-                lo = lo.min(v);
-                hi = hi.max(v);
-            }
-        }
-    }
-    (at - Vec2::splat(100.)) / 18. * (hi - lo).max_element().max(0.001) + (lo + hi) * 0.5
+    let (centre, span) = camera::ground_frame(w, w.player());
+    (at - Vec2::splat(100.)) / 18. * span + centre
 }
 /// A player plant as its industry's site (`plants`), turned to the facility.
 fn plant(
@@ -2010,7 +2102,7 @@ mod tests {
     }
     #[test]
     fn paid_road_connects_real_plant_cargo_and_rebuilds_without_a_sidecar() {
-        use statecraft_sim::{Good, Simulation, calibration::tonnes};
+        use statecraft_sim::{Good, Simulation, calibration::item_count};
         let mut w = statecraft_sim::earth_world();
         let actor = w.player();
         let province = ProvinceId(0);
@@ -2143,7 +2235,7 @@ mod tests {
         println!(
             "Native freight fixture: {} · {} in transit",
             dir.display(),
-            tonnes(
+            item_count(
                 w.plant_freight
                     .cargo
                     .iter()

@@ -126,11 +126,7 @@ fn normal_zanzibar_can_fund_the_harbour_and_supply_its_construction_industry() {
                         build,
                     })
                     .unwrap();
-                } else if sim
-                    .world
-                    .build_site_quote(actor, province, build, 0)
-                    .is_ok()
-                {
+                } else if sim.world.build_site_quote(actor, province, build).is_ok() {
                     let materials = build.materials_on(
                         sim.world.map,
                         sim.world.provinces[province.0 as usize].level_of(build),

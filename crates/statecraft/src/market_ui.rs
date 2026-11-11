@@ -80,7 +80,7 @@ impl Opportunities<'_> {
         let (hint, reason) = if net <= 0 {
             ("Break-even check", "At current quotes, sales do not exceed the cost of recipe inputs, your wages and sales tax.".into())
         } else if let Err(reason) =
-            w.build_site_quote(owner, self.province, Build::Industry(industry), 0)
+            w.build_site_quote(owner, self.province, Build::Industry(industry))
         {
             ("Site requirement", reason)
         } else if self.power < r.energy * batches {
@@ -143,7 +143,7 @@ impl Opportunities<'_> {
             format!(
                 "{} net per {} batch if sold at this quote · {}.",
                 money(estimate.net),
-                statecraft_sim::calibration::tonnes(u64::from(r.output_amount)),
+                statecraft_sim::calibration::item_count(u64::from(r.output_amount)),
                 w.provinces[self.province.0 as usize].name
             ),
             12.,
@@ -280,6 +280,21 @@ pub(crate) fn availability(
     .map(|q| q.amount)
 }
 
+/// Where an order arrives: the selected province when it is yours, otherwise
+/// your capital, so you can buy while looking at another country.
+pub(crate) fn delivery(w: &World, game: &Game) -> statecraft_sim::ProvinceId {
+    let me = w.player();
+    if w.provinces[game.selected.0 as usize].owner == me {
+        return game.selected;
+    }
+    w.countries[me.0 as usize]
+        .army
+        .capital
+        .filter(|p| w.provinces[p.0 as usize].owner == me)
+        .or_else(|| w.provinces.iter().find(|p| p.owner == me).map(|p| p.id))
+        .unwrap_or(game.selected)
+}
+
 pub(crate) fn buy(
     parent: &mut ChildSpawnerCommands,
     w: &World,
@@ -289,33 +304,28 @@ pub(crate) fn buy(
     feedback: Option<&OrderFeedback>,
 ) {
     section(parent, "Buy for your country", None);
-    if game.inspected_country() != w.player() {
-        label(
-            parent,
-            "Inspect your own country to place an order.",
-            12.,
-            MUTED,
-        );
-        return;
+    let to = delivery(w, game);
+    let p = &w.provinces[to.0 as usize];
+    if to != game.selected {
+        label(parent, format!("Delivered to {}", p.name), 12., INK2);
     }
-    let p = &w.provinces[game.selected.0 as usize];
-    let tonnes = statecraft_sim::calibration::tonnes;
+    let item_count = statecraft_sim::calibration::item_count;
     ledger(
         parent,
         "Your state stockpile",
-        tonnes(u64::from(w.province_reserve(p.id)[good])),
+        item_count(u64::from(w.province_reserve(p.id)[good])),
         INK,
     );
     ledger(
         parent,
         "Market stock here",
-        tonnes(u64::from(w.province_stock(p.id)[good])),
+        item_count(u64::from(w.province_stock(p.id)[good])),
         INK2,
     );
     ledger(
         parent,
         "Used by industry today",
-        tonnes(industry_used(w, p.id, good)),
+        item_count(industry_used(w, p.id, good)),
         INK2,
     );
     if let Some(job) = &p.construction {
@@ -325,7 +335,7 @@ pub(crate) fn buy(
                 parent,
                 format!(
                     "{} used when {} construction started",
-                    tonnes(u64::from(materials[good])),
+                    item_count(u64::from(materials[good])),
                     job.build.name()
                 ),
                 11.,
@@ -337,7 +347,7 @@ pub(crate) fn buy(
     ledger(
         parent,
         "Still arriving",
-        tonnes(incoming),
+        item_count(incoming),
         if incoming > 0 { POS } else { MUTED },
     );
     let arrival = w
@@ -411,10 +421,10 @@ pub(crate) fn buy(
             ..default()
         })
         .with_children(|row| {
-            for quantity in [1, 5, 10, 25, 100, 500] {
+            for quantity in [1, 5, 10, 25, 100, 500, 1_000, 2_000] {
                 control(
                     row,
-                    &statecraft_sim::calibration::tonnes(u64::from(quantity)),
+                    &statecraft_sim::calibration::item_count(u64::from(quantity)),
                     Action::OrderAmount(quantity),
                     Val::Auto,
                     Style::Segment,
@@ -423,7 +433,7 @@ pub(crate) fn buy(
                 );
             }
         });
-    let available = availability(w, game.selected, good);
+    let available = availability(w, to, good);
     let reason = match available {
         Ok(max) if max >= amount => None,
         Ok(_) => Some("Choose a smaller order or wait for more shipping capacity and supply."),
@@ -436,7 +446,7 @@ pub(crate) fn buy(
             |max| {
                 format!(
                     "{} available to order now",
-                    statecraft_sim::calibration::tonnes(u64::from(max))
+                    statecraft_sim::calibration::item_count(u64::from(max))
                 )
             },
         ),
@@ -447,9 +457,9 @@ pub(crate) fn buy(
         parent,
         &format!(
             "Buy {} · {}",
-            statecraft_sim::calibration::tonnes(u64::from(amount)),
+            statecraft_sim::calibration::item_count(u64::from(amount)),
             money(
-                w.purchase_quote(w.player(), game.selected, good, amount)
+                w.purchase_quote(w.player(), to, good, amount)
                     .map_or(w.market.prices[good] * i64::from(amount), |q| q.cost)
             )
         ),
@@ -473,7 +483,7 @@ pub(crate) fn buy(
             parent,
             format!(
                 "Includes {} at the priority price (2× spot).",
-                tonnes(u64::from(quote.premium_amount))
+                item_count(u64::from(quote.premium_amount))
             ),
             12.,
             WARM,
@@ -714,7 +724,7 @@ pub(crate) fn receipt(
                     box_,
                     format!(
                         "{} {} → {} · paid {}",
-                        statecraft_sim::calibration::tonnes(u64::from(r.filled)),
+                        statecraft_sim::calibration::item_count(u64::from(r.filled)),
                         r.good.name().to_lowercase(),
                         w.provinces[r.province.0 as usize].name,
                         money(r.paid)
@@ -876,11 +886,11 @@ fn supplier_access(parent: &mut ChildSpawnerCommands, w: &World, good: Good) {
     section(
         parent,
         "Find suppliers",
-        Some(statecraft_sim::calibration::tonnes(global)),
+        Some(statecraft_sim::calibration::item_count(global)),
     );
     label(
         parent,
-        "Worldwide market stock; held construction reserves and cargo in transit are excluded. Reachable stock depends on trade policy and lanes.",
+        "Worldwide market stock. Any trading partner can ship to you; sanctions and war block it.",
         11.,
         MUTED,
     );
@@ -921,7 +931,7 @@ fn supplier_access(parent: &mut ChildSpawnerCommands, w: &World, good: Good) {
         let status = if !c.trade_open || !statecraft_sim::policy::may_trade(w, actor, c.id) {
             "trade restricted"
         } else if route.is_none() {
-            "no lane"
+            "ships direct"
         } else if route.is_some_and(|r| !r.enabled) {
             "lane closed"
         } else {
@@ -932,21 +942,10 @@ fn supplier_access(parent: &mut ChildSpawnerCommands, w: &World, good: Good) {
             format!(
                 "{} · up to {} · {status}",
                 c.name,
-                statecraft_sim::calibration::tonnes(*n)
+                statecraft_sim::calibration::item_count(*n)
             ),
             12.,
             INK2,
         );
-        if route.is_none() && c.trade_open && statecraft_sim::policy::may_trade(w, actor, c.id) {
-            let days = statecraft_sim::lanes::travel_days(w, actor, c.id);
-            let (cost, _) = statecraft_sim::lanes::open_cost(days);
-            button(
-                parent,
-                &format!("Open lane to {} · {} + 4,000 t steel", c.name, money(cost)),
-                Action::OpenLane(c.id.0),
-                percent(100),
-                None,
-            );
-        }
     }
 }

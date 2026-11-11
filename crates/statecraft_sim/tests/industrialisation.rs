@@ -51,8 +51,7 @@ fn money_imported_equipment_high_skills_and_waiting_do_not_unlock_a_fab() {
             .build_site_quote(
                 CountryId(0),
                 ProvinceId(0),
-                Build::Industry(Industry(Good::Cars)),
-                geopolitics::KNOW_HOW
+                Build::Industry(Industry(Good::Cars))
             )
             .unwrap_err()
             .contains("180 days")
@@ -65,37 +64,35 @@ fn every_stage_is_checked_by_public_and_foreign_build_validation() {
     let site = ProvinceId(0);
     let car = Build::Industry(Industry(Good::Cars));
     w.countries[0].progress.industry.engineering_days = ADVANCED_DAYS;
-    assert!(w.build_site_quote(actor, site, car, 0).is_ok());
+    assert!(w.build_site_quote(actor, site, car).is_ok());
     w.provinces[0].industrial_parks = 0;
     assert!(
-        w.build_site_quote(actor, site, car, geopolitics::KNOW_HOW)
-            .unwrap_err()
-            .contains("industrial park")
+        w.build_site_quote(actor, site, car).is_ok(),
+        "advanced works no longer need a park"
     );
-    w.provinces[0].industrial_parks = 1;
     let fab = Build::Industry(Industry(Good::Semiconductors));
     w.countries[0].progress.industry.engineering_days = FRONTIER_DAYS;
     assert!(
-        w.build_site_quote(actor, site, fab, 0)
+        w.build_site_quote(actor, site, fab)
             .unwrap_err()
             .contains("electronics")
     );
     w.countries[0].progress.industry.electronics_days = ELECTRONICS_DAYS;
     w.provinces[0].universities = 0;
     assert!(
-        w.build_site_quote(actor, site, fab, 0)
+        w.build_site_quote(actor, site, fab)
             .unwrap_err()
             .contains("university")
     );
     w.provinces[0].universities = 1;
     w.provinces[0].energy = 10;
     assert!(
-        w.build_site_quote(actor, site, fab, 0)
+        w.build_site_quote(actor, site, fab)
             .unwrap_err()
             .contains("MW")
     );
     w.provinces[0].energy = 1000;
-    assert!(w.build_site_quote(actor, site, fab, 0).is_ok());
+    assert!(w.build_site_quote(actor, site, fab).is_ok());
 }
 #[test]
 fn actual_engineering_output_accumulates_once_per_day_and_continues_exactly() {

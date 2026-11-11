@@ -9,8 +9,6 @@
 use crate::*;
 use serde::{Deserialize, Serialize};
 
-/// Skills foreign companies bring with them, in ppm.
-pub const KNOW_HOW: u32 = 100_000;
 pub const DIVISION_COST: Money = 250;
 /// What a new division is issued: steel and tools on the prototype maps; rifles and
 /// ammunition on Earth.
@@ -23,6 +21,20 @@ pub fn division_materials_for(earth: bool) -> Inventory {
 }
 pub fn division_materials() -> Inventory {
     division_materials_for(false)
+}
+/// Rifles that count as one AI division in battle strength.
+pub const RIFLES_PER_UNIT: u32 = 3;
+/// Whether a country fights from an arsenal of weapons it owns, with no troops to
+/// raise, pay or feed: the player on Earth. AI armies remain abstract divisions.
+pub fn uses_arsenal(w: &World, c: CountryId) -> bool {
+    w.map == MapKind::Earth && c == w.player()
+}
+/// Everything an arsenal holds that can be issued, ammunition aside.
+fn arsenal_goods() -> impl Iterator<Item = Good> {
+    EQUIPMENT
+        .into_iter()
+        .map(|(g, _, _)| g)
+        .chain(std::iter::once(Good::InfantryWeapons))
 }
 /// Heavy equipment an army wants per ten divisions, and the division-equivalents
 /// each unit adds to its strength (thousandths). Crews limit an army to two
@@ -38,10 +50,45 @@ pub const EQUIPMENT: [(Good, u32, u64); 9] = [
     (Good::AirDefenceSystems, 1, 1_000),
     (Good::Warships, 1, 1_500),
 ];
+/// What a side fights with and how much each weapon contributes: rifles, then
+/// crewed heavy equipment, strongest first, as [`equipment_strength`] counts it.
+pub fn forces(w: &World, c: CountryId, defending: bool) -> Vec<(Good, u64, u64)> {
+    let army = &w.countries[c.0 as usize].army;
+    let divisions = u64::from(army.divisions);
+    let arsenal = uses_arsenal(w, c);
+    let mut crews = if arsenal { u64::MAX } else { divisions * 2 };
+    let mut kinds = EQUIPMENT;
+    kinds.sort_by_key(|(_, _, power)| std::cmp::Reverse(*power));
+    let mut out = if arsenal {
+        let rifles = u64::from(army.equipment[Good::InfantryWeapons]);
+        vec![(
+            Good::InfantryWeapons,
+            rifles,
+            rifles * 1_000 / u64::from(RIFLES_PER_UNIT),
+        )]
+    } else {
+        vec![(Good::InfantryWeapons, divisions, divisions * 1_000)]
+    };
+    for (g, _, power) in kinds {
+        if g == Good::AirDefenceSystems && !defending {
+            continue;
+        }
+        let units = u64::from(army.equipment[g]).min(crews);
+        crews -= units;
+        if units > 0 {
+            out.push((g, units, units * power));
+        }
+    }
+    out
+}
 /// Strength heavy equipment adds, in the units of [`strength`].
 pub fn equipment_strength(w: &World, c: CountryId, defending: bool) -> u64 {
     let army = &w.countries[c.0 as usize].army;
-    let mut crews = u64::from(army.divisions) * 2;
+    let mut crews = if uses_arsenal(w, c) {
+        u64::MAX
+    } else {
+        u64::from(army.divisions) * 2
+    };
     let mut s = 0;
     // Most capable equipment is crewed first.
     let mut kinds = EQUIPMENT;
@@ -58,9 +105,13 @@ pub fn equipment_strength(w: &World, c: CountryId, defending: bool) -> u64 {
 }
 /// Daily pay of one division, from the treasury to households.
 pub const DIVISION_PAY: Money = 3;
+/// Most divisions an AI government raises in one week of war.
+const MAX_WAR_BATCH: u32 = 40;
 /// Months of treasury the Earth equipment budget spreads over (see
 /// [`Simulation::equipment_order`]).
 pub const PROCUREMENT_MONTHS: Money = 60;
+/// Months of treasury a state without a navy may put toward its first warship.
+pub const FIRST_WARSHIP_MONTHS: Money = 6;
 /// Residents per division the population can supply.
 pub const MANPOWER: u32 = 20;
 const PPM: u32 = 1_000_000;
@@ -81,6 +132,32 @@ pub fn war_cap(countries: usize) -> usize {
 pub const WAR_MIN_DAYS: u64 = 150;
 /// Relations rival neighbours start a new world with.
 pub const RIVAL_START: i8 = -35;
+/// Notice the player gets between an enemy massing and its invasion.
+pub const INVASION_WARNING_DAYS: u64 = 120;
+/// Relations at which a government will not invade, with or without a treaty.
+pub const FRIEND_RELATION: i32 = 30;
+/// Without a grudge, a government only picks on countries whose largest possible
+/// army is at least a quarter of its own.
+pub const INTEREST_ARMY_MULTIPLE: u32 = 4;
+/// A treasury this large ($250M) with under half its possible army draws invaders.
+pub const WEALTH_TARGET_TREASURY: Money = 5_000;
+/// The most ground a side can earn in one daily round: a province takes at least
+/// 80 days to fall, however lopsided the fight.
+pub const MAX_GROUND_PER_ROUND: u64 = 4;
+/// Ground points that win a provincial battle. Scores, not health or territory.
+pub const GROUND_GOAL: u16 = 320;
+/// Days before a repelled attacker can try the same province again.
+pub const REPEL_COOLDOWN_DAYS: u64 = 60;
+/// Days a country's last province cannot be attacked once its Last Stand begins.
+pub const LAST_STAND_DAYS: u64 = 360;
+/// Days until a country that lost its capital can establish a new one.
+pub const CAPITAL_MOVE_DAYS: u64 = 90;
+/// Days before an AI government may invade the player.
+pub const INVASION_GRACE_DAYS: u64 = 1_080;
+/// Permille damage for an attacker fighting away from any of its bases.
+pub const OFF_BASE_SUPPLY: u64 = 700;
+/// Permille damage after losing a capital.
+pub const CAPITAL_LOST_DAMAGE: u64 = 500;
 /// Equipment each side wears out per war tick, in ppm of each type in service.
 pub const COMBAT_WEAR: u32 = 40_000;
 /// Stable integer mix for deterministic AI decisions (splitmix64 finaliser).
@@ -203,6 +280,22 @@ pub fn war_supplies(divisions: u32) -> Inventory {
     ])
 }
 
+/// An enemy massing against the player, before it declares war.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InvasionWarning {
+    pub attacker: CountryId,
+    /// The day it invades unless something has changed.
+    pub strikes: u64,
+}
+
+/// Why a government would invade the player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InvasionMotive {
+    SwornEnemy,
+    DisputedBorder,
+    Wealth,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Act {
     Agreement(bool),
@@ -214,7 +307,7 @@ pub enum Act {
     Peace,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Army {
     pub divisions: u32,
     /// Equipment readiness in ppm; falls without monthly supplies.
@@ -222,6 +315,39 @@ pub struct Army {
     /// Heavy equipment in service, bought from the country's warehouses.
     #[serde(default)]
     pub equipment: PerGood<u32>,
+    /// Divisions held at military bases; the rest are a national reserve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stationed: Vec<(ProvinceId, u32)>,
+    /// Seat of government, fixed when the country first goes to war.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capital: Option<ProvinceId>,
+    /// Day the capital fell, until it is retaken or replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capital_fell: Option<u64>,
+    /// The player's standing order to fight unattended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_fight: Option<AutoFight>,
+    /// Clicks each weapon has fired towards wearing out its next unit.
+    #[serde(default)]
+    pub click_wear: PerGood<u32>,
+    /// Whether an old save's divisions have been handed back as rifles.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub arsenal: bool,
+}
+impl Army {
+    pub fn stationed_total(&self) -> u32 {
+        self.stationed.iter().map(|(_, n)| *n).sum()
+    }
+    /// Keep garrisons within the divisions that still exist.
+    fn trim_stationed(&mut self) {
+        let mut excess = self.stationed_total().saturating_sub(self.divisions);
+        for (_, troops) in self.stationed.iter_mut().rev() {
+            let cut = excess.min(*troops);
+            *troops -= cut;
+            excess -= cut;
+        }
+        self.stationed.retain(|(_, n)| *n > 0);
+    }
 }
 impl Default for Army {
     fn default() -> Self {
@@ -229,8 +355,123 @@ impl Default for Army {
             divisions: 0,
             readiness: PPM,
             equipment: PerGood::default(),
+            stationed: Vec::new(),
+            capital: None,
+            capital_fell: None,
+            auto_fight: None,
+            click_wear: PerGood::default(),
+            arsenal: false,
         }
     }
+}
+
+/// How one attack landed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StrikeResult {
+    Miss,
+    Hit,
+    Critical,
+}
+
+/// One attack in a battle the player is part of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Strike {
+    /// Fired by the battle's attacker, rather than its defender.
+    pub attacker: bool,
+    pub weapon: Good,
+    pub damage: u64,
+    pub result: StrikeResult,
+    /// Fired by the player's own click, rather than by the day's fighting.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub manual: bool,
+}
+
+/// A budget that lets the player's army fight unattended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoFight {
+    /// Last day it fights; [`AUTO_FIGHT_FOREVER`] until the player stops it.
+    pub until: u64,
+    /// Share of full daily damage, in thousandths.
+    pub permille: u16,
+}
+
+/// What sets one side's damage in one battle (see `Simulation::damage_factors`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DamageFactors {
+    /// The whole army, in divisions (for the player, three rifles each).
+    pub divisions: u32,
+    /// Battles the general reserve is split across.
+    pub battles: u32,
+    /// This battle's share of the general reserve.
+    pub reserve: u32,
+    /// Troops from military bases in range of this battle.
+    pub from_bases: u32,
+    /// Defenders fight with a quarter more strength.
+    pub defending: bool,
+    /// Holds the province or has a base in range; otherwise damage is cut.
+    pub supplied: bool,
+    pub capital_fell: bool,
+}
+
+/// `SetAutoFight` days meaning "until stopped": the order never runs out, though
+/// each day still needs real ammunition.
+pub const AUTO_FIGHT_FOREVER: u16 = u16::MAX;
+
+/// A weapon's punch per click, as a percentage of a twelfth of a day's damage,
+/// and how many clicks use up one unit of it. Trucks cannot be fired.
+pub fn click_weapon(weapon: Good) -> Option<(u64, u32)> {
+    match weapon {
+        Good::InfantryWeapons => Some((60, 30)),
+        Good::ArmouredCars => Some((80, 25)),
+        Good::Artillery => Some((110, 25)),
+        Good::AirDefenceSystems => Some((110, 25)),
+        Good::Tanks => Some((140, 20)),
+        Good::MilitaryDrones => Some((140, 8)),
+        Good::Missiles => Some((180, 1)),
+        Good::Warships => Some((200, 40)),
+        Good::FighterJets => Some((300, 10)),
+        _ => None,
+    }
+}
+
+/// Clicks that together deal a full day's damage.
+pub const FULL_DAY_CLICKS: u64 = 12;
+/// One ammunition is used per this many clicks.
+pub const CLICKS_PER_AMMO: usize = 4;
+/// Clicks one battle accepts in one round.
+pub const MAX_CLICKS_PER_ROUND: usize = 24;
+
+/// Attacks one weapon type makes in a day; larger forces fire in that many salvos.
+pub const SALVOS_PER_WEAPON: u64 = 3;
+
+/// One day's fighting in a provincial battle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Round {
+    pub day: u64,
+    pub attacker_damage: u64,
+    pub defender_damage: u64,
+    pub ground: u16,
+    /// `None` when the two sides dealt equal damage.
+    pub attacker_won: Option<bool>,
+}
+
+/// A race to [`GROUND_GOAL`] ground points for one province.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Battle {
+    pub province: ProvinceId,
+    pub attacker: CountryId,
+    pub defender: CountryId,
+    pub started: u64,
+    pub attacker_ground: u16,
+    pub defender_ground: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<Round>,
+    /// The last round's individual attacks. Only the player's battles have them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strikes: Vec<Strike>,
+    /// The player's clicks so far today, added to the next round.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clicks: Vec<Strike>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -246,10 +487,52 @@ pub struct War {
     /// outstanding deliveries clear and it can change hands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub siege: Option<ProvinceId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub battles: Vec<Battle>,
+    /// Provinces repelled attackers cannot assault again until the given day.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cooldowns: Vec<(ProvinceId, u64)>,
+    /// Countries given a Last Stand in this war, safe until the given day.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub last_stands: Vec<(CountryId, u64)>,
 }
+/// Widest stretch of open water, in map units of 0.04 degrees between province
+/// outlines, that a landing can cross or that still links a conquest to its
+/// holder: about 1.5 degrees, some 165 km. Fixed-point, so ownership stays exact.
+pub const SEA_REACH: i32 = 38;
+
+/// Whether `to` lies across a short sea crossing from `from`: both on the coast and
+/// their outlines no more than [`SEA_REACH`] apart.
+pub fn within_sea_reach(from: &Province, to: &Province) -> bool {
+    let bounds = |p: &Province| {
+        p.polygon.iter().fold(
+            ([i32::MAX, i32::MAX], [i32::MIN, i32::MIN]),
+            |(lo, hi), q| {
+                (
+                    [lo[0].min(q[0]), lo[1].min(q[1])],
+                    [hi[0].max(q[0]), hi[1].max(q[1])],
+                )
+            },
+        )
+    };
+    let ((alo, ahi), (blo, bhi)) = (bounds(from), bounds(to));
+    let gap = |axis: usize| (blo[axis] - ahi[axis]).max(alo[axis] - bhi[axis]).max(0);
+    from.coastal && to.coastal && gap(0).max(gap(1)) <= SEA_REACH
+}
+
 impl World {
+    /// A province is under siege once an attacker has won its battle, or while it
+    /// is cut off and returning to its original owner: it starts no new trade, so
+    /// the cargo already under way can arrive and ownership can pass. Every won
+    /// battle counts, not only the last one a war recorded in `siege`.
     pub fn besieged(&self, province: ProvinceId) -> bool {
-        self.wars.iter().any(|w| w.siege == Some(province))
+        self.cut_off.contains(&province)
+            || self.wars.iter().any(|w| {
+                w.siege == Some(province)
+                    || w.battles
+                        .iter()
+                        .any(|b| b.province == province && b.attacker_ground >= GROUND_GOAL)
+            })
     }
 }
 
@@ -350,10 +633,176 @@ impl Simulation {
     }
     /// Whether `a` can reach `b`'s territory: a land border or a shipping lane.
     pub fn reachable(&self, a: CountryId, b: CountryId) -> bool {
-        !self.land_neighbours(a, b).is_empty() || lane_capacity(&self.world, a, b) > 0
+        !self.land_neighbours(a, b).is_empty()
+            || lane_capacity(&self.world, a, b) > 0
+            || self.sea_assault_ready(a, b)
+    }
+    /// Warships and a port across a short sea from a coast of `b`.
+    fn sea_assault_ready(&self, a: CountryId, b: CountryId) -> bool {
+        let w = &self.world;
+        w.countries[a.0 as usize].army.equipment[Good::Warships] > 0
+            && w.provinces
+                .iter()
+                .filter(|p| p.owner == a && p.ports > 0)
+                .any(|port| {
+                    w.provinces
+                        .iter()
+                        .any(|p| p.owner == b && within_sea_reach(port, p))
+                })
+    }
+    /// Conquered provinces with no link back to their holder's original land: no
+    /// chain of the holder's provinces over land borders or short sea crossings
+    /// from its ports. Earth only, where the catalogue records each original owner.
+    pub fn cut_off_provinces(&self) -> Vec<ProvinceId> {
+        let w = &self.world;
+        let catalog = &crate::geography::earth_catalog().provinces;
+        // Original owners come from the Earth catalogue, so only a world built
+        // from it has them; a small fixture marked as Earth does not.
+        if w.map != MapKind::Earth || catalog.len() != w.provinces.len() {
+            return Vec::new();
+        }
+        let original = |i: usize| catalog.get(i).map(|c| c.owner);
+        let held: Vec<usize> = (0..w.provinces.len())
+            .filter(|i| original(*i).is_some_and(|o| o != w.provinces[*i].owner.0))
+            .collect();
+        if held.is_empty() {
+            return Vec::new();
+        }
+        let adjacency = self.adjacency();
+        let mut reached: Vec<bool> = (0..w.provinces.len())
+            .map(|i| original(i) == Some(w.provinces[i].owner.0))
+            .collect();
+        let mut queue: std::collections::VecDeque<usize> =
+            (0..w.provinces.len()).filter(|i| reached[*i]).collect();
+        while let Some(i) = queue.pop_front() {
+            let from = &w.provinces[i];
+            let link = |j: usize,
+                        reached: &mut Vec<bool>,
+                        queue: &mut std::collections::VecDeque<usize>| {
+                if !reached[j] && w.provinces[j].owner == from.owner {
+                    reached[j] = true;
+                    queue.push_back(j);
+                }
+            };
+            for q in &adjacency[i] {
+                link(q.0 as usize, &mut reached, &mut queue);
+            }
+            if from.ports > 0 {
+                for &j in &held {
+                    if within_sea_reach(from, &w.provinces[j]) {
+                        link(j, &mut reached, &mut queue);
+                    }
+                }
+            }
+        }
+        held.into_iter()
+            .filter(|i| !reached[*i])
+            .map(|i| ProvinceId(i as u16))
+            .collect()
+    }
+    /// Cut-off conquests go back to their original owner once the cargo already
+    /// under way has landed; until then they trade no more, like a siege.
+    pub(crate) fn return_cut_off(&mut self) {
+        let cut = self.cut_off_provinces();
+        self.world.cut_off.clone_from(&cut);
+        let catalog = &crate::geography::earth_catalog().provinces;
+        for p in cut {
+            let holder = self.world.provinces[p.0 as usize].owner;
+            let original = CountryId(catalog[p.0 as usize].owner);
+            if self.world.assign_owner(p, original).is_err() {
+                continue;
+            }
+            let w = &mut self.world;
+            w.cut_off.retain(|q| *q != p);
+            w.countries[holder.0 as usize]
+                .army
+                .stationed
+                .retain(|(q, _)| *q != p);
+            let text = format!(
+                "{} is cut off from {} and returns to {}",
+                w.provinces[p.0 as usize].name,
+                w.countries[holder.0 as usize].name,
+                w.countries[original.0 as usize].name
+            );
+            news(w, text);
+        }
     }
     /// Strength `a` can bring against `b`: all of it over land, overseas only what
     /// its lanes supply (two divisions per tonne of daily capacity).
+    /// Whether an AI government turns down peace: the player gets none from an
+    /// enemy that is clearly winning, and AI wars wear down after 180 days.
+    pub fn peace_refused(&self, actor: CountryId, target: CountryId) -> bool {
+        let w = &self.world;
+        let Some(index) = war_between(w, actor, target) else {
+            return false;
+        };
+        let winning =
+            self.front_strength(target, actor) > self.front_strength(actor, target) * 13 / 10;
+        winning && (actor == w.player() || w.day - w.wars[index].started < 180)
+    }
+    /// Why this government would invade the player, if it would. Friends never
+    /// do; sworn enemies always may; anyone else needs a reason and a fair fight.
+    pub fn invasion_motive(&self, me: CountryId, player: CountryId) -> Option<InvasionMotive> {
+        let w = &self.world;
+        let c = &w.countries[me.0 as usize];
+        let rel = relation(w, me, player);
+        if c.policy.allies.contains(&player)
+            || c.policy.agreements.contains(&player)
+            || rel >= FRIEND_RELATION
+        {
+            return None;
+        }
+        if rel <= WAR_RELATION {
+            return Some(InvasionMotive::SwornEnemy);
+        }
+        if c.army.divisions
+            > manpower(w, player)
+                .max(1)
+                .saturating_mul(INTEREST_ARMY_MULTIPLE)
+        {
+            return None;
+        }
+        if disputed(w, me, player) {
+            return Some(InvasionMotive::DisputedBorder);
+        }
+        let target = &w.countries[player.0 as usize];
+        (target.treasury >= WEALTH_TARGET_TREASURY
+            && target.army.divisions.saturating_mul(2) < manpower(w, player))
+        .then_some(InvasionMotive::Wealth)
+    }
+    fn can_invade(&self, me: CountryId, player: CountryId) -> bool {
+        !in_truce(&self.world, me, player)
+            && !self
+                .world
+                .wars
+                .iter()
+                .any(|x| x.attacker == player || x.defender == player)
+            && (!self.land_neighbours(me, player).is_empty() || self.sea_assault_ready(me, player))
+            && self.front_strength(me, player) * 10 > self.defence(player, me) * 9
+    }
+    /// The day comes: invade if the reason and the odds still hold, else stand down.
+    pub(crate) fn resolve_invasion_warning(&mut self) {
+        let Some(warning) = self.world.invasion_warning else {
+            return;
+        };
+        if self.world.day < warning.strikes {
+            return;
+        }
+        self.world.invasion_warning = None;
+        let player = self.world.player();
+        if self.invasion_motive(warning.attacker, player).is_some()
+            && self.can_invade(warning.attacker, player)
+        {
+            let _ = self.diplomacy(warning.attacker, player, Act::DeclareWar);
+        } else {
+            let text = format!(
+                "{} calls off its invasion of {}",
+                self.world.countries[warning.attacker.0 as usize].name,
+                self.world.countries[player.0 as usize].name
+            );
+            news(&mut self.world, text);
+        }
+    }
     pub fn front_strength(&self, a: CountryId, b: CountryId) -> u64 {
         let s = strength_in(&self.world, a, false)
             * skill(&self.world, a, crate::progress::NationalSkill::Attack)
@@ -500,19 +949,16 @@ impl Simulation {
                     attacker_losses: 0,
                     defender_losses: 0,
                     siege: None,
+                    battles: Vec::new(),
+                    cooldowns: Vec::new(),
+                    last_stands: Vec::new(),
                 });
                 news(w, format!("{me} declares war on {name}"));
             }
             Act::Peace => {
                 let index = war_between(w, actor, target).ok_or("Not at war")?;
-                if ai {
-                    let theirs = self.front_strength(target, actor);
-                    let ours = self.front_strength(actor, target);
-                    let w = &self.world;
-                    let age = w.day - w.wars[index].started;
-                    if theirs > ours * 13 / 10 && age < 180 {
-                        return Err(format!("{name} refuses peace while it is winning"));
-                    }
+                if ai && self.peace_refused(actor, target) {
+                    return Err(format!("{name} refuses peace while it is winning"));
                 }
                 let w = &mut self.world;
                 w.wars.remove(index);
@@ -532,17 +978,21 @@ impl Simulation {
         if ci >= w.countries.len() || divisions == 0 {
             return Err("Unknown country".into());
         }
+        if uses_arsenal(w, actor) {
+            return Err("Buy weapons instead: they join your arsenal when they arrive".into());
+        }
         if divisions < 0 {
             let army = &mut w.countries[ci].army;
             army.divisions = army
                 .divisions
                 .saturating_sub(divisions.unsigned_abs().into());
+            army.trim_stationed();
             return Ok(());
         }
         let count = u32::from(divisions.unsigned_abs());
         if w.countries[ci].army.divisions + count > manpower(w, actor) {
             return Err(format!(
-                "Manpower allows {} divisions (one per {MANPOWER} residents)",
+                "Your people can support {} troops at most",
                 manpower(w, actor)
             ));
         }
@@ -577,7 +1027,7 @@ impl Simulation {
                 .map(|g| {
                     format!(
                         "{} {}",
-                        crate::calibration::tonnes(u64::from(need[*g])),
+                        crate::calibration::item_count(u64::from(need[*g])),
                         g.name().to_lowercase()
                     )
                 })
@@ -602,15 +1052,66 @@ impl Simulation {
         Ok(())
     }
 
+    /// Moves weapons the state has received into the player's arsenal, and sets the
+    /// battle strength they add up to. Old saves get three rifles per division back.
+    fn muster_arsenal(&mut self) {
+        let me = self.world.player();
+        if !uses_arsenal(&self.world, me) {
+            return;
+        }
+        let w = &mut self.world;
+        let ci = me.0 as usize;
+        let army = &mut w.countries[ci].army;
+        if !army.arsenal {
+            army.arsenal = true;
+            army.equipment[Good::InfantryWeapons] += army.divisions * RIFLES_PER_UNIT;
+        }
+        if let Some(f) = &mut w.local_freight {
+            let houses: Vec<ProvinceId> = f
+                .warehouses()
+                .iter()
+                .filter(|h| h.owner == me)
+                .map(|h| h.province)
+                .collect();
+            for p in houses {
+                let house = f.warehouse_mut(p).expect("listed");
+                for g in arsenal_goods() {
+                    let arrived = house.reserve[g];
+                    if arrived > 0 {
+                        house.reserve[g] = 0;
+                        w.countries[ci].army.equipment[g] += arrived;
+                        w.ledger.consumed[g] += u64::from(arrived);
+                    }
+                }
+            }
+        }
+        let bonus = w.countries[ci]
+            .progress
+            .bonus(crate::progress::NationalSkill::Mobilisation);
+        let army = &mut w.countries[ci].army;
+        let armed = arsenal_goods().any(|g| army.equipment[g] > 0);
+        let rifles = u64::from(army.equipment[Good::InfantryWeapons]);
+        army.divisions = ((rifles * u64::from(bonus) / 1_000 / u64::from(RIFLES_PER_UNIT)) as u32)
+            .max(u32::from(armed));
+        army.readiness = PPM;
+        army.stationed.clear();
+    }
     /// Daily soldiers' pay; divisions the treasury cannot pay go home.
     pub(crate) fn army_upkeep(&mut self) {
+        self.muster_arsenal();
+        let arsenal = self.world.map == MapKind::Earth;
+        let me = self.world.player();
         for c in &mut self.world.countries {
+            if arsenal && c.id == me {
+                continue;
+            }
             let pay = Money::from(c.army.divisions) * DIVISION_PAY;
             if pay == 0 {
                 continue;
             }
             if c.treasury < pay {
                 c.army.divisions = (c.treasury / DIVISION_PAY) as u32;
+                c.army.trim_stationed();
             }
             let pay = Money::from(c.army.divisions) * DIVISION_PAY;
             c.treasury -= pay;
@@ -627,10 +1128,10 @@ impl Simulation {
         let earth = self.world.map == MapKind::Earth;
         for ci in 0..self.world.countries.len() {
             let divisions = self.world.countries[ci].army.divisions;
-            if divisions == 0 {
+            let id = CountryId(ci as u16);
+            if divisions == 0 || uses_arsenal(&self.world, id) {
                 continue;
             }
-            let id = CountryId(ci as u16);
             let need = if earth {
                 PerGood::with(&[
                     (Good::Ammunition, divisions.div_ceil(2)),
@@ -655,6 +1156,9 @@ impl Simulation {
     pub fn equipment_wanted(w: &World, c: CountryId) -> PerGood<u32> {
         let army = &w.countries[c.0 as usize].army;
         let mut out = PerGood::default();
+        if uses_arsenal(w, c) {
+            return out;
+        }
         for (g, per_ten, _) in EQUIPMENT {
             out[g] = (army.divisions * per_ten)
                 .div_ceil(10)
@@ -678,8 +1182,21 @@ impl Simulation {
         } else {
             PROCUREMENT_MONTHS
         };
-        let mut budget = w.countries[c.0 as usize].treasury.max(0) / months;
+        let treasury = w.countries[c.0 as usize].treasury.max(0);
+        let mut budget = treasury / months;
+        // A coastal state with no navy saves for its first warship over a few
+        // months, rather than never affording one from a thin monthly slice.
+        // Without it, no landing can ever cross even a short strait.
+        let navy = wanted[Good::Warships] > 0
+            && w.countries[c.0 as usize].army.equipment[Good::Warships] == 0
+            && w.provinces.iter().any(|p| p.owner == c && p.ports > 0);
+        let first_warship =
+            navy && treasury / FIRST_WARSHIP_MONTHS >= w.market.prices[Good::Warships];
         for (g, _, _) in EQUIPMENT {
+            if g == Good::Warships && first_warship {
+                wanted[g] = 1;
+                continue;
+            }
             let price = w.market.prices[g].max(1);
             let units = Money::from(wanted[g]).min(budget / price);
             budget -= units * price;
@@ -737,6 +1254,657 @@ impl Simulation {
 
     /// Every ten days each war is fought: losses on both sides, and a province
     /// changes hands when one side is clearly stronger.
+    /// Whether a base at `base` supports fighting in `province`.
+    fn base_reaches(&self, base: ProvinceId, province: ProvinceId) -> bool {
+        let w = &self.world;
+        let (from, to) = (
+            &w.provinces[base.0 as usize],
+            &w.provinces[province.0 as usize],
+        );
+        base == province
+            || self.adjacency()[base.0 as usize].contains(&province)
+            || (from.ports > 0 && to.coastal)
+    }
+    /// Why `actor` cannot attack `province` today, if anything stops it.
+    pub fn attack_route(&self, actor: CountryId, province: ProvinceId) -> Result<(), String> {
+        let w = &self.world;
+        let p = w
+            .provinces
+            .get(province.0 as usize)
+            .ok_or("Unknown province")?;
+        let enemy = p.owner;
+        if enemy == actor {
+            return Err("This province is already yours".into());
+        }
+        let index = war_between(w, actor, enemy).ok_or("Declare war first")?;
+        let war = &w.wars[index];
+        if war.battles.iter().any(|b| b.province == province) {
+            return Err("A battle is already under way there".into());
+        }
+        if let Some((_, until)) = war
+            .cooldowns
+            .iter()
+            .find(|(q, u)| *q == province && *u > w.day)
+        {
+            return Err(format!(
+                "Regrouping: {} days until another assault",
+                until - w.day
+            ));
+        }
+        if w.countries[actor.0 as usize].army.divisions == 0 {
+            return Err("Buy weapons first".into());
+        }
+        if let Some((_, until)) = war
+            .last_stands
+            .iter()
+            .find(|(c, u)| *c == enemy && *u > w.day)
+        {
+            return Err(format!(
+                "Last Stand: {} days until the final battle",
+                until - w.day
+            ));
+        }
+        if !self.within_reach(actor, province) {
+            return Err(
+                "Out of reach: no bordering province, and no port of yours across a short sea with warships for a landing"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+    /// Whether `actor` can reach `province` at all: a bordering province of its own,
+    /// or one of its ports across a short sea with warships for a landing.
+    pub fn within_reach(&self, actor: CountryId, province: ProvinceId) -> bool {
+        let w = &self.world;
+        let p = &w.provinces[province.0 as usize];
+        let land = self.adjacency()[province.0 as usize]
+            .iter()
+            .any(|q| w.provinces[q.0 as usize].owner == actor);
+        // A landing crosses only a short stretch of sea from one of your ports.
+        land || (w.countries[actor.0 as usize].army.equipment[Good::Warships] > 0
+            && w.provinces
+                .iter()
+                .any(|q| q.owner == actor && q.ports > 0 && within_sea_reach(q, p)))
+    }
+    /// Whether an attack on `province` would have to come ashore from the sea.
+    pub fn is_landing(&self, actor: CountryId, province: ProvinceId) -> bool {
+        !self.adjacency()[province.0 as usize]
+            .iter()
+            .any(|q| self.world.provinces[q.0 as usize].owner == actor)
+    }
+    /// Enemy provinces `actor` could attack today, in province order.
+    pub fn attack_targets(&self, actor: CountryId) -> Vec<ProvinceId> {
+        self.world
+            .provinces
+            .iter()
+            .filter(|p| p.owner != actor && self.attack_route(actor, p.id).is_ok())
+            .map(|p| p.id)
+            .collect()
+    }
+    fn begin_last_stand(&mut self, index: usize, country: CountryId) {
+        let w = &mut self.world;
+        if w.wars[index].last_stands.iter().any(|(c, _)| *c == country) {
+            return;
+        }
+        let until = w.day + LAST_STAND_DAYS;
+        w.wars[index].last_stands.push((country, until));
+        w.wars[index].battles.retain(|b| b.defender != country);
+        let name = w.countries[country.0 as usize].name.clone();
+        news(
+            w,
+            format!("{name} makes its Last Stand: {LAST_STAND_DAYS} days until the final battle"),
+        );
+    }
+    pub(crate) fn launch_attack(
+        &mut self,
+        actor: CountryId,
+        province: ProvinceId,
+    ) -> Result<(), String> {
+        // A country fights for one province at a time, across all its wars,
+        // except that a leader may overrun a country whose capital has fallen.
+        let w = &self.world;
+        let broken = |c: CountryId| {
+            !w.countries[actor.0 as usize].ai
+                && w.countries[c.0 as usize].army.capital_fell.is_some()
+        };
+        let collapsing = w
+            .provinces
+            .get(province.0 as usize)
+            .is_some_and(|p| broken(p.owner));
+        if let Some(b) = w
+            .wars
+            .iter()
+            .flat_map(|x| x.battles.iter())
+            .find(|b| b.attacker == actor && !collapsing && !broken(b.defender))
+        {
+            return Err(format!(
+                "You are already attacking {}. Finish that battle first.",
+                self.world.provinces[b.province.0 as usize].name
+            ));
+        }
+        self.attack_route(actor, province)?;
+        let enemy = self.world.provinces[province.0 as usize].owner;
+        let index = war_between(&self.world, actor, enemy).ok_or("Declare war first")?;
+        let holdings = self
+            .world
+            .provinces
+            .iter()
+            .filter(|p| p.owner == enemy)
+            .count();
+        if holdings == 1
+            && !self.world.wars[index]
+                .last_stands
+                .iter()
+                .any(|(c, _)| *c == enemy)
+        {
+            self.begin_last_stand(index, enemy);
+            return Ok(());
+        }
+        let w = &mut self.world;
+        let day = w.day;
+        w.wars[index].battles.push(Battle {
+            province,
+            attacker: actor,
+            defender: enemy,
+            started: day,
+            attacker_ground: 0,
+            defender_ground: 0,
+            last: None,
+            strikes: Vec::new(),
+            clicks: Vec::new(),
+        });
+        let text = format!(
+            "{} attacks {}",
+            w.countries[actor.0 as usize].name, w.provinces[province.0 as usize].name
+        );
+        news(w, text);
+        Ok(())
+    }
+    pub(crate) fn station(
+        &mut self,
+        actor: CountryId,
+        province: ProvinceId,
+        change: i32,
+    ) -> Result<(), String> {
+        let w = &mut self.world;
+        let p = w
+            .provinces
+            .get(province.0 as usize)
+            .ok_or("Unknown province")?;
+        if p.owner != actor || p.military_bases == 0 {
+            return Err("Build a military base here first".into());
+        }
+        let army = &mut w
+            .countries
+            .get_mut(actor.0 as usize)
+            .ok_or("Unknown country")?
+            .army;
+        let reserve = army.divisions.saturating_sub(army.stationed_total());
+        let here = army.stationed.iter().position(|(q, _)| *q == province);
+        if change > 0 {
+            let moved = change.unsigned_abs();
+            if moved > reserve {
+                return Err(format!("Only {reserve} divisions are in reserve"));
+            }
+            match here {
+                Some(i) => army.stationed[i].1 += moved,
+                None => army.stationed.push((province, moved)),
+            }
+        } else if let Some(i) = here {
+            let moved = change.unsigned_abs().min(army.stationed[i].1);
+            army.stationed[i].1 -= moved;
+            army.stationed.retain(|(_, n)| *n > 0);
+        }
+        Ok(())
+    }
+    /// Divisions fighting for `side` in `province` today: the reserve spread over
+    /// every battle, plus garrisons of the bases that reach it.
+    fn engaged_divisions(&self, side: CountryId, province: ProvinceId) -> u32 {
+        let (reserve, bases, _) = self.engaged_parts(side, province);
+        reserve + bases
+    }
+    /// (share of the general reserve, troops from bases in range, battles the
+    /// reserve is split across) for `side` in the battle at `province`.
+    fn engaged_parts(&self, side: CountryId, province: ProvinceId) -> (u32, u32, u32) {
+        let w = &self.world;
+        let army = &w.countries[side.0 as usize].army;
+        let battles: Vec<ProvinceId> = w
+            .wars
+            .iter()
+            .flat_map(|x| x.battles.iter())
+            .filter(|b| b.attacker == side || b.defender == side)
+            .map(|b| b.province)
+            .collect();
+        let reserve = army.divisions.saturating_sub(army.stationed_total());
+        let share = reserve / (battles.len().max(1) as u32);
+        let mut from_bases = 0;
+        for (base, troops) in &army.stationed {
+            if self.base_reaches(*base, province) {
+                let sharing = battles
+                    .iter()
+                    .filter(|b| self.base_reaches(*base, **b))
+                    .count();
+                from_bases += troops / (sharing.max(1) as u32);
+            }
+        }
+        (share, from_bases, battles.len() as u32)
+    }
+    /// Whether `side` fights at `province` with supply: it holds the province or
+    /// has a military base in range. Without, damage falls to [`OFF_BASE_SUPPLY`].
+    fn supplied(&self, side: CountryId, province: ProvinceId) -> bool {
+        let w = &self.world;
+        w.provinces[province.0 as usize].owner == side
+            || w.provinces.iter().any(|p| {
+                p.owner == side && p.military_bases > 0 && self.base_reaches(p.id, province)
+            })
+    }
+    /// What sets one side's damage in a battle, so the war room can explain it.
+    /// Read-only: the battle itself uses the same rules in `battle_damage`.
+    pub fn damage_factors(&self, side: CountryId, b: &Battle) -> DamageFactors {
+        let army = &self.world.countries[side.0 as usize].army;
+        let (reserve, from_bases, battles) = self.engaged_parts(side, b.province);
+        DamageFactors {
+            divisions: army.divisions,
+            battles,
+            reserve,
+            from_bases,
+            defending: side == b.defender,
+            supplied: self.supplied(side, b.province),
+            capital_fell: army.capital_fell.is_some(),
+        }
+    }
+    /// Effective damage: force in this battle × equipment × supply × command.
+    fn battle_damage(&self, side: CountryId, enemy: CountryId, b: &Battle) -> u64 {
+        let w = &self.world;
+        let army = &w.countries[side.0 as usize].army;
+        if army.divisions == 0 {
+            return 0;
+        }
+        let national = if side == b.attacker {
+            self.front_strength(side, enemy)
+        } else {
+            self.defence(side, enemy)
+        };
+        let mut damage = national * u64::from(self.engaged_divisions(side, b.province))
+            / u64::from(army.divisions);
+        if !self.supplied(side, b.province) {
+            damage = damage * OFF_BASE_SUPPLY / 1_000;
+        }
+        if army.capital_fell.is_some() {
+            damage = damage * CAPITAL_LOST_DAMAGE / 1_000;
+        }
+        damage
+    }
+    /// One side's attacks for the day. Misses (15%), hits (70% to 130%) and
+    /// criticals (10%, 250%) average out to `base`, from a repeatable draw.
+    fn roll_strikes(&self, b: &Battle, attacking: bool, base: u64, day: u64) -> (u64, Vec<Strike>) {
+        let side = if attacking { b.attacker } else { b.defender };
+        let force = forces(&self.world, side, !attacking);
+        let weight: u64 = force.iter().map(|(_, _, w)| *w).sum();
+        if base == 0 || weight == 0 {
+            return (0, Vec::new());
+        }
+        let mut total = 0;
+        let mut strikes = Vec::new();
+        for (kind, (weapon, units, share)) in force.into_iter().enumerate() {
+            if units == 0 {
+                continue;
+            }
+            let salvos = units.min(SALVOS_PER_WEAPON);
+            let each = (u128::from(base) * u128::from(share) / u128::from(weight)) as u64 / salvos;
+            for salvo in 0..salvos {
+                let seed = u64::from(b.province.0) * 2 + u64::from(attacking);
+                let roll = mix(day, seed, (kind as u64) << 8 | salvo) % 1_000;
+                let (result, damage) = match roll {
+                    0..150 => (StrikeResult::Miss, 0),
+                    150..250 => (StrikeResult::Critical, each * 5 / 2),
+                    _ => (
+                        StrikeResult::Hit,
+                        each * (70 + (roll - 250) * 60 / 750) / 100,
+                    ),
+                };
+                total += damage;
+                strikes.push(Strike {
+                    attacker: attacking,
+                    weapon,
+                    damage,
+                    result,
+                    manual: false,
+                });
+            }
+        }
+        (total, strikes)
+    }
+    /// A side's attacks: the AI always fights; the player's army fights only by
+    /// the day's clicks and any auto-fight budget.
+    fn side_strikes(
+        &mut self,
+        b: &Battle,
+        attacking: bool,
+        base: u64,
+        day: u64,
+    ) -> (u64, Vec<Strike>) {
+        let side = if attacking { b.attacker } else { b.defender };
+        if side != self.world.player() {
+            return self.roll_strikes(b, attacking, base, day);
+        }
+        let mut strikes = b.clicks.clone();
+        let mut total: u64 = strikes.iter().map(|s| s.damage).sum();
+        let auto = self.world.countries[side.0 as usize].army.auto_fight;
+        if let Some(auto) = auto.filter(|a| a.until >= day) {
+            let permille = u64::from(auto.permille);
+            let need =
+                ((FULL_DAY_CLICKS / CLICKS_PER_AMMO as u64) * permille / 1_000).max(1) as u32;
+            let issued = supply(
+                &mut self.world,
+                side,
+                PerGood::with(&[(Good::Ammunition, need)]),
+            )[Good::Ammunition];
+            let budget = base * permille / 1_000 * u64::from(issued) / u64::from(need);
+            let (dealt, fired) = self.roll_strikes(b, attacking, budget, day);
+            total += dealt;
+            strikes.extend(fired);
+        } else if auto.is_some() {
+            self.world.countries[side.0 as usize].army.auto_fight = None;
+        }
+        (total, strikes)
+    }
+    /// One click: one attack with the weapon in the player's hand.
+    pub(crate) fn click_strike(
+        &mut self,
+        actor: CountryId,
+        province: ProvinceId,
+        weapon: Good,
+    ) -> Result<(), String> {
+        let (punch, wears_after) =
+            click_weapon(weapon).ok_or_else(|| format!("{} cannot be fired", weapon.name()))?;
+        if self.world.countries[actor.0 as usize].army.equipment[weapon] == 0 {
+            return Err(format!("You have no {} left", weapon.name().to_lowercase()));
+        }
+        let day = self.world.day;
+        let found = self.world.wars.iter().enumerate().find_map(|(w, war)| {
+            war.battles
+                .iter()
+                .position(|b| {
+                    b.province == province && (b.attacker == actor || b.defender == actor)
+                })
+                .map(|b| (w, b))
+        });
+        let (war, index) = found.ok_or("No battle of yours is being fought there")?;
+        let b = self.world.wars[war].battles[index].clone();
+        if b.clicks.len() >= MAX_CLICKS_PER_ROUND {
+            return Err("Your weapons are reloading until tomorrow's round".into());
+        }
+        let attacking = b.attacker == actor;
+        let enemy = if attacking { b.defender } else { b.attacker };
+        let base = self.battle_damage(actor, enemy, &b);
+        if base == 0 {
+            return Err("You have no weapons to fight with".into());
+        }
+        if weapon == Good::AirDefenceSystems && attacking {
+            return Err("Air defence only fights when you are defending".into());
+        }
+        if b.clicks.len().is_multiple_of(CLICKS_PER_AMMO) {
+            let issued = supply(
+                &mut self.world,
+                actor,
+                PerGood::with(&[(Good::Ammunition, 1)]),
+            )[Good::Ammunition];
+            if issued == 0 {
+                return Err("Out of ammunition. Buy more in Markets.".into());
+            }
+        }
+        let shot = b.clicks.len() as u64;
+        let seed = u64::from(province.0) * 2 + 1;
+        let each = base * punch / 100 / FULL_DAY_CLICKS;
+        let roll = mix(day, seed, shot + 2_000) % 1_000;
+        let (result, damage) = match roll {
+            0..150 => (StrikeResult::Miss, 0),
+            150..250 => (StrikeResult::Critical, each * 5 / 2),
+            _ => (
+                StrikeResult::Hit,
+                each * (70 + (roll - 250) * 60 / 750) / 100,
+            ),
+        };
+        if wears_after > 0 {
+            let army = &mut self.world.countries[actor.0 as usize].army;
+            army.click_wear[weapon] += 1;
+            if army.click_wear[weapon] >= wears_after {
+                army.click_wear[weapon] = 0;
+                army.equipment[weapon] -= 1;
+            }
+        }
+        self.world.wars[war].battles[index].clicks.push(Strike {
+            attacker: attacking,
+            weapon,
+            damage,
+            result,
+            manual: true,
+        });
+        Ok(())
+    }
+    /// Sets how many days, and how hard, the player's army fights unattended.
+    pub(crate) fn set_auto_fight(
+        &mut self,
+        actor: CountryId,
+        days: u16,
+        permille: u16,
+    ) -> Result<(), String> {
+        if permille > 1_000 {
+            return Err("Choose a power up to full".into());
+        }
+        let until = if days == AUTO_FIGHT_FOREVER {
+            u64::MAX
+        } else {
+            self.world.day + u64::from(days)
+        };
+        let army = &mut self
+            .world
+            .countries
+            .get_mut(actor.0 as usize)
+            .ok_or("Unknown country")?
+            .army;
+        army.auto_fight = (days > 0 && permille > 0).then_some(AutoFight { until, permille });
+        Ok(())
+    }
+    /// A clear gap decides how fast ground falls; large armies add intensity.
+    fn ground_for(winner: u64, loser: u64) -> u16 {
+        let gap = (winner.saturating_mul(2) / loser.max(1)).clamp(2, 12) / 2;
+        let intensity = u64::from(winner >= 20_000) + u64::from(winner >= 100_000);
+        (gap + intensity).min(MAX_GROUND_PER_ROUND) as u16
+    }
+    /// A capital is fixed at first war; losing it cripples a country until it is
+    /// retaken or a new seat is established.
+    fn update_capitals(&mut self, side: CountryId) {
+        let day = self.world.day;
+        let w = &mut self.world;
+        let ci = side.0 as usize;
+        let largest = |w: &World| {
+            w.settlements
+                .iter()
+                .filter(|s| !s.rural && w.provinces[s.province.0 as usize].owner == side)
+                .max_by_key(|s| (s.population, std::cmp::Reverse(s.province.0)))
+                .map(|s| s.province)
+                .or_else(|| w.provinces.iter().find(|p| p.owner == side).map(|p| p.id))
+        };
+        if w.countries[ci].army.capital.is_none() {
+            w.countries[ci].army.capital = largest(w);
+        }
+        let Some(capital) = w.countries[ci].army.capital else {
+            return;
+        };
+        if w.provinces[capital.0 as usize].owner == side {
+            w.countries[ci].army.capital_fell = None;
+        } else {
+            match w.countries[ci].army.capital_fell {
+                None => w.countries[ci].army.capital_fell = Some(day),
+                Some(fell) if day >= fell + CAPITAL_MOVE_DAYS => {
+                    w.countries[ci].army.capital = largest(w);
+                    w.countries[ci].army.capital_fell = None;
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    /// AI generals open battles every few days, as their armies allow.
+    fn ai_orders(&mut self, index: usize) {
+        if !self.world.day.is_multiple_of(5) {
+            return;
+        }
+        let (a, d) = (
+            self.world.wars[index].attacker,
+            self.world.wars[index].defender,
+        );
+        for (me, enemy) in [(a, d), (d, a)] {
+            if !self.world.countries[me.0 as usize].ai {
+                continue;
+            }
+            let war = &self.world.wars[index];
+            let open = war.battles.iter().filter(|b| b.attacker == me).count() as u32;
+            let divisions = self.world.countries[me.0 as usize].army.divisions;
+            if divisions == 0 || open >= 1 {
+                continue;
+            }
+            let retakes: Vec<ProvinceId> = war
+                .taken
+                .iter()
+                .filter(|(_, from)| *from == me)
+                .map(|(p, _)| *p)
+                .collect();
+            let mut targets: Vec<ProvinceId> = self
+                .attack_targets(me)
+                .into_iter()
+                .filter(|p| self.world.provinces[p.0 as usize].owner == enemy)
+                .collect();
+            if me == d {
+                targets.retain(|p| retakes.contains(p));
+            } else if self.front_strength(me, enemy) * 10 <= self.defence(enemy, me) * 9 {
+                continue;
+            }
+            if targets.is_empty() {
+                continue;
+            }
+            let pick = mix(self.world.day, u64::from(me.0), index as u64) as usize % targets.len();
+            let _ = self.launch_attack(me, targets[pick]);
+        }
+    }
+    /// Every ten days armies draw supplies, wear out gear and take casualties.
+    fn war_logistics(&mut self, index: usize) {
+        let (a, d) = (
+            self.world.wars[index].attacker,
+            self.world.wars[index].defender,
+        );
+        let day = self.world.day;
+        // Fighting uses ammunition and fuel, bought from real stock; an army
+        // short of them loses readiness. Heavy equipment wears out in combat.
+        for side in [a, d] {
+            let divisions = self.world.countries[side.0 as usize].army.divisions;
+            let arsenal = uses_arsenal(&self.world, side);
+            // An arsenal is only used up by fighting: clicks, or auto-fight here.
+            let idle = arsenal
+                && self.world.countries[side.0 as usize]
+                    .army
+                    .auto_fight
+                    .is_none();
+            if divisions == 0 || idle {
+                continue;
+            }
+            let need = if arsenal {
+                PerGood::default()
+            } else {
+                war_supplies(divisions)
+            };
+            let issued = supply(&mut self.world, side, need);
+            let army = &mut self.world.countries[side.0 as usize].army;
+            if issued != need {
+                army.readiness = army.readiness.saturating_sub(50_000).max(200_000);
+            }
+            // Fractions of a unit are lost on a stable draw, so small fleets
+            // wear out at the same expected rate as large ones.
+            for (k, g) in arsenal_goods().enumerate() {
+                if g == Good::InfantryWeapons && !arsenal {
+                    continue;
+                }
+                // Fighting at part power wears weapons in proportion.
+                let effort = if arsenal {
+                    army.auto_fight.map_or(1_000, |a| u64::from(a.permille))
+                } else {
+                    1_000
+                };
+                let worn = u64::from(army.equipment[g]) * u64::from(COMBAT_WEAR) * effort / 1_000;
+                let draw = mix(day, u64::from(side.0), k as u64) % u64::from(PPM);
+                let lost = worn / u64::from(PPM) + u64::from(draw < worn % u64::from(PPM));
+                army.equipment[g] -= lost as u32;
+            }
+        }
+        if self.world.wars[index].battles.is_empty() {
+            return;
+        }
+        let att = self.front_strength(a, d);
+        let def = self.defence(d, a);
+        let loss = |s: u64| (s / 30_000).max(u64::from(s > 0)) as u32;
+        // Intelligence (scouting, warning, deception) spares a side's divisions.
+        let spared = |c: CountryId, n: u32| {
+            (u64::from(n) * skill(&self.world, c, crate::progress::NationalSkill::Intelligence)
+                / 1_000) as u32
+        };
+        // Enemies never destroy an arsenal; it only wears out through use.
+        let lost = |c: CountryId, n: u32| {
+            if uses_arsenal(&self.world, c) {
+                0
+            } else {
+                spared(c, n)
+            }
+        };
+        let (la, ld) = (lost(a, loss(def)), lost(d, loss(att)));
+        let w = &mut self.world;
+        // Equipment is lost in proportion to the divisions that use it.
+        let lose = |army: &mut Army, lost: u32| {
+            let before = army.divisions.max(1);
+            for (g, _, _) in EQUIPMENT {
+                let units = army.equipment[g];
+                army.equipment[g] = units
+                    - (u64::from(units) * u64::from(lost.min(before)) / u64::from(before)) as u32;
+            }
+            army.divisions = army.divisions.saturating_sub(lost);
+            army.trim_stationed();
+        };
+        lose(&mut w.countries[a.0 as usize].army, la);
+        lose(&mut w.countries[d.0 as usize].army, ld);
+        w.wars[index].attacker_losses += la;
+        w.wars[index].defender_losses += ld;
+    }
+    /// Transfers a won province. Outstanding cargo holds it under siege; the
+    /// battle stays at the goal and tries again tomorrow. Returns true once taken.
+    fn capture(
+        &mut self,
+        index: usize,
+        province: ProvinceId,
+        winner: CountryId,
+        loser: CountryId,
+    ) -> bool {
+        self.world.wars[index].siege = None;
+        if self.world.assign_owner(province, winner).is_err() {
+            self.world.wars[index].siege = Some(province);
+            return false;
+        }
+        self.award_capture(winner, province);
+        let w = &mut self.world;
+        w.countries[loser.0 as usize]
+            .army
+            .stationed
+            .retain(|(p, _)| *p != province);
+        w.wars[index].taken.push((province, loser));
+        let text = format!(
+            "{} takes {} from {}",
+            w.countries[winner.0 as usize].name,
+            w.provinces[province.0 as usize].name,
+            w.countries[loser.0 as usize].name
+        );
+        news(w, text);
+        true
+    }
+    /// One combat round for every provincial battle, each game day.
     pub(crate) fn fight(&mut self) {
         let mut index = 0;
         while index < self.world.wars.len() {
@@ -744,142 +1912,134 @@ impl Simulation {
                 self.world.wars[index].attacker,
                 self.world.wars[index].defender,
             );
+            self.update_capitals(a);
+            self.update_capitals(d);
             let day = self.world.day;
-            // Fighting uses ammunition and fuel, bought from real stock; an army
-            // short of them loses readiness. Heavy equipment wears out in combat.
-            for side in [a, d] {
-                let divisions = self.world.countries[side.0 as usize].army.divisions;
-                if divisions == 0 {
+            self.world.wars[index]
+                .cooldowns
+                .retain(|(_, until)| *until > day);
+            if day.is_multiple_of(WAR_TICK) {
+                self.war_logistics(index);
+            }
+            self.ai_orders(index);
+            // A war with only one province left on a side gives it a Last Stand.
+            let mut eliminated = None;
+            let mut b = 0;
+            while b < self.world.wars[index].battles.len() {
+                let battle = self.world.wars[index].battles[b].clone();
+                if self.world.provinces[battle.province.0 as usize].owner != battle.defender {
+                    self.world.wars[index].battles.remove(b);
                     continue;
                 }
-                let need = war_supplies(divisions);
-                let issued = supply(&mut self.world, side, need);
-                let army = &mut self.world.countries[side.0 as usize].army;
-                if issued != need {
-                    army.readiness = army.readiness.saturating_sub(50_000).max(200_000);
-                }
-                // Fractions of a unit are lost on a stable draw, so small fleets
-                // wear out at the same expected rate as large ones.
-                for (k, (g, _, _)) in EQUIPMENT.into_iter().enumerate() {
-                    let worn = u64::from(army.equipment[g]) * u64::from(COMBAT_WEAR);
-                    let draw = mix(day, u64::from(side.0), k as u64) % u64::from(PPM);
-                    let lost = worn / u64::from(PPM) + u64::from(draw < worn % u64::from(PPM));
-                    army.equipment[g] -= lost as u32;
-                }
-            }
-            let att = self.front_strength(a, d);
-            let def = self.defence(d, a);
-            let loss = |s: u64| (s / 30_000).max(u64::from(s > 0)) as u32;
-            // Intelligence (scouting, warning, deception) spares a side's divisions.
-            let spared = |c: CountryId, n: u32| {
-                (u64::from(n) * skill(&self.world, c, crate::progress::NationalSkill::Intelligence)
-                    / 1_000) as u32
-            };
-            let (la, ld) = (spared(a, loss(def)), spared(d, loss(att)));
-            {
-                let w = &mut self.world;
-                // Equipment is lost in proportion to the divisions that use it.
-                let lose = |army: &mut Army, lost: u32| {
-                    let before = army.divisions.max(1);
-                    for (g, _, _) in EQUIPMENT {
-                        let units = army.equipment[g];
-                        army.equipment[g] = units
-                            - (u64::from(units) * u64::from(lost.min(before)) / u64::from(before))
-                                as u32;
-                    }
-                    army.divisions = army.divisions.saturating_sub(lost);
-                };
-                lose(&mut w.countries[a.0 as usize].army, la);
-                lose(&mut w.countries[d.0 as usize].army, ld);
-                w.wars[index].attacker_losses += la;
-                w.wars[index].defender_losses += ld;
-            }
-            let (winner, loser) = if att > def * 6 / 5 {
-                (a, d)
-            } else if def > att * 3 / 2 && att < def {
-                (d, a)
-            } else {
-                index += 1;
-                continue;
-            };
-            // Over land the front advances into bordering provinces; overseas a
-            // landing takes the least populous province.
-            let mut targets = self.land_neighbours(winner, loser);
-            if targets.is_empty() && lane_capacity(&self.world, winner, loser) > 0 {
-                let w = &self.world;
-                targets = w
-                    .provinces
-                    .iter()
-                    .filter(|p| p.owner == loser)
-                    .map(|p| p.id)
-                    .collect();
-                targets.sort_by_key(|p| {
-                    (
-                        w.settlements
-                            .iter()
-                            .filter(|s| s.province == *p)
-                            .map(|s| s.population)
-                            .sum::<u32>(),
-                        p.0,
-                    )
-                });
-            }
-            // A defender only retakes what it lost in this war.
-            if winner == d {
-                let taken: Vec<_> = self.world.wars[index]
-                    .taken
-                    .iter()
-                    .filter(|(_, from)| *from == d)
-                    .map(|(p, _)| *p)
-                    .collect();
-                targets.retain(|p| taken.contains(p));
-            }
-            // Wars between AI governments are fought for border provinces, never
-            // to extinction: a country's last province does not change hands.
-            let both_ai = self.world.countries[winner.0 as usize].ai
-                && self.world.countries[loser.0 as usize].ai;
-            if both_ai
-                && self
-                    .world
-                    .provinces
-                    .iter()
-                    .filter(|p| p.owner == loser)
-                    .count()
-                    <= 1
-            {
-                targets.clear();
-            }
-            self.world.wars[index].siege = None;
-            for p in targets {
-                if self.world.provinces[p.0 as usize].owner != loser {
-                    continue;
-                }
-                if self.world.assign_owner(p, winner).is_err() {
-                    self.world.wars[index].siege = Some(p);
-                    break;
-                }
-                self.award_capture(winner, p);
-                {
+                // An assault the attacker can no longer reach is called off, including
+                // ones begun before reach was enforced.
+                if !self.within_reach(battle.attacker, battle.province) {
                     let w = &mut self.world;
-                    w.wars[index].taken.push((p, loser));
+                    w.wars[index].battles.remove(b);
                     let text = format!(
-                        "{} takes {} from {}",
-                        w.countries[winner.0 as usize].name,
-                        w.provinces[p.0 as usize].name,
-                        w.countries[loser.0 as usize].name
+                        "{} calls off the assault on {}: out of reach",
+                        w.countries[battle.attacker.0 as usize].name,
+                        w.provinces[battle.province.0 as usize].name
                     );
                     news(w, text);
-                    break;
+                    continue;
                 }
+                let at_goal = battle.attacker_ground >= GROUND_GOAL;
+                let mut attacker_damage =
+                    self.battle_damage(battle.attacker, battle.defender, &battle);
+                let mut defender_damage =
+                    self.battle_damage(battle.defender, battle.attacker, &battle);
+                // The player's battles are fought attack by attack.
+                let mut strikes = Vec::new();
+                let player = self.world.player();
+                if battle.attacker == player || battle.defender == player {
+                    let (a, mut fired) = self.side_strikes(&battle, true, attacker_damage, day);
+                    let (d, answered) = self.side_strikes(&battle, false, defender_damage, day);
+                    fired.extend(answered);
+                    (attacker_damage, defender_damage, strikes) = (a, d, fired);
+                }
+                let attacker_won = attacker_damage
+                    .cmp(&defender_damage)
+                    .is_ne()
+                    .then_some(attacker_damage > defender_damage);
+                let ground = match attacker_won {
+                    Some(true) => Self::ground_for(attacker_damage, defender_damage),
+                    Some(false) => Self::ground_for(defender_damage, attacker_damage),
+                    None => 0,
+                };
+                {
+                    let state = &mut self.world.wars[index].battles[b];
+                    if !at_goal {
+                        match attacker_won {
+                            Some(true) => {
+                                state.attacker_ground =
+                                    (state.attacker_ground + ground).min(GROUND_GOAL);
+                            }
+                            Some(false) => {
+                                state.defender_ground =
+                                    (state.defender_ground + ground).min(GROUND_GOAL);
+                            }
+                            None => {}
+                        }
+                    }
+                    state.last = Some(Round {
+                        day,
+                        attacker_damage,
+                        defender_damage,
+                        ground: if at_goal { 0 } else { ground },
+                        attacker_won,
+                    });
+                    state.strikes = strikes;
+                    state.clicks.clear();
+                }
+                let state = self.world.wars[index].battles[b].clone();
+                if state.attacker_ground >= GROUND_GOAL {
+                    if !self.capture(index, state.province, state.attacker, state.defender) {
+                        b += 1;
+                        continue;
+                    }
+                    self.world.wars[index].battles.remove(b);
+                    let left = self
+                        .world
+                        .provinces
+                        .iter()
+                        .filter(|p| p.owner == state.defender)
+                        .count();
+                    if left == 0 {
+                        eliminated = Some((state.defender, state.attacker));
+                        break;
+                    }
+                    if left == 1 {
+                        self.begin_last_stand(index, state.defender);
+                    }
+                    continue;
+                }
+                if state.defender_ground >= GROUND_GOAL {
+                    let w = &mut self.world;
+                    w.wars[index].battles.remove(b);
+                    w.wars[index]
+                        .cooldowns
+                        .push((state.province, day + REPEL_COOLDOWN_DAYS));
+                    let text = format!(
+                        "{} repels {} at {}",
+                        w.countries[state.defender.0 as usize].name,
+                        w.countries[state.attacker.0 as usize].name,
+                        w.provinces[state.province.0 as usize].name
+                    );
+                    news(w, text);
+                    continue;
+                }
+                b += 1;
             }
-            if !self.world.provinces.iter().any(|p| p.owner == loser) {
+            if let Some((loser, winner)) = eliminated {
                 let w = &mut self.world;
                 let text = format!(
                     "{} is conquered by {}",
                     w.countries[loser.0 as usize].name, w.countries[winner.0 as usize].name
                 );
                 news(w, text);
-                w.wars.remove(index);
+                w.wars
+                    .retain(|x| x.attacker != loser && x.defender != loser);
                 continue;
             }
             index += 1;
@@ -947,15 +2107,48 @@ impl Simulation {
             let mut target = population * (posture + 1) / 1_500;
             if !wars.is_empty() {
                 target *= 2;
+                // At war it aims to outnumber its strongest enemy by a fifth.
+                let strongest = wars
+                    .iter()
+                    .map(|i| {
+                        let x = &self.world.wars[*i];
+                        let enemy = if x.attacker == me {
+                            x.defender
+                        } else {
+                            x.attacker
+                        };
+                        self.world.countries[enemy.0 as usize].army.divisions
+                    })
+                    .max()
+                    .unwrap_or(0);
+                target = target.max(strongest * 6 / 5);
             }
             let c = &self.world.countries[ci];
             let pay = Money::from(c.army.divisions + 1) * DIVISION_PAY;
             let income = c.report.tax.max(1);
-            if c.army.divisions < target.min(manpower(&self.world, me))
+            let wanted = target.min(manpower(&self.world, me));
+            if c.army.divisions < wanted
                 && c.treasury > 2_500
                 && (pay <= income * 2 / 5 || !wars.is_empty())
             {
-                let _ = self.recruit(me, if wars.is_empty() { 1 } else { 2 });
+                // At war an army is rebuilt in proportion to what it lacks, fastest
+                // when its own provinces are under attack. Each batch still needs
+                // real money, people, rifles and ammunition; a batch it cannot pay
+                // for is halved until one fits.
+                let gap = wanted - c.army.divisions;
+                let invaded = wars
+                    .iter()
+                    .any(|i| self.world.wars[*i].battles.iter().any(|b| b.defender == me));
+                let mut batch = if wars.is_empty() {
+                    1
+                } else if invaded {
+                    (gap / 4).clamp(2, MAX_WAR_BATCH)
+                } else {
+                    (gap / 8).clamp(2, MAX_WAR_BATCH)
+                };
+                while batch > 0 && self.recruit(me, batch as i16).is_err() {
+                    batch /= 2;
+                }
             } else if wars.is_empty() && c.army.divisions > 0 && pay > income * 3 / 5 {
                 let _ = self.recruit(me, -1);
             }
@@ -1021,6 +2214,29 @@ impl Simulation {
                     continue;
                 }
             }
+            // Enemies and governments with an interest in the player mass first:
+            // one attacker at a time, after a grace period, with public notice.
+            let player = self.world.player();
+            if me != player
+                && posture >= 1
+                && self.world.day >= INVASION_GRACE_DAYS
+                && self.world.invasion_warning.is_none()
+                && mix(self.world.day, u64::from(me.0), 11).is_multiple_of(52)
+                && self.invasion_motive(me, player).is_some()
+                && self.can_invade(me, player)
+            {
+                let strikes = self.world.day + INVASION_WARNING_DAYS;
+                self.world.invasion_warning = Some(InvasionWarning {
+                    attacker: me,
+                    strikes,
+                });
+                let text = format!(
+                    "{} is massing against {}",
+                    self.world.countries[ci].name, self.world.countries[player.0 as usize].name
+                );
+                news(&mut self.world, text);
+                continue;
+            }
             // Friendly AI pairs formalise trade and, when close, defence.
             for j in 0..n {
                 let other = CountryId(j as u16);
@@ -1035,6 +2251,24 @@ impl Simulation {
                     let _ = self.diplomacy(me, other, Act::Alliance(true));
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod ground_tests {
+    use super::*;
+    #[test]
+    fn a_round_never_earns_more_than_four_ground() {
+        for (winner, loser) in [
+            (1, 1),
+            (9, 1),
+            (500_000, 1),
+            (500_000, 490_000),
+            (20_000, 0),
+        ] {
+            let ground = Simulation::ground_for(winner, loser);
+            assert!((1..=4).contains(&ground), "{winner} v {loser}: {ground}");
         }
     }
 }
