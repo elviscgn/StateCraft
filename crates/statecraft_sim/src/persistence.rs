@@ -429,6 +429,7 @@ fn validate_statecraft(w: &World) -> Result<(), String> {
         c.policy.validate(n)?;
         if !(crate::economy::WAGE_RANGE.0..=crate::economy::WAGE_RANGE.1).contains(&c.wage)
             || c.army.divisions > 10_000_000
+            || c.army.target > 10_000_000
             || c.army.readiness > 1_000_000
         {
             return Err("army bounds".into());
