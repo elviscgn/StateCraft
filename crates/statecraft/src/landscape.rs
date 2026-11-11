@@ -793,8 +793,20 @@ pub fn update(
         || changed
         || style.revision != game.scene_revision
     {
+        // A capture recolours its own province. Re-uploading every patch makes the
+        // renderer drop the whole terrain for a frame, which reads as a screen flash.
+        let everything = bucket != style.bucket
+            || style.revision != game.scene_revision
+            || style.owners.len() != game.sim.world.provinces.len();
+        let selection = [style.selected, game.selected.0];
         for patch in &patches {
             let p = &game.sim.world.provinces[patch.province];
+            if !everything
+                && style.owners[patch.province] == p.owner.0
+                && !selection.contains(&p.id.0)
+            {
+                continue;
+            }
             let rgb = game.sim.world.countries[p.owner.0 as usize]
                 .color
                 .map(|v| v as f32 / 255.);

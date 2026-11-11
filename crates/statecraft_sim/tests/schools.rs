@@ -188,7 +188,7 @@ fn a_poorly_schooled_country_cannot_staff_a_university() {
         .unwrap()
         .id;
     let err = world
-        .build_check(congo, province, Build::University, 0)
+        .build_check(congo, province, Build::University)
         .unwrap_err();
     assert!(err.contains("skills"), "{err}");
 }

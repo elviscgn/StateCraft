@@ -182,6 +182,13 @@ pub fn setup(
                 ui::button(r, "Load checkpoint  [F9]", Action::Load, percent(100), None);
                 ui::button(
                     r,
+                    "Load automatic backup",
+                    Action::LoadBackup,
+                    percent(100),
+                    None,
+                );
+                ui::button(
+                    r,
                     "New game (replaces current save)",
                     Action::NewGame,
                     percent(100),

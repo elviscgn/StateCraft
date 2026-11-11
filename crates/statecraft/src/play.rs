@@ -1,11 +1,12 @@
 //! Panels for the campaign's decisions: policy, companies, market intelligence,
 //! diplomacy, military, technology and the economy adviser. Every figure is read
 //! from the simulation; nothing here estimates or stores state.
-use crate::icons::Icons;
+use crate::icons::{Icons, good_art};
+use crate::navigation::Screen;
 use crate::runtime::{Action, Game};
 use crate::ui::{
-    ACCENT, CARD, INK, INK2, LINE, MUTED, POS, WARM, art, bold, button, flag, label, ledger,
-    metric, money, number, price_per_tonne, section,
+    ACCENT, CARD, INK, INK2, LINE, MUTED, POS, Style, WARM, art, bold, button, control, flag, icon,
+    label, ledger, metric, money, number, price_each, section,
 };
 use bevy::prelude::*;
 use statecraft_sim::{
@@ -130,28 +131,6 @@ pub fn policy(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::
         2,
         50,
     );
-    lever(
-        parent,
-        "Foreign companies",
-        if p.foreign_investment {
-            "Welcome"
-        } else {
-            "Closed"
-        }
-        .into(),
-        "They build and hire here; their profits go home",
-        3,
-        0,
-    );
-    lever(
-        parent,
-        "Priority industry",
-        p.priority
-            .map_or("None".into(), |i| i.recipe().name.to_string()),
-        "Treasury co-funds 30% of private projects in it",
-        4,
-        0,
-    );
     let r = &c.report;
     ledger(
         parent,
@@ -164,24 +143,6 @@ pub fn policy(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::
         "Tariffs collected",
         format!("{} / day", money(r.tariffs)),
         INK,
-    );
-    ledger(
-        parent,
-        "Private investment",
-        format!("{} / day", money(r.private_investment)),
-        POS,
-    );
-    ledger(
-        parent,
-        "Profits sent abroad",
-        format!("{} / day", money(r.repatriated)),
-        WARM,
-    );
-    ledger(
-        parent,
-        "Income from companies abroad",
-        format!("{} / day", money(r.foreign_income)),
-        POS,
     );
     ledger(
         parent,
@@ -417,10 +378,7 @@ pub fn intelligence(parent: &mut ChildSpawnerCommands, w: &World, good: Good) {
         section(
             parent,
             "Month-end world price",
-            Some(format!(
-                "now {}",
-                price_per_tonne(w.market.prices[good.index()])
-            )),
+            Some(format!("now {}", price_each(w.market.prices[good.index()]))),
         );
         bars(parent, &prices, POS);
     }
@@ -804,8 +762,7 @@ fn chart_image(width: u32, height: u32) -> Image {
 }
 /// Observed monthly quotes plus today's quote; never fabricate earlier prices.
 pub(crate) fn market_price_points(w: &World, good: Good) -> Vec<(u64, f64)> {
-    let usd = statecraft_sim::calibration::USD_PER_CROWN as f64
-        / statecraft_sim::calibration::TONNES_PER_UNIT as f64;
+    let usd = statecraft_sim::calibration::USD_PER_CROWN as f64;
     let mut points: Vec<_> = w
         .history
         .iter()
@@ -836,7 +793,7 @@ pub(crate) fn market_price_chart(
         art(r, icons, crate::icons::good_art(good), 28., 28.);
         grow(r, |c| {
             bold(c, "Price history", 13., INK);
-            label(c, "US dollars per tonne", 10., MUTED);
+            label(c, "US dollars per item", 10., MUTED);
         });
         if let Some(change) = w.market.weekly_change(good) {
             bold(
@@ -968,8 +925,8 @@ pub fn graphs(
         1 => "US dollars / person / year",
         3 => "People",
         GROWTH_METRIC => "Year-on-year change (%)",
-        ITEM_METRICS => "US dollars / tonne",
-        _ => "Tonnes / month",
+        ITEM_METRICS => "US dollars / item",
+        _ => "Items / month",
     };
     let title = if item {
         format!("{} · {}", METRICS[metric_index], good.name())
@@ -1055,10 +1012,10 @@ pub fn graphs(
     // Every line: name, colour and (month day, value).
     let g = good.index();
     let lines: Vec<Line> = if metric_index == ITEM_METRICS {
-        // One world price: US dollars a tonne (a Crown a kilotonne is $50 a tonne).
-        let usd = statecraft_sim::calibration::USD_PER_CROWN as f64 / 1_000.;
+        // One world price, in US dollars per item.
+        let usd = statecraft_sim::calibration::USD_PER_CROWN as f64;
         vec![(
-            "World price $/t".into(),
+            "World price, $ each".into(),
             PALETTE[0],
             w.history
                 .iter()
@@ -1106,12 +1063,12 @@ pub fn graphs(
                         } else {
                             &m.exported
                         };
-                        let kt: u64 = group
+                        let items: u64 = group
                             .iter()
                             .filter_map(|c| table.get(c.0 as usize))
                             .map(|t| t[g])
                             .sum();
-                        (m.day, kt as f64 * 1_000.)
+                        (m.day, items as f64)
                     })
                     .collect();
                 (name, PALETTE[k % PALETTE.len()], points)
@@ -1325,7 +1282,7 @@ pub fn graphs(
     label(
         parent,
         if item {
-            "Item graphs show each month: the world price in US dollars a tonne, or the tonnes the chosen world, continents and countries made or exported. Pick an item here or in the market."
+            "Item graphs show each month: the world price of one item in US dollars, or how many items the chosen world, continents and countries made or exported. Pick an item here or in the market."
         } else {
             "Each point is a twelve-month rolling rate. Continents add their members' GDP and people, so per-person lines are population-weighted. Up to eight colours repeat."
         },
@@ -1497,10 +1454,10 @@ pub fn diplomacy(
                 if let Some(l) = lane {
                     tags.push(format!(
                         "lane {} a day",
-                        statecraft_sim::calibration::tonnes(u64::from(w.routes[l].capacity))
+                        statecraft_sim::calibration::item_count(u64::from(w.routes[l].capacity))
                     ));
                 }
-                tags.push(format!("{} divisions", c.army.divisions));
+                tags.push(power_text(w, c.id));
                 label(t, tags.join(" · "), 11., if war { WARM } else { MUTED });
             });
             bold(
@@ -1604,116 +1561,1944 @@ pub fn diplomacy(
     }
 }
 
-/// Military › Forces: raise and keep divisions; fight and end wars.
-pub fn military(parent: &mut ChildSpawnerCommands, w: &World, sim: &statecraft_sim::Simulation) {
+/// The war room: who is attacking, what you can do about it, then your army and
+/// orders, and the rest of the world last.
+pub fn military(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    sim: &statecraft_sim::Simulation,
+    icons: &Icons,
+    expanded: Option<(u16, u16)>,
+    focus: Option<u16>,
+) {
     let me = w.player();
-    let c = &w.countries[me.0 as usize];
+    parent
+        .spawn(Node {
+            width: percent(100),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(14),
+            ..default()
+        })
+        .with_children(|page| {
+            let wars: Vec<_> = w
+                .wars
+                .iter()
+                .filter(|x| x.attacker == me || x.defender == me)
+                .collect();
+            let at_war = !wars.is_empty();
+            army_summary(page, w, icons, &wars);
+            if at_war {
+                fronts_hero(page, w, sim, icons, &wars, focus);
+            }
+            for war in &wars {
+                war_hero(page, w, sim, icons, war);
+            }
+            if !at_war {
+                match w.invasion_warning {
+                    Some(warning) => warning_hero(page, w, sim, icons, warning),
+                    None => peace_hero(page, w, icons),
+                }
+            }
+            army_card(page, w, icons);
+            orders_panel(page, w, sim, icons);
+            world_wars(page, w, icons, expanded);
+            // Room to scroll the last card clear of the weapon hotbar.
+            page.spawn(Node {
+                height: px(if at_war { 96 } else { 0 }),
+                ..default()
+            });
+        });
+}
+
+/// Your army in one line of sums: rifles make divisions, heavy weapons add
+/// strength, all in "divisions of strength" so the parts compare. Enemies are
+/// totalled the same way. Weights come from the simulation's `forces`.
+fn army_summary(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    icons: &Icons,
+    wars: &[&statecraft_sim::geopolitics::War],
+) {
+    let me = w.player();
+    let force = geopolitics::forces(w, me, false);
+    let total: u64 = force.iter().map(|(_, _, s)| *s).sum();
+    let tenths = |s: u64| {
+        let t = s / 100;
+        if t.is_multiple_of(10) {
+            format!("{}", t / 10)
+        } else {
+            format!("{}.{}", t / 10, t % 10)
+        }
+    };
     parent
         .spawn((
             Node {
-                height: px(70),
                 width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(10),
+                padding: UiRect::all(px(16)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(14)),
                 ..default()
             },
-            BackgroundColor(CARD),
+            BackgroundColor(Color::BLACK.with_alpha(0.3)),
+            BorderColor::all(ATTACKER_BLUE.with_alpha(0.4)),
         ))
-        .with_children(|row| {
-            metric(
-                row,
-                "Divisions",
-                c.army.divisions.to_string(),
-                &format!("of {} manpower", geopolitics::manpower(w, me)),
-                INK,
-            );
-            metric(
-                row,
-                "Readiness",
-                format!("{}%", c.army.readiness / 10_000),
-                "equipment",
-                INK,
-            );
-            metric(
-                row,
-                "Upkeep",
-                money(i64::from(c.army.divisions) * geopolitics::DIVISION_PAY),
-                "/ day",
-                WARM,
-            );
-        });
-    row(parent, |r| {
-        grow(r, |t| {
-            label(t, "Raise divisions", 13., INK2);
+        .with_children(|card| {
+            card.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|h| {
+                icon(h, icons, "military", 16., ATTACKER_BLUE);
+                bold(h, "Your army", 15., INK);
+                label(
+                    h,
+                    "One army. Its strength is shared across all your battles.",
+                    12.,
+                    INK2,
+                );
+            });
+            card.spawn(Node {
+                width: percent(100),
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: px(10),
+                row_gap: px(8),
+                ..default()
+            })
+            .with_children(|sum| {
+                let chip = |sum: &mut ChildSpawnerCommands, good: Good, top: String, sub: String| {
+                    sum.spawn((
+                        Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(8),
+                            padding: UiRect::axes(px(10), px(6)),
+                            border_radius: BorderRadius::all(px(10)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::WHITE.with_alpha(0.05)),
+                    ))
+                    .with_children(|c| {
+                        art(c, icons, good_art(good), 30., 30.);
+                        c.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            ..default()
+                        })
+                        .with_children(|t| {
+                            bold(t, top, 13., INK);
+                            label(t, sub, 11., INK2);
+                        });
+                    });
+                };
+                for (i, (good, units, strength)) in force.iter().enumerate() {
+                    if i > 0 {
+                        bold(sum, "+", 16., MUTED);
+                    }
+                    let name = if *good == Good::InfantryWeapons {
+                        "rifles".to_string()
+                    } else {
+                        good.name().to_lowercase()
+                    };
+                    let sub = if *good == Good::InfantryWeapons {
+                        format!(
+                            "= {} divisions (3 rifles each)",
+                            units / u64::from(geopolitics::RIFLES_PER_UNIT)
+                        )
+                    } else {
+                        format!("+{} divisions of strength", tenths(*strength))
+                    };
+                    chip(sum, *good, format!("{units} {name}"), sub);
+                }
+                if force.is_empty() {
+                    label(sum, "No weapons yet: buy rifles to raise divisions.", 12., WARM);
+                }
+                bold(sum, "=", 16., MUTED);
+                sum.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .with_children(|t| {
+                    bold(t, format!("{} divisions of strength", tenths(total)), 15., ATTACKER_BLUE);
+                    for war in wars {
+                        let enemy = if war.attacker == me { war.defender } else { war.attacker };
+                        let theirs: u64 = geopolitics::forces(w, enemy, true)
+                            .iter()
+                            .map(|(_, _, s)| *s)
+                            .sum();
+                        label(
+                            t,
+                            format!(
+                                "{} has {}",
+                                w.countries[enemy.0 as usize].name,
+                                tenths(theirs)
+                            ),
+                            12.,
+                            if theirs > total { DEFENDER_RED } else { INK2 },
+                        );
+                    }
+                });
+            });
             label(
-                t,
-                format!(
-                    "Each: {}, 3,000 t steel and 2,000 t tools; {} a day; 1,000 t of tools a month per 4 divisions",
-                    money(geopolitics::DIVISION_COST),
-                    money(geopolitics::DIVISION_PAY)
-                ),
+                card,
+                "Rifles add divisions. Armoured cars, artillery, tanks and drones make the whole army stronger. Each battle gets its share of divisions, and that share of all your strength.",
                 11.,
                 MUTED,
             );
         });
-        button(r, "Stand down 1", Action::Recruit(-1), Val::Auto, None);
-        button(r, "+1", Action::Recruit(1), px(40), None);
-        button(r, "+5", Action::Recruit(5), px(40), None);
-    });
-    label(
-        parent,
-        "Strength is divisions × readiness × plant capacity. Every ten days of war both sides take losses; a side clearly stronger takes a bordering province, or overseas a landing its shipping lanes can supply (two divisions per tonne of lane capacity). Peace keeps what was taken.",
-        12.,
-        MUTED,
-    );
-    section(parent, "Wars", Some(w.wars.len().to_string()));
-    if w.wars.is_empty() {
-        label(parent, "The world is at peace.", 13., MUTED);
+}
+
+/// Every battle you are in, across all wars. The focused one is shown in full;
+/// the rest are one slim row each with their own button, most urgent first.
+fn fronts_hero(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    sim: &statecraft_sim::Simulation,
+    icons: &Icons,
+    wars: &[&statecraft_sim::geopolitics::War],
+    focus: Option<u16>,
+) {
+    let me = w.player();
+    let mut battles: Vec<(&statecraft_sim::geopolitics::Battle, CountryId)> = wars
+        .iter()
+        .flat_map(|war| {
+            let enemy = if war.attacker == me {
+                war.defender
+            } else {
+                war.attacker
+            };
+            war.battles.iter().map(move |b| (b, enemy))
+        })
+        .collect();
+    if battles.is_empty() {
+        return;
     }
-    for war in &w.wars {
-        let ours = war.attacker == me || war.defender == me;
-        row(parent, |r| {
-            grow(r, |t| {
+    // Most urgent first: the enemy closest to taking ground from you.
+    battles.sort_by_key(|(b, _)| {
+        let theirs = if b.attacker == me {
+            b.defender_ground
+        } else {
+            b.attacker_ground
+        };
+        (b.attacker == me, std::cmp::Reverse(theirs), b.province.0)
+    });
+    let focused = focus
+        .and_then(|p| battles.iter().position(|(b, _)| b.province.0 == p))
+        .unwrap_or(0);
+    let (battle, enemy) = battles[focused];
+    hero_shell(
+        parent,
+        Color::srgb(0.30, 0.09, 0.07),
+        WARM.with_alpha(0.55),
+        |hero| {
+            hero.spawn(Node {
+                width: percent(100),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|top| {
                 bold(
-                    t,
+                    top,
                     format!(
-                        "{} against {}",
-                        name(w, war.attacker),
-                        name(w, war.defender)
+                        "{} {}  ·  {} {}",
+                        battles.len(),
+                        if battles.len() == 1 {
+                            "BATTLE"
+                        } else {
+                            "BATTLES"
+                        },
+                        wars.len(),
+                        if wars.len() == 1 { "WAR" } else { "WARS" }
                     ),
                     13.,
-                    if ours { WARM } else { INK },
+                    WARM,
                 );
-                label(
-                    t,
-                    format!(
-                        "Day {} · strength {} vs {} · {} provinces changed hands · losses {} / {}",
-                        w.day - war.started,
-                        sim.front_strength(war.attacker, war.defender) / 1_000,
-                        geopolitics::strength(w, war.defender) / 1_000,
-                        war.taken.len(),
-                        war.attacker_losses,
-                        war.defender_losses
-                    ),
-                    11.,
-                    MUTED,
-                );
+                if battles.len() > 1 {
+                    label(top, "Click a row to fight there", 12., INK2);
+                }
             });
-            if ours {
-                let enemy = if war.attacker == me {
-                    war.defender
+            // Two columns so the battle, its controls and the other fronts fit
+            // on one screen; they stack when the panel is narrow.
+            hero.spawn(Node {
+                width: percent(100),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px(16),
+                row_gap: px(14),
+                align_items: AlignItems::FlexStart,
+                ..default()
+            })
+            .with_children(|cols| {
+                cols.spawn(Node {
+                    flex_grow: 3.,
+                    flex_basis: px(0),
+                    min_width: px(400),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(12),
+                    ..default()
+                })
+                .with_children(|left| {
+                    battle_board(left, w, sim, icons, battle, enemy);
+                });
+                cols.spawn(Node {
+                    flex_grow: 2.,
+                    flex_basis: px(0),
+                    min_width: px(290),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(10),
+                    ..default()
+                })
+                .with_children(|right| {
+                    auto_fight_row(right, w, icons);
+                    let others: Vec<_> = battles
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| *i != focused)
+                        .map(|(_, b)| *b)
+                        .collect();
+                    if !others.is_empty() {
+                        right
+                            .spawn(Node {
+                                align_items: AlignItems::Center,
+                                column_gap: px(8),
+                                ..default()
+                            })
+                            .with_children(|h| {
+                                icon(h, icons, "military", 15., WARM);
+                                bold(h, "Other battles", 13., INK);
+                            });
+                    }
+                    for (other, _) in others.iter().take(OTHER_BATTLES) {
+                        battle_row(right, w, other);
+                    }
+                    if others.len() > OTHER_BATTLES {
+                        label(
+                            right,
+                            format!(
+                                "+{} more, least urgent last. Win or finish a front to see them.",
+                                others.len() - OTHER_BATTLES
+                            ),
+                            11.,
+                            MUTED,
+                        );
+                    }
+                    gear_columns(right, w, icons, enemy, me);
+                });
+            });
+        },
+    );
+}
+
+/// Other battles listed beside the focused one; the least urgent wait below.
+const OTHER_BATTLES: usize = 4;
+
+/// A battle in one line: scores, a thin tug of war and its own button.
+fn battle_row(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    battle: &statecraft_sim::geopolitics::Battle,
+) {
+    let me = w.player();
+    let ours_attack = battle.attacker == me;
+    let (theirs, ours) = if ours_attack {
+        (battle.defender_ground, battle.attacker_ground)
+    } else {
+        (battle.attacker_ground, battle.defender_ground)
+    };
+    let (enemy_damage, my_damage) = battle.last.map_or((0, 0), |round| {
+        if ours_attack {
+            (round.defender_damage, round.attacker_damage)
+        } else {
+            (round.attacker_damage, round.defender_damage)
+        }
+    });
+    let clicked: u64 = battle.clicks.iter().map(|s| s.damage).sum();
+    let my_damage = if clicked > 0 { clicked } else { my_damage };
+    let enemy_share = (enemy_damage * 100)
+        .checked_div(enemy_damage + my_damage)
+        .unwrap_or(50);
+    parent
+        .spawn(Node {
+            width: percent(100),
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        })
+        .with_children(|line| {
+            let pick = control(
+                line,
+                "",
+                Action::FocusBattle(battle.province.0),
+                Val::Auto,
+                Style::Button,
+                None,
+                None,
+            );
+            line.commands()
+                .entity(pick)
+                .insert(Node {
+                    flex_grow: 1.,
+                    min_width: px(0),
+                    align_items: AlignItems::Center,
+                    flex_direction: FlexDirection::RowReverse,
+                    column_gap: px(10),
+                    padding: UiRect::axes(px(10), px(6)),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn(Node {
+                        width: px(36),
+                        ..default()
+                    })
+                    .with_children(|n| {
+                        bold(n, theirs.to_string(), 18., DEFENDER_RED);
+                    });
+                    row.spawn(Node {
+                        flex_grow: 1.,
+                        min_width: px(0),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(4),
+                        ..default()
+                    })
+                    .with_children(|mid| {
+                        // Name over its status, so a narrow column never runs them together.
+                        mid.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            ..default()
+                        })
+                        .with_children(|t| {
+                            bold(
+                                t,
+                                w.provinces[battle.province.0 as usize].name.clone(),
+                                13.,
+                                INK,
+                            );
+                            label(
+                                t,
+                                format!(
+                                    "{}  ·  {}/{}",
+                                    if ours_attack {
+                                        "attacking"
+                                    } else {
+                                        "defending"
+                                    },
+                                    battle.clicks.len(),
+                                    geopolitics::MAX_CLICKS_PER_ROUND
+                                ),
+                                11.,
+                                MUTED,
+                            );
+                        });
+                        mid.spawn(Node {
+                            width: percent(100),
+                            height: px(8),
+                            border_radius: BorderRadius::all(px(4)),
+                            overflow: Overflow::clip(),
+                            flex_direction: FlexDirection::RowReverse,
+                            ..default()
+                        })
+                        .with_children(|tug| {
+                            for (share, colour) in [
+                                (enemy_share, DEFENDER_RED),
+                                (100 - enemy_share, ATTACKER_BLUE),
+                            ] {
+                                tug.spawn((
+                                    Node {
+                                        width: percent(share as f32),
+                                        height: percent(100),
+                                        ..default()
+                                    },
+                                    BackgroundColor(colour.with_alpha(0.7)),
+                                ));
+                            }
+                        });
+                    });
+                    row.spawn(Node {
+                        width: px(36),
+                        justify_content: JustifyContent::FlexEnd,
+                        ..default()
+                    })
+                    .with_children(|n| {
+                        bold(n, ours.to_string(), 18., ATTACKER_BLUE);
+                    });
+                });
+            control(
+                line,
+                if ours_attack { "ATTACK" } else { "DEFEND" },
+                Action::Strike(battle.province.0),
+                px(84),
+                Style::Primary,
+                None,
+                None,
+            );
+        });
+}
+
+fn hero_shell(
+    parent: &mut ChildSpawnerCommands,
+    deep: Color,
+    edge: Color,
+    build: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(16),
+                padding: UiRect::all(px(22)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(14)),
+                ..default()
+            },
+            BackgroundGradient::from(LinearGradient::to_right(vec![deep.into(), CARD.into()])),
+            BorderColor::all(edge),
+        ))
+        .with_children(build);
+}
+
+/// One side of a matchup: flag, name, how many divisions it has.
+fn fighter(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    icons: &Icons,
+    country: CountryId,
+    color: Color,
+    mirrored: bool,
+) {
+    parent
+        .spawn(Node {
+            flex_grow: 1.,
+            flex_basis: px(0),
+            align_items: AlignItems::Center,
+            justify_content: if mirrored {
+                JustifyContent::FlexEnd
+            } else {
+                JustifyContent::FlexStart
+            },
+            column_gap: px(14),
+            ..default()
+        })
+        .with_children(|side| {
+            let c = &w.countries[country.0 as usize];
+            let words = |side: &mut ChildSpawnerCommands| {
+                side.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: if mirrored {
+                        AlignItems::FlexEnd
+                    } else {
+                        AlignItems::FlexStart
+                    },
+                    ..default()
+                })
+                .with_children(|t| {
+                    bold(t, c.name.clone(), 22., INK);
+                    bold(t, power_text(w, c.id), 14., color);
+                });
+            };
+            if mirrored {
+                words(side);
+                flag(side, icons, &c.flag, 60.);
+            } else {
+                flag(side, icons, &c.flag, 60.);
+                words(side);
+            }
+        });
+}
+
+/// A lane filling from its outer edge towards the middle.
+/// `side` is (province, attacker) so the fill glides with the battle's ground.
+fn lane(
+    parent: &mut ChildSpawnerCommands,
+    share: f32,
+    color: Color,
+    from_right: bool,
+    side: (u16, bool),
+) {
+    parent
+        .spawn((
+            Node {
+                flex_grow: 1.,
+                flex_basis: px(0),
+                height: px(10),
+                justify_content: if from_right {
+                    JustifyContent::FlexEnd
                 } else {
-                    war.attacker
-                };
+                    JustifyContent::FlexStart
+                },
+                border_radius: BorderRadius::all(px(5)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(Color::WHITE.with_alpha(0.08)),
+        ))
+        .with_children(|l| {
+            l.spawn((
+                Node {
+                    width: percent(share.clamp(0., 100.)),
+                    height: percent(100),
+                    ..default()
+                },
+                BackgroundColor(color),
+                crate::battle_feed::SmoothGround {
+                    province: side.0,
+                    attacker: side.1,
+                    count: false,
+                },
+            ));
+        });
+}
+
+fn war_hero(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    sim: &statecraft_sim::Simulation,
+    icons: &Icons,
+    war: &statecraft_sim::geopolitics::War,
+) {
+    let me = w.player();
+    let enemy = if war.attacker == me {
+        war.defender
+    } else {
+        war.attacker
+    };
+    let invaded = war.defender == me;
+    let age = w.day - war.started;
+    let stand = war
+        .last_stands
+        .iter()
+        .find(|(country, until)| *country == me && *until > w.day)
+        .map(|(_, until)| *until - w.day);
+    hero_shell(
+        parent,
+        Color::srgb(0.30, 0.09, 0.07),
+        WARM.with_alpha(0.55),
+        |hero| {
+            hero.spawn(Node {
+                width: percent(100),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|top| {
+                bold(
+                    top,
+                    if invaded {
+                        format!("{} IS INVADING YOU", name(w, enemy).to_uppercase())
+                    } else {
+                        format!("AT WAR WITH {}", name(w, enemy).to_uppercase())
+                    },
+                    13.,
+                    WARM,
+                );
+                label(top, format!("{age} days of war"), 12., INK2);
+            });
+            hero.spawn(Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: px(16),
+                ..default()
+            })
+            .with_children(|versus| {
+                fighter(versus, w, icons, enemy, DEFENDER_RED, false);
+                bold(versus, "VS", 16., MUTED);
+                fighter(versus, w, icons, me, ATTACKER_BLUE, true);
+            });
+            if let Some(days) = stand {
+                hero.spawn(Node {
+                    width: percent(100),
+                    align_items: AlignItems::Baseline,
+                    column_gap: px(10),
+                    ..default()
+                })
+                .with_children(|line| {
+                    bold(line, format!("{days} days"), 26., WARM);
+                    label(
+                        line,
+                        "until the final battle. Nobody can attack you before then.",
+                        13.,
+                        INK2,
+                    );
+                });
+            }
+            if war.battles.is_empty() {
+                label(hero, "No battle right now.", 12., MUTED);
+            }
+            let mine = geopolitics::strength(w, me) / 1_000;
+            let theirs = geopolitics::strength(w, enemy) / 1_000;
+            if invaded && mine.saturating_mul(2) < theirs {
+                label(
+                    hero,
+                    format!(
+                        "Your power is {mine} against their {theirs}. You can't win this on the field yet, so peace is your way out."
+                    ),
+                    13.,
+                    INK,
+                );
+            }
+            hero.spawn(Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: px(12),
+                padding: UiRect::all(px(12)),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            })
+            .insert(BackgroundColor(Color::BLACK.with_alpha(0.25)))
+            .with_children(|peace| {
+                grow(peace, |t| {
+                    bold(t, "End the war", 14., INK);
+                    label(
+                        t,
+                        if sim.peace_refused(me, enemy) {
+                            format!("{} refuses while it is winning. Out-arm it or hold out.", name(w, enemy))
+                        } else {
+                            format!("{} will accept. The fighting stops and you keep what you still hold.", name(w, enemy))
+                        },
+                        12.,
+                        INK2,
+                    );
+                });
                 button(
-                    r,
+                    peace,
                     "Seek peace",
                     Action::Diplomacy(enemy.0, Act::Peace),
                     Val::Auto,
                     None,
                 );
+            });
+        },
+    );
+}
+
+/// One reason line: a small icon, then the text, both in the line's colour.
+fn reason(
+    parent: &mut ChildSpawnerCommands,
+    icons: &Icons,
+    key: &str,
+    text: impl Into<String>,
+    colour: Color,
+) {
+    parent
+        .spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: px(6),
+            ..default()
+        })
+        .with_children(|r| {
+            icon(r, icons, key, 13., colour);
+            label(r, text.into(), 12., colour);
+        });
+}
+
+/// Why each side hits as hard as it does here: how much of its army is in this
+/// fight, and what raises or cuts its damage. Read from the simulation's rules.
+fn damage_reasons(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    sim: &statecraft_sim::Simulation,
+    icons: &Icons,
+    battle: &statecraft_sim::geopolitics::Battle,
+    enemy: CountryId,
+) {
+    let me = w.player();
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(8),
+                padding: UiRect::all(px(12)),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            },
+            BackgroundColor(Color::BLACK.with_alpha(0.25)),
+        ))
+        .with_children(|why| {
+            why.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|h| {
+                icon(h, icons, "help", 15., WARM);
+                bold(h, "Why this damage", 13., INK);
+            });
+            why.spawn(Node {
+                width: percent(100),
+                column_gap: px(24),
+                ..default()
+            })
+            .with_children(|cols| {
+                for (side, colour) in [(me, ATTACKER_BLUE), (enemy, DEFENDER_RED)] {
+                    let f = sim.damage_factors(side, battle);
+                    cols.spawn(Node {
+                        flex_grow: 1.,
+                        flex_basis: px(0),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(3),
+                        ..default()
+                    })
+                    .with_children(|c| {
+                        let here = f.reserve + f.from_bases;
+                        c.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(6),
+                            ..default()
+                        })
+                        .with_children(|r| {
+                            art(r, icons, good_art(Good::InfantryWeapons), 20., 20.);
+                            bold(
+                                r,
+                                format!("{} of {} divisions here", here, f.divisions),
+                                13.,
+                                colour,
+                            );
+                        });
+                        if f.battles > 1 {
+                            reason(
+                                c,
+                                icons,
+                                "provinces",
+                                format!("Army split across {} battles", f.battles),
+                                if f.battles > 3 { WARM } else { INK2 },
+                            );
+                        }
+                        if f.from_bases > 0 {
+                            reason(
+                                c,
+                                icons,
+                                "military",
+                                format!("+{} from military bases in range", f.from_bases),
+                                INK2,
+                            );
+                        }
+                        if !f.supplied {
+                            reason(c, icons, "logistics", "No base in range: −30% damage", WARM);
+                        }
+                        reason(
+                            c,
+                            icons,
+                            if f.defending { "military" } else { "next" },
+                            if f.defending {
+                                "Defending: +25% strength"
+                            } else {
+                                "Attacking: no defender bonus"
+                            },
+                            INK2,
+                        );
+                        if f.capital_fell {
+                            reason(c, icons, "country", "Capital fallen: −50% damage", WARM);
+                        }
+                    });
+                }
+            });
+            label(
+                why,
+                "Every 3 rifles is one division. Fewer battles at once and a military base in range (a port base covers every coast) raise your damage.",
+                11.,
+                MUTED,
+            );
+        });
+}
+
+/// One battle at a glance: the ground race, today's damage as a tug of war, each
+/// side's attacks, and one big button. You are always on the left, as on the map.
+fn battle_board(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    sim: &statecraft_sim::Simulation,
+    icons: &Icons,
+    battle: &statecraft_sim::geopolitics::Battle,
+    enemy: CountryId,
+) {
+    let me = w.player();
+    let ours_attack = battle.attacker == me;
+    let (theirs, ours) = if ours_attack {
+        (battle.defender_ground, battle.attacker_ground)
+    } else {
+        (battle.attacker_ground, battle.defender_ground)
+    };
+    let last = battle.last.map_or((0, 0), |round| {
+        if ours_attack {
+            (round.defender_damage, round.attacker_damage)
+        } else {
+            (round.attacker_damage, round.defender_damage)
+        }
+    });
+    // Clicks land at the next round, so show what is already in the chamber.
+    let clicked: u64 = battle.clicks.iter().map(|s| s.damage).sum();
+    let (enemy_damage, my_damage) = (last.0, if clicked > 0 { clicked } else { last.1 });
+    let total = enemy_damage + my_damage;
+    let enemy_share = (enemy_damage * 100).checked_div(total).unwrap_or(50);
+    let ammo = geopolitics::army_available(w, me, Good::Ammunition);
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(10),
+                padding: UiRect::all(px(14)),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            BackgroundColor(Color::BLACK.with_alpha(0.3)),
+        ))
+        .with_children(|board| {
+            board
+                .spawn(Node {
+                    width: percent(100),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceBetween,
+                    flex_direction: FlexDirection::RowReverse,
+                    ..default()
+                })
+                .with_children(|top| {
+                    let province = battle.province.0;
+                    let score =
+                        |t: &mut ChildSpawnerCommands, c: CountryId, n: u16, colour, flip| {
+                            let attacker = (c == me) == ours_attack;
+                            t.spawn(Node {
+                                align_items: AlignItems::Center,
+                                column_gap: px(8),
+                                flex_direction: if flip {
+                                    FlexDirection::RowReverse
+                                } else {
+                                    FlexDirection::Row
+                                },
+                                ..default()
+                            })
+                            .with_children(|side| {
+                                flag(side, icons, &w.countries[c.0 as usize].flag, 36.);
+                                let number = bold(side, n.to_string(), 30., colour);
+                                side.commands().entity(number).insert(
+                                    crate::battle_feed::SmoothGround {
+                                        province,
+                                        attacker,
+                                        count: true,
+                                    },
+                                );
+                            });
+                        };
+                    score(top, enemy, theirs, DEFENDER_RED, true);
+                    top.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|c| {
+                        bold(
+                            c,
+                            w.provinces[battle.province.0 as usize].name.clone(),
+                            15.,
+                            INK,
+                        );
+                        label(
+                            c,
+                            format!("first to {} ground", geopolitics::GROUND_GOAL),
+                            11.,
+                            MUTED,
+                        );
+                    });
+                    score(top, me, ours, ATTACKER_BLUE, false);
+                });
+            board
+                .spawn(Node {
+                    width: percent(100),
+                    align_items: AlignItems::Center,
+                    column_gap: px(6),
+                    flex_direction: FlexDirection::RowReverse,
+                    ..default()
+                })
+                .with_children(|bars| {
+                    let goal = f32::from(geopolitics::GROUND_GOAL);
+                    let p = battle.province.0;
+                    lane(
+                        bars,
+                        f32::from(theirs) * 100. / goal,
+                        DEFENDER_RED,
+                        true,
+                        (p, !ours_attack),
+                    );
+                    lane(
+                        bars,
+                        f32::from(ours) * 100. / goal,
+                        ATTACKER_BLUE,
+                        false,
+                        (p, ours_attack),
+                    );
+                });
+            board
+                .spawn(Node {
+                    width: percent(100),
+                    height: px(40),
+                    border_radius: BorderRadius::all(px(8)),
+                    overflow: Overflow::clip(),
+                    flex_direction: FlexDirection::RowReverse,
+                    ..default()
+                })
+                .with_children(|tug| {
+                    for (share, colour, damage, right) in [
+                        (enemy_share, DEFENDER_RED, enemy_damage, false),
+                        (100 - enemy_share, ATTACKER_BLUE, my_damage, true),
+                    ] {
+                        tug.spawn((
+                            crate::battle_feed::SmoothShare {
+                                province: battle.province.0,
+                                enemy: !right,
+                                target: enemy_share as f32,
+                            },
+                            Node {
+                                width: percent(share as f32),
+                                height: percent(100),
+                                align_items: AlignItems::Center,
+                                justify_content: if right {
+                                    JustifyContent::FlexStart
+                                } else {
+                                    JustifyContent::FlexEnd
+                                },
+                                padding: UiRect::horizontal(px(12)),
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                            BackgroundColor(colour.with_alpha(0.55)),
+                        ))
+                        .with_children(|half| {
+                            if share >= 18 {
+                                bold(
+                                    half,
+                                    format!("{share}%  ·  {}", damage_text(damage)),
+                                    14.,
+                                    INK,
+                                );
+                            }
+                        });
+                    }
+                });
+            damage_reasons(board, w, sim, icons, battle, enemy);
+            attack_columns(board, w, icons, battle, ours_attack);
+            control(
+                board,
+                if ours_attack { "ATTACK" } else { "DEFEND" },
+                Action::Strike(battle.province.0),
+                percent(100),
+                Style::Primary,
+                None,
+                None,
+            );
+            label(
+                board,
+                format!(
+                    "{} / {} clicks today  ·  {} ammunition",
+                    battle.clicks.len(),
+                    geopolitics::MAX_CLICKS_PER_ROUND,
+                    ammo
+                ),
+                11.,
+                if ammo == 0 { BIG_HIT_RED } else { MUTED },
+            );
+        });
+}
+
+/// An enemy is massing: say who, why, when, and what stops it.
+fn warning_hero(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    sim: &statecraft_sim::Simulation,
+    icons: &Icons,
+    warning: geopolitics::InvasionWarning,
+) {
+    use geopolitics::InvasionMotive as Motive;
+    let me = w.player();
+    let enemy = warning.attacker;
+    let days = warning.strikes.saturating_sub(w.day);
+    let relations = geopolitics::relation(w, enemy, me);
+    let why = match sim.invasion_motive(enemy, me) {
+        Some(Motive::SwornEnemy) => "It is your sworn enemy.",
+        Some(Motive::DisputedBorder) => "It claims your land.",
+        Some(Motive::Wealth) => "You are rich and poorly defended.",
+        None => "Its reason has gone, so it will stand down unless that changes.",
+    };
+    hero_shell(
+        parent,
+        Color::srgb(0.32, 0.20, 0.05),
+        ACCENT.with_alpha(0.55),
+        |hero| {
+            bold(
+                hero,
+                format!("{} IS MASSING AGAINST YOU", name(w, enemy).to_uppercase()),
+                13.,
+                ACCENT,
+            );
+            hero.spawn(Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: px(16),
+                ..default()
+            })
+            .with_children(|versus| {
+                fighter(versus, w, icons, enemy, DEFENDER_RED, false);
+                bold(versus, "VS", 16., MUTED);
+                fighter(versus, w, icons, me, ATTACKER_BLUE, true);
+            });
+            hero.spawn(Node {
+                width: percent(100),
+                align_items: AlignItems::Baseline,
+                column_gap: px(10),
+                ..default()
+            })
+            .with_children(|line| {
+                bold(line, format!("{days} days"), 26., ACCENT);
+                label(line, format!("until it invades. {why}"), 13., INK2);
+            });
+            hero.spawn(Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: px(12),
+                padding: UiRect::all(px(12)),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            })
+            .insert(BackgroundColor(Color::BLACK.with_alpha(0.25)))
+            .with_children(|stop| {
+                grow(stop, |t| {
+                    bold(t, "Stop it", 14., INK);
+                    label(
+                        t,
+                        format!(
+                            "A trade agreement or an alliance calls it off. Relations are {relations:+}; an agreement needs +10, and aid raises them. Or out-arm it."
+                        ),
+                        12.,
+                        INK2,
+                    );
+                });
+                button(
+                    stop,
+                    "Open Diplomacy",
+                    Action::Panel(Screen::Diplomacy),
+                    Val::Auto,
+                    None,
+                );
+            });
+        },
+    );
+}
+
+fn peace_hero(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
+    let me = w.player();
+    let c = &w.countries[me.0 as usize];
+    hero_shell(
+        parent,
+        Color::srgb(0.10, 0.20, 0.17),
+        POS.with_alpha(0.4),
+        |hero| {
+            hero.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: px(16),
+                ..default()
+            })
+            .with_children(|r| {
+                flag(r, icons, &c.flag, 60.);
+                grow(r, |t| {
+                    bold(t, format!("{} is at peace", c.name), 22., INK);
+                    label(
+                        t,
+                        if geopolitics::strength(w, me) == 0 {
+                            "You have no weapons. Enemies, and anyone who wants your land or wealth, can invade. Friends will not."
+                        } else {
+                            "Enemies, and anyone who wants your land or wealth, can invade. Friends will not."
+                        },
+                        13.,
+                        INK2,
+                    );
+                });
+            });
+        },
+    );
+}
+
+fn army_card(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
+    use statecraft_sim::progress::NationalSkill;
+    let me = w.player();
+    let c = &w.countries[me.0 as usize];
+    let army = &c.army;
+    let on_the_way = |good: Good| -> u64 {
+        w.provinces
+            .iter()
+            .filter(|p| p.owner == me)
+            .map(|p| w.province_incoming(p.id, good))
+            .sum()
+    };
+    let status = |held: u32, good: Good, unit: &str| match on_the_way(good) {
+        0 => format!("{held} {unit}"),
+        coming => format!("{held} {unit}, {coming} on the way"),
+    };
+    let ammo = geopolitics::army_available(w, me, Good::Ammunition);
+    let mut weapons: Vec<Good> = vec![Good::InfantryWeapons];
+    weapons.extend(
+        geopolitics::EQUIPMENT
+            .into_iter()
+            .map(|(good, _, _)| good)
+            .filter(|good| {
+                geopolitics::click_weapon(*good).is_some()
+                    && (army.equipment[*good] > 0
+                        || on_the_way(*good) > 0
+                        || w.market.supply[good.index()] > 0)
+            }),
+    );
+    let armed = weapons.iter().any(|good| army.equipment[*good] > 0);
+    let buy_row = |r: &mut ChildSpawnerCommands, good: Good, amounts: [u32; 2]| {
+        let price = w.market.prices[good];
+        for amount in amounts {
+            button(
+                r,
+                &format!("Buy {amount} · {}", money(price * i64::from(amount))),
+                Action::Purchase(good, amount),
+                Val::Auto,
+                None,
+            );
+        }
+    };
+    card_shell(parent, |card| {
+        card.spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: px(10),
+            ..default()
+        })
+        .with_children(|t| {
+            icon(t, icons, "military", 20., ACCENT);
+            bold(t, "Your arsenal", 16., INK);
+            bold(t, power_text(w, me), 14., ACCENT);
+        });
+        label(
+            card,
+            "Weapons you buy join your arsenal when they arrive. In a battle, pick one on the hotbar and click ATTACK or DEFEND, or set auto-fight. More weapons hit harder.",
+            12.,
+            INK2,
+        );
+        if !armed {
+            bold(
+                card,
+                "You have no weapons yet. Buy rifles and ammunition.",
+                12.,
+                BIG_HIT_RED,
+            );
+        } else if ammo == 0 {
+            bold(
+                card,
+                "No ammunition: you cannot fight until you buy some.",
+                12.,
+                BIG_HIT_RED,
+            );
+        }
+        for good in weapons {
+            let title = if good == Good::InfantryWeapons {
+                "Rifles"
+            } else {
+                good.name()
+            };
+            let held = army.equipment[good];
+            let detail = match geopolitics::click_weapon(good) {
+                Some((punch, _)) => format!("{}, {punch}% damage", status(held, good, "owned")),
+                None => status(held, good, "owned"),
+            };
+            army_row(card, icons, Some(good), title, detail, |r| {
+                let amounts = if good == Good::InfantryWeapons {
+                    [10, 50]
+                } else {
+                    [1, 5]
+                };
+                buy_row(r, good, amounts);
+            });
+        }
+        let detail = format!(
+            "{}. One is used every {} clicks.",
+            status(ammo, Good::Ammunition, "in stock"),
+            geopolitics::CLICKS_PER_AMMO
+        );
+        army_row(
+            card,
+            icons,
+            Some(Good::Ammunition),
+            "Ammunition",
+            detail,
+            |r| {
+                buy_row(r, Good::Ammunition, [10, 50]);
+            },
+        );
+        label(
+            card,
+            format!(
+                "Skills: Attack {}, Defence {}, Mobilisation {}. Spend points under Your country › Upgrades.",
+                c.progress.of(NationalSkill::Attack),
+                c.progress.of(NationalSkill::Defence),
+                c.progress.of(NationalSkill::Mobilisation)
+            ),
+            12.,
+            MUTED,
+        );
+    });
+}
+
+/// A country's fighting strength as one plain number.
+pub(crate) fn power_text(w: &World, country: statecraft_sim::CountryId) -> String {
+    format!(
+        "Power {}",
+        number((geopolitics::strength(w, country) / 1_000) as i64)
+    )
+}
+
+fn army_row(
+    parent: &mut ChildSpawnerCommands,
+    icons: &Icons,
+    good: Option<Good>,
+    title: &str,
+    detail: String,
+    actions: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    row(parent, |r| {
+        if let Some(g) = good.filter(|g| icons.find(good_art(*g)).is_some()) {
+            art(r, icons, good_art(g), 32., 32.);
+        } else {
+            icon(r, icons, "military", 24., ACCENT);
+        }
+        grow(r, |t| {
+            bold(t, title, 13., INK);
+            label(t, detail, 12., MUTED);
+        });
+        actions(r);
+    });
+}
+
+/// Everyone else's wars as matchups; a click opens one to its battles.
+fn world_wars(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    icons: &Icons,
+    expanded: Option<(u16, u16)>,
+) {
+    let me = w.player();
+    let others: Vec<_> = w
+        .wars
+        .iter()
+        .filter(|x| x.attacker != me && x.defender != me)
+        .collect();
+    section(parent, "Around the world", Some(others.len().to_string()));
+    if others.is_empty() {
+        label(parent, "No other wars.", 13., MUTED);
+    }
+    parent
+        .spawn(Node {
+            width: percent(100),
+            flex_wrap: FlexWrap::Wrap,
+            column_gap: px(10),
+            row_gap: px(10),
+            ..default()
+        })
+        .with_children(|grid| {
+            for war in others {
+                let open = expanded == Some((war.attacker.0, war.defender.0));
+                let width = percent(if open { 100. } else { 48.8 });
+                let card = control(
+                    grid,
+                    "",
+                    Action::ToggleWar(war.attacker.0, war.defender.0),
+                    width,
+                    Style::Button,
+                    None,
+                    None,
+                );
+                grid.commands()
+                    .entity(card)
+                    .insert(Node {
+                        width,
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(8),
+                        padding: UiRect::all(px(12)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(10)),
+                        ..default()
+                    })
+                    .with_children(|item| {
+                        war_summary(item, w, icons, war, open);
+                        if open {
+                            war_details(item, w, icons, war);
+                        }
+                    });
+            }
+        });
+}
+
+fn war_summary(
+    item: &mut ChildSpawnerCommands,
+    w: &World,
+    icons: &Icons,
+    war: &statecraft_sim::geopolitics::War,
+    open: bool,
+) {
+    let a = &w.countries[war.attacker.0 as usize];
+    let d = &w.countries[war.defender.0 as usize];
+    item.spawn(Node {
+        width: percent(100),
+        align_items: AlignItems::Center,
+        column_gap: px(8),
+        ..default()
+    })
+    .with_children(|r| {
+        flag(r, icons, &a.flag, 26.);
+        bold(r, a.name.clone(), 13., INK);
+        r.spawn(Node {
+            flex_grow: 1.,
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_children(|m| {
+            label(m, "invading", 11., MUTED);
+        });
+        bold(r, d.name.clone(), 13., INK);
+        flag(r, icons, &d.flag, 26.);
+    });
+    item.spawn(Node {
+        width: percent(100),
+        justify_content: JustifyContent::SpaceBetween,
+        ..default()
+    })
+    .with_children(|r| {
+        label(r, power_text(w, a.id), 11., ATTACKER_BLUE);
+        label(
+            r,
+            format!(
+                "{} battle{}  ·  {} days  ·  {}",
+                war.battles.len(),
+                if war.battles.len() == 1 { "" } else { "s" },
+                w.day - war.started,
+                if open { "Hide" } else { "Details" }
+            ),
+            11.,
+            MUTED,
+        );
+        label(r, power_text(w, d.id), 11., DEFENDER_RED);
+    });
+}
+
+/// Standing orders, so the army can fight while you do something else.
+fn auto_fight_row(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
+    let army = &w.countries[w.player().0 as usize].army;
+    let status = army.auto_fight.filter(|a| a.until > w.day).map_or_else(
+        || "Off. Your army only fights when you click.".to_string(),
+        |a| {
+            if a.until == u64::MAX {
+                format!(
+                    "On at {}% power until you stop it. Uses ammunition each day.",
+                    a.permille / 10
+                )
+            } else {
+                format!(
+                    "On at {}% power for {} more days. Uses ammunition each day.",
+                    a.permille / 10,
+                    a.until - w.day
+                )
+            }
+        },
+    );
+    parent
+        .spawn(Node {
+            width: percent(100),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(6),
+            ..default()
+        })
+        .with_children(|col| {
+            col.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|h| {
+                icon(h, icons, "play", 14., WARM);
+                bold(h, "Auto-fight", 13., INK);
+            });
+            label(col, status, 12., INK2);
+            col.spawn(Node {
+                width: percent(100),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px(6),
+                row_gap: px(6),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|r| {
+                let current = w.countries[w.player().0 as usize].army.auto_fight;
+                let chosen = current.map_or(1_000, |a| a.permille);
+                let forever = geopolitics::AUTO_FIGHT_FOREVER;
+                // Changing power keeps the length: an open-ended order stays open.
+                let days_left = current.map_or(7, |a| {
+                    if a.until == u64::MAX {
+                        forever
+                    } else {
+                        a.until.saturating_sub(w.day).clamp(1, 365) as u16
+                    }
+                });
+                label(r, "Power", 11., MUTED);
+                for percent_power in [10_u16, 25, 50, 75, 100] {
+                    let permille = percent_power * 10;
+                    control(
+                        r,
+                        &format!("{percent_power}%"),
+                        Action::AutoFight(days_left, permille),
+                        px(44),
+                        if permille == chosen {
+                            Style::Primary
+                        } else {
+                            Style::Segment
+                        },
+                        None,
+                        None,
+                    );
+                }
+                label(r, "Days", 11., MUTED);
+                for days in [3_u16, 7, 30] {
+                    button(
+                        r,
+                        &format!("{days}d"),
+                        Action::AutoFight(days, chosen),
+                        px(44),
+                        None,
+                    );
+                }
+                button(
+                    r,
+                    "Until stopped",
+                    Action::AutoFight(forever, chosen),
+                    Val::Auto,
+                    None,
+                );
+                button(r, "Off", Action::AutoFight(0, 0), px(44), None);
+            });
+        });
+}
+
+/// Last round's attacks, one column per side, largest first.
+fn attack_columns(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    icons: &Icons,
+    battle: &statecraft_sim::geopolitics::Battle,
+    ours_attack: bool,
+) {
+    let list = crate::battle_feed::attacks(w, battle, true);
+    parent
+        .spawn(Node {
+            width: percent(100),
+            column_gap: px(16),
+            ..default()
+        })
+        .with_children(|r| {
+            // You are always on the left.
+            for attacker in [ours_attack, !ours_attack] {
+                r.spawn(Node {
+                    flex_grow: 1.,
+                    flex_basis: px(0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(2),
+                    ..default()
+                })
+                .with_children(|column| {
+                    let mut side: Vec<_> = list.iter().filter(|a| a.attacker == attacker).collect();
+                    side.sort_by_key(|a| std::cmp::Reverse(a.damage));
+                    for attack in side.into_iter().take(4) {
+                        column
+                            .spawn(Node {
+                                width: percent(100),
+                                align_items: AlignItems::Center,
+                                column_gap: px(6),
+                                ..default()
+                            })
+                            .with_children(|line| {
+                                if icons.find(good_art(attack.weapon)).is_some() {
+                                    art(line, icons, good_art(attack.weapon), 20., 20.);
+                                }
+                                let weapon = if attack.weapon == Good::InfantryWeapons {
+                                    "Rifles"
+                                } else {
+                                    attack.weapon.name()
+                                };
+                                label(line, weapon, 11., INK2);
+                                line.spawn(Node {
+                                    flex_grow: 1.,
+                                    ..default()
+                                });
+                                if attack.result == geopolitics::StrikeResult::Miss {
+                                    label(line, "missed", 11., MUTED);
+                                } else {
+                                    damage_figure(line, attack.damage);
+                                }
+                            });
+                    }
+                });
+            }
+        });
+}
+
+/// Damage from this size up is shouted: red, bold and with an exclamation mark.
+pub const BIG_DAMAGE: u64 = 10_000;
+pub const BIG_HIT_RED: Color = Color::srgb(1., 0.22, 0.18);
+
+/// 840, 1.3k, 11k!, 326k!
+pub fn damage_text(damage: u64) -> String {
+    let text = if damage >= 1_000 {
+        let k = damage as f64 / 1_000.;
+        if k >= 10. {
+            format!("{k:.0}k")
+        } else {
+            format!("{k:.1}k").replace(".0k", "k")
+        }
+    } else {
+        damage.to_string()
+    };
+    if damage >= BIG_DAMAGE {
+        text + "!"
+    } else {
+        text
+    }
+}
+
+fn damage_figure(parent: &mut ChildSpawnerCommands, damage: u64) {
+    if damage >= BIG_DAMAGE {
+        bold(parent, damage_text(damage), 18., BIG_HIT_RED);
+    } else {
+        bold(parent, damage_text(damage), 13., INK2);
+    }
+}
+
+/// Last round's damage, one figure for each side of the bars above it.
+fn damage_line(parent: &mut ChildSpawnerCommands, left: u64, right: u64) {
+    parent
+        .spawn(Node {
+            width: percent(100),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|r| {
+            damage_figure(r, left);
+            label(r, "damage last round", 11., MUTED);
+            damage_figure(r, right);
+        });
+}
+
+/// What one country is fighting with.
+fn gear_list(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, country: CountryId) {
+    let c = &w.countries[country.0 as usize];
+    let rifles = if geopolitics::uses_arsenal(w, country) {
+        c.army.equipment[Good::InfantryWeapons]
+    } else {
+        c.army.divisions
+    };
+    let mut gear = vec![(Good::InfantryWeapons, rifles)];
+    gear.extend(
+        geopolitics::EQUIPMENT
+            .into_iter()
+            .map(|(good, _, _)| (good, c.army.equipment[good]))
+            .filter(|(_, count)| *count > 0),
+    );
+    parent
+        .spawn(Node {
+            flex_grow: 1.,
+            flex_basis: px(0),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(4),
+            ..default()
+        })
+        .with_children(|column| {
+            bold(column, format!("{} is using", c.name), 11., MUTED);
+            column
+                .spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: px(10),
+                    row_gap: px(4),
+                    ..default()
+                })
+                .with_children(|list| {
+                    for (good, count) in gear {
+                        list.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(4),
+                            ..default()
+                        })
+                        .with_children(|item| {
+                            if icons.find(good_art(good)).is_some() {
+                                art(item, icons, good_art(good), 30., 30.);
+                            } else {
+                                label(item, good.name(), 11., INK2);
+                            }
+                            bold(item, count.to_string(), 12., INK);
+                        });
+                    }
+                });
+        });
+}
+
+fn gear_columns(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    icons: &Icons,
+    left: CountryId,
+    right: CountryId,
+) {
+    parent
+        .spawn(Node {
+            width: percent(100),
+            column_gap: px(16),
+            ..default()
+        })
+        .with_children(|r| {
+            gear_list(r, w, icons, left);
+            gear_list(r, w, icons, right);
+        });
+}
+
+/// The opened card: each province being fought over, and what has changed hands.
+fn war_details(
+    item: &mut ChildSpawnerCommands,
+    w: &World,
+    icons: &Icons,
+    war: &statecraft_sim::geopolitics::War,
+) {
+    gear_columns(item, w, icons, war.attacker, war.defender);
+    for (country, until) in &war.last_stands {
+        if *until > w.day {
+            bold(
+                item,
+                format!(
+                    "{} is making its Last Stand  ·  {} days",
+                    name(w, *country),
+                    until - w.day
+                ),
+                12.,
+                WARM,
+            );
+        }
+    }
+    if war.battles.is_empty() {
+        label(item, "No battle under way right now.", 12., MUTED);
+    }
+    for battle in &war.battles {
+        item.spawn(Node {
+            width: percent(100),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(4),
+            padding: UiRect::top(px(6)),
+            ..default()
+        })
+        .with_children(|fight| {
+            fight
+                .spawn(Node {
+                    width: percent(100),
+                    justify_content: JustifyContent::SpaceBetween,
+                    ..default()
+                })
+                .with_children(|t| {
+                    bold(t, battle.attacker_ground.to_string(), 15., ATTACKER_BLUE);
+                    bold(
+                        t,
+                        format!(
+                            "{}  ·  {} attacking  ·  first to {}",
+                            w.provinces[battle.province.0 as usize].name,
+                            name(w, battle.attacker),
+                            geopolitics::GROUND_GOAL
+                        ),
+                        12.,
+                        INK,
+                    );
+                    bold(t, battle.defender_ground.to_string(), 15., DEFENDER_RED);
+                });
+            fight
+                .spawn(Node {
+                    width: percent(100),
+                    align_items: AlignItems::Center,
+                    column_gap: px(6),
+                    ..default()
+                })
+                .with_children(|bars| {
+                    let goal = f32::from(geopolitics::GROUND_GOAL);
+                    lane(
+                        bars,
+                        f32::from(battle.attacker_ground) * 100. / goal,
+                        ATTACKER_BLUE,
+                        false,
+                        (battle.province.0, true),
+                    );
+                    bars.spawn((
+                        Node {
+                            width: px(3),
+                            height: px(16),
+                            ..default()
+                        },
+                        BackgroundColor(ACCENT),
+                    ));
+                    lane(
+                        bars,
+                        f32::from(battle.defender_ground) * 100. / goal,
+                        DEFENDER_RED,
+                        true,
+                        (battle.province.0, false),
+                    );
+                });
+            if let Some(round) = &battle.last {
+                damage_line(fight, round.attacker_damage, round.defender_damage);
+                attack_columns(fight, w, icons, battle, false);
             }
         });
     }
-    news(parent, w);
+    let taken: Vec<&str> = war
+        .taken
+        .iter()
+        .rev()
+        .take(6)
+        .map(|(p, _)| w.provinces[p.0 as usize].name.as_str())
+        .collect();
+    label(
+        item,
+        if taken.is_empty() {
+            format!(
+                "Nothing has changed hands  ·  losses {} / {} units",
+                war.attacker_losses, war.defender_losses
+            )
+        } else {
+            format!(
+                "Taken: {}  ·  losses {} / {} units",
+                taken.join(", "),
+                war.attacker_losses,
+                war.defender_losses
+            )
+        },
+        11.,
+        INK2,
+    );
+}
+
+const ATTACKER_BLUE: Color = Color::srgb(0.33, 0.54, 0.91);
+const DEFENDER_RED: Color = Color::srgb(0.78, 0.38, 0.35);
+
+fn pill(parent: &mut ChildSpawnerCommands, text: impl Into<String>, color: Color) {
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(px(9), px(3)),
+                border_radius: BorderRadius::all(px(10)),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(color.with_alpha(0.16)),
+        ))
+        .with_children(|p| {
+            bold(p, text, 11., color);
+        });
+}
+
+fn card_shell(parent: &mut ChildSpawnerCommands, build: impl FnOnce(&mut ChildSpawnerCommands)) {
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(12),
+                padding: UiRect::all(px(18)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            BackgroundColor(CARD),
+            BorderColor::all(LINE),
+        ))
+        .with_children(build);
+}
+
+/// Attack orders and garrisons, below the fighting itself.
+fn orders_panel(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    sim: &statecraft_sim::Simulation,
+    icons: &Icons,
+) {
+    let me = w.player();
+    let at_war = w.wars.iter().any(|x| x.attacker == me || x.defender == me);
+    let targets = sim.attack_targets(me);
+    if at_war {
+        section(parent, "Launch an attack", Some(targets.len().to_string()));
+    }
+    if at_war && targets.is_empty() {
+        label(
+            parent,
+            "No target available. Attacks need a connected province, or warships and a port for a landing, and at least one weapon.",
+            12.,
+            MUTED,
+        );
+    }
+    parent
+        .spawn(Node {
+            width: percent(100),
+            flex_wrap: FlexWrap::Wrap,
+            column_gap: px(10),
+            row_gap: px(10),
+            ..default()
+        })
+        .with_children(|grid| {
+            for id in targets.iter().take(18) {
+                let p = &w.provinces[id.0 as usize];
+                grid.spawn((
+                    Node {
+                        width: percent(48.8),
+                        align_items: AlignItems::Center,
+                        column_gap: px(10),
+                        padding: UiRect::all(px(10)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(10)),
+                        ..default()
+                    },
+                    BackgroundColor(CARD),
+                    BorderColor::all(LINE),
+                ))
+                .with_children(|item| {
+                    flag(item, icons, &w.countries[p.owner.0 as usize].flag, 30.);
+                    grow(item, |t| {
+                        bold(t, p.name.clone(), 13., INK);
+                        label(t, name(w, p.owner), 11., MUTED);
+                    });
+                    if sim.is_landing(me, *id) {
+                        pill(item, "By sea", ATTACKER_BLUE);
+                    } else {
+                        pill(item, "Land", POS);
+                    }
+                    button(item, "Attack", Action::Attack(id.0), Val::Auto, None);
+                });
+            }
+        });
+    let bases: Vec<_> = w
+        .provinces
+        .iter()
+        .filter(|p| p.owner == me && p.military_bases > 0)
+        .collect();
+    if !at_war && bases.is_empty() {
+        return;
+    }
+    section(parent, "Military bases", Some(bases.len().to_string()));
+    label(
+        parent,
+        "Attacks away from any base fight at 70%. Build one from Construction › Logistics. Defending needs no base.",
+        12.,
+        MUTED,
+    );
+    for p in bases {
+        row(parent, |r| {
+            icon(r, icons, "military", 20., ACCENT);
+            bold(r, p.name.clone(), 13., INK);
+        });
+    }
 }
 
 pub fn news(parent: &mut ChildSpawnerCommands, w: &World) {
@@ -1766,7 +3551,7 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
     );
     label(
         parent,
-        "Advanced works also require a local industrial park and sufficient installed generation. Frontier works add a local university. Existing plants keep running; these requirements apply to new construction.",
+        "Advanced works also require sufficient installed generation. Frontier works add a local university. Existing plants keep running; these requirements apply to new construction.",
         12.,
         MUTED,
     );
@@ -1783,7 +3568,6 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
         let requirement =
             site.and_then(|p| statecraft_sim::industrialisation::check(w, p, i).err());
         let open = s.skills >= need && requirement.is_none();
-        let foreign = s.skills + geopolitics::KNOW_HOW >= need && requirement.is_none();
         row(parent, |r| {
             grow(r, |t| {
                 bold(t, i.recipe().name, 13., INK);
@@ -1794,7 +3578,7 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
                     .map(|(g, q)| {
                         format!(
                             "{} {}",
-                            statecraft_sim::calibration::tonnes(u64::from(*q)),
+                            statecraft_sim::calibration::item_count(u64::from(*q)),
                             g.name().to_lowercase()
                         )
                     })
@@ -1803,7 +3587,9 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
                     t,
                     format!(
                         "Makes {} {} from {} · {} workers, {} MW a batch",
-                        statecraft_sim::calibration::tonnes(u64::from(i.recipe().output_amount)),
+                        statecraft_sim::calibration::item_count(u64::from(
+                            i.recipe().output_amount
+                        )),
                         i.recipe().output.name().to_lowercase(),
                         if inputs.is_empty() {
                             "land and labour".into()
@@ -1823,8 +3609,6 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
                     "Requirements met".to_string()
                 } else if let Some(reason) = &requirement {
                     reason.clone()
-                } else if foreign {
-                    format!("Needs {}% (foreign firms can)", need / 10_000)
                 } else {
                     format!("Needs {}% skills", need / 10_000)
                 },
@@ -1898,7 +3682,7 @@ pub fn adviser(
             "food",
             format!(
                 "{} of food went unbought today. Build farms and food works, or import food.",
-                statecraft_sim::calibration::tonnes(u64::from(c.report.unmet_food))
+                statecraft_sim::calibration::item_count(u64::from(c.report.unmet_food))
             ),
         ));
     }
@@ -1987,12 +3771,6 @@ pub fn adviser(
         tips.push((
             "treasury",
             "The treasury is low. Slow the spending pace or raise the sales tax.".into(),
-        ));
-    }
-    if !c.policy.foreign_investment {
-        tips.push((
-            "foreign",
-            "Foreign companies are closed out. Welcoming them brings jobs and construction.".into(),
         ));
     }
     if let Some(r) = w
@@ -2202,19 +3980,14 @@ pub fn inventory(
         },
         Some(format!("{} in stock", money(value))),
     );
+    crate::factories_ui::stock_strip(parent, w, icons, &stock);
     label(
         parent,
         if whole_country {
-            "Goods in your country's warehouses that plants, households and companies trade and use. It is not the government's; anyone in the economy can take it."
+            "Goods your plants and households trade. Click a slot to buy more."
         } else {
-            "What your government owns: goods your treasury bought. Only your own construction uses it; companies cannot touch it."
+            "Goods your government owns. Click a slot to buy more."
         },
-        13.,
-        INK2,
-    );
-    label(
-        parent,
-        "Select a slot to buy it right here. Green figures are still on the way. Dim quantities mean none held.",
         12.,
         MUTED,
     );
@@ -2298,7 +4071,7 @@ pub fn inventory(
                             );
                             bold(
                                 slot,
-                                statecraft_sim::calibration::tonnes(stock[good]),
+                                statecraft_sim::calibration::item_count(stock[good]),
                                 11.,
                                 if stock[good] == 0 { MUTED } else { ACCENT },
                             );
@@ -2307,7 +4080,7 @@ pub fn inventory(
                                     slot,
                                     format!(
                                         "+{} arriving",
-                                        statecraft_sim::calibration::tonnes(arriving[good])
+                                        statecraft_sim::calibration::item_count(arriving[good])
                                     ),
                                     9.,
                                     POS,
@@ -2460,5 +4233,18 @@ mod clarity_tests {
         assert_eq!(per_person(5_000_000, 1_000), "$250,000,000");
         assert_eq!(per_person(100, 0), "—");
         assert_eq!(short(0.0123), "0.0123");
+    }
+}
+
+#[cfg(test)]
+mod damage_tests {
+    use super::damage_text;
+    #[test]
+    fn only_big_damage_is_shouted() {
+        assert_eq!(damage_text(840), "840");
+        assert_eq!(damage_text(1_316), "1.3k");
+        assert_eq!(damage_text(9_000), "9k");
+        assert_eq!(damage_text(11_000), "11k!");
+        assert_eq!(damage_text(325_500), "326k!");
     }
 }

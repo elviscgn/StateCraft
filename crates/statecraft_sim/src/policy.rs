@@ -8,8 +8,6 @@
 //! - **Import tariff** is paid by domestic buyers into their own treasury. It makes
 //!   imports dearer and hurts relations with trading partners, except agreement
 //!   partners, who trade tariff-free.
-//! - **Foreign investment** lets foreign companies build here. They hire local
-//!   workers and pay local tax; their profits go home.
 //! - **Priority industry**: the treasury co-funds 30% of private projects in it.
 use crate::*;
 use serde::{Deserialize, Serialize};
@@ -26,6 +24,7 @@ pub struct Policy {
     pub tax: u16,
     pub spending_days: u16,
     pub tariff: u16,
+    /// No longer has any effect; kept so older saves load.
     pub foreign_investment: bool,
     pub priority: Option<Industry>,
     /// Countries this one refuses to trade with or accept investment from.

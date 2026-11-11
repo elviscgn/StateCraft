@@ -394,7 +394,7 @@ impl FreightWorld {
     pub fn warehouse_at(&self, id: ProvinceId) -> Option<&Warehouse> {
         Some(&self.warehouses[self.warehouse(id)?])
     }
-    pub(crate) fn warehouse_mut(&mut self, id: ProvinceId) -> Option<&mut Warehouse> {
+    pub fn warehouse_mut(&mut self, id: ProvinceId) -> Option<&mut Warehouse> {
         let index = self.warehouse(id)?;
         Some(&mut self.warehouses[index])
     }

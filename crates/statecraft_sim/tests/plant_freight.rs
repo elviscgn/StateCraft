@@ -29,9 +29,9 @@ fn chosen_earth_buffers_and_filtered_quotes_continue_exactly_after_a_checkpoint(
             .is_some()
     );
     let raw = persistence::encode(&sim.world).unwrap();
-    assert!(raw.contains("earth-provincial-11"));
+    assert!(raw.contains("earth-provincial-12"));
     assert_eq!(
-        persistence::decode(&raw.replace("earth-provincial-11", "earth-provincial-10")).unwrap(),
+        persistence::decode(&raw.replace("earth-provincial-12", "earth-provincial-11")).unwrap(),
         sim.world
     );
     let mut restored = Simulation::new(persistence::decode(&raw).unwrap());
