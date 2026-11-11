@@ -12,6 +12,13 @@ stores nothing, so opening it cannot change a campaign.
 | Resources | Mean share of each resource's world deposits inside owned provinces | `World.deposits` by current province owner |
 | Exports | Export receipts over the last completed day, in Crowns | `CountryReport.exports` |
 | Population | People in owned cities, towns and countryside | `Settlement.population` × `World::people_per_resident` |
+| Power | Installed generating capacity in owned provinces | `Province.energy` |
+| Military | Army attack strength as battles count it, shown in divisions | `geopolitics::strength` |
+| Industry | Installed factory levels in owned provinces, workshops included | `Province.industries` + `machine_tool_workshops` |
+
+The Power, Military and Industry tabs share their own columns (Power, Military,
+Factory levels and Treasury); the first four tabs keep theirs. GDP, Graphs and
+Education are separate tabs built on monthly history.
 
 Each row also shows the province count and the number of resources for which the
 nation holds the largest deposits. Ties keep country order. A province that changes
@@ -23,6 +30,10 @@ Limits:
 - **Resources** treats every resource equally. A small share of oil counts the same
   as a small share of fluorspar. Quantities follow `docs/resource-atlas.md`.
 - **Exports** is one day's figure, and it is zero where international trade is off.
+- **Power** is installed capacity, not what is generated or used today.
+- **Military** includes equipment only as far as an army has crews, and scales with
+  readiness and workforce capacity. The player's arsenal counts rifles, not troops.
+- **Industry** counts levels equally: a bakery level counts the same as a chip fab.
 
 ## Not yet tracked
 
@@ -36,8 +47,14 @@ The last tab lists statistics that are shown without a number, and what each nee
 - **GDP per capita** needs GDP. Starting populations are already calibrated. The
   proposed GDP targets size the starting economy (`docs/world-development.md`), but
   they are never written into the world as GDP.
-- **Damage dealt** (in total and this week) needs combat. There are no forces or
-  battles yet, and there is no weekly record of national events.
+- **Damage dealt** (in total and this week) needs a running record per nation.
+  Battles exist and each war records its losses, but damage dealt is not totalled.
+
+## Storage costs
+
+Firms pay one Crown a day per 20 units of stock held beyond twice their working
+buffer (`Simulation::inventory_costs`). Yesterday's total is shown in Logistics and
+Country → Stockpiles. It comes from firms' cash, not the treasury.
 
 ## Currency
 
