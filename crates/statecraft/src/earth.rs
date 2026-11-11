@@ -927,7 +927,7 @@ pub fn update(
     }
     let w = &game.sim.world;
     for mut v in &mut lanes {
-        v.set_if_neq(if rig.shown > 11. && style.mode != 5 {
+        v.set_if_neq(if rig.shown > 11. && style.mode == 4 {
             Visibility::Inherited
         } else {
             Visibility::Hidden

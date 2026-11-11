@@ -205,7 +205,7 @@ pub fn refresh(
                                 );
                                 format!(
                                     "{cost} · {} / day · add points over open ground, finish on another blue dot, then click Build connection. {}",
-                                    statecraft_sim::calibration::tonnes(u64::from(mode.capacity())),
+                                    statecraft_sim::calibration::item_count(u64::from(mode.capacity())),
                                     "Paid from your treasury; no stockpile materials required."
                                 )
                             }

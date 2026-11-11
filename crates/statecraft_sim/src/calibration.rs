@@ -179,19 +179,18 @@ mod tests {
     }
 }
 
-/// A quantity of model units (kilotonnes) for people to read, in tonnes:
-/// `8` reads "8,000 t", `2_500` reads "2.5 million t".
-pub fn tonnes(kt: u64) -> String {
-    let t = kt.saturating_mul(1_000);
-    if t >= 10_000_000 {
-        let tenths = t / 100_000;
+/// A quantity for people to read as a plain count of items: `8` reads "8",
+/// `1_234` reads "1,234", `25_400_000` reads "25.4 million".
+pub fn item_count(items: u64) -> String {
+    if items >= 10_000_000 {
+        let tenths = items / 100_000;
         if tenths.is_multiple_of(10) {
-            format!("{} million t", tenths / 10)
+            format!("{} million", tenths / 10)
         } else {
-            format!("{}.{} million t", tenths / 10, tenths % 10)
+            format!("{}.{} million", tenths / 10, tenths % 10)
         }
     } else {
-        let digits = t.to_string();
+        let digits = items.to_string();
         let mut out = String::new();
         for (i, ch) in digits.chars().enumerate() {
             if i > 0 && (digits.len() - i).is_multiple_of(3) {
@@ -199,19 +198,19 @@ pub fn tonnes(kt: u64) -> String {
             }
             out.push(ch);
         }
-        format!("{out} t")
+        out
     }
 }
 
 #[cfg(test)]
-mod tonnes_tests {
+mod item_count_tests {
     #[test]
-    fn reads_kilotonnes_as_tonnes() {
-        assert_eq!(super::tonnes(0), "0 t");
-        assert_eq!(super::tonnes(8), "8,000 t");
-        assert_eq!(super::tonnes(1_234), "1,234,000 t");
-        assert_eq!(super::tonnes(10_000), "10 million t");
-        assert_eq!(super::tonnes(25_400), "25.4 million t");
+    fn reads_as_a_plain_count() {
+        assert_eq!(super::item_count(0), "0");
+        assert_eq!(super::item_count(8), "8");
+        assert_eq!(super::item_count(1_234), "1,234");
+        assert_eq!(super::item_count(10_000_000), "10 million");
+        assert_eq!(super::item_count(25_400_000), "25.4 million");
     }
 }
 

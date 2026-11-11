@@ -2358,6 +2358,20 @@
       "status": "Shown as Zanzibar's economy adviser; unnamed, no biography",
       "rights": "Supplied by the project owner for use in StateCraft",
       "runtime_sha256": "8f033b5ccc003c9a2fa47066f78e87932b4c9e2c082b68c9ab03b87fc736a46a"
+    },
+    {
+      "id": "catalogue/warships",
+      "catalogue_id": "warships",
+      "kind": "good",
+      "source": "source/warships-v1.png",
+      "source_sha256": "ebc5ebfd24e35d372c4ab6aa815171a3611ac3c695e950d5cfbb8a9850d56b1b",
+      "runtime": "goods/warships-v1.png",
+      "runtime_sha256": "b4e22c1349038f5ca2f8f990e62066d912a3ad8f37bc8071f00052c063b31fa2",
+      "prompt": "Use case: stylized-concept. Asset type: original StateCraft strategy-game economic inventory icon. Industrial atlas art direction: restrained hand-painted gouache realism, convincing functional objects and observed materials, confident large shapes readable at 40 pixels, no glossy loot illustration. Warm upper-left diffuse light, muted ochre, charcoal, blue-grey and ivory; subtle painterly surface without distracting strokes. One coherent item grouping, entire subject fully inside the central 76% of a square composition. Genuine transparent background. No text, labels, numerals, borders, badges, flags, insignia, brands, watermark, scenery or people. No glow, exaggerated shine or unnecessary decoration. Subject: One generic blue-grey naval warship, full three-quarter view from slightly above, plain hull, a single forward gun turret, simple superstructure and mast, no water, no crew and no diagrams.",
+      "method": "OpenAI built-in image_gen via Codex CLI; model version not exposed; runtime alpha below 48 cleared",
+      "created": "2026-11-09",
+      "status": "contact-sheet reviewed at 40px; file preflight passed; native integration not validated",
+      "rights": "Original generated StateCraft artwork; no third-party reference images supplied"
     }
   ]
 }

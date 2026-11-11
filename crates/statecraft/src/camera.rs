@@ -8,6 +8,7 @@ use bevy::{
     window::PrimaryWindow,
     winit::{UpdateMode, WinitSettings},
 };
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 #[derive(Component)]
@@ -171,6 +172,7 @@ impl Rig {
     pub fn focus(&mut self, game: &Game) {
         self.zoom_cursor = None;
         if game.detail {
+            refocus_ground(game, true);
             self.target = Vec3::new(100., 0.18, 100.);
             self.distance = 12.8;
             self.pitch = 0.70;
@@ -186,9 +188,9 @@ impl Rig {
             );
             let mut lo = Vec2::splat(f32::MAX);
             let mut hi = Vec2::splat(f32::MIN);
-            let owned = |i: &&crate::ground::Island| {
-                game.sim.world.provinces[i.province.0 as usize].owner == game.ground_country
-            };
+            // Frame the province the board is centred on, not the whole nation.
+            let focus = ground_focus(&game.sim.world, game.ground_country);
+            let owned = |i: &&crate::ground::Island| Some(i.province) == focus;
             // Frame the main cluster: islands near the country's largest landmass, so a
             // distant outlying province does not leave the view mostly empty sea.
             let anchor = islands
@@ -219,7 +221,11 @@ impl Rig {
                 }
             }
             if lo.x.is_finite() && lo.x < hi.x {
-                self.distance = ((hi.y - lo.y) / 0.70).max((hi.x - lo.x) / (1.5 * 0.90));
+                // Close enough that the town's detailed districts load (they stream
+                // in at 6 and nearer); a large province is then framed at its middle.
+                self.distance = ((hi.y - lo.y) / 0.70)
+                    .max((hi.x - lo.x) / (1.5 * 0.90))
+                    .min(6.);
                 let center = (lo + hi) * 0.5;
                 self.target += right * center.x
                     + up * ((center.y - self.distance * 0.05) / up.length_squared());
@@ -237,6 +243,7 @@ impl Rig {
     }
     pub fn focus_province(&mut self, game: &Game) {
         if game.detail {
+            refocus_ground(game, false);
             self.target = ground_position_for(&game.sim.world, game.ground_country, game.selected);
             self.distance = 6.;
         } else {
@@ -262,6 +269,86 @@ pub fn map_point(point: [i32; 2]) -> Vec3 {
     Vec3::new(point[0] as f32 / 100.0, 0.18, point[1] as f32 / 100.0)
 }
 
+/// Smallest span (map units, longitude / 4) of the 18-unit Ground board, so a
+/// tiny province is not blown up past its buildings' scale.
+pub const GROUND_SPAN: f32 = 0.3;
+/// Ground is re-centred once the focused province sits further than this share of
+/// the span from the board's centre.
+const RECENTRE: f32 = 0.3;
+
+/// The province the Ground board is centred on. Presentation only: it never
+/// reaches the simulation. `u32::MAX` means "the viewed nation's capital".
+static GROUND_FOCUS: AtomicU32 = AtomicU32::new(u32::MAX);
+
+fn province_bounds(p: &statecraft_sim::Province) -> (Vec2, Vec2) {
+    let mut lo = Vec2::splat(f32::MAX);
+    let mut hi = Vec2::splat(f32::MIN);
+    for ring in ground_rings(p) {
+        for v in ring {
+            lo = lo.min(v);
+            hi = hi.max(v);
+        }
+    }
+    (lo, hi)
+}
+
+/// The province Ground centres on for `viewed`: the stored focus while that nation
+/// still owns it, otherwise its seat of government, otherwise its largest town.
+pub fn ground_focus(
+    w: &statecraft_sim::World,
+    viewed: statecraft_sim::CountryId,
+) -> Option<statecraft_sim::ProvinceId> {
+    let stored = GROUND_FOCUS.load(Ordering::Relaxed);
+    if let Some(p) = w.provinces.get(stored as usize)
+        && p.owner == viewed
+    {
+        return Some(p.id);
+    }
+    let seat = w.countries[viewed.0 as usize]
+        .army
+        .capital
+        .filter(|p| w.provinces[p.0 as usize].owner == viewed);
+    seat.or_else(|| {
+        w.settlements
+            .iter()
+            .filter(|s| !s.rural && w.provinces[s.province.0 as usize].owner == viewed)
+            .max_by_key(|s| (s.population, std::cmp::Reverse(s.id.0)))
+            .map(|s| s.province)
+    })
+    .or_else(|| w.provinces.iter().find(|p| p.owner == viewed).map(|p| p.id))
+}
+
+/// Centre and span (map units) of the Ground board for `viewed`: the focused
+/// province fills the board, so its scale depends on that province alone and
+/// conquering more land never shrinks it. A one-province nation looks exactly
+/// as it did when the board fitted the whole nation.
+pub fn ground_frame(w: &statecraft_sim::World, viewed: statecraft_sim::CountryId) -> (Vec2, f32) {
+    let Some(focus) = ground_focus(w, viewed) else {
+        return (Vec2::ZERO, GROUND_SPAN);
+    };
+    let (lo, hi) = province_bounds(&w.provinces[focus.0 as usize]);
+    ((lo + hi) * 0.5, (hi - lo).max_element().max(GROUND_SPAN))
+}
+
+/// Centres Ground on the selected province when it is the viewed nation's and
+/// `always` is set or it has drifted off the middle of the board. `ground::sync`
+/// rebuilds the board when the frame changes.
+pub fn refocus_ground(game: &Game, always: bool) {
+    let w = &game.sim.world;
+    let Some(p) = w.provinces.get(game.selected.0 as usize) else {
+        return;
+    };
+    if p.owner != game.ground_country {
+        return;
+    }
+    let (centre, span) = ground_frame(w, game.ground_country);
+    let (lo, hi) = province_bounds(p);
+    let off = ((lo + hi) * 0.5 - centre).abs().max_element();
+    if always || off > span * RECENTRE {
+        GROUND_FOCUS.store(u32::from(p.id.0), Ordering::Relaxed);
+    }
+}
+
 /// National ground coordinates use one uniform scale for all province geometry.
 pub fn ground_projection(w: &statecraft_sim::World, at: Vec2) -> Vec3 {
     ground_projection_for(w, w.player(), at)
@@ -273,17 +360,8 @@ pub fn ground_projection_for(
     viewed: statecraft_sim::CountryId,
     at: Vec2,
 ) -> Vec3 {
-    let mut lo = Vec2::splat(f32::MAX);
-    let mut hi = Vec2::splat(f32::MIN);
-    for p in w.provinces.iter().filter(|p| p.owner == viewed) {
-        for ring in ground_rings(p) {
-            for v in ring {
-                lo = lo.min(v);
-                hi = hi.max(v);
-            }
-        }
-    }
-    let point = (at - (lo + hi) * 0.5) / (hi - lo).max_element().max(0.001) * 18.;
+    let (centre, span) = ground_frame(w, viewed);
+    let point = (at - centre) / span * 18.;
     Vec3::new(100. + point.x, 0.18, 100. + point.y)
 }
 

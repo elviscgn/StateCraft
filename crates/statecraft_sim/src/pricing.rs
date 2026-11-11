@@ -1,6 +1,8 @@
 //! Integer quotes with saved fractional changes: small orders cannot force a Crown jump.
 use crate::{Good, Market};
 pub const SCALE: i64 = 1_000_000;
+/// The highest a price can go, as a multiple of its normal price.
+pub const CEILING: i64 = 10;
 pub(crate) fn is_zero(values: &crate::PerGood<i64>) -> bool {
     values.iter().all(|q| *q == 0)
 }
@@ -30,7 +32,7 @@ pub(crate) fn discover(market: &mut Market, good: Good) {
     };
     let accumulated = market.quote_remainder[good] + adjustment;
     let next = market.prices[good] + accumulated / SCALE;
-    let bounded = next.clamp((good.base_price() / 4).max(1), good.base_price() * 4);
+    let bounded = next.clamp((good.base_price() / 4).max(1), good.base_price() * CEILING);
     market.prices[good] = bounded;
     market.quote_remainder[good] = if next == bounded {
         accumulated % SCALE
@@ -58,6 +60,17 @@ mod tests {
             discover(&mut m, g);
         }
         assert!(m.prices[g] > 2, "sustained scarcity still moves the quote");
+    }
+    #[test]
+    fn scarce_goods_can_reach_ten_times_normal_and_no_further() {
+        let mut m = small_world().market;
+        let g = Good::Steel;
+        m.demand[g] = 100;
+        m.supply[g] = 0;
+        for _ in 0..4_000 {
+            discover(&mut m, g);
+        }
+        assert_eq!(m.prices[g], g.base_price() * CEILING);
     }
     #[test]
     fn alternating_orders_do_not_flip_quotes_and_no_orders_do_not_drift() {

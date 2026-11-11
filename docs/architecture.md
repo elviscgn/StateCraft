@@ -386,6 +386,17 @@ their existing generation; no fuel or money is granted on load.
 
 ## Industrial parks and site access
 
+Industrial parks have been removed from play: new ones are refused and advanced works
+no longer need one. The enum variant and province field remain so older saves load, and
+parks already in a save keep the site preference below.
+
+Foreign investment is gone too. Companies invest only at home, nothing is repatriated and
+foreign know-how no longer lowers skill requirements. Foreign-owned companies in older
+saves or on conquered land pass to the country holding the province at month end; only
+ownership changes. The policy field and report columns remain, unused, so older saves load.
+In the led country no company builds at all: a project already paid for opens at once and
+company levels pass to the state. AI countries keep their domestic companies.
+
 An industrial park requires provincial road access and available grid power, costs
 money and construction goods, and uses the shared construction duration for its type.
 Each level offers eight private plant levels. Viable private works projects receive
@@ -402,6 +413,29 @@ provinces can buy it through Road access in Logistics. It neither invents a new
 international lane nor increases inter-province freight capacity. Removing access
 or losing all grid output removes the park preference, without deleting factories.
 Legacy saves default to no parks or site access and keep their existing factories.
+
+## Price limits and gluts
+
+Prices run from a quarter of normal up to ten times normal. Household orders do not
+expire, so a backlog holds a scarce good's price up while makers fill it. The world's
+unfilled orders are shared among producers by installed capacity; showing each producer
+all of them made every one fill it alone. While steel is below three quarters of normal,
+AI provinces with working factories order enough for an upgrade, and each AI country adds
+one level a week to its most profitable working factory making something not oversold.
+In one test game, years 3 to 5 averaged steel 10 against a normal 16, bread 18 against
+22 and flour 21 against 16. Sharing orders alone left steel at 4 and flour at 129. These
+are single seeded runs.
+
+AI countries with a coast and no port now build one ahead of any factory, because a sea
+lane carries nothing without a port at each end. They add more, up to four, when their
+lanes are three quarters full. Landlocked countries still buy only over land.
+
+Surplus has real buyers: on its weekly review each AI government with money to spare
+buys up to three oversupplied goods into its state stockpile, from sellers' spare stock,
+paid from its treasury. Plant output limits count only goods waiting in the warehouse.
+
+A state stockpile now feeds local plants and generators: each day up to ten days of their
+inputs move from it into market stock in the same warehouse, so nothing is created.
 
 ## Inventory and item markets
 
@@ -577,3 +611,12 @@ speed. On-site stock up to five days and output collection keep priority over th
 transit top-up on a shared route. The allowance is a measured mean of cargo now
 moving, not a forecast of seller or lane availability; it holds more goods in
 transit, and it cannot help when the world or the buyer's cash is short.
+
+## Provincial battles (9 November)
+
+Ruleset `earth-provincial-12` replaces ten-day province transfers with daily battles in
+`geopolitics.rs`. Each is a race to 320 ground points: only the side dealing more damage
+that day earns ground, in proportion to the gap and the size of the armies. Supplies,
+equipment wear and casualties remain ten-day steps drawn from real stock, so goods and
+money stay conserved. Divisions are a national reserve unless stationed at a base; see
+[war and economy design](war-economy-design.md) for what this test omits.

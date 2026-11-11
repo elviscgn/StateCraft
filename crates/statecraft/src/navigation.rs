@@ -13,9 +13,10 @@ pub enum Screen {
     Technology,
     Skills,
     Rankings,
+    Factories,
 }
 impl Screen {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Country,
         Self::Provinces,
         Self::Economy,
@@ -26,6 +27,7 @@ impl Screen {
         Self::Technology,
         Self::Skills,
         Self::Rankings,
+        Self::Factories,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -37,6 +39,7 @@ impl Screen {
             Self::Technology => "Technology",
             Self::Skills => "Skills",
             Self::Rankings => "Rankings",
+            Self::Factories => "Factories",
         }
     }
     pub fn subtitle(self) -> &'static str {
@@ -47,10 +50,11 @@ impl Screen {
                 "Production, markets, trade and companies"
             }
             Self::Diplomacy => "Relations, blocs and claims",
-            Self::Military => "Forces, supply and disputes",
+            Self::Military => "Your war room",
             Self::Technology => "National research",
             Self::Skills => "National capabilities and country upgrades",
             Self::Rankings => "How nations compare on what the world measures",
+            Self::Factories => "What each works is making and what it needs",
         }
     }
     pub fn icon(self) -> &'static str {
@@ -65,6 +69,7 @@ impl Screen {
             Self::Technology => "research",
             Self::Skills => "skills",
             Self::Rankings => "rankings",
+            Self::Factories => "industry",
         }
     }
 }
@@ -86,6 +91,12 @@ pub struct Navigation {
     pub inventory_country: bool,
     /// Orders go to market stock for plants instead of the state stockpile.
     pub order_for_plants: bool,
+    /// Military: the war card opened to show its battles (attacker, defender).
+    pub expanded_war: Option<(u16, u16)>,
+    /// Military: the battle (province) shown in full; the rest are slim rows.
+    pub battle: Option<u16>,
+    /// The weapon in hand for FIGHT clicks; rifles until one is picked.
+    pub weapon: Option<statecraft_sim::Good>,
     pub activity: bool,
     pub summary_hidden: bool,
     /// Session-only visibility; the project remains available in Economy › Today.

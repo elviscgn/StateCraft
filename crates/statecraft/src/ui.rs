@@ -306,6 +306,8 @@ pub(crate) fn control(
                     36.
                 } else if style == Style::Segment {
                     28.
+                } else if matches!(action, Action::Strike(_)) {
+                    60.
                 } else {
                     32.
                 }),
@@ -359,7 +361,7 @@ pub(crate) fn control(
                 let e = bold(
                     p,
                     title,
-                    if matches!(action, Action::DismissCountry) {
+                    if matches!(action, Action::DismissCountry | Action::Strike(_)) {
                         20.
                     } else {
                         13.
@@ -719,8 +721,22 @@ pub fn setup(
             // The heading follows the nation being led, not the one at launch.
             rail.commands().entity(heading).insert(Field::Nation);
             for (i, s) in Screen::ALL.into_iter().enumerate() {
-                if matches!(s, Screen::Technology | Screen::Skills | Screen::Companies) {
+                if matches!(
+                    s,
+                    Screen::Technology | Screen::Skills | Screen::Companies | Screen::Factories
+                ) {
                     continue;
+                }
+                if s == Screen::Provinces {
+                    control(
+                        rail,
+                        Screen::Factories.title(),
+                        Action::Panel(Screen::Factories),
+                        percent(100),
+                        Style::Nav,
+                        Some((&icons, Screen::Factories.icon())),
+                        None,
+                    );
                 }
                 if i == 5 {
                     group(rail, "Abroad");
@@ -1350,6 +1366,10 @@ pub fn refresh(
             }
             .into(),
             Field::PanelTitle => nav.screen.map_or("", Screen::title).into(),
+            // The war room is always the player's own, whoever the map has selected.
+            Field::PanelSubtitle if nav.screen == Some(Screen::Military) => {
+                Screen::Military.subtitle().into()
+            }
             Field::PanelSubtitle => format!(
                 "Inspecting {} · {}",
                 w.countries[game.inspected_country().0 as usize].name,
@@ -1426,11 +1446,9 @@ fn dollars(usd: f64) -> String {
     };
     format!("{sign}${body}")
 }
-/// A price per model unit (one kilotonne) shown as US dollars per tonne.
-pub fn price_per_tonne(crowns: i64) -> String {
-    let usd = i128::from(crowns) * i128::from(statecraft_sim::calibration::USD_PER_CROWN)
-        / i128::from(statecraft_sim::calibration::TONNES_PER_UNIT);
-    format!("${} / t", number(usd as i64))
+/// The price of one item in US dollars.
+pub fn price_each(crowns: i64) -> String {
+    format!("{} each", money(crowns))
 }
 
 /// [`money`] with an explicit sign for gains.
@@ -1986,7 +2004,7 @@ fn today(
                             right,
                             icons,
                             good,
-                            statecraft_sim::calibration::tonnes(
+                            statecraft_sim::calibration::item_count(
                                 w.country_stock(c.id)[good.index()],
                             ),
                             INK,
@@ -2203,7 +2221,7 @@ fn country(
                                 })
                                 .with_children(|t| {
                                     bold(t, good.name(), 22., INK);
-                                    bold(t, price_per_tonne(w.market.prices[good]), 16., INK2);
+                                    bold(t, price_each(w.market.prices[good]), 16., INK2);
                                 });
                             });
                         crate::market_ui::buy(detail, w, nav, game, good, feedback);
@@ -2296,7 +2314,7 @@ fn country(
         ledger(
             parent,
             "Food demand not met today",
-            statecraft_sim::calibration::tonnes((c.report.unmet_food) as u64),
+            statecraft_sim::calibration::item_count((c.report.unmet_food) as u64),
             if c.report.unmet_food > 0 { WARM } else { INK },
         );
         ledger(
@@ -2520,7 +2538,7 @@ fn country(
                         right,
                         icons,
                         g,
-                        statecraft_sim::calibration::tonnes(stocks[g.index()]),
+                        statecraft_sim::calibration::item_count(stocks[g.index()]),
                         INK,
                     );
                 }
@@ -2668,7 +2686,9 @@ impl ProvinceValue {
                 power(p.energy_used),
                 power(if w.day == 0 { p.energy } else { p.power_output })
             ),
-            Self::Iron => statecraft_sim::calibration::tonnes((i64::from(p.iron_deposit)) as u64),
+            Self::Iron => {
+                statecraft_sim::calibration::item_count((i64::from(p.iron_deposit)) as u64)
+            }
             Self::Industry(i) => format!(
                 "{} · {}",
                 p.industries[i.index()],
@@ -2792,7 +2812,7 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                             format!(
                                 "{:?} · {}",
                                 site.resource_type,
-                                statecraft_sim::calibration::tonnes(site.quantity)
+                                statecraft_sim::calibration::item_count(site.quantity)
                             ),
                             INK,
                         );
@@ -2925,10 +2945,10 @@ fn markets(
             .with_children(|table| {
                 section(
                     table,
-                    "World prices · US$ per tonne",
+                    "World prices · US$ per item",
                     Some(format!("{} goods", Good::ALL.len())),
                 );
-                label(table, "Prices are per tonne. One model unit is a kilotonne; money converts at $50,000 per Crown. Wages and household money are not yet calibrated to the same scale.", 12., MUTED);
+                label(table, "Prices are per item; money converts at $50,000 per Crown. Wages and household money are not yet calibrated to the same scale.", 12., MUTED);
                 label(table, "Week figures show price changes. The optional margin calculator uses your nation's costs at current quotes.", 12., MUTED);
                 control(table, if nav.show_margins { "Hide margin estimates" } else { "Show my margin estimates" }, Action::MarketMargins(!nav.show_margins), Val::Auto, Style::Ghost, None, None);
                 if let Some(opportunities) = &opportunities {
@@ -2987,7 +3007,7 @@ fn markets(
                                     }
                                 });
                                 row.spawn(Node { width: px(112), flex_shrink: 0., flex_direction: FlexDirection::Column, align_items: AlignItems::FlexEnd, row_gap: px(3), ..default() }).with_children(|quote| {
-                                    bold(quote, price_per_tonne(price), 13., INK);
+                                    bold(quote, price_each(price), 13., INK);
                                     label(
                                     quote,
                                     w.market.weekly_change(g).map_or("—".to_string(), |d| format!("{d:+}% this week")),
@@ -3047,7 +3067,7 @@ fn markets(
                             );
                             label(
                                 t,
-                                format!("Reference: {}", price_per_tonne(good.base_price())),
+                                format!("Reference: {}", price_each(good.base_price())),
                                 12.,
                                 MUTED,
                             );
@@ -3055,7 +3075,7 @@ fn markets(
                     });
                 bold(
                     detail,
-                    price_per_tonne(w.market.prices[i]),
+                    price_each(w.market.prices[i]),
                     28.,
                     INK,
                 );
@@ -3071,7 +3091,7 @@ fn markets(
                 let inputs: Vec<String> = r
                     .inputs
                     .iter()
-                    .map(|(g, q)| format!("{} {}", statecraft_sim::calibration::tonnes(u64::from(*q)), g.name().to_lowercase()))
+                    .map(|(g, q)| format!("{} {}", statecraft_sim::calibration::item_count(u64::from(*q)), g.name().to_lowercase()))
                     .collect();
                 label(
                     detail,
@@ -3085,7 +3105,7 @@ fn markets(
                         },
                         r.workers,
                         r.energy,
-                        statecraft_sim::calibration::tonnes(u64::from(r.output_amount))
+                        statecraft_sim::calibration::item_count(u64::from(r.output_amount))
                     ),
                     12.,
                     INK2,
@@ -3112,19 +3132,19 @@ fn markets(
                         ledger(
                             detail,
                             name,
-                            format!("{} · {}%", statecraft_sim::calibration::tonnes(made), made * 100 / total.max(1)),
+                            format!("{} · {}%", statecraft_sim::calibration::item_count(made), made * 100 / total.max(1)),
                             INK,
                         );
                     }
                 }
                 section(detail, "Market orders · today", None);
                 label(detail, "Requests are warehouse targets. Cash, routes and capacity determine which orders can trade.", 12., MUTED);
-                ledger(detail, "Offered today", statecraft_sim::calibration::tonnes((w.market.supply[i]) as u64), INK);
-                ledger(detail, "Requested today", statecraft_sim::calibration::tonnes((w.market.demand[i]) as u64), INK);
+                ledger(detail, "Offered today", statecraft_sim::calibration::item_count((w.market.supply[i]) as u64), INK);
+                ledger(detail, "Requested today", statecraft_sim::calibration::item_count((w.market.demand[i]) as u64), INK);
                 ledger(
                     detail,
                     "Traded today",
-                    statecraft_sim::calibration::tonnes((w.market.traded[i]) as u64),
+                    statecraft_sim::calibration::item_count((w.market.traded[i]) as u64),
                     POS,
                 );
                 section(
@@ -3139,19 +3159,19 @@ fn markets(
                 ledger(
                     detail,
                     "Available",
-                    statecraft_sim::calibration::tonnes(w.country_stock(c.id)[i]),
+                    statecraft_sim::calibration::item_count(w.country_stock(c.id)[i]),
                     INK,
                 );
                 ledger(
                     detail,
                     "Produced today",
-                    statecraft_sim::calibration::tonnes((c.report.produced[i]) as u64),
+                    statecraft_sim::calibration::item_count((c.report.produced[i]) as u64),
                     INK,
                 );
                 ledger(
                     detail,
                     "Household consumption",
-                    statecraft_sim::calibration::tonnes((c.report.household_consumed[i]) as u64),
+                    statecraft_sim::calibration::item_count((c.report.household_consumed[i]) as u64),
                     INK,
                 );
                 control(
@@ -3340,7 +3360,12 @@ fn trade(
                             .with_children(|n| {
                                 bold(n, good.name(), 13., INK);
                             });
-                            bold(row, statecraft_sim::calibration::tonnes(amount), 13., color);
+                            bold(
+                                row,
+                                statecraft_sim::calibration::item_count(amount),
+                                13.,
+                                color,
+                            );
                         });
                     }
                 });
@@ -3368,7 +3393,7 @@ fn trade(
             &nation.name,
             format!(
                 "{} a day · {} days transit",
-                statecraft_sim::calibration::tonnes(u64::from(w.lane_capacity(route))),
+                statecraft_sim::calibration::item_count(u64::from(w.lane_capacity(route))),
                 route.travel_days
             ),
             INK,
@@ -3389,7 +3414,7 @@ fn trade(
             s.good,
             format!(
                 "{} · {} → {} · arrives day {}",
-                statecraft_sim::calibration::tonnes(u64::from(s.amount)),
+                statecraft_sim::calibration::item_count(u64::from(s.amount)),
                 s.from_province.map_or_else(
                     || w.countries[s.from.0 as usize].name.as_str(),
                     |p| w.provinces[p.0 as usize].name.as_str()
@@ -3652,7 +3677,7 @@ fn tabs(screen: Screen) -> &'static [&'static str] {
         ],
         Screen::Provinces => &["Provinces"],
         Screen::Diplomacy => &["Relations", "News"],
-        Screen::Military => &["Forces"],
+        Screen::Military | Screen::Factories => &[],
         Screen::Technology => &["Capabilities"],
         Screen::Skills => &["Country upgrades"],
         Screen::Rankings => &[
@@ -3676,7 +3701,10 @@ pub fn workspace(
     mut images: Option<ResMut<Assets<Image>>>,
     mut chart: Local<Option<Handle<Image>>>,
     mut market_chart: Local<Option<Handle<Image>>>,
-    search: Option<Res<crate::item_search::Search>>,
+    (search, construction): (
+        Option<Res<crate::item_search::Search>>,
+        Option<Res<crate::construction::Construction>>,
+    ),
     order_feedback: Option<Res<crate::market_ui::OrderFeedback>>,
     mut briefing: Local<crate::play::Briefing>,
     mut retained: Local<crate::retained_ui::RetainedUi>,
@@ -3697,7 +3725,18 @@ pub fn workspace(
             Option<u8>,
             (u16, bool),
             (bool, bool, bool, bool, Option<usize>, Option<Good>),
-            (u8, Option<Vec<u16>>, u8, u8, u8, u32, String, u64),
+            (
+                u8,
+                Option<Vec<u16>>,
+                u8,
+                u8,
+                u8,
+                u32,
+                String,
+                u64,
+                (Option<(u16, u16)>, Option<u16>),
+                u64,
+            ),
         )>,
     >,
 ) {
@@ -3724,6 +3763,8 @@ pub fn workspace(
             nav.order_amount(),
             query.to_string(),
             order_feedback.as_ref().map_or(0, |f| f.revision),
+            (nav.expanded_war, nav.battle),
+            construction.as_ref().map_or(0, |c| c.revision),
         ),
     );
     if last.as_ref() == Some(&key) {
@@ -3810,7 +3851,19 @@ pub fn workspace(
                         Screen::Technology => crate::play::technology(parent, w),
                         Screen::Diplomacy if nav.tab == 1 => crate::play::news(parent, w),
                         Screen::Diplomacy => crate::play::diplomacy(parent, w, &icons, &game.sim),
-                        Screen::Military => crate::play::military(parent, w, &game.sim),
+                        Screen::Factories => {
+                            if let Some(c) = construction.as_deref() {
+                                crate::factories_ui::page(parent, w, &icons, &c.layout)
+                            }
+                        }
+                        Screen::Military => crate::play::military(
+                            parent,
+                            w,
+                            &game.sim,
+                            &icons,
+                            nav.expanded_war,
+                            nav.battle,
+                        ),
                         Screen::Rankings if nav.tab == 4 => {
                             crate::play::output_rankings(parent, w, &nav, &icons)
                         }
@@ -3831,6 +3884,16 @@ pub fn workspace(
             });
         }
         if tabbar && navigation_changed {
+            // A one-page screen has no tabs, so it gets no empty strip either.
+            let display = if nav.screen.is_some_and(|screen| tabs(screen).is_empty()) {
+                Display::None
+            } else {
+                Display::Flex
+            };
+            commands
+                .entity(entity)
+                .entry::<Node>()
+                .and_modify(move |mut node| node.display = display);
             retained.publish(&mut commands, entity, |parent| {
                 if let Some(screen) = nav.screen {
                     for (i, title) in tabs(screen).iter().enumerate() {
@@ -3876,7 +3939,7 @@ pub fn workspace(
                         parent,
                         &format!(
                             "{} {} on the way",
-                            statecraft_sim::calibration::tonnes(u64::from(shipment.amount)),
+                            statecraft_sim::calibration::item_count(u64::from(shipment.amount)),
                             shipment.good.name()
                         ),
                         format!("Arrives on day {}", shipment.arrives),
@@ -4026,8 +4089,8 @@ pub fn workspace(
                                 ],
                                 Some(1) => vec![
                                     crate::construction::Tool::Facility(Build::Port),
-                                    crate::construction::Tool::Facility(Build::IndustrialPark),
                                     crate::construction::Tool::Facility(Build::RoadAccess),
+                                    crate::construction::Tool::Facility(Build::MilitaryBase),
                                     crate::construction::Tool::Route(
                                         crate::construction::RouteKind::Road,
                                     ),
@@ -4062,7 +4125,7 @@ pub fn workspace(
                                             .map(|(g, q)| {
                                                 format!(
                                                     "{} {}",
-                                                    statecraft_sim::calibration::tonnes(u64::from(*q)),
+                                                    statecraft_sim::calibration::item_count(u64::from(*q)),
                                                     Good::ALL[g].name().to_lowercase()
                                                 )
                                             })
@@ -4073,9 +4136,8 @@ pub fn workspace(
                                                 Some(fuel) => format!("{needs} · burns {} daily; fuel shortages reduce output", fuel.name().to_lowercase()),
                                                 None => format!("{needs} · no fuel required"),
                                             },
-                                            Build::Port => format!("{needs} · {} of daily sea trade capacity per lane", statecraft_sim::calibration::tonnes(u64::from(statecraft_sim::PORT_STEP))),
-                                            Build::IndustrialPark => format!("{needs} · attracts funded private plants; needs road access and power"),
-                                            Build::RoadAccess => format!("{needs} · services industrial park sites"),
+                                            Build::Port => format!("{needs} · {} of daily sea trade capacity per lane", statecraft_sim::calibration::item_count(u64::from(statecraft_sim::PORT_STEP))),
+                                            Build::RoadAccess => format!("{needs} · connects this province's sites by road"),
                                             Build::MachineToolWorkshop => format!("{needs} · steel + ordinary tools → machine tools · 1 batch/day, 4 MW, 30% skills"),
                                             _ => needs,
                                         };
@@ -4100,9 +4162,9 @@ pub fn workspace(
                                                 let lacking: Vec<String> = Good::ALL
                                                     .into_iter()
                                                     .filter(|g| short[*g] > 0)
-                                                    .map(|g| format!("{} {}", statecraft_sim::calibration::tonnes(u64::from(short[g])), g.name().to_lowercase()))
+                                                    .map(|g| format!("{} {}", statecraft_sim::calibration::item_count(u64::from(short[g])), g.name().to_lowercase()))
                                                     .collect();
-                                                let legal = w.build_site_quote(w.player(), game.selected, build, 0).is_ok();
+                                                let legal = w.build_site_quote(w.player(), game.selected, build).is_ok();
                                                 if legal && !lacking.is_empty() && w.provincial_campaign() {
                                                     let cost: i64 = Good::ALL
                                                         .into_iter()
@@ -4271,7 +4333,7 @@ fn world_summary(
             ledger(
                 parent,
                 crate::earth::resource_name(*kind),
-                statecraft_sim::calibration::tonnes(*amount),
+                statecraft_sim::calibration::item_count(*amount),
                 INK,
             );
         }
@@ -4305,7 +4367,7 @@ fn world_summary(
         ledger(
             parent,
             "Size",
-            statecraft_sim::calibration::tonnes(site.quantity),
+            statecraft_sim::calibration::item_count(site.quantity),
             INK,
         );
         use statecraft_sim::natural::DiscoveryState;
@@ -4317,7 +4379,7 @@ fn world_summary(
         ledger(parent, "Status", status.to_string(), INK);
         label(
             parent,
-            "Size compares sites of one resource. It is not tonnes mined.",
+            "Size compares sites of one resource. It is not the amount mined.",
             11.,
             MUTED,
         );
@@ -4861,7 +4923,7 @@ fn chips(parent: &mut ChildSpawnerCommands, body: impl FnOnce(&mut ChildSpawnerC
         .with_children(body);
 }
 fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
-    let tonnes = |n: u64| statecraft_sim::calibration::tonnes(n);
+    let item_count = |n: u64| statecraft_sim::calibration::item_count(n);
     let Some(f) = &w.local_freight else {
         section(parent, "Logistics", Some(format!("Day {}", w.day)));
         label(
@@ -4934,7 +4996,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         &format!("{} warehouse", p.name),
         Some(format!(
             "{} per item · {} workers free · {} power free",
-            tonnes(u64::from(warehouse.capacity)),
+            item_count(u64::from(warehouse.capacity)),
             w.workers(p.id).saturating_sub(p.workers_used),
             power(p.energy.saturating_sub(p.energy_used))
         )),
@@ -4972,20 +5034,20 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 &[
                     (g.name().into(), 34., INK, true),
                     (
-                        tonnes(state),
+                        item_count(state),
                         18.,
                         if state > 0 { ACCENT } else { MUTED },
                         state > 0,
                     ),
                     (
-                        tonnes(market),
+                        item_count(market),
                         18.,
                         if market > 0 { INK } else { MUTED },
                         false,
                     ),
                     (
                         if incoming > 0 {
-                            format!("+{}", tonnes(incoming))
+                            format!("+{}", item_count(incoming))
                         } else {
                             "—".into()
                         },
@@ -5127,8 +5189,8 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     c,
                     format!(
                         "{} of {} a day used, both directions and all goods together",
-                        tonnes(u64::from(link.used)),
-                        tonnes(u64::from(link.capacity))
+                        item_count(u64::from(link.used)),
+                        item_count(u64::from(link.capacity))
                     ),
                     11.,
                     MUTED,
@@ -5148,7 +5210,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     );
                     control(
                         row,
-                        "Expand +2,000 t/day · $15M + steel, tools",
+                        "Expand +2 a day · $15M + steel, tools",
                         Action::ExpandLink(index),
                         Val::Auto,
                         Style::Segment,
@@ -5165,7 +5227,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 if open && !sendable.is_empty() {
                     label(
                         c,
-                        format!("Send 2 t to {}:", w.provinces[other.0 as usize].name),
+                        format!("Send 2 to {}:", w.provinces[other.0 as usize].name),
                         11.,
                         MUTED,
                     );
@@ -5250,7 +5312,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 c,
                 format!(
                     "{} {}",
-                    tonnes(u64::from(s.amount)),
+                    item_count(u64::from(s.amount)),
                     s.good.name().to_lowercase()
                 ),
                 format!("{from} → {to}"),
@@ -5264,7 +5326,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 c,
                 format!(
                     "{} {}",
-                    tonnes(u64::from(cargo.quantity)),
+                    item_count(u64::from(cargo.quantity)),
                     cargo.good.name().to_lowercase()
                 ),
                 format!("{} → {}", name(cargo.from), name(cargo.to)),
@@ -5770,7 +5832,7 @@ mod label_stability {
         .add_systems(Update, workspace);
         app.world_mut().spawn((Node::default(), Workspace));
         // The Logistics table shows the foreign warehouse's 90 units in tonnes.
-        let held = statecraft_sim::calibration::tonnes(90);
+        let held = statecraft_sim::calibration::item_count(90);
         for (screen, tab, expected) in [
             (Screen::Country, 0, "Marov"),
             (Screen::Provinces, 0, "Ironreach"),
