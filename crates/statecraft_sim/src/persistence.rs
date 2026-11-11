@@ -13,7 +13,7 @@ const MAX_BYTES: u64 = 96 * 1024 * 1024;
 const VERSION: u16 = 1;
 const FORMAT: &str = "statecraft-world";
 const RULESET: &str = "foundation-2";
-const EARTH_RULESET: &str = "earth-provincial-11";
+const EARTH_RULESET: &str = "earth-provincial-12";
 const LOCAL_RULESET: &str = "foundation-local-freight-5";
 const PREVIOUS_LOCAL_RULESETS: [&str; 4] = [
     "foundation-local-freight-1",
@@ -176,6 +176,7 @@ pub fn validate(world: &World) -> Result<(), String> {
             || p.ports > MAX_LEVEL
             || (p.ports > 0 && !p.coastal)
             || p.schools > MAX_LEVEL
+            || p.military_bases > MAX_LEVEL
             || p.universities > MAX_LEVEL
             || p.industries.iter().any(|l| *l > MAX_LEVEL)
             || p.iron_deposit > 1_000_000_000
@@ -212,6 +213,7 @@ pub fn validate(world: &World) -> Result<(), String> {
             let level = match job.build {
                 Build::Grid | Build::PowerPlant(_) => p.grid_level,
                 Build::School => p.schools,
+                Build::MilitaryBase => p.military_bases,
                 Build::University => p.universities,
                 Build::Port => p.ports,
                 Build::IndustrialPark => p.industrial_parks,
@@ -314,7 +316,7 @@ pub fn validate(world: &World) -> Result<(), String> {
         };
         if !((s.from == route.a && s.to == route.b) || (s.from == route.b && s.to == route.a))
             || s.amount == 0
-            || s.amount > route.capacity
+            || s.good.lane_load(s.amount) > route.capacity
             || s.departed > world.day
             || s.arrives <= world.day
             || s.arrives != s.departed + u64::from(route.travel_days)
@@ -341,7 +343,7 @@ pub fn validate(world: &World) -> Result<(), String> {
         }
         incoming[s.to.0 as usize][s.good.index()] += u64::from(s.amount);
         if s.departed == world.day {
-            departed[s.route as usize] += s.amount;
+            departed[s.route as usize] += s.good.lane_load(s.amount);
         }
     }
     if world.provincial_campaign() {
@@ -388,7 +390,7 @@ pub fn validate(world: &World) -> Result<(), String> {
     }
     for g in Good::ALL {
         let gi = g.index();
-        if !(1..=g.base_price() * 4).contains(&world.market.prices[gi])
+        if !(1..=g.base_price() * crate::pricing::CEILING).contains(&world.market.prices[gi])
             || world.market.quote_remainder[gi].unsigned_abs() >= crate::pricing::SCALE as u64
             || world.market.quote_pressure[gi].unsigned_abs() > crate::pricing::SCALE as u64
             || [
@@ -458,9 +460,34 @@ fn validate_statecraft(w: &World) -> Result<(), String> {
                 || !country(war.defender)
                 || war.attacker == war.defender
                 || war.taken.len() > 4_096
+                || war.battles.len() > 4_096
+                || war.battles.iter().any(|b| {
+                    b.strikes.len() > 4_096
+                        || b.clicks.len() > 4_096
+                        || !country(b.attacker)
+                        || !country(b.defender)
+                        || b.province.0 as usize >= w.provinces.len()
+                        || b.attacker_ground > crate::geopolitics::GROUND_GOAL
+                        || b.defender_ground > crate::geopolitics::GROUND_GOAL
+                })
         })
     {
         return Err("wars".into());
+    }
+    if w.state_exports.len() > w.provinces.len() * GOOD_COUNT
+        || w.state_exports
+            .iter()
+            .any(|(c, p, _)| c.0 as usize >= w.countries.len() || p.0 as usize >= w.provinces.len())
+    {
+        return Err("state exports".into());
+    }
+    if w.cut_off.iter().any(|p| p.0 as usize >= w.provinces.len()) {
+        return Err("cut-off provinces".into());
+    }
+    if w.invasion_warning
+        .is_some_and(|x| x.attacker.0 as usize >= w.countries.len())
+    {
+        return Err("invasion warning".into());
     }
     if w.news.len() > 64 || w.news.iter().any(|e| e.text.len() > 300) {
         return Err("news".into());
@@ -519,12 +546,17 @@ pub fn decode(raw: &str) -> Result<World, String> {
     let five_goods = FIVE_GOOD_RULESETS.contains(&save.ruleset.as_str());
     let prior = match save.ruleset.as_str() {
         "foundation-1" => expected_ruleset == RULESET,
-        "earth-provincial-1" | "earth-provincial-2" | "earth-provincial-3"
-        | "earth-provincial-4" | "earth-provincial-5" | "earth-provincial-6"
-        | "earth-provincial-7" | "earth-provincial-8" | "earth-provincial-9"
-        | "earth-provincial-10" => {
-            expected_ruleset == EARTH_RULESET
-        }
+        "earth-provincial-1"
+        | "earth-provincial-2"
+        | "earth-provincial-3"
+        | "earth-provincial-4"
+        | "earth-provincial-5"
+        | "earth-provincial-6"
+        | "earth-provincial-7"
+        | "earth-provincial-8"
+        | "earth-provincial-9"
+        | "earth-provincial-10"
+        | "earth-provincial-11" => expected_ruleset == EARTH_RULESET,
         _ => false,
     };
     if save.format != FORMAT
@@ -551,6 +583,20 @@ pub fn decode(raw: &str) -> Result<World, String> {
         .any(|p| p.construction.is_some())
     {
         return Err("Older local rulesets do not allow construction".into());
+    }
+    // A lane's daily volume is derived from the cargo that left on it today.
+    // Recount it by shipping weight: saves from before military goods shipped
+    // at their own weight counted whole units. Nothing simulated changes.
+    let mut departed = vec![0_u32; save.world.routes.len()];
+    for s in &save.world.shipments {
+        if s.departed == save.world.day
+            && let Some(v) = departed.get_mut(s.route as usize)
+        {
+            *v += s.good.lane_load(s.amount);
+        }
+    }
+    for (r, v) in save.world.routes.iter_mut().zip(departed) {
+        r.last_volume = v;
     }
     validate(&save.world)?;
     // Regional rasters and deposits name provinces by bundled catalogue ID. A

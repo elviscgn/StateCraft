@@ -38,13 +38,13 @@ fn policy_levers_are_validated_and_conserve_money() {
 }
 
 #[test]
-fn companies_invest_at_home_and_abroad_and_own_their_levels() {
+fn companies_invest_only_at_home_and_own_their_levels() {
     let (mut sim, z) = zanzibar_game();
     sim.advance(120);
     let w = &sim.world;
     assert!(
-        w.companies.iter().any(|c| c.foreign(w)),
-        "no foreign company"
+        !w.companies.iter().any(|c| c.foreign(w)),
+        "nobody invests abroad"
     );
     assert!(
         w.companies.iter().any(|c| !c.foreign(w)),
@@ -79,7 +79,7 @@ fn advanced_works_need_skills() {
     let w = &sim.world;
     let province = w.provinces.iter().find(|p| p.owner == z).unwrap().id;
     let err = w
-        .build_check(z, province, Build::Industry(Industry::ToolWorks), 0)
+        .build_check(z, province, Build::Industry(Industry::ToolWorks))
         .unwrap_err();
     assert!(err.contains("skills"), "{err}");
 }
@@ -164,6 +164,22 @@ fn a_strong_army_takes_provinces_over_a_lane_and_peace_keeps_them() {
     assert!(sim.reachable(s, z));
     sim.world.countries[s.0 as usize].army.divisions = 200;
     sim.world.countries[s.0 as usize].treasury = 200_000;
+    sim.world.countries[s.0 as usize].army.equipment[Good::Warships] = 40;
+    let port = sim
+        .world
+        .provinces
+        .iter()
+        .find(|p| p.owner == s && p.coastal)
+        .unwrap()
+        .id;
+    sim.world.provinces[port.0 as usize].ports = 1;
+    let home = sim
+        .world
+        .provinces
+        .iter()
+        .find(|p| p.owner == z)
+        .unwrap()
+        .id;
     let before = sim.world.provinces.iter().filter(|p| p.owner == z).count();
     sim.command(Command::Diplomacy {
         actor: s,
@@ -172,7 +188,34 @@ fn a_strong_army_takes_provinces_over_a_lane_and_peace_keeps_them() {
     })
     .unwrap();
     let money = sim.world.total_money();
-    sim.advance(30);
+    let attack = Command::LaunchAttack {
+        actor: s,
+        province: home,
+    };
+    // The last province earns a Last Stand before the landing can begin.
+    sim.command(attack).unwrap();
+    sim.advance(geopolitics::LAST_STAND_DAYS as u32 + 1);
+    sim.command(attack).unwrap();
+    // The player's army fights only when told to.
+    sim.world
+        .local_freight
+        .as_mut()
+        .unwrap()
+        .warehouse_mut(port)
+        .unwrap()
+        .reserve[Good::Ammunition] = 2_000;
+    sim.command(Command::SetAutoFight {
+        actor: s,
+        days: 120,
+        permille: 1_000,
+    })
+    .unwrap();
+    for _ in 0..120 {
+        sim.step();
+        if sim.world.provinces[home.0 as usize].owner == s {
+            break;
+        }
+    }
     assert_eq!(sim.world.total_money(), money);
     let after = sim.world.provinces.iter().filter(|p| p.owner == z).count();
     assert!(after < before, "{before} -> {after}");
@@ -242,4 +285,51 @@ fn twenty_year_campaign_stays_consistent() {
             > 20
     );
     assert!(w.provinces.iter().any(|p| p.owner == z));
+}
+
+#[test]
+fn foreign_companies_in_old_saves_pass_to_the_host_without_moving_money() {
+    let (mut sim, z) = zanzibar_game();
+    let province = sim
+        .world
+        .provinces
+        .iter()
+        .find(|p| p.owner != z)
+        .unwrap()
+        .id;
+    let host = sim.world.provinces[province.0 as usize].owner;
+    let outsider = sim
+        .world
+        .countries
+        .iter()
+        .find(|c| c.id != z && c.id != host)
+        .unwrap()
+        .id;
+    let industry = Industry::Farm;
+    sim.world.companies.clear();
+    for home in [outsider, host] {
+        sim.world.companies.push(Company {
+            home,
+            province,
+            industry,
+            levels: 0,
+            invested: 5,
+            profit_month: 0,
+            profit_last: 0,
+            repatriated: 0,
+        });
+    }
+    let money = sim.world.total_money();
+    sim.advance(31);
+    assert_eq!(sim.world.total_money(), money);
+    let held: Vec<_> = sim
+        .world
+        .companies
+        .iter()
+        .filter(|c| c.province == province && c.industry == industry)
+        .collect();
+    assert_eq!(held.len(), 1, "the two owners merge");
+    assert_eq!(held[0].home, host);
+    assert!(held[0].invested >= 10);
+    assert_eq!(sim.world.countries[host.0 as usize].report.repatriated, 0);
 }

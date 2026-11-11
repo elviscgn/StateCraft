@@ -130,17 +130,12 @@ impl Land {
     /// Island outlines of the ground region for `viewed` and its projection frame:
     /// the first, cheap stage of `from_world_for`. Camera framing needs only this.
     pub fn islands_for(w: &World, viewed: CountryId) -> (Vec<Island>, (Vec2, f32), BTreeSet<u16>) {
-        // Region: the player's country plus neighbouring land, so the ground has no cut-out edge.
-        let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
-        for p in w.provinces.iter().filter(|p| p.owner == viewed) {
-            for q in camera::ground_rings(p).iter().flatten() {
-                lo = lo.min(*q);
-                hi = hi.max(*q);
-            }
-        }
-        let frame = ((lo + hi) * 0.5, (hi - lo).max_element().max(0.001));
-        let margin = (hi - lo).max_element().max(0.5) * 0.35;
-        let (lo, hi) = (lo - Vec2::splat(margin), hi + Vec2::splat(margin));
+        // Region: the focused province plus a margin of neighbouring land, so the
+        // ground has no cut-out edge and never shrinks as the nation grows.
+        // Provinces outside it are simply not on this board.
+        let frame = camera::ground_frame(w, viewed);
+        let half = Vec2::splat(frame.1 * (0.5 + 0.35));
+        let (lo, hi) = (frame.0 - half, frame.0 + half);
         let in_region: BTreeSet<u16> = w
             .provinces
             .iter()
@@ -149,7 +144,6 @@ impl Land {
                     .iter()
                     .flatten()
                     .any(|q| q.x >= lo.x && q.x <= hi.x && q.y >= lo.y && q.y <= hi.y)
-                    || p.owner == viewed
             })
             .map(|p| p.id.0)
             .collect();
@@ -280,7 +274,11 @@ impl Land {
                 .map(|p| p.id.0)
                 .collect(),
         };
-        for p in w.provinces.iter().filter(|p| p.owner == viewed) {
+        for p in w
+            .provinces
+            .iter()
+            .filter(|p| p.owner == viewed && in_region.contains(&p.id.0))
+        {
             let at = camera::ground_position_for(w, viewed, p.id);
             let anchor = land.nearest(Vec2::new(at.x, at.z), p.id, 0.3);
             land.anchors.insert(p.id.0, anchor);
@@ -305,13 +303,22 @@ impl Land {
                 land.source_height(p)
             })
             .collect();
-        // The capital is each nation's largest built-up settlement, never its countryside.
+        // The capital is the largest built-up settlement in the nation's seat of
+        // government, so a conquered metropolis does not displace it; a nation
+        // without a standing seat uses its largest town. Never its countryside.
+        let seat = |owner: CountryId| {
+            w.countries[owner.0 as usize]
+                .army
+                .capital
+                .filter(|p| w.provinces[p.0 as usize].owner == owner)
+        };
         let mut capitals = BTreeMap::new();
         for s in w.settlements.iter().filter(|s| !s.rural) {
             let owner = w.provinces[s.province.0 as usize].owner;
+            let in_seat = |s: &statecraft_sim::Settlement| seat(owner) == Some(s.province);
             let best = capitals.entry(owner.0).or_insert(s);
-            if (s.population, std::cmp::Reverse(s.id.0))
-                > (best.population, std::cmp::Reverse(best.id.0))
+            if (in_seat(s), s.population, std::cmp::Reverse(s.id.0))
+                > (in_seat(best), best.population, std::cmp::Reverse(best.id.0))
             {
                 *best = s;
             }
@@ -1231,6 +1238,79 @@ pub(crate) struct GroundCache {
     owner: Option<CountryId>,
     revision: u64,
     signature: Vec<(statecraft_sim::PerGood<u16>, Option<Build>, u16)>,
+    /// A new board being built off the main thread, so the window keeps
+    /// drawing (and shows progress) instead of freezing.
+    pending: Option<Pending>,
+}
+pub(crate) struct Pending {
+    task: bevy::tasks::Task<Prepared>,
+    /// Steps finished, out of [`PREPARE_STEPS`].
+    stage: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    /// Where the board is going, for the loading card.
+    name: String,
+    /// What the board is built for, to tell when the world has moved on.
+    viewed: CountryId,
+}
+const PREPARE_STEPS: u32 = 4;
+/// Everything slow about a new board, computed off the main thread: the land,
+/// trees and rocks, the sea-depth grid and the baked ground texture.
+pub(crate) struct Prepared {
+    land: Land,
+    scatter: crate::scatter::Scatter,
+    sea: Vec<f32>,
+    bake: Option<(Image, crate::surface::Bake)>,
+}
+fn prepare(
+    world: World,
+    viewed: CountryId,
+    stage: std::sync::Arc<std::sync::atomic::AtomicU32>,
+) -> Prepared {
+    use std::sync::atomic::Ordering;
+    let land = Land::from_world_for(&world, viewed);
+    stage.store(1, Ordering::Relaxed);
+    let scatter = crate::scatter::generate(&land);
+    stage.store(2, Ordering::Relaxed);
+    let sea = sea_depths(&land);
+    stage.store(3, Ordering::Relaxed);
+    let bake = land_bounds(&land).map(|(lo, hi)| crate::surface::bake(&land, lo, hi - lo));
+    stage.store(4, Ordering::Relaxed);
+    Prepared {
+        land,
+        scatter,
+        sea,
+        bake,
+    }
+}
+/// Bounds of every island on the board, if it has land.
+fn land_bounds(land: &Land) -> Option<(Vec2, Vec2)> {
+    if land.islands.is_empty() {
+        return None;
+    }
+    let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
+    for island in &land.islands {
+        lo = lo.min(island.low);
+        hi = hi.max(island.high);
+    }
+    Some((lo, hi))
+}
+const SEA_CELLS: usize = 320;
+/// Distance to the coast at each point of the sea grid (bathymetry colours).
+fn sea_depths(land: &Land) -> Vec<f32> {
+    let n = SEA_CELLS;
+    let step = 120. / n as f32;
+    let water = |p: Vec2| {
+        land.coast
+            .iter()
+            .map(|(a, b)| {
+                let t = ((p - *a).dot(*b - *a) / a.distance_squared(*b).max(1e-6)).clamp(0., 1.);
+                p.distance(a.lerp(*b, t))
+            })
+            .fold(10_f32, f32::min)
+    };
+    (0..=n)
+        .flat_map(|y| (0..=n).map(move |x| (x, y)))
+        .map(|(x, y)| water(Vec2::splat(40.) + Vec2::new(x as f32, y as f32) * step))
+        .collect()
 }
 #[allow(clippy::too_many_arguments)]
 fn terrain(
@@ -1241,6 +1321,8 @@ fn terrain(
     images: &mut Assets<Image>,
     material: &Handle<StandardMaterial>,
     ocean: &crate::ocean::OceanSurface,
+    sea: Option<Vec<f32>>,
+    bake: Option<(Image, crate::surface::Bake)>,
 ) {
     let clock = std::time::Instant::now();
     let mut batch = Batch::default();
@@ -1256,22 +1338,10 @@ fn terrain(
         Color::srgb_u8(14, 48, 82),
     );
     // A bounded vertex-colour bathymetry grid, interpolated continuously by the GPU.
-    let mut sea = Batch::default();
-    let n = 320;
+    let n = SEA_CELLS;
     let step = 120. / n as f32;
-    let water = |p: Vec2| {
-        land.coast
-            .iter()
-            .map(|(a, b)| {
-                let t = ((p - *a).dot(*b - *a) / a.distance_squared(*b).max(1e-6)).clamp(0., 1.);
-                p.distance(a.lerp(*b, t))
-            })
-            .fold(10_f32, f32::min)
-    };
-    let colors: Vec<_> = (0..=n)
-        .flat_map(|y| (0..=n).map(move |x| (x, y)))
-        .map(|(x, y)| water(Vec2::splat(40.) + Vec2::new(x as f32, y as f32) * step))
-        .collect();
+    let colors = sea.unwrap_or_else(|| sea_depths(land));
+    let mut sea = Batch::default();
     for y in 0..n {
         for x in 0..n {
             let ids = [
@@ -1386,7 +1456,8 @@ fn terrain(
         }
         let extent = hi - lo;
         let baked = std::time::Instant::now();
-        let (baked_image, bake_inputs) = crate::surface::bake(land, lo, extent);
+        let (baked_image, bake_inputs) =
+            bake.unwrap_or_else(|| crate::surface::bake(land, lo, extent));
         let texture = images.add(baked_image);
         info!(
             ms = baked.elapsed().as_millis() as u64,
@@ -2309,6 +2380,7 @@ pub fn model_key(build: Build) -> &'static str {
         Build::Industry(Industry::ToolWorks) => "tools-works",
         Build::MachineToolWorkshop | Build::Port | Build::IndustrialPark => "tools-works",
         Build::RoadAccess => "urban-building-f",
+        Build::MilitaryBase => "urban-building-f",
         Build::Grid | Build::PowerPlant(_) => "power",
         Build::School => "urban-building-f",
         Build::University => "urban-building-h",
@@ -2355,6 +2427,8 @@ pub fn setup(
                 &mut images,
                 &material,
                 &ocean,
+                None,
+                None,
             );
             let t = std::time::Instant::now();
             scenery(root, &land, &models, &mut materials, &mut meshes, &material);
@@ -2375,7 +2449,8 @@ pub fn setup(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync(
     mut commands: Commands,
-    game: Res<Game>,
+    mut game: ResMut<Game>,
+    land: Option<Res<Land>>,
     ocean: Res<crate::ocean::OceanSurface>,
     models: Res<Models>,
     mut cache: ResMut<GroundCache>,
@@ -2385,27 +2460,23 @@ pub fn sync(
     mut images: ResMut<Assets<Image>>,
     mut tinted: Local<BTreeSet<bevy::asset::AssetId<StandardMaterial>>>,
 ) {
-    let w = &game.sim.world;
-    let viewed = game.ground_country;
-    let signature: Vec<_> = w
-        .provinces
-        .iter()
-        .filter(|p| p.owner == viewed)
-        .map(|p| {
-            (
-                p.industries,
-                p.construction.as_ref().map(|c| c.build),
-                p.construction.as_ref().map_or(0, |c| c.days_left),
-            )
-        })
-        .collect();
-    let rebuild = cache.owner.is_some()
-        && (cache.owner != Some(viewed) || cache.revision != game.scene_revision);
-    if rebuild {
+    // A finished background build replaces the board. Everything projected onto
+    // it (props, facilities, routes) follows through a new scene revision.
+    let finished = cache
+        .pending
+        .as_mut()
+        .and_then(|p| bevy::tasks::block_on(bevy::tasks::poll_once(&mut p.task)));
+    if let Some(prepared) = finished {
+        let viewed = cache.pending.take().map(|p| p.viewed);
         for (entity, _, _) in &mut roots {
             commands.entity(entity).despawn();
         }
-        let next = Land::from_world_for(w, viewed);
+        let Prepared {
+            land: next,
+            scatter,
+            sea,
+            bake,
+        } = prepared;
         let material = materials.add(StandardMaterial {
             unlit: true,
             ..default()
@@ -2421,15 +2492,52 @@ pub fn sync(
                     &mut images,
                     &material,
                     &ocean,
+                    Some(sea),
+                    bake,
                 );
                 scenery(root, &next, &models, &mut materials, &mut meshes, &material);
             });
-        crate::scatter::install(
-            &mut commands,
-            crate::scatter::generate(&next),
-            game.scene_revision,
-        );
+        game.scene_revision += 1;
+        crate::scatter::install(&mut commands, scatter, game.scene_revision);
         commands.insert_resource(next);
+        cache.owner = viewed;
+        cache.revision = game.scene_revision;
+        return;
+    }
+    // A new focus far across a large nation moves the fixed-scale board.
+    let moved = land
+        .as_ref()
+        .is_some_and(|l| l.frame != camera::ground_frame(&game.sim.world, game.ground_country));
+    let game = game.into_inner();
+    let w = &game.sim.world;
+    let viewed = game.ground_country;
+    let signature: Vec<_> = w
+        .provinces
+        .iter()
+        .filter(|p| p.owner == viewed)
+        .map(|p| {
+            (
+                p.industries,
+                p.construction.as_ref().map(|c| c.build),
+                p.construction.as_ref().map_or(0, |c| c.days_left),
+            )
+        })
+        .collect();
+    let rebuild = cache.owner.is_some()
+        && (cache.owner != Some(viewed) || cache.revision != game.scene_revision || moved);
+    if rebuild && cache.pending.is_none() {
+        // The old board stays until the new one is ready; a loading card covers it.
+        let stage = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let world = w.clone();
+        let progress = stage.clone();
+        let focus = camera::ground_focus(w, viewed).unwrap_or(game.selected);
+        cache.pending = Some(Pending {
+            task: bevy::tasks::AsyncComputeTaskPool::get()
+                .spawn(async move { prepare(world, viewed, progress) }),
+            stage,
+            name: w.provinces[focus.0 as usize].name.clone(),
+            viewed,
+        });
     }
     for (_, _, mut v) in &mut roots {
         v.set_if_neq(if game.detail {
@@ -2438,8 +2546,10 @@ pub fn sync(
             Visibility::Hidden
         });
     }
-    cache.owner = Some(viewed);
-    cache.revision = game.scene_revision;
+    if cache.pending.is_none() {
+        cache.owner = Some(viewed);
+        cache.revision = game.scene_revision;
+    }
     cache.signature = signature;
     // Recolour only presentation materials; the original CC0 files remain unchanged.
     for (key, model) in &models.entries {
@@ -2615,5 +2725,120 @@ pub fn fade_streets(
         && let Some(mut material) = materials.get_mut(&handle.0)
     {
         material.base_color = Color::WHITE.with_alpha(alpha);
+    }
+}
+
+#[derive(Component)]
+pub struct GroundLoading;
+#[derive(Component)]
+pub struct GroundLoadingText;
+#[derive(Component)]
+pub struct GroundLoadingFill;
+
+/// A loading card while a new board is built in the background: where you are
+/// going, the current step and a bar that eases toward it.
+pub fn loading_card(
+    mut commands: Commands,
+    cache: Res<GroundCache>,
+    time: Res<Time>,
+    card: Query<Entity, With<GroundLoading>>,
+    mut text: Query<&mut Text, With<GroundLoadingText>>,
+    mut fill: Query<&mut Node, With<GroundLoadingFill>>,
+    mut shown: Local<f32>,
+) {
+    use crate::ui::{INK, INK2};
+    let Some(pending) = &cache.pending else {
+        for entity in &card {
+            commands.entity(entity).despawn();
+        }
+        *shown = 0.;
+        return;
+    };
+    let stage = pending.stage.load(std::sync::atomic::Ordering::Relaxed);
+    let step = [
+        "Shaping the land",
+        "Planting forests and fields",
+        "Charting the coast",
+        "Painting the ground",
+        "Placing towns and roads",
+    ][(stage as usize).min(PREPARE_STEPS as usize)];
+    // The bar creeps within the current step, so it never looks stuck.
+    let target = ((stage as f32 + 0.85) / (PREPARE_STEPS as f32 + 1.)).min(1.);
+    *shown += (target - *shown) * (1. - (-time.delta_secs() * 1.5).exp());
+    let line = format!("{step}  ·  {}%", (*shown * 100.) as u32);
+    if card.is_empty() {
+        commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BackgroundColor(Color::BLACK.with_alpha(0.55)),
+                GlobalZIndex(60),
+                GroundLoading,
+            ))
+            .with_children(|back| {
+                back.spawn((
+                    Node {
+                        width: px(420),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(12),
+                        padding: UiRect::all(px(24)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(16)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.055, 0.065, 0.085, 0.97)),
+                    BorderColor::all(Color::srgba(0.96, 0.75, 0.32, 0.45)),
+                ))
+                .with_children(|c| {
+                    c.spawn((
+                        Text::new(format!("Travelling to {}", pending.name)),
+                        TextFont::from_font_size(22.),
+                        TextColor(INK),
+                    ));
+                    c.spawn((
+                        Text::new(line.clone()),
+                        TextFont::from_font_size(13.),
+                        TextColor(INK2),
+                        GroundLoadingText,
+                    ));
+                    c.spawn((
+                        Node {
+                            width: percent(100),
+                            height: px(8),
+                            border_radius: BorderRadius::all(px(4)),
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        BackgroundColor(Color::WHITE.with_alpha(0.08)),
+                    ))
+                    .with_children(|bar| {
+                        bar.spawn((
+                            Node {
+                                width: percent(0),
+                                height: percent(100),
+                                border_radius: BorderRadius::all(px(4)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgb(0.96, 0.75, 0.32)),
+                            GroundLoadingFill,
+                        ));
+                    });
+                });
+            });
+        return;
+    }
+    for mut t in &mut text {
+        if t.0 != line {
+            t.0.clone_from(&line);
+        }
+    }
+    for mut node in &mut fill {
+        node.width = percent(*shown * 100.);
     }
 }

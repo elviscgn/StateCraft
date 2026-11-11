@@ -164,6 +164,7 @@ pub fn earth_world() -> World {
             fuel_credit: [0; 2],
             power_output: 0,
             schools: 0,
+            military_bases: 0,
             universities: 0,
             ports: 0,
             industrial_parks: 0,

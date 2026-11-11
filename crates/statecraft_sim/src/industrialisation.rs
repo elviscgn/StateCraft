@@ -115,9 +115,6 @@ pub fn check(w: &World, p: &Province, i: Industry) -> Result<(), String> {
             e.engineering_days
         ));
     }
-    if p.industrial_parks == 0 {
-        return Err("Advanced works need an industrial park in this province".into());
-    }
     if i.tier() == Tier::Frontier {
         if e.electronics_days < ELECTRONICS_DAYS {
             return Err(format!(

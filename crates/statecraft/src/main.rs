@@ -1,4 +1,6 @@
 mod banners;
+mod battle_feed;
+mod battle_hud;
 mod branding;
 mod camera;
 mod chrome;
@@ -9,6 +11,7 @@ mod construction_ui;
 mod earth;
 mod earth_acceptance;
 mod facility_inspector;
+mod factories_ui;
 mod freight_visuals;
 mod ground;
 mod icons;
@@ -99,6 +102,7 @@ fn main() {
             }
             "diplomacy" => navigation.open(Screen::Diplomacy),
             "military" => navigation.open(Screen::Military),
+            "factories" => navigation.open(Screen::Factories),
             "technology" => navigation.open(Screen::Technology),
             "skills" => navigation.open(Screen::Skills),
             "rankings" => navigation.open(Screen::Rankings),
@@ -211,7 +215,7 @@ fn main() {
                 apply_intents,
                 drive_simulation,
                 (camera::control, camera::pace).chain(),
-                (scene::sync_scene, ground::sync).chain(),
+                (scene::sync_scene, ground::sync, ground::loading_card).chain(),
                 landscape::update,
                 earth::update,
                 worldtiles::stream,
@@ -237,6 +241,39 @@ fn main() {
                 .before(ui::button_colors),
         )
         .add_systems(Update, earth_acceptance::run.after(ui::workspace))
+        .init_resource::<battle_hud::BattleHud>()
+        .init_resource::<battle_feed::Feed>()
+        .init_resource::<battle_feed::ShownShares>()
+        .init_resource::<battle_feed::ShownGround>()
+        .add_systems(Startup, (battle_feed::setup, battle_feed::setup_hotbar))
+        .add_systems(
+            Update,
+            (
+                battle_feed::collect,
+                battle_feed::tick,
+                battle_feed::sync_hotbar,
+                battle_feed::animate_pops,
+            )
+                .chain(),
+        )
+        .add_systems(
+            PostUpdate,
+            (battle_feed::smooth_shares, battle_feed::smooth_ground)
+                .before(bevy::ui::UiSystems::Prepare),
+        )
+        .add_systems(Last, runtime::auto_backup)
+        .add_systems(Startup, battle_hud::setup)
+        .add_systems(
+            Update,
+            (
+                battle_hud::sync,
+                battle_hud::animate,
+                battle_hud::place_markers,
+                battle_hud::animate_banners,
+            )
+                .chain()
+                .after(ui::workspace),
+        )
         .add_systems(
             Update,
             journey_ui::refresh

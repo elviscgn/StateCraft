@@ -1395,10 +1395,12 @@ mod tests {
             .find(|c| c.name == "Rhenmark")
             .unwrap()
             .id;
+        // Ground shows the focused province and its neighbours, not the whole nation.
+        let land = Land::from_world_for(&w, id);
         let shown: usize = w
             .provinces
             .iter()
-            .filter(|p| p.owner == id)
+            .filter(|p| p.owner == id && land.try_anchor(p.id).is_some())
             .map(|p| usize::from(p.industries[Industry::SteelWorks.index()].min(SHOWN_LEVELS)))
             .sum();
         // One plant per shown level; a crowded province may drop a few it cannot fit.

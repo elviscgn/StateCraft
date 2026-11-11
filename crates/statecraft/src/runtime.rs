@@ -135,6 +135,7 @@ impl Options {
                             "inspect-access",
                             "diplomacy",
                             "military",
+                            "factories",
                             "technology",
                             "skills",
                             "rankings",
@@ -495,18 +496,38 @@ pub enum Action {
     /// Move public service `0` education, `1` healthcare, `2` governance by permille.
     Services(u8, i16),
     /// Move a policy lever: `0` tax, `1` spending pace, `2` tariff (by permille or
-    /// days), `3` toggles foreign investment, `4` cycles the priority industry.
+    /// days), `4` cycles the priority industry.
     Policy(u8, i16),
     Diplomacy(u16, statecraft_sim::Act),
     OpenLane(u16),
     ExpandLane(u16),
-    Recruit(i16),
+    /// Open a provincial battle.
+    Attack(u16),
+    Downgrade(u16, Build),
+    /// Add a production line inside a placed factory.
+    UpgradeFacility(u64),
+    /// Add 24 MW to a province's power plant of this kind.
+    UpgradePower(u16, statecraft_sim::PowerKind),
+    /// Close the panels and show this factory on the ground.
+    InspectFacility(u64),
+    SellSteel(u16),
+    Strike(u16),
+    SelectWeapon(statecraft_sim::Good),
+    AutoFight(u16, u16),
+    LoadBackup,
+    ToggleWar(u16, u16),
+    FocusBattle(u16),
+    SellSteelAbroad(u16, bool),
     /// The treasury imports tonnes of a good into the selected province.
     Purchase(statecraft_sim::Good, u32),
     Save,
     Load,
     NewGame,
 }
+/// Game speed while one of the player's battles is running: two seconds a day.
+pub const WAR_DAYS_PER_SECOND: f64 = 0.5;
+/// Peacetime game days per real second at 1x.
+pub const BASE_DAYS_PER_SECOND: f64 = 1.0;
 #[derive(Resource, Default)]
 pub struct Intents(pub Vec<Action>);
 
@@ -617,6 +638,71 @@ pub fn keyboard(
             }
         }
     }
+}
+
+/// Where automatic backups go; manual saves and new games never write here.
+pub fn backup_path(save: &std::path::Path) -> PathBuf {
+    save.with_extension("backup.json")
+}
+
+#[derive(Default)]
+pub struct AutoBackup {
+    last: Option<Instant>,
+    day: Option<u64>,
+    writing: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// Seconds between background backups while the world has moved on.
+const BACKUP_SECONDS: u64 = 120;
+
+/// Writes a separate backup on exit and every two minutes, the latter on a thread
+/// so the frame never waits on a multi-megabyte save.
+pub fn auto_backup(
+    game: Res<Game>,
+    options: Res<Options>,
+    construction: Res<crate::construction::Construction>,
+    mut exits: MessageReader<AppExit>,
+    mut state: Local<AutoBackup>,
+) {
+    use std::sync::atomic::Ordering;
+    if options.smoke
+        || options.earth_smoke
+        || options.earth_economy_smoke
+        || options.capture.is_some()
+    {
+        return;
+    }
+    let path = backup_path(&options.save);
+    let world = &game.sim.world;
+    if exits.read().next().is_some() {
+        for _ in 0..150 {
+            if !state.writing.load(Ordering::SeqCst) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if persistence::save_atomic(&path, world).is_ok() {
+            let _ = construction.layout.save(&path, world);
+        }
+        return;
+    }
+    let last = *state.last.get_or_insert_with(Instant::now);
+    if last.elapsed() < Duration::from_secs(BACKUP_SECONDS)
+        || state.day == Some(world.day)
+        || state.writing.swap(true, Ordering::SeqCst)
+    {
+        return;
+    }
+    state.last = Some(Instant::now());
+    state.day = Some(world.day);
+    let (world, layout) = (world.clone(), construction.layout.clone());
+    let writing = state.writing.clone();
+    std::thread::spawn(move || {
+        if persistence::save_atomic(&path, &world).is_ok() {
+            let _ = layout.save(&path, &world);
+        }
+        writing.store(false, Ordering::SeqCst);
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -751,6 +837,16 @@ pub fn apply_intents(
             Action::Markets => navigation.open_tab(crate::navigation::Screen::Economy, 2),
             Action::Panel(screen) => navigation.open(screen),
             Action::Tab(tab) => navigation.tab = tab,
+            Action::SelectWeapon(weapon) => navigation.weapon = Some(weapon),
+            Action::FocusBattle(province) => navigation.battle = Some(province),
+            Action::ToggleWar(attacker, defender) => {
+                let war = Some((attacker, defender));
+                navigation.expanded_war = if navigation.expanded_war == war {
+                    None
+                } else {
+                    war
+                };
+            }
             Action::ChartMetric(m) => navigation.chart_metric = m,
             Action::ChartGood(next) => {
                 let i = crate::play::chart_good(&navigation).index();
@@ -1132,7 +1228,7 @@ pub fn apply_intents(
                 let actor = game.sim.world.player();
                 game.notice = match game.sim.dispatch_local(actor, from, to, good, amount) {
                     Ok(()) => format!(
-                        "Dispatched {amount} t {}. Arrival is scheduled; stock is reserved.",
+                        "Dispatched {amount} {}. Arrival is scheduled; stock is reserved.",
                         good.name()
                     ),
                     Err(e) => e,
@@ -1154,7 +1250,7 @@ pub fn apply_intents(
             Action::ExpandLink(link) => {
                 let actor = game.sim.world.player();
                 game.notice = match game.sim.command(Command::UpgradeLocalLink { actor, link }) {
-                    Ok(()) => "Paid corridor expansion complete: +2 tonnes/day.".into(),
+                    Ok(()) => "Paid corridor expansion complete: +2 a day.".into(),
                     Err(e) => e,
                 };
             }
@@ -1212,7 +1308,6 @@ pub fn apply_intents(
                     0 => next.0 = step(p.tax, statecraft_sim::policy::TAX_RANGE),
                     1 => next.1 = step(p.spending_days, statecraft_sim::policy::SPENDING_RANGE),
                     2 => next.2 = step(p.tariff, (0, statecraft_sim::policy::TARIFF_MAX)),
-                    3 => next.3 = !p.foreign_investment,
                     _ => {
                         let all = statecraft_sim::Industry::ALL;
                         next.4 = match p.priority {
@@ -1257,13 +1352,13 @@ pub fn apply_intents(
             Action::ExpandLane(route) => {
                 let actor = game.sim.world.player();
                 game.notice = match game.sim.command(Command::ExpandLane { actor, route }) {
-                    Ok(()) => "Lane expanded by 22 t a day.".into(),
+                    Ok(()) => "Lane expanded.".into(),
                     Err(e) => e,
                 };
             }
             Action::Purchase(good, amount) => {
                 let actor = game.sim.world.player();
-                let province = game.selected;
+                let province = crate::market_ui::delivery(&game.sim.world, &game);
                 let before = game.sim.world.countries[actor.0 as usize].report.imported[good];
                 let treasury = game.sim.world.countries[actor.0 as usize].treasury;
                 let shipments = game.sim.world.shipments.len();
@@ -1289,7 +1384,7 @@ pub fn apply_intents(
                 game.notice = match result {
                     Ok(()) => format!(
                         "Ordered {} {} for {} · paid {} · cargo is on the way.",
-                        statecraft_sim::calibration::tonnes(u64::from(
+                        statecraft_sim::calibration::item_count(u64::from(
                             game.sim.world.countries[actor.0 as usize].report.imported[good]
                                 - before
                         )),
@@ -1404,11 +1499,119 @@ pub fn apply_intents(
                     }
                 };
             }
-            Action::Recruit(divisions) => {
+            Action::Attack(province) => {
                 let actor = game.sim.world.player();
-                game.notice = match game.sim.command(Command::Recruit { actor, divisions }) {
-                    Ok(()) if divisions > 0 => format!("Raised {divisions} divisions."),
-                    Ok(()) => "Divisions stood down.".into(),
+                let province = statecraft_sim::ProvinceId(province);
+                game.notice = match game.sim.command(Command::LaunchAttack { actor, province }) {
+                    Ok(()) => "Attack orders issued.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::InspectFacility(id) => {
+                if let Some(province) = construction.layout.facility(id).map(|f| f.province) {
+                    game.selected = province;
+                    let entering = !game.detail;
+                    game.detail = true;
+                    if entering {
+                        rig.focus(&game);
+                    }
+                    navigation.peek = true;
+                    construction.selection = Some(crate::construction::Selection::Facility(id));
+                }
+            }
+            Action::UpgradePower(province, kind) => {
+                game.notice = match construction.upgrade_power(
+                    &mut game,
+                    statecraft_sim::ProvinceId(province),
+                    kind,
+                ) {
+                    Ok(()) => "Upgraded: 24 MW more power.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::UpgradeFacility(id) => {
+                game.notice = match construction.upgrade(&mut game, id) {
+                    Ok(()) => "Upgraded. The new level is open.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::Downgrade(province, build) => {
+                let actor = game.sim.world.player();
+                let province = statecraft_sim::ProvinceId(province);
+                let w = &game.sim.world;
+                let steel =
+                    build.salvage_on(w.map, w.provinces[province.0 as usize].level_of(build));
+                game.notice = match game.sim.command(Command::Demolish {
+                    actor,
+                    province,
+                    build,
+                }) {
+                    Ok(()) => format!("Downgraded. {steel} steel moved to your stockpile."),
+                    Err(e) => e,
+                };
+            }
+            Action::SellSteel(province) => {
+                let actor = game.sim.world.player();
+                let province = statecraft_sim::ProvinceId(province);
+                let good = statecraft_sim::Good::Steel;
+                let held = game.sim.world.province_reserve(province)[good];
+                let before = game.sim.world.countries[actor.0 as usize].treasury;
+                game.notice = match game.sim.command(Command::ReleaseReserve {
+                    actor,
+                    province,
+                    good,
+                    amount: held,
+                }) {
+                    Ok(()) => {
+                        let gained = game.sim.world.countries[actor.0 as usize].treasury - before;
+                        format!("Steel sold for {}.", crate::ui::money(gained))
+                    }
+                    Err(e) => e,
+                };
+            }
+            Action::SellSteelAbroad(province, on) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::ExportReserve {
+                    actor,
+                    province: statecraft_sim::ProvinceId(province),
+                    good: statecraft_sim::Good::Steel,
+                    on,
+                }) {
+                    Ok(()) if on => {
+                        "Steel on sale abroad. Foreign buyers pay your treasury.".into()
+                    }
+                    Ok(()) => "Stopped selling steel abroad.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::Strike(province) => {
+                navigation.battle = Some(province);
+                let actor = game.sim.world.player();
+                match game.sim.command(Command::ClickStrike {
+                    actor,
+                    province: statecraft_sim::ProvinceId(province),
+                    weapon: navigation
+                        .weapon
+                        .unwrap_or(statecraft_sim::Good::InfantryWeapons),
+                }) {
+                    Ok(()) => game.change(),
+                    Err(e) => game.notice = e,
+                }
+            }
+            Action::AutoFight(days, permille) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::SetAutoFight {
+                    actor,
+                    days,
+                    permille,
+                }) {
+                    Ok(()) if days == 0 => {
+                        "Auto-fight off. Your army fights only when you click.".into()
+                    }
+                    Ok(()) => format!(
+                        "Auto-fight set for {days} days at {}% power.",
+                        permille / 10
+                    ),
                     Err(e) => e,
                 };
             }
@@ -1439,19 +1642,23 @@ pub fn apply_intents(
                 }
                 Err(error) => game.notice = format!("Save failed: {error}"),
             },
-            Action::Load => {
-                let result = persistence::load(&options.save)
+            action @ (Action::Load | Action::LoadBackup) => {
+                let source = if action == Action::LoadBackup {
+                    backup_path(&options.save)
+                } else {
+                    options.save.clone()
+                };
+                let result = persistence::load(&source)
                     .map(|world| (world, false))
                     .or_else(|current| {
-                        persistence::load(&persistence::previous_path(&options.save))
+                        persistence::load(&persistence::previous_path(&source))
                             .map_err(|_| current)
                             .map(|world| (world, true))
                     });
                 match result {
                     Ok((world, recovered)) => {
                         game.sim = Simulation::new(world);
-                        let layout =
-                            crate::construction::Layout::load(&options.save, &game.sim.world);
+                        let layout = crate::construction::Layout::load(&source, &game.sim.world);
                         construction.reset(layout);
                         navigation.trade_snapshot = None;
                         if game.selected.0 as usize >= game.sim.world.provinces.len() {
@@ -1476,6 +1683,10 @@ pub fn apply_intents(
                 }
             }
             Action::NewGame => {
+                // The game being replaced is still recoverable from Load backup.
+                let backup = backup_path(&options.save);
+                let _ = persistence::save_atomic(&backup, &game.sim.world);
+                let _ = construction.layout.save(&backup, &game.sim.world);
                 let mut sim = starting_simulation(&options);
                 prepare_world(&options, &mut sim);
                 let selected = starting_selection(&sim, &options);
@@ -1530,8 +1741,21 @@ pub fn drive_simulation(
         clock.accumulator = 0.0;
         return;
     }
-    clock.accumulator =
-        (clock.accumulator + elapsed.min(0.25) * 2.0 * f64::from(clock.speed)).min(8.0);
+    // Time crawls while the player's own battles are being fought.
+    let player = game.sim.world.player();
+    let at_the_front = game
+        .sim
+        .world
+        .wars
+        .iter()
+        .flat_map(|w| w.battles.iter())
+        .any(|b| b.attacker == player || b.defender == player);
+    let days_per_second = if at_the_front {
+        WAR_DAYS_PER_SECOND
+    } else {
+        BASE_DAYS_PER_SECOND * f64::from(clock.speed)
+    };
+    clock.accumulator = (clock.accumulator + elapsed.min(0.25) * days_per_second).min(8.0);
     let budget = Instant::now();
     let mut steps = 0;
     while clock.accumulator >= 1.0 && steps < 8 && budget.elapsed() < Duration::from_millis(3) {
@@ -1543,6 +1767,12 @@ pub fn drive_simulation(
     }
     if steps > 0 {
         game.change();
+        let world = &game.sim.world;
+        if !world.provinces.iter().any(|p| p.owner == player) {
+            clock.paused = true;
+            let name = world.countries[player.0 as usize].name.clone();
+            game.notice = format!("{name} has fallen. Load a save or start a new game.");
+        }
     }
     if clock.accumulator >= 1.0 {
         clock.slow_frames += 1;
