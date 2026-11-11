@@ -110,6 +110,9 @@ fn main() {
             "rankings-untracked" | "rankings-gdp" => navigation.open_tab(Screen::Rankings, 4),
             "rankings-graphs" => navigation.open_tab(Screen::Rankings, 5),
             "rankings-education" => navigation.open_tab(Screen::Rankings, 6),
+            "rankings-power" => navigation.open_tab(Screen::Rankings, 7),
+            "rankings-military" => navigation.open_tab(Screen::Rankings, 8),
+            "rankings-industry" => navigation.open_tab(Screen::Rankings, 9),
             "provinces" => navigation.open(Screen::Provinces),
             name => navigation.open_tab(
                 Screen::Economy,
