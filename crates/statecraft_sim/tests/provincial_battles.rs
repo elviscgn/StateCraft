@@ -99,8 +99,12 @@ fn only_the_winner_of_each_day_earns_ground_and_320_takes_the_province() {
 fn a_stomp_is_much_faster_than_an_even_fight() {
     let days = |attackers, defenders| {
         let (mut sim, _) = zanzibar_game();
-        let (_, _, province) = battle(&mut sim, attackers, defenders);
+        let (a, b, province) = battle(&mut sim, attackers, defenders);
         for day in 1..=400 {
+            // Combat speed alone: both armies stay at their starting size, as
+            // AI governments would otherwise recruit or lose troops mid-battle.
+            sim.world.countries[a.0 as usize].army.divisions = attackers;
+            sim.world.countries[b.0 as usize].army.divisions = defenders;
             sim.step();
             let done = tracked(&sim, province).is_none_or(|b| {
                 b.attacker_ground >= GROUND_GOAL || b.defender_ground >= GROUND_GOAL
@@ -421,7 +425,9 @@ fn friends_stand_down_and_giants_need_a_grudge() {
     let other = rival(&sim, zanzibar);
     sim.world.countries[zanzibar.0 as usize].treasury = 10_000_000;
     sim.world.countries[other.0 as usize].treasury = 1;
-    sim.world.countries[other.0 as usize].army.divisions = 1_000;
+    // Over four times the army Zanzibar could field or buy.
+    sim.world.countries[other.0 as usize].army.divisions =
+        geopolitics::potential_army(&sim.world, zanzibar) * geopolitics::INTEREST_ARMY_MULTIPLE + 1;
     assert_eq!(
         sim.invasion_motive(other, zanzibar),
         None,

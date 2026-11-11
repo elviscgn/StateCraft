@@ -115,10 +115,12 @@ pub const WEALTH_RESERVE_DAYS: Money = 3_600;
 /// in peacetime, in percent. Its allies are expected to cover the rest.
 pub const THREAT_SHARE: u64 = 50;
 /// Provinces taken from other countries that make a country a conqueror its
-/// reachable neighbours band together against.
-pub const COALITION_CONQUESTS: u32 = 3;
-/// Relations at or above which two threatened governments ally against a conqueror.
-pub const COALITION_RELATION: i32 = -20;
+/// neighbours band together against: twice an ordinary war's aims
+/// ([`WAR_AIM`]), so only expansion beyond a border war counts.
+pub const COALITION_CONQUESTS: u32 = 6;
+/// Relations above which two threatened governments ally against a conqueror:
+/// rivals too, short of being on the brink of war ([`WAR_RELATION`]).
+pub const COALITION_RELATION: i32 = WAR_RELATION + 1;
 /// Months of treasury the Earth equipment budget spreads over (see
 /// [`Simulation::equipment_order`]).
 pub const PROCUREMENT_MONTHS: Money = 60;
@@ -619,6 +621,15 @@ pub fn lane_capacity(w: &World, a: CountryId, b: CountryId) -> u32 {
         .map(|r| r.capacity)
         .sum()
 }
+/// The army a country could field: its manpower, or for an arsenal the rifles
+/// its treasury could buy today, whichever is larger. At least one.
+pub fn potential_army(w: &World, c: CountryId) -> u32 {
+    let treasury = w.countries[c.0 as usize].treasury.max(0);
+    let per_unit = w.market.prices[Good::InfantryWeapons].max(1) * Money::from(RIFLES_PER_UNIT);
+    let bought = (treasury / per_unit).min(Money::from(u32::MAX)) as u32;
+    let bought = if uses_arsenal(w, c) { bought } else { 0 };
+    manpower(w, c).max(bought).max(1)
+}
 pub fn manpower(w: &World, c: CountryId) -> u32 {
     let bonus = w.countries[c.0 as usize]
         .progress
@@ -652,9 +663,10 @@ pub fn conquests(w: &World) -> Vec<u32> {
 
 impl Simulation {
     /// Which countries can reach which, row `a` and column `b` of an `n` by `n`
-    /// table: a land border between their provinces, a shipping lane, or
-    /// warships at a port within a short crossing of `b`'s coast.
-    pub(crate) fn reach_table(&self) -> Vec<bool> {
+    /// table: a land border between their provinces, warships at a port within a
+    /// short crossing of `b`'s coast, and with `lanes` any shipping lane, which
+    /// can carry an overseas army as far as its capacity allows.
+    pub(crate) fn reach_table(&self, lanes: bool) -> Vec<bool> {
         let w = &self.world;
         let n = w.countries.len();
         let mut reach = vec![false; n * n];
@@ -674,7 +686,11 @@ impl Simulation {
                 mark(b, a);
             }
         }
-        for r in w.routes.iter().filter(|r| r.enabled && r.capacity > 0) {
+        for r in w
+            .routes
+            .iter()
+            .filter(|r| lanes && r.enabled && r.capacity > 0)
+        {
             mark(r.a.0 as usize, r.b.0 as usize);
             mark(r.b.0 as usize, r.a.0 as usize);
         }
@@ -907,11 +923,7 @@ impl Simulation {
         if rel <= WAR_RELATION {
             return Some(InvasionMotive::SwornEnemy);
         }
-        if c.army.divisions
-            > manpower(w, player)
-                .max(1)
-                .saturating_mul(INTEREST_ARMY_MULTIPLE)
-        {
+        if c.army.divisions > potential_army(w, player).saturating_mul(INTEREST_ARMY_MULTIPLE) {
             return None;
         }
         if disputed(w, me, player) {
@@ -2241,7 +2253,7 @@ impl Simulation {
             self.world.relations = vec![0; n * n];
         }
         let taken = conquests(&self.world);
-        let reach = self.reach_table();
+        let reach = self.reach_table(false);
         for a in 0..n {
             for b in a + 1..n {
                 let (ia, ib) = (CountryId(a as u16), CountryId(b as u16));
@@ -2287,8 +2299,10 @@ impl Simulation {
     /// Weekly decisions of AI governments about armies, war and peace and diplomacy.
     pub(crate) fn geopolitics_ai(&mut self) {
         let n = self.world.countries.len();
-        let reach = self.reach_table();
-        self.form_coalitions(&reach);
+        let reach = self.reach_table(true);
+        // Coalitions form among the conqueror's actual neighbours: over land or
+        // a short sea crossing, not every trading partner.
+        self.form_coalitions(&self.reach_table(false));
         for ci in 0..n {
             let me = CountryId(ci as u16);
             let c = &self.world.countries[ci];
