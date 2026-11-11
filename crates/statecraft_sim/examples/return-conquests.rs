@@ -4,6 +4,11 @@
 //!
 //! `cargo run -p statecraft_sim --example return-conquests -- IN.json OUT.json`
 //!
+//! The ground layout sidecar (`*.layout.json`) is bound to a world checksum, so
+//! the game discards the old one for the new save and generates a sparse layout.
+//! Re-stamp the old layout's own facilities and routes with the new save's
+//! checksum before installing it (the tool prints a reminder).
+//!
 //! Nothing is created or destroyed: provinces change hands through the ordinary
 //! ownership rules once their cargo has landed (a few game days pass), and each
 //! weapon sold moves from the seller's arsenal to a buyer that pays for it.
@@ -210,6 +215,11 @@ fn main() {
     }
     persistence::save_atomic(std::path::Path::new(&output), &sim.world).expect("write save");
     println!("wrote {output} (day {})", sim.world.day);
+    println!(
+        "layout: the old *.layout.json no longer matches; re-stamp it with checksum {} \
+         keeping only {name}'s facilities, or the game will generate a new one",
+        sim.world.checksum()
+    );
 }
 
 /// The warehouse a country owns with the most free space.
