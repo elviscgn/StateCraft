@@ -80,8 +80,8 @@ fn a_strong_army_in_reach_raises_its_neighbours_targets() {
 fn a_conqueror_faces_a_coalition_that_joins_its_wars() {
     let (mut w, zanzibar) = zanzibar_game();
     let swahilia = country(&w, "Swahilia");
-    // Zanzibar has taken three of Swahilia's provinces across the strait, so
-    // they stay linked to its port rather than returning as cut off.
+    // Zanzibar has taken a block of Swahilia's provinces linked to its port,
+    // so they are not returned as cut off.
     let ports: Vec<Province> = w
         .provinces
         .iter()
@@ -89,7 +89,9 @@ fn a_conqueror_faces_a_coalition_that_joins_its_wars() {
         .cloned()
         .collect();
     assert!(!ports.is_empty(), "Zanzibar has a port");
-    let taken: Vec<ProvinceId> = w
+    // Start across the strait, then push inland province by province.
+    let adjacency = province_adjacency(&w.provinces);
+    let mut taken: Vec<ProvinceId> = w
         .provinces
         .iter()
         .filter(|p| {
@@ -99,9 +101,16 @@ fn a_conqueror_faces_a_coalition_that_joins_its_wars() {
                     .any(|port| geopolitics::within_sea_reach(port, p))
         })
         .map(|p| p.id)
-        .take(geopolitics::COALITION_CONQUESTS as usize)
+        .take(1)
         .collect();
-    assert_eq!(taken.len(), geopolitics::COALITION_CONQUESTS as usize);
+    while taken.len() < geopolitics::COALITION_CONQUESTS as usize {
+        let next = taken
+            .iter()
+            .flat_map(|p| adjacency[p.0 as usize].iter().copied())
+            .find(|q| w.provinces[q.0 as usize].owner == swahilia && !taken.contains(q))
+            .expect("more of Swahilia to take");
+        taken.push(next);
+    }
     for p in taken {
         w.assign_owner(p, zanzibar).unwrap();
     }
