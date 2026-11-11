@@ -933,3 +933,141 @@ fn an_assault_out_of_reach_is_called_off() {
             .any(|n| n.text.contains("out of reach"))
     );
 }
+
+#[test]
+fn a_won_battle_is_not_held_open_by_freight_crossing_the_province() {
+    let (base, _) = zanzibar_game();
+    // Front provinces start as dead ends. Hand the attacker one province beside
+    // an inner junction of the defender's corridors, so that junction becomes
+    // the front, as happens once a conquest reaches a country's core.
+    let mut found = None;
+    'search: for &(a, b) in &base.world.land_borders {
+        if !base.world.countries[a.0 as usize].ai
+            || !base.world.countries[b.0 as usize].ai
+            || holdings(&base, a) < 3
+            || holdings(&base, b) < 4
+        {
+            continue;
+        }
+        let probe = Simulation::new(base.world.clone());
+        for hub in base.world.provinces.iter().filter(|p| p.owner == b) {
+            let around = neighbours(&probe, b, hub.id);
+            if around.len() < 3 {
+                continue;
+            }
+            let mut world = base.world.clone();
+            if world.assign_owner(around[0].0, a).is_err() {
+                continue;
+            }
+            let mut sim = Simulation::new(world);
+            sim.world.countries[a.0 as usize].army.divisions = 300;
+            sim.world.countries[b.0 as usize].army.divisions = 10;
+            if sim
+                .command(Command::Diplomacy {
+                    actor: a,
+                    target: b,
+                    act: Act::DeclareWar,
+                })
+                .is_err()
+            {
+                continue;
+            }
+            if sim.attack_targets(a).contains(&hub.id) && neighbours(&sim, b, hub.id).len() >= 2 {
+                found = Some((sim, a, b, hub.id));
+                break 'search;
+            }
+        }
+    }
+    let (mut sim, a, b, province) = found.expect("a province with two defending neighbours");
+    sim.command(Command::LaunchAttack { actor: a, province })
+        .unwrap();
+    let mut won = None;
+    for _ in 0..400 {
+        sim.step();
+        if won.is_none() && sim.world.besieged(province) {
+            won = Some(sim.world.day);
+            transit_is_refused(&mut sim, b, province);
+        }
+        if sim.world.provinces[province.0 as usize].owner == a {
+            break;
+        }
+    }
+    let won = won.expect("the attacker reached 320 ground");
+    assert_eq!(sim.world.provinces[province.0 as usize].owner, a);
+    // Cargo already under way arrives within days; the capture must follow.
+    assert!(sim.world.day <= won + 30, "capture stalled after the win");
+}
+
+/// The owner's provinces with a corridor to `p`, and those corridors.
+fn neighbours(sim: &Simulation, owner: CountryId, p: ProvinceId) -> Vec<(ProvinceId, usize)> {
+    let f = sim.world.local_freight.as_ref().unwrap();
+    f.links()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| {
+            let other = if l.a == p {
+                l.b
+            } else if l.b == p {
+                l.a
+            } else {
+                return None;
+            };
+            (sim.world.provinces[other.0 as usize].owner == owner).then_some((other, i))
+        })
+        .collect()
+}
+
+/// With every other corridor out of one neighbour closed, the only route to a
+/// second neighbour crosses the besieged province, so the order is refused.
+fn transit_is_refused(sim: &mut Simulation, owner: CountryId, besieged: ProvinceId) {
+    let around = neighbours(sim, owner, besieged);
+    let (from, kept) = around
+        .iter()
+        .copied()
+        .find(|(x, _)| {
+            Good::ALL
+                .into_iter()
+                .any(|g| sim.world.province_stock(*x)[g] > 0)
+        })
+        .expect("a stocked neighbour");
+    let (to, _) = around
+        .iter()
+        .copied()
+        .find(|(y, _)| *y != from)
+        .expect("a second neighbour");
+    let good = Good::ALL
+        .into_iter()
+        .find(|g| sim.world.province_stock(from)[*g] > 0)
+        .unwrap();
+    let others: Vec<usize> = {
+        let f = sim.world.local_freight.as_ref().unwrap();
+        f.links()
+            .iter()
+            .enumerate()
+            .filter(|(i, l)| *i != kept && (l.a == from || l.b == from))
+            .map(|(i, _)| i)
+            .collect()
+    };
+    for &link in &others {
+        sim.command(Command::SetLocalLink {
+            actor: owner,
+            link,
+            open: false,
+        })
+        .unwrap();
+    }
+    let cargo = sim.world.local_freight.as_ref().unwrap().cargo().len();
+    assert!(sim.dispatch_local(owner, from, to, good, 1).is_err());
+    assert_eq!(
+        sim.world.local_freight.as_ref().unwrap().cargo().len(),
+        cargo
+    );
+    for &link in &others {
+        sim.command(Command::SetLocalLink {
+            actor: owner,
+            link,
+            open: true,
+        })
+        .unwrap();
+    }
+}
