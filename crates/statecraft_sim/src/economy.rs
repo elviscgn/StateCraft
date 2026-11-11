@@ -1684,6 +1684,22 @@ impl Simulation {
                 let Some((_, pi)) = slot else { continue };
                 let id = CountryId(ci as u16);
                 let mut wanted = Simulation::equipment_order(&self.world, id);
+                // Rifles and ammunition for the divisions it plans to raise in the
+                // next few weeks, bought like anything else: from home industry
+                // or imported, with real money.
+                if !crate::geopolitics::uses_arsenal(&self.world, id) {
+                    let army = &self.world.countries[ci].army;
+                    let lot = army
+                        .target
+                        .saturating_sub(army.divisions)
+                        .min(crate::geopolitics::MAX_WAR_BATCH * 2);
+                    for (g, q) in crate::geopolitics::division_materials_for(true)
+                        .into_iter()
+                        .enumerate()
+                    {
+                        wanted[g] += q * lot;
+                    }
+                }
                 // An army at war keeps three war ticks of ammunition and fuel.
                 if self
                     .world
