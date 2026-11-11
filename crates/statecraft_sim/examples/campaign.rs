@@ -53,7 +53,7 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
         let p = &w.provinces[province.0 as usize];
         for build in Build::ALL {
             // Price and site only: materials can be imported.
-            let Ok(cost) = w.build_site_quote(z, *province, build, 0) else {
+            let Ok(cost) = w.build_site_quote(z, *province, build) else {
                 continue;
             };
             let value = match build {
@@ -64,7 +64,8 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
                 | Build::University
                 | Build::Port
                 | Build::IndustrialPark
-                | Build::RoadAccess => 0,
+                | Build::RoadAccess
+                | Build::MilitaryBase => 0,
                 Build::Industry(_) | Build::MachineToolWorkshop => {
                     let r = build.recipe_on(w.map).expect("production building");
                     let batches = if build == Build::MachineToolWorkshop {

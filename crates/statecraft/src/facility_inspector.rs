@@ -4,14 +4,14 @@ use crate::{
     icons::{Icons, good_art},
     runtime::Action,
     ui::{
-        ACCENT, INK, INK2, LINE, MUTED, PANEL, POS, WARM, art, bold, button, icon, label, money,
-        number, section,
+        ACCENT, INK, INK2, LINE, MUTED, PANEL, POS, Style, WARM, art, bold, button, control, icon,
+        label, money, number, section,
     },
 };
 use bevy::prelude::*;
 use statecraft_sim::{
     Bottleneck, Build, Good, PowerKind, Province, World,
-    calibration::tonnes,
+    calibration::item_count,
     plant_freight::{CAPACITY, Terminal},
 };
 
@@ -187,6 +187,7 @@ fn build_icon(build: Build) -> &'static str {
         Build::School | Build::University => "skills",
         Build::Port => "trade",
         Build::RoadAccess => "logistics",
+        Build::MilitaryBase => "military",
         Build::IndustrialPark => "companies",
     }
 }
@@ -240,7 +241,7 @@ pub fn requirements(
                     parent,
                     icons,
                     g,
-                    tonnes(u64::from(q * batches)),
+                    item_count(u64::from(q * batches)),
                     "Per day at full speed · delivered before use".into(),
                     None,
                     INK2,
@@ -261,7 +262,7 @@ pub fn requirements(
                     parent,
                     icons,
                     g,
-                    "100 t / day".into(),
+                    "1 every 10 days".into(),
                     "Fuel for 24 MW · supplied from the province warehouse".into(),
                     None,
                     ACCENT,
@@ -311,6 +312,14 @@ pub fn requirements(
             label(
                 parent,
                 "Needs road access and available generation. Provides space for eight private plant levels; investors still pay for factories and inputs.",
+                12.,
+                INK2,
+            );
+        }
+        Build::MilitaryBase => {
+            label(
+                parent,
+                "Barracks and depots. Attacks it reaches fight at full strength.",
                 12.,
                 INK2,
             );
@@ -370,10 +379,165 @@ pub fn building(
         Build::Port => port(parent, icons, w, p),
         Build::IndustrialPark => park(parent, icons, w, p),
         Build::RoadAccess => access(parent, icons, w, p),
+        Build::MilitaryBase => {
+            label(
+                parent,
+                "Keeps attacks in this and connected provinces supplied at full strength.",
+                12.,
+                INK2,
+            );
+        }
+    }
+    if matches!(f.build, Build::Industry(_)) && p.owner == w.player() {
+        steel_ladder(parent, w, layout, p, f);
+    }
+    if matches!(f.build, Build::PowerPlant(_)) && p.owner == w.player() {
+        let next = f.build.materials_on(w.map, p.level_of(f.build))[Good::Steel];
+        let lines = 1 + layout.annexes(f).count() as u32;
+        bold(
+            parent,
+            format!("Level {lines} · {} MW", lines * 24),
+            15.,
+            ACCENT,
+        );
+        control(
+            parent,
+            &format!("Upgrade · {next} steel · +24 MW"),
+            Action::UpgradeFacility(f.id),
+            percent(100),
+            Style::Primary,
+            None,
+            None,
+        );
     }
 }
 
-fn cause(status: Bottleneck) -> (&'static str, &'static str) {
+/// Steel goes in to upgrade a factory and 80% of it comes back out on a downgrade.
+fn steel_ladder(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    layout: &Layout,
+    p: &Province,
+    f: &Facility,
+) {
+    let build = f.build;
+    let installed = p.level_of(build);
+    let next = build.materials_on(w.map, installed)[Good::Steel];
+    let back = build.salvage_on(w.map, installed);
+    let private = build.industry().map_or(0, |i| {
+        statecraft_sim::enterprise::private_levels(w, p.id, i)
+    });
+    let spare = w.province_reserve(p.id)[Good::Steel] + w.province_stock(p.id)[Good::Steel];
+    let opening = layout
+        .annexes(f)
+        .filter(|a| a.ready_day > w.day)
+        .map(|a| a.ready_day - w.day)
+        .max();
+    let lines = 1 + layout.annexes(f).filter(|a| a.ready_day <= w.day).count();
+    bold(parent, format!("Level {lines}"), 15., ACCENT);
+    if lines > 1 {
+        let batches: u32 = std::iter::once(f)
+            .chain(layout.annexes(f).filter(|a| a.ready_day <= w.day))
+            .filter_map(|line| w.plant_freight.depot_index(layout.terminal(line)))
+            .map(|d| w.plant_freight.depots[d].last_batches)
+            .sum();
+        label(
+            parent,
+            format!(
+                "{lines} production lines made {batches} batches today. The figures above are for line 1."
+            ),
+            11.,
+            INK2,
+        );
+    }
+    label(
+        parent,
+        match opening {
+            Some(days) => {
+                format!("Upgrade under way: the new production line opens in {days} days.")
+            }
+            None => format!(
+                "Upgrading adds a production line at once, inside this building, using the same road. You have {spare} steel here."
+            ),
+        },
+        11.,
+        INK2,
+    );
+    control(
+        parent,
+        &format!("Upgrade · {next} steel"),
+        Action::UpgradeFacility(f.id),
+        percent(100),
+        Style::Primary,
+        None,
+        None,
+    );
+    // Only worth offering when it gives something back.
+    if installed > private && back > 0 {
+        row(parent, |r| {
+            column(r, |t| {
+                label(
+                    t,
+                    format!("Need cash? Taking down a level returns {back} steel."),
+                    11.,
+                    MUTED,
+                );
+            });
+            button(
+                r,
+                "Downgrade",
+                Action::Downgrade(p.id.0, build),
+                Val::Auto,
+                None,
+            );
+        });
+    }
+    let held = w.province_reserve(p.id)[Good::Steel];
+    if held > 0 {
+        row(parent, |r| {
+            column(r, |t| {
+                bold(t, format!("{held} steel in your stockpile"), 13., INK);
+                label(
+                    t,
+                    format!(
+                        "Worth about {} at today's price.",
+                        money(i64::from(held) * w.market.prices[Good::Steel])
+                    ),
+                    11.,
+                    INK2,
+                );
+            });
+            let abroad = w.state_exports.contains(&(p.owner, p.id, Good::Steel));
+            if abroad {
+                bold(r, "On sale abroad", 11., POS);
+                button(
+                    r,
+                    "Stop",
+                    Action::SellSteelAbroad(p.id.0, false),
+                    Val::Auto,
+                    None,
+                );
+            } else {
+                button(
+                    r,
+                    "Sell abroad",
+                    Action::SellSteelAbroad(p.id.0, true),
+                    Val::Auto,
+                    None,
+                );
+                button(
+                    r,
+                    "Sell at home",
+                    Action::SellSteel(p.id.0),
+                    Val::Auto,
+                    None,
+                );
+            }
+        });
+    }
+}
+
+pub(crate) fn cause(status: Bottleneck) -> (&'static str, &'static str) {
     match status {
         Bottleneck::Freight => (
             "Connect this factory",
@@ -449,7 +613,7 @@ fn plant(
             icons,
             "industry",
             "OUTPUT TODAY",
-            tonnes(u64::from(ran * recipe.output_amount)),
+            item_count(u64::from(ran * recipe.output_amount)),
             recipe.output.name().into(),
             None,
             colour,
@@ -527,9 +691,9 @@ fn plant(
             format!("{}.{} days", coverage / 10, coverage % 10),
             format!(
                 "{} held · +{} arriving · {} / day",
-                tonnes(u64::from(have)),
-                tonnes(incoming),
-                tonnes(u64::from(daily))
+                item_count(u64::from(have)),
+                item_count(incoming),
+                item_count(u64::from(daily))
             ),
             Some((u64::from(have), u64::from(daily) * 5)),
             if have < daily { WARM } else { POS },
@@ -553,7 +717,7 @@ fn plant(
         parent,
         icons,
         recipe.output,
-        tonnes(u64::from(stock[recipe.output])),
+        item_count(u64::from(stock[recipe.output])),
         "Finished output waiting for collection".into(),
         None,
         INK2,
@@ -565,9 +729,9 @@ fn plant(
             parent,
             format!(
                 "{} held + {} reserved / {} shared space",
-                tonnes(held),
-                tonnes(reserved),
-                tonnes(u64::from(CAPACITY))
+                item_count(held),
+                item_count(reserved),
+                item_count(u64::from(CAPACITY))
             ),
             10.,
             MUTED,
@@ -680,8 +844,8 @@ fn freight(
             parent,
             format!(
                 "{} / {} dispatched today · {} connections",
-                tonnes(used),
-                tonnes(cap),
+                item_count(used),
+                item_count(cap),
                 routes.len()
             ),
             10.,
@@ -765,10 +929,10 @@ fn generation(
             parent,
             icons,
             g,
-            tonnes(u64::from(held)),
+            item_count(u64::from(held)),
             format!(
-                "+{} arriving · this building uses 100 t / day at full output",
-                tonnes(incoming)
+                "+{} arriving · this building uses 1 every 10 days at full output",
+                item_count(incoming)
             ),
             Some((energy, u64::from(rated) * 5)),
             if energy < u64::from(rated) { WARM } else { POS },
@@ -941,7 +1105,7 @@ fn port(parent: &mut ChildSpawnerCommands, icons: &Icons, w: &World, p: &Provinc
             icons,
             "trade",
             "THIS PORT · CAPACITY",
-            format!("{} / day", tonnes(u64::from(statecraft_sim::PORT_STEP))),
+            format!("{} / day", item_count(u64::from(statecraft_sim::PORT_STEP))),
             "Added to each eligible sea lane".into(),
             None,
             ACCENT,
@@ -969,8 +1133,11 @@ fn port(parent: &mut ChildSpawnerCommands, icons: &Icons, w: &World, p: &Provinc
             parent,
             icons,
             g,
-            tonnes(u64::from(stock[g])),
-            format!("+{} arriving · shared warehouse stock", tonnes(incoming)),
+            item_count(u64::from(stock[g])),
+            format!(
+                "+{} arriving · shared warehouse stock",
+                item_count(incoming)
+            ),
             None,
             INK2,
         );
@@ -994,8 +1161,8 @@ fn port(parent: &mut ChildSpawnerCommands, icons: &Icons, w: &World, p: &Provinc
                 r,
                 format!(
                     "{} / {} today",
-                    tonnes(u64::from(lane.last_volume)),
-                    tonnes(u64::from(cap))
+                    item_count(u64::from(lane.last_volume)),
+                    item_count(u64::from(cap))
                 ),
                 11.,
                 INK2,
@@ -1190,7 +1357,7 @@ pub fn connection(
                 icons,
                 "logistics",
                 "DAILY CAPACITY",
-                tonnes(cap),
+                item_count(cap),
                 "Shared in both directions".into(),
                 None,
                 ACCENT,
@@ -1200,7 +1367,7 @@ pub fn connection(
                 icons,
                 "trade",
                 "DISPATCHED TODAY",
-                tonnes(used),
+                item_count(used),
                 format!("{}% of capacity", used * 100 / cap.max(1)),
                 Some((used, cap)),
                 if used >= cap { WARM } else { POS },
@@ -1225,4 +1392,9 @@ pub fn connection(
             ACCENT,
         );
     }
+}
+
+/// The short headline of a [`cause`].
+pub(crate) fn status_line((title, _): (&'static str, &'static str)) -> &'static str {
+    title
 }

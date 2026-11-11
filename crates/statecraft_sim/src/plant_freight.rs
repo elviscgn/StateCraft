@@ -124,6 +124,10 @@ pub struct PlantFreight {
     pub depots: Vec<Depot>,
     pub routes: Vec<Route>,
     pub cargo: Vec<Cargo>,
+    /// Production lines added inside an existing building, and that building's
+    /// line. They share its road and rail connections.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub annexes: Vec<(Terminal, Terminal)>,
 }
 fn zero_batches(n: &u32) -> bool {
     *n == 0
@@ -233,6 +237,13 @@ impl PlantFreight {
     pub fn connected(&self, from: Terminal, to: Terminal, owner: CountryId) -> bool {
         self.find_path(from, to, owner, false).is_some()
     }
+    /// The terminal whose routes serve `terminal`.
+    fn site(&self, terminal: Terminal) -> Terminal {
+        self.annexes
+            .iter()
+            .find(|(annex, _)| *annex == terminal)
+            .map_or(terminal, |(_, site)| *site)
+    }
     fn path(&self, from: Terminal, to: Terminal, owner: CountryId) -> Option<Vec<usize>> {
         self.find_path(from, to, owner, true)
     }
@@ -243,6 +254,7 @@ impl PlantFreight {
         owner: CountryId,
         available: bool,
     ) -> Option<Vec<usize>> {
+        let (from, to) = (self.site(from), self.site(to));
         let mut queue = vec![(from, Vec::<usize>::new())];
         let mut visited = vec![from];
         let mut cursor = 0;
@@ -331,6 +343,19 @@ impl PlantFreight {
         if self.depots.len() > 4096 || self.routes.len() > 512 || self.cargo.len() > 32768 {
             return Err("Plant freight size".into());
         }
+        if self.annexes.len() > 4096
+            || self.annexes.iter().any(|(annex, site)| {
+                annex.industry.is_none()
+                    || (annex.province.0 as usize) >= w.provinces.len()
+                    || annex.unit <= site.unit
+                    || Terminal {
+                        unit: site.unit,
+                        ..*annex
+                    } != *site
+            })
+        {
+            return Err("Plant annex".into());
+        }
         let terminal = |t: Terminal| {
             (t.province.0 as usize) < w.provinces.len()
                 && (t.industry.is_none() && t.unit < crate::MAX_LEVEL && !t.workshop
@@ -400,7 +425,7 @@ impl PlantFreight {
             {
                 return Err("Plant cargo".into());
             }
-            let mut at = c.from;
+            let mut at = self.site(c.from);
             for (position, &id) in c.path.iter().enumerate() {
                 let r = self.routes.get(id).ok_or("Plant cargo route")?;
                 if c.path[..position].contains(&id) {
@@ -430,7 +455,8 @@ impl PlantFreight {
                     .map(|id| u64::from(self.routes[*id].days))
                     .sum()
             };
-            if (!c.path.is_empty() && at != c.to) || c.departed.checked_add(days) != Some(c.arrival)
+            if (!c.path.is_empty() && at != self.site(c.to))
+                || c.departed.checked_add(days) != Some(c.arrival)
             {
                 return Err("Plant cargo timing".into());
             }
@@ -516,6 +542,26 @@ pub(crate) fn prepare(w: &mut World) {
             }
         }
     }
+    let keep: Vec<bool> = w
+        .plant_freight
+        .annexes
+        .iter()
+        .map(|(annex, _)| {
+            PlantFreight::active(w, *annex)
+                || w.provinces[annex.province.0 as usize]
+                    .construction
+                    .as_ref()
+                    .is_some_and(|c| {
+                        annex
+                            .industry
+                            .is_some_and(|i| c.build == crate::Build::Industry(i))
+                    })
+        })
+        .collect();
+    let mut keep = keep.into_iter();
+    w.plant_freight
+        .annexes
+        .retain(|_| keep.next().unwrap_or(false));
     for d in &mut w.plant_freight.depots {
         d.last_batches = 0;
     }
@@ -1442,5 +1488,35 @@ mod tests {
             plant,
             CountryId(0)
         ));
+    }
+}
+
+#[cfg(test)]
+mod annex_tests {
+    use super::*;
+    #[test]
+    fn an_added_line_shares_its_buildings_connection() {
+        let province = ProvinceId(0);
+        let line = |unit| Terminal {
+            workshop: false,
+            unit,
+            province,
+            industry: Some(Industry(Good::Bread)),
+        };
+        let hub = PlantFreight::hub(province);
+        let mut freight = PlantFreight::default();
+        freight.routes.push(Route {
+            days: 1,
+            owner: CountryId(0),
+            a: line(0),
+            b: hub,
+            mode: Mode::Road,
+            points: Vec::new(),
+            used: 0,
+        });
+        assert!(!freight.connected(line(1), hub, CountryId(0)));
+        freight.annexes.push((line(1), line(0)));
+        assert!(freight.connected(line(1), hub, CountryId(0)));
+        assert!(!freight.connected(line(2), hub, CountryId(0)));
     }
 }

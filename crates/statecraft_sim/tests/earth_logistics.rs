@@ -115,7 +115,7 @@ fn legacy_earth_migration_preserves_paid_cargo_jobs_goods_and_accounts() {
         assert!(a.to_province.is_some());
     }
     let encoded = persistence::encode(&migrated).unwrap();
-    assert!(encoded.contains("earth-provincial-11"));
+    assert!(encoded.contains("earth-provincial-12"));
     assert_eq!(persistence::decode(&encoded).unwrap(), migrated);
 }
 #[test]

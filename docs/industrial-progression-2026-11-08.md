@@ -37,12 +37,12 @@ already-funded construction keeps its remaining timer.
 - Industrial facilities retain their 30% education requirement. The basic
   machine-tool workshop remains the route from ordinary steel/tools to machinery.
 - Advanced facilities additionally need **180 active engineering production days**,
-  an industrial park at the site, and installed provincial generation covering one
+  and installed provincial generation covering one
   new level's full recipe power requirement.
 - Frontier facilities need **720 active engineering days**, **360 active electronics
-  production days**, a local university, industrial park and generation. National
+  production days**, a local university and generation. National
   workforce thresholds still apply; a foreign manager's skill allowance cannot
-  bypass experience, park, university or power requirements.
+  bypass experience, university or power requirements. (Parks were removed later.)
 
 Steel, tools, mechanical components, electric motors and machine tools qualify as
 engineering. Wafers, circuit boards and power electronics qualify as electronics.

@@ -15,8 +15,8 @@ impl Icons {
 }
 /// Full-colour catalogue art for every good that has an illustration, by catalogue
 /// ID (`art/<id>`). Wheat uses the original grain study. Goods without art (milk,
-/// cheese, warships) draw a tier-coloured swatch instead.
-const GOOD_ART: [(&str, &[u8]); 109] = [
+/// cheese) draw a tier-coloured swatch instead.
+const GOOD_ART: [(&str, &[u8]); 110] = [
     (
         "art/wheat",
         include_bytes!("../../../assets/art/goods/grain-v1.png"),
@@ -436,6 +436,10 @@ const GOOD_ART: [(&str, &[u8]); 109] = [
     (
         "art/tanks",
         include_bytes!("../../../assets/art/goods/tanks-v1.png"),
+    ),
+    (
+        "art/warships",
+        include_bytes!("../../../assets/art/goods/warships-v1.png"),
     ),
     (
         "art/military-drones",

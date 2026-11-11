@@ -129,8 +129,8 @@ fn main() {
                 let stock = w.country_stock(c.id);
                 println!(
                     "      {name} power {available}/{installed} MW · coal {} · gas {}",
-                    calibration::tonnes(stock[Good::Coal]),
-                    calibration::tonnes(stock[Good::NaturalGas])
+                    calibration::item_count(stock[Good::Coal]),
+                    calibration::item_count(stock[Good::NaturalGas])
                 );
             }
         }

@@ -30,6 +30,18 @@ pub fn travel_days(w: &World, a: CountryId, b: CountryId) -> u8 {
     let d = ((dx * dx + (p[1] - q[1]).pow(2)) as f64).sqrt() as i64;
     (2 + d / 300).clamp(2, 30) as u8
 }
+/// A base-size lane between two countries, not yet added to the world.
+fn new_lane(w: &World, a: CountryId, b: CountryId) -> TradeRoute {
+    TradeRoute {
+        a,
+        b,
+        capacity: LANE_STEP,
+        travel_days: travel_days(w, a, b),
+        enabled: true,
+        last_volume: 0,
+        sea: w.sea_between(a, b),
+    }
+}
 pub fn open_cost(days: u8) -> (Money, Inventory) {
     (
         600 + 60 * Money::from(days),
@@ -60,7 +72,7 @@ impl Simulation {
         if !crate::enterprise::take_materials(&mut self.world, actor, materials) {
             return Err(format!(
                 "Requires {} Steel in one warehouse",
-                crate::calibration::tonnes(u64::from(materials[Good::Steel.index()]))
+                crate::calibration::item_count(u64::from(materials[Good::Steel.index()]))
             ));
         }
         let c = &mut self.world.countries[ci];
@@ -90,18 +102,10 @@ impl Simulation {
         if self.world.routes.len() >= 8_000 {
             return Err("Lane limit reached".into());
         }
-        let days = travel_days(&self.world, actor, partner);
-        let (cost, materials) = open_cost(days);
+        let lane = new_lane(&self.world, actor, partner);
+        let (cost, materials) = open_cost(lane.travel_days);
         self.pay_works(actor, cost, materials)?;
-        self.world.routes.push(TradeRoute {
-            a: actor,
-            b: partner,
-            capacity: LANE_STEP,
-            travel_days: days,
-            enabled: true,
-            last_volume: 0,
-            sea: self.world.sea_between(actor, partner),
-        });
+        self.world.routes.push(lane);
         Ok(())
     }
     pub(crate) fn expand_lane(&mut self, actor: CountryId, route: u16) -> Result<(), String> {
@@ -189,7 +193,11 @@ impl Simulation {
 }
 
 /// Most a state may order in one purchase.
-pub const PURCHASE_MAX: u32 = 500;
+pub const PURCHASE_MAX: u32 = 2_000;
+/// Share of each lane's daily capacity, in thousandths, that ordinary trade may
+/// fill. The rest stays free for state orders, so a government can still ship
+/// what it buys on a day its firms import heavily.
+pub const PRIVATE_LANE_SHARE: u32 = 800;
 
 #[cfg(test)]
 mod quote_regressions {
@@ -387,22 +395,48 @@ impl World {
             let c = &self.countries[s.0 as usize];
             (u64::from(c.wage) * 1000 / u64::from(c.labour().max(1)), s.0)
         });
+        // One world market: a seller with no lane is reached by a charter, which
+        // becomes a real lane when the order is placed. A lane someone closed stays shut.
+        let mut charters: Vec<(CountryId, TradeRoute)> = Vec::new();
         let mut connected = false;
         let mut port_missing = false;
         let mut lane_room = false;
         let mut exportable = false;
+        // A supplier had spare stock but its lane to you was already full today.
+        let mut lane_full = false;
         // Regular contracts always precede priority contracts, across all suppliers.
         for priority in [false, true] {
             let price = spot * if priority { 2 } else { 1 };
             for &seller in &sellers {
-                let Some(route) = self.routes.iter().position(|r| {
-                    r.enabled
-                        && ((r.a == actor && r.b == seller) || (r.b == actor && r.a == seller))
-                }) else {
-                    continue;
+                let existing = self.routes.iter().position(|r| {
+                    (r.a == actor && r.b == seller) || (r.b == actor && r.a == seller)
+                });
+                let route = match existing {
+                    Some(i) if !self.routes[i].enabled => continue,
+                    Some(i) => i,
+                    None => {
+                        let k = charters.iter().position(|(s, _)| *s == seller);
+                        k.unwrap_or_else(|| {
+                            let lane = new_lane(self, actor, seller);
+                            capacities.push(if CACHED && lane.sea {
+                                lane.capacity
+                                    .min(ports[lane.a.0 as usize])
+                                    .min(ports[lane.b.0 as usize])
+                            } else if CACHED {
+                                lane.capacity
+                            } else {
+                                self.lane_capacity(&lane)
+                            });
+                            charters.push((seller, lane));
+                            charters.len() - 1
+                        }) + self.routes.len()
+                    }
                 };
                 connected = true;
-                let r = &self.routes[route];
+                let r = self
+                    .routes
+                    .get(route)
+                    .unwrap_or_else(|| &charters[route - self.routes.len()].1);
                 port_missing |= r.sea
                     && if CACHED {
                         ports[actor.0 as usize] == 0
@@ -443,9 +477,11 @@ impl World {
                         .sum();
                     let spare = (if priority { total } else { regular }).saturating_sub(already);
                     exportable |= spare > 0;
+                    let room = good.fits_in_lane(capacities[route]);
+                    lane_full |= spare > 0 && room == 0;
                     let take = left
                         .min(spare)
-                        .min(capacities[route])
+                        .min(room)
                         .min((cash / price).clamp(0, i64::from(u32::MAX)) as u32);
                     if take == 0 {
                         continue;
@@ -466,7 +502,7 @@ impl World {
                     if priority {
                         quote.premium_amount += take;
                     }
-                    capacities[route] -= take;
+                    capacities[route] -= good.lane_load(take);
                     cash -= paid;
                     left -= take;
                     if left == 0 {
@@ -481,11 +517,13 @@ impl World {
         Err(if port_missing && !lane_room {
             "Build a port first to receive sea imports."
         } else if !connected {
-            "No open shipping lane connects you to a trading partner. Open a lane in Trade."
+            "No country is able to trade with you right now."
         } else if !lane_room {
             "No shipping capacity is free today. Advance a day or expand your ports and lanes."
         } else if !exportable {
-            "Connected suppliers have no stock above their next day's needs. Other producers may need a new shipping lane."
+            "Nobody in the world has spare stock of this item right now."
+        } else if lane_full {
+            "Suppliers have stock, but every shipping lane to them is full today. Each lane carries about 50,000 t a day, set by your ports. Advance a day, order less, or build more ports."
         } else {
             "The treasury cannot afford a supplier's priority price, or the shipment limit was reached."
         })
@@ -506,7 +544,16 @@ impl Simulation {
             .purchase_quote(actor, province, good, amount)
             .map_err(str::to_string)?;
         let w = &mut self.world;
-        for line in quote.lines {
+        for mut line in quote.lines {
+            // A chartered seller gets a permanent lane, free, with this order.
+            let known = w.routes.iter().position(|r| {
+                (r.a == actor && r.b == line.seller) || (r.b == actor && r.a == line.seller)
+            });
+            line.route = known.unwrap_or_else(|| {
+                let lane = new_lane(w, actor, line.seller);
+                w.routes.push(lane);
+                w.routes.len() - 1
+            });
             let paid = Money::from(line.amount) * line.unit_price;
             let sc = &mut w.countries[line.seller.0 as usize];
             let tax = sc.policy.tax_on(paid);
@@ -525,7 +572,7 @@ impl Simulation {
                 .warehouse_mut(line.from)
                 .expect("seller")
                 .stock[good] -= line.amount;
-            w.routes[line.route].last_volume += line.amount;
+            w.routes[line.route].last_volume += good.lane_load(line.amount);
             w.ledger.traded[good] += u64::from(line.amount);
             w.shipments.push(Shipment {
                 from_province: Some(line.from),
@@ -548,6 +595,40 @@ impl Simulation {
     /// Moves up to `amount` t of `good` from the state stockpile in `province` to
     /// the market stock beside it. The country's enterprises are the buyer and
     /// pay the world price to the treasury; the sale is cut to what they can pay.
+    pub fn export_reserve(
+        &mut self,
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+        on: bool,
+    ) -> Result<(), String> {
+        let w = &self.world;
+        let p = w
+            .provinces
+            .get(province.0 as usize)
+            .ok_or("Unknown province")?;
+        if p.owner != actor {
+            return Err("Only your own stockpile can be sold".into());
+        }
+        let order = (actor, province, good);
+        if !on {
+            self.world.state_exports.retain(|x| *x != order);
+            return Ok(());
+        }
+        if !w.countries[actor.0 as usize].trade_open {
+            return Err("Open your borders to sell abroad".into());
+        }
+        if w.province_reserve(province)[good] == 0 {
+            return Err(format!(
+                "No {} in the state stockpile here",
+                good.name().to_lowercase()
+            ));
+        }
+        if !w.state_exports.contains(&order) {
+            self.world.state_exports.push(order);
+        }
+        Ok(())
+    }
     pub fn release_reserve(
         &mut self,
         actor: CountryId,

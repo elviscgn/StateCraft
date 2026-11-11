@@ -52,8 +52,7 @@ impl Tier {
         }
     }
     /// National skills (ppm) a domestic builder needs before adding capacity.
-    /// Foreign companies bring [`crate::geopolitics::KNOW_HOW`]; existing plants
-    /// keep running whatever the skills.
+    /// Existing plants keep running whatever the skills.
     pub const fn skill(self) -> u32 {
         match self {
             Self::Basic => 0,
@@ -314,6 +313,41 @@ catalogue! {
 impl Good {
     pub const fn index(self) -> usize {
         self as usize
+    }
+    /// Lane space one unit takes, in thousandths of a unit (a unit is 1,000 t).
+    /// Military goods are pieces of equipment and ship at their real weight;
+    /// everything else is bulk at a full 1,000 t. Shipping only: prices, stock
+    /// and combat still count whole units.
+    pub const fn lane_permille(self) -> u32 {
+        match self {
+            Good::InfantryWeapons => 20,
+            Good::Ammunition => 100,
+            Good::MilitaryTrucks => 10,
+            Good::ArmouredCars => 15,
+            Good::Artillery => 10,
+            Good::Tanks => 60,
+            Good::MilitaryDrones => 1,
+            Good::FighterJets => 20,
+            Good::Missiles => 2,
+            Good::AirDefenceSystems => 30,
+            // Warships sail themselves; a token share keeps the arithmetic whole.
+            Good::Warships => 1,
+            _ => 1_000,
+        }
+    }
+    /// Units that fit in `room` units of lane capacity.
+    pub const fn fits_in_lane(self, room: u32) -> u32 {
+        let n = room as u64 * 1_000 / self.lane_permille() as u64;
+        if n > u32::MAX as u64 {
+            u32::MAX
+        } else {
+            n as u32
+        }
+    }
+    /// Lane capacity `amount` units use, rounded up; never more than
+    /// [`Good::fits_in_lane`] allowed for the same room.
+    pub const fn lane_load(self, amount: u32) -> u32 {
+        (amount as u64 * self.lane_permille() as u64).div_ceil(1_000) as u32
     }
     pub const fn spec(self) -> &'static Spec {
         &Self::SPECS[self as usize]
@@ -1439,6 +1473,22 @@ pub fn base_prices() -> &'static PerGood<Money> {
 /// them, which is where machine tools and robots find their buyers.
 pub fn materials(i: Industry, level: u16) -> Inventory {
     use Good::*;
+    // Building the first works takes real kit. Every level after that is steel,
+    // and each costs half a step more than the last: stored wealth, not a bargain.
+    if level >= 1 {
+        let base = match i.tier() {
+            Tier::Basic => 30,
+            Tier::Industrial => 40,
+            Tier::Advanced => 60,
+            Tier::Frontier => 80,
+        };
+        let mut upgrade = vec![(Steel, base + base * (u32::from(level) - 1) / 2)];
+        // Kept until the item cull: this is agricultural machinery's only buyer.
+        if matches!(i.source(), Source::Land) && level >= 3 {
+            upgrade.push((AgriculturalMachinery, 1));
+        }
+        return PerGood::with(&upgrade);
+    }
     let mut m: Vec<(Good, u32)> = match i.tier() {
         Tier::Basic => vec![(Lumber, 2), (Cement, 1), (Tools, 1)],
         Tier::Industrial => vec![(Steel, 6), (Cement, 2), (Tools, 2)],
@@ -1450,11 +1500,8 @@ pub fn materials(i: Industry, level: u16) -> Inventory {
             (IndustrialRobots, 1),
         ],
     };
-    match i.source() {
-        Source::Deposit(_) => m.push((MiningExplosives, 2)),
-        // Beyond smallholdings, farms mechanise.
-        Source::Land if level >= 3 => m.push((AgriculturalMachinery, 1)),
-        _ => {}
+    if let Source::Deposit(_) = i.source() {
+        m.push((MiningExplosives, 2));
     }
     if i.0.category() == Category::Chemicals {
         m.extend([(IndustrialPipes, 2), (Pumps, 1), (Compressors, 1)]);

@@ -6,10 +6,9 @@
 //!
 //! - **Domestic investors** spend enterprise cash above a working reserve on the most
 //!   profitable project at home. Construction pay goes to local households.
-//! - **Foreign investors** are countries with large household savings. They build
-//!   where the host welcomes foreign companies, labour is idle and the margin is
-//!   good, paying local construction pay and buying the host's materials. Their
-//!   levels' profits are sent home each day; the jobs, output and tax stay.
+//! - **Household savings** above a cushion buy projects at home too.
+//!
+//! Nobody invests abroad: every company belongs to the country holding its province.
 //!
 //! Profit is a level's share of its province's batches at today's prices, less its
 //! wages and inputs. No profit, price or demand is invented.
@@ -178,12 +177,7 @@ impl Simulation {
     ) {
         let w = &mut self.world;
         let build = Build::Industry(industry);
-        let know_how = if w.provinces[province.0 as usize].owner == investor {
-            0
-        } else {
-            crate::geopolitics::KNOW_HOW
-        };
-        let Ok(cost) = w.build_check(investor, province, build, know_how) else {
+        let Ok(cost) = w.build_check(investor, province, build) else {
             return;
         };
         let host = w.provinces[province.0 as usize].owner;
@@ -249,22 +243,12 @@ impl Simulation {
                 repatriated: 0,
             });
         }
-        if host == w.player() && investor != host {
-            let text = format!(
-                "{} company is building {} in {}",
-                w.countries[ii].name,
-                industry.recipe().name.to_lowercase(),
-                w.provinces[province.0 as usize].name
-            );
-            crate::geopolitics::news(w, text);
-        }
     }
 
     /// Every province's private projects this week, as (cost, score) by industry:
-    /// what [`Self::private_score`] rates them, which does not depend on who
-    /// invests. `know_how` is what a foreign company brings. Computed once per
+    /// what [`Self::private_score`] rates them. Computed once per
     /// weekly pass instead of once per investor, which made the scan quadratic.
-    pub(crate) fn project_candidates(&self, know_how: u32) -> Vec<Candidates> {
+    pub(crate) fn project_candidates(&self) -> Vec<Candidates> {
         self.world
             .provinces
             .iter()
@@ -277,7 +261,7 @@ impl Simulation {
                     }
                     let cost = self
                         .world
-                        .build_check(p.owner, p.id, Build::Industry(i), know_how)
+                        .build_check(p.owner, p.id, Build::Industry(i))
                         .ok()?;
                     let score = self.private_score(p, i, cost);
                     (score > 0).then_some((cost, score))
@@ -288,7 +272,11 @@ impl Simulation {
 
     /// Weekly: each country's firms reinvest enterprise cash above a reserve at home.
     pub(crate) fn invest_private(&mut self, home: &mut [Candidates]) {
+        let led = self.led_country();
         for ci in 0..self.world.countries.len() {
+            if led == Some(CountryId(ci as u16)) {
+                continue;
+            }
             let c = &self.world.countries[ci];
             let reserve = self.scratch.capital_target.get(ci).copied().unwrap_or(0) * 2;
             let budget = c.industry_cash - reserve;
@@ -324,17 +312,16 @@ impl Simulation {
         }
     }
 
-    /// Weekly: household savings above a cushion buy the best project at home or
-    /// abroad. Home projects are preferred (savers know their own market, and
-    /// foreign ventures need managers: half of full national skills), so savings
-    /// build domestic companies first and go abroad when returns there are
-    /// clearly better.
-    pub(crate) fn invest_foreign(&mut self, home: &mut [Candidates], foreign: &mut [Candidates]) {
+    /// Weekly: household savings above a cushion buy the best project at home.
+    pub(crate) fn invest_savings(&mut self, home: &mut [Candidates]) {
         let n = self.world.countries.len();
+        let led = self.led_country();
         for ii in 0..n {
             let investor = CountryId(ii as u16);
+            if led == Some(investor) {
+                continue;
+            }
             let c = &self.world.countries[ii];
-            let abroad = !c.society.active || c.society.skills >= 500_000;
             let purchase_intentions = c.purchase_plans.iter().sum::<Money>() / 100;
             let spare = c.household_cash
                 - purchase_intentions
@@ -345,31 +332,15 @@ impl Simulation {
                 continue;
             }
             let mut best: Option<(Money, ProvinceId, Industry)> = None;
-            for p in &self.world.provinces {
-                let host = p.owner;
-                let hc = &self.world.countries[host.0 as usize];
-                let domestic = host == investor;
-                if !domestic
-                    && (!abroad
-                        || !hc.policy.foreign_investment
-                        || !crate::policy::may_trade(&self.world, investor, host)
-                        || crate::geopolitics::relation(&self.world, investor, host) < -20)
-                {
-                    continue;
-                }
-                let table = if domestic { &home } else { &foreign };
+            for p in self.world.provinces.iter().filter(|p| p.owner == investor) {
                 for i in Industry::ALL {
-                    let Some((cost, mut score)) = table[p.id.0 as usize][i.index()] else {
+                    let Some((cost, mut score)) = home[p.id.0 as usize][i.index()] else {
                         continue;
                     };
                     if cost > budget {
                         continue;
                     }
-                    // Home preference: a domestic project needs half the return.
-                    if domestic {
-                        score *= 2;
-                    }
-                    if hc.policy.priority == Some(i) {
+                    if c.policy.priority == Some(i) {
                         score = score * 3 / 2;
                     }
                     if best.is_none_or(|b| score > b.0) {
@@ -380,15 +351,13 @@ impl Simulation {
             if let Some((_, province, industry)) = best {
                 self.start_private(investor, province, industry, true);
                 home[province.0 as usize] = [None; INDUSTRY_COUNT];
-                foreign[province.0 as usize] = [None; INDUSTRY_COUNT];
             }
         }
     }
 
     /// Daily: shares each country's realised operating profit (sales and exports
     /// less imports, wages, tax and tariffs) among the owners of today's output, by
-    /// output value. Foreign owners' shares are sent home; the rest stays for the
-    /// national dividend. Losses are booked but not charged to anyone.
+    /// output value. It stays for the national dividend. Losses are booked but not charged to anyone.
     pub(crate) fn company_profits(&mut self) {
         let w = &mut self.world;
         let n = w.countries.len();
@@ -429,35 +398,74 @@ impl Simulation {
         }
     }
 
-    /// Month end: foreign companies send home their month's net profit (losses
-    /// netted against gains), paid only from host enterprise cash above its
-    /// working reserve, so repatriation can never starve the host's firms.
-    pub(crate) fn repatriate(&mut self) {
+    /// The country a person is leading, whose factories are theirs alone.
+    fn led_country(&self) -> Option<CountryId> {
+        // Older saves lead a country without having recorded the choice.
+        let w = &self.world;
+        (w.map == MapKind::Earth)
+            .then(|| w.countries.iter().find(|c| !c.ai).map(|c| c.id))
+            .flatten()
+    }
+
+    /// Nobody builds in the led country but its leader. A project a company has
+    /// already paid for opens at once instead of holding the site, and company
+    /// levels pass to the state. Only ownership changes.
+    pub(crate) fn take_over_private_works(&mut self) {
+        let Some(led) = self.led_country() else {
+            return;
+        };
+        for index in 0..self.world.provinces.len() {
+            let p = &self.world.provinces[index];
+            if p.owner == led
+                && p.construction
+                    .as_ref()
+                    .is_some_and(|j| j.investor.is_some())
+            {
+                self.finish_project(index);
+            }
+        }
         let w = &mut self.world;
-        for index in 0..w.companies.len() {
-            let co = &w.companies[index];
-            let host = w.provinces[co.province.0 as usize].owner;
-            let home = co.home;
-            if home == host || co.profit_month <= 0 {
-                continue;
+        let provinces = &w.provinces;
+        w.companies
+            .retain(|c| provinces[c.province.0 as usize].owner != led);
+    }
+
+    /// Month end: a company belongs to the country holding its province. Companies
+    /// left foreign-owned by an older save or a conquest pass to that country. Only
+    /// ownership changes: no money or goods move.
+    pub(crate) fn localise_companies(&mut self) {
+        let w = &mut self.world;
+        if !w.companies.iter().any(|c| c.foreign(w)) {
+            return;
+        }
+        let owners: Vec<CountryId> = w.provinces.iter().map(|p| p.owner).collect();
+        let mut merged: Vec<Company> = Vec::with_capacity(w.companies.len());
+        let mut found = std::collections::BTreeMap::new();
+        for mut company in std::mem::take(&mut w.companies) {
+            company.home = owners[company.province.0 as usize];
+            let key = (company.home.0, company.province.0, company.industry.index());
+            match found.get(&key) {
+                Some(&at) => {
+                    let into: &mut Company = &mut merged[at];
+                    into.levels += company.levels;
+                    into.invested += company.invested;
+                    into.profit_month += company.profit_month;
+                    into.profit_last += company.profit_last;
+                    into.repatriated += company.repatriated;
+                }
+                None => {
+                    found.insert(key, merged.len());
+                    merged.push(company);
+                }
             }
-            let reserve = self
-                .scratch
-                .capital_target
-                .get(host.0 as usize)
-                .copied()
-                .unwrap_or(0);
-            let hc = &mut w.countries[host.0 as usize];
-            let sent = co.profit_month.min((hc.industry_cash - reserve).max(0));
-            if sent == 0 {
-                continue;
+        }
+        w.companies = merged;
+        for p in &mut w.provinces {
+            if let Some(job) = &mut p.construction
+                && job.investor.is_some()
+            {
+                job.investor = Some(p.owner);
             }
-            hc.industry_cash -= sent;
-            hc.report.repatriated += sent;
-            let ic = &mut w.countries[home.0 as usize];
-            ic.household_cash += sent;
-            ic.report.foreign_income += sent;
-            w.companies[index].repatriated += sent;
         }
     }
 }
