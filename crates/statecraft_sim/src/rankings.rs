@@ -1,8 +1,8 @@
 //! National comparisons derived from figures the simulation already keeps.
 //!
-//! Nothing here is stored, fed back into rules or estimated. GDP, GDP per capita
-//! and combat damage are absent because the simulation does not yet produce them;
-//! see `docs/rankings.md` for what each still needs.
+//! Nothing here is stored, fed back into rules or estimated. GDP lives in the
+//! history module; combat damage per nation is not recorded. See
+//! `docs/rankings.md`.
 use crate::natural::ResourceType;
 use crate::*;
 
@@ -23,6 +23,12 @@ pub struct Standing {
     pub resource_share_bp: u32,
     /// Resources for which this country holds the largest quantity in the world.
     pub resources_led: u32,
+    /// Installed generating capacity in owned provinces, in MW.
+    pub power_mw: u32,
+    /// Army attack strength as the war rules count it (1,000 per division).
+    pub military: u64,
+    /// Installed factory levels in owned provinces, workshops included.
+    pub factory_levels: u32,
 }
 
 /// What the leaderboard can be ordered by.
@@ -32,6 +38,9 @@ pub enum Measure {
     Resources,
     Exports,
     Population,
+    Power,
+    Military,
+    Industry,
 }
 
 /// Resource variants, which are fieldless and declared with Potash last.
@@ -55,8 +64,14 @@ pub fn standings(w: &World) -> Vec<Standing> {
             u64::from(s.population) * u64::from(w.people_per_resident);
     }
     let mut provinces = vec![0_u32; n];
+    let mut power = vec![0_u32; n];
+    let mut levels = vec![0_u32; n];
     for p in &w.provinces {
-        provinces[p.owner.0 as usize] += 1;
+        let o = p.owner.0 as usize;
+        provinces[o] += 1;
+        power[o] = power[o].saturating_add(p.energy);
+        levels[o] += p.industries.iter().map(|l| u32::from(*l)).sum::<u32>()
+            + u32::from(p.machine_tool_workshops);
     }
     w.countries
         .iter()
@@ -84,6 +99,9 @@ pub fn standings(w: &World) -> Vec<Standing> {
                 imports: c.report.imports,
                 resource_share_bp: share.checked_div(present).unwrap_or(0) as u32,
                 resources_led: led,
+                power_mw: power[i],
+                military: crate::geopolitics::strength(w, c.id),
+                factory_levels: levels[i],
             }
         })
         .collect()
@@ -97,6 +115,9 @@ impl Standing {
             Measure::Resources => i128::from(self.resource_share_bp),
             Measure::Exports => i128::from(self.exports),
             Measure::Population => i128::from(self.population),
+            Measure::Power => i128::from(self.power_mw),
+            Measure::Military => i128::from(self.military),
+            Measure::Industry => i128::from(self.factory_levels),
         }
     }
 }

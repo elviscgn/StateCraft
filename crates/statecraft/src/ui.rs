@@ -2165,6 +2165,7 @@ fn country(
     let tab = nav.tab;
     let c = &w.countries[game.inspected_country().0 as usize];
     if tab == 4 {
+        storage_note(parent, w, c.id);
         // The grid and the selected item's buy panel side by side: no trip to Markets.
         parent
             .spawn(Node {
@@ -3449,11 +3450,11 @@ pub(crate) const UNTRACKED: [(&str, &str); 4] = [
     ),
     (
         "Damage dealt, total",
-        "Needs combat. There are no forces or battles in the simulation yet.",
+        "Battles record each war's losses, but no running total of damage per nation.",
     ),
     (
         "Damage dealt, this week",
-        "Needs combat, and a weekly record of what each nation did.",
+        "Needs a weekly record of the damage each nation dealt.",
     ),
 ];
 fn share(bp: u32) -> String {
@@ -3466,6 +3467,9 @@ fn rankings(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons
         1 => Measure::Resources,
         2 => Measure::Exports,
         3 => Measure::Population,
+        7 => Measure::Power,
+        8 => Measure::Military,
+        9 => Measure::Industry,
         _ => {
             section(parent, "Not yet tracked", None);
             label(
@@ -3514,16 +3518,35 @@ fn rankings(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons
             Measure::Population => {
                 "Residents of owned settlements. Every settlement now starts with 500, so this mostly counts settlements."
             }
+            Measure::Power => "Installed generating capacity in owned provinces.",
+            Measure::Military => {
+                "Army strength as battles count it, in divisions: rifles plus crewed heavy equipment, scaled by readiness and workforce."
+            }
+            Measure::Industry => {
+                "Installed factory levels in owned provinces, machine-tool workshops included."
+            }
         },
         13.,
         MUTED,
     );
-    let columns: [(&str, Measure); 4] = [
-        ("Treasury", Measure::Treasury),
-        ("Resources", Measure::Resources),
-        ("Exports / day", Measure::Exports),
-        ("Population", Measure::Population),
-    ];
+    let columns: [(&str, Measure); 4] = if matches!(
+        measure,
+        Measure::Power | Measure::Military | Measure::Industry
+    ) {
+        [
+            ("Power", Measure::Power),
+            ("Military", Measure::Military),
+            ("Factory levels", Measure::Industry),
+            ("Treasury", Measure::Treasury),
+        ]
+    } else {
+        [
+            ("Treasury", Measure::Treasury),
+            ("Resources", Measure::Resources),
+            ("Exports / day", Measure::Exports),
+            ("Population", Measure::Population),
+        ]
+    };
     let cell = |row: &mut ChildSpawnerCommands, text: String, active: bool| {
         row.spawn(Node {
             width: px(92),
@@ -3636,23 +3659,26 @@ fn rankings(parent: &mut ChildSpawnerCommands, w: &World, tab: u8, icons: &Icons
                     }
                     label(name, detail, 12., MUTED);
                 });
-                cell(row, money(s.treasury), measure == Measure::Treasury);
-                cell(
-                    row,
-                    if has_resources {
-                        share(s.resource_share_bp)
-                    } else {
-                        "—".into()
-                    },
-                    measure == Measure::Resources,
-                );
-                cell(row, money(s.exports), measure == Measure::Exports);
-                cell(row, people(s.population), measure == Measure::Population);
+                for (_, m) in columns {
+                    let text = match m {
+                        Measure::Treasury => money(s.treasury),
+                        Measure::Resources if has_resources => share(s.resource_share_bp),
+                        Measure::Resources => "—".into(),
+                        Measure::Exports => money(s.exports),
+                        Measure::Population => people(s.population),
+                        Measure::Power => power(s.power_mw),
+                        Measure::Military => {
+                            format!("{}.{}", s.military / 1_000, s.military % 1_000 / 100)
+                        }
+                        Measure::Industry => s.factory_levels.to_string(),
+                    };
+                    cell(row, text, measure == m);
+                }
             });
     }
     label(
         parent,
-        "Goods GDP is on the GDP tab. Damage is under Not yet tracked.",
+        "Goods GDP is on the GDP tab. Damage dealt per nation is not recorded yet.",
         12.,
         MUTED,
     );
@@ -3688,6 +3714,9 @@ fn tabs(screen: Screen) -> &'static [&'static str] {
             "GDP",
             "Graphs",
             "Education",
+            "Power",
+            "Military",
+            "Industry",
         ],
     }
 }
@@ -4922,6 +4951,23 @@ fn chips(parent: &mut ChildSpawnerCommands, body: impl FnOnce(&mut ChildSpawnerC
         })
         .with_children(body);
 }
+/// Yesterday's warehouse rent, which firms pay for stock beyond their needs.
+fn storage_note(parent: &mut ChildSpawnerCommands, w: &World, c: statecraft_sim::CountryId) {
+    let cost = w.countries[c.0 as usize].report.storage_costs;
+    label(
+        parent,
+        if cost > 0 {
+            format!(
+                "Storage: firms pay {} a day to keep stock beyond twice what they need. Selling the surplus cuts it.",
+                money(cost)
+            )
+        } else {
+            "Storage: no surplus stock, so no storage costs.".into()
+        },
+        12.,
+        if cost > 0 { WARM } else { MUTED },
+    );
+}
 fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
     let item_count = |n: u64| statecraft_sim::calibration::item_count(n);
     let Some(f) = &w.local_freight else {
@@ -5001,6 +5047,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             power(p.energy.saturating_sub(p.energy_used))
         )),
     );
+    storage_note(parent, w, me);
     panel_card(parent, |c| {
         let rows: Vec<Good> = Good::ALL
             .into_iter()
