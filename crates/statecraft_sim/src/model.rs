@@ -12,7 +12,8 @@ pub const STOCK_CAPACITY: u32 = 2_000; // units per good per national stockpile
 pub const MAX_LEVEL: u16 = 250;
 /// Levels the peak planning fixture installs.
 pub const PEAK_LEVEL: u16 = 10;
-pub const BUILD_DAYS: u8 = 5;
+/// Legacy prototype timing. Earth uses [`Build::days_on`].
+pub const BUILD_DAYS: u16 = 5;
 pub const PLAYER: CountryId = CountryId(0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +26,8 @@ pub struct SettlementId(pub u16);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Build {
     Industry(Industry),
+    /// Labour-intensive bootstrap producer of machine tools, equipped with ordinary tools.
+    MachineToolWorkshop,
     Grid,
     PowerPlant(crate::PowerKind),
     /// Classrooms: seats that let funded teachers train more pupils at once.
@@ -41,10 +44,33 @@ pub enum Build {
 /// Sea trade one port level handles a day, in kilotonnes (25,000 t).
 pub const PORT_STEP: u32 = 25;
 impl Build {
+    /// Authored gameplay durations, in economic days (360 days/year). New Earth
+    /// projects use these; an existing job's saved remainder is never rescaled.
+    /// Small food chains give early feedback; advanced factories are commitments.
+    pub const fn days_on(self, map: MapKind) -> u16 {
+        if matches!(map, MapKind::Prototype) {
+            return BUILD_DAYS;
+        }
+        match self {
+            Self::Industry(i) => match i.output().tier() {
+                Tier::Basic => 15,
+                Tier::Industrial => 120,
+                Tier::Advanced => 540,
+                Tier::Frontier => 900,
+            },
+            Self::MachineToolWorkshop => 120,
+            Self::Port => 45,
+            Self::Grid | Self::PowerPlant(crate::PowerKind::Coal | crate::PowerKind::Gas) => 90,
+            Self::PowerPlant(_) | Self::School => 60,
+            Self::University => 180,
+            Self::IndustrialPark => 120,
+            Self::RoadAccess => 20,
+        }
+    }
     /// Every industry in catalogue order, then the local grid, schools and
     /// universities.
-    pub const ALL: [Self; INDUSTRY_COUNT + 10] = {
-        let mut out = [Self::Grid; INDUSTRY_COUNT + 10];
+    pub const ALL: [Self; INDUSTRY_COUNT + 11] = {
+        let mut out = [Self::Grid; INDUSTRY_COUNT + 11];
         let mut i = 0;
         while i < INDUSTRY_COUNT {
             out[i] = Self::Industry(Industry::ALL[i]);
@@ -59,11 +85,13 @@ impl Build {
         out[INDUSTRY_COUNT + 7] = Self::PowerPlant(crate::PowerKind::Wind);
         out[INDUSTRY_COUNT + 8] = Self::IndustrialPark;
         out[INDUSTRY_COUNT + 9] = Self::RoadAccess;
+        out[INDUSTRY_COUNT + 10] = Self::MachineToolWorkshop;
         out
     };
     pub fn name(self) -> &'static str {
         match self {
             Self::Industry(i) => i.recipe().name,
+            Self::MachineToolWorkshop => "Basic machine-tool workshop",
             Self::PowerPlant(kind) => kind.name(),
             Self::Grid => "Local grid (+24 MW)",
             Self::School => "Schools",
@@ -71,6 +99,20 @@ impl Build {
             Self::Port => "Port",
             Self::IndustrialPark => "Industrial park (8 private plant levels)",
             Self::RoadAccess => "Road access",
+        }
+    }
+    pub const fn industry(self) -> Option<Industry> {
+        match self {
+            Self::Industry(i) => Some(i),
+            Self::MachineToolWorkshop => Some(Industry(Good::MachineTools)),
+            _ => None,
+        }
+    }
+    pub fn recipe_on(self, map: MapKind) -> Option<Recipe> {
+        match self {
+            Self::MachineToolWorkshop => Some(crate::goods::MACHINE_TOOL_WORKSHOP),
+            Self::Industry(i) => Some(i.recipe_on(map)),
+            _ => None,
         }
     }
     /// [`Self::materials`] on a map: the prototype fixtures keep their original
@@ -88,6 +130,9 @@ impl Build {
     pub fn materials(self, level: u16) -> Inventory {
         match self {
             Self::Industry(i) => crate::goods::materials(i, level),
+            Self::MachineToolWorkshop => {
+                PerGood::with(&[(Good::Steel, 6), (Good::Cement, 2), (Good::Tools, 4)])
+            }
             Self::IndustrialPark => PerGood::with(&[
                 (Good::Concrete, 6),
                 (Good::Steel, 4),
@@ -176,6 +221,7 @@ pub enum Bottleneck {
     Power,
     Input(Good),
     Storage,
+    Freight,
     Cash,
     Deposit,
     Demand,
@@ -191,6 +237,7 @@ impl fmt::Display for Bottleneck {
             Self::Power => f.write_str("Electricity"),
             Self::Input(g) => write!(f, "Needs {}", g.name()),
             Self::Storage => f.write_str("Storage full"),
+            Self::Freight => f.write_str("Connect road or rail to the port / warehouse"),
             Self::Cash => f.write_str("Wage funds"),
             Self::Deposit => f.write_str("Deposit exhausted"),
             Self::Demand => f.write_str("Working buffer stocked"),
@@ -315,7 +362,7 @@ pub struct Country {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Construction {
     pub build: Build,
-    pub days_left: u8,
+    pub days_left: u16,
     /// A private investor's home country; `None` is a state project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub investor: Option<CountryId>,
@@ -344,6 +391,10 @@ pub struct Province {
     #[serde(default)]
     pub power_output: u32,
     pub industries: PerGood<u16>,
+    #[serde(default, skip_serializing_if = "zero_levels")]
+    pub machine_tool_workshops: u16,
+    #[serde(default, skip_serializing_if = "zero_workshop_batches")]
+    pub workshop_last_batches: u32,
     pub construction: Option<Construction>,
     /// Installed school levels; each seats [`crate::society::SCHOOL_SEATS`]
     /// residents of school age. Older saves load with none.
@@ -423,6 +474,11 @@ pub struct Shipment {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Market {
     pub prices: PerGood<Money>,
+    /// Saved sub-Crown adjustment and filtered order pressure. Neither is money.
+    #[serde(default, skip_serializing_if = "crate::pricing::is_zero")]
+    pub quote_remainder: PerGood<i64>,
+    #[serde(default, skip_serializing_if = "crate::pricing::is_zero")]
+    pub quote_pressure: PerGood<i64>,
     pub supply: Inventory,
     pub demand: Inventory,
     /// Intended discretionary purchases, in hundredths of a Crown. These are
@@ -470,6 +526,11 @@ pub enum MapKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct World {
+    #[serde(
+        default,
+        skip_serializing_if = "crate::plant_freight::PlantFreight::is_empty"
+    )]
+    pub plant_freight: crate::plant_freight::PlantFreight,
     /// Pairs of countries that share a land border (lower id first), recorded
     /// when the Earth world is built; lanes between any other pair go by sea.
     /// Empty in older saves, where every lane stays overland.
@@ -513,15 +574,38 @@ pub struct World {
     /// Monthly market snapshots, oldest first.
     #[serde(default)]
     pub history: Vec<crate::history::Snapshot>,
+    /// Last thirty observed daily flows, for readable totals and rates only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_flows: Vec<crate::reporting::Day>,
     /// Recent events for the player, newest last.
     #[serde(default)]
     pub news: Vec<crate::geopolitics::News>,
 }
+fn zero_workshop_batches(n: &u32) -> bool {
+    *n == 0
+}
+
+fn zero_levels(n: &u16) -> bool {
+    *n == 0
+}
+
 impl Province {
+    /// Batches from the standard industry recipe; bootstrap workshops report separately.
+    pub fn industry_batches(&self, industry: Industry) -> u32 {
+        self.last_batches[industry.index()].saturating_sub(
+            if industry.output() == Good::MachineTools {
+                self.workshop_last_batches
+            } else {
+                0
+            },
+        )
+    }
+
     /// Levels of a build already installed here.
     pub fn level_of(&self, build: Build) -> u16 {
         match build {
             Build::Industry(i) => self.industries[i.index()],
+            Build::MachineToolWorkshop => self.machine_tool_workshops,
             Build::Grid => self.grid_level,
             Build::PowerPlant(k) => self.generation[k.index()].div_ceil(24) as u16,
             Build::School => self.schools,
@@ -592,12 +676,17 @@ impl World {
         self.local_freight.as_ref().is_some_and(|f| f.campaign())
     }
     pub fn province_stock(&self, id: ProvinceId) -> Inventory {
+        *self.province_stock_ref(id)
+    }
+    /// Borrow a warehouse when a hot loop only needs one good, rather than
+    /// copying the full catalogue for each supplier and destination.
+    pub(crate) fn province_stock_ref(&self, id: ProvinceId) -> &Inventory {
         self.local_freight
             .as_ref()
             .and_then(|f| f.warehouse_at(id))
             .map_or(
-                self.countries[self.provinces[id.0 as usize].owner.0 as usize].stock,
-                |w| w.stock,
+                &self.countries[self.provinces[id.0 as usize].owner.0 as usize].stock,
+                |w| &w.stock,
             )
     }
     /// The owning state's stockpile in a province (empty without provincial
@@ -630,12 +719,26 @@ impl World {
                 .filter(|s| s.to_province == Some(id) && s.good == good)
                 .map(|s| u64::from(s.amount))
                 .sum::<u64>()
+            + self
+                .plant_freight
+                .cargo
+                .iter()
+                .filter(|c| c.to.province == id && c.to.industry.is_none() && c.good == good)
+                .map(|c| u64::from(c.amount))
+                .sum::<u64>()
     }
     pub fn country_stock(&self, owner: CountryId) -> PerGood<u64> {
         let mut stocks = self.countries[owner.0 as usize].stock.map(u64::from);
         if let Some(f) = &self.local_freight {
             for w in f.warehouses().iter().filter(|w| w.owner == owner) {
                 for (total, stock) in stocks.iter_mut().zip(w.stock) {
+                    *total += u64::from(stock);
+                }
+            }
+        }
+        for d in &self.plant_freight.depots {
+            if self.provinces[d.terminal.province.0 as usize].owner == owner {
+                for (total, stock) in stocks.iter_mut().zip(d.stock) {
                     *total += u64::from(stock);
                 }
             }
@@ -683,6 +786,9 @@ impl World {
                     target[g] += q * level;
                 }
             }
+        }
+        for &(g, quantity) in crate::goods::MACHINE_TOOL_WORKSHOP.inputs {
+            target[g] += quantity * u32::from(p.machine_tool_workshops) * 3;
         }
         target.map(|n| n.min(STOCK_CAPACITY / 2))
     }
@@ -769,6 +875,9 @@ impl World {
                 *total += local;
             }
         }
+        for (total, local) in result.iter_mut().zip(self.plant_freight.total_goods()) {
+            *total += local;
+        }
         result
     }
     /// Stable diagnostic checksum, not a cryptographic integrity guarantee.
@@ -789,7 +898,10 @@ impl World {
         let price = self.materials_check(actor, province, build, 0, true)?;
         let c = &self.countries[actor.0 as usize];
         if c.treasury < price {
-            return Err(format!("Requires {price} {} in the treasury", c.currency));
+            return Err(format!(
+                "Requires {} in the treasury",
+                crate::calibration::usd(price)
+            ));
         }
         Ok(price)
     }
@@ -815,6 +927,28 @@ impl World {
         if p.construction.is_some() {
             return Err("A project is already under construction".into());
         }
+        if self.map == MapKind::Earth
+            && self.provincial_campaign()
+            && (p.owner == self.player() || build == Build::MachineToolWorkshop)
+            && build.industry().is_some()
+            && self.plant_freight.depots.len()
+                + self
+                    .provinces
+                    .iter()
+                    .filter(|site| {
+                        site.construction.as_ref().is_some_and(|job| {
+                            job.build.industry().is_some()
+                                && (site.owner == self.player()
+                                    || job.build == Build::MachineToolWorkshop)
+                        })
+                    })
+                    .count()
+                >= 4096
+        {
+            return Err(
+                "Factory terminal limit reached; new construction needs a freight terminal".into(),
+            );
+        }
         let (cost, level) = match build {
             Build::Industry(i) => {
                 match i.source() {
@@ -837,7 +971,23 @@ impl World {
                         i.skill_required() / 10_000
                     ));
                 }
+                crate::industrialisation::check(self, p, i)?;
                 (i.recipe().cost, p.industries[i.index()])
+            }
+            Build::MachineToolWorkshop => {
+                if self.map != MapKind::Earth || !self.provincial_campaign() {
+                    return Err("Workshops require the Earth provincial campaign".into());
+                }
+                let skills = &self.countries[p.owner.0 as usize].society;
+                if skills.active
+                    && skills.skills.saturating_add(know_how) < Tier::Industrial.skill()
+                {
+                    return Err("Basic machine-tool workshops need 30% national skills".into());
+                }
+                (
+                    crate::goods::MACHINE_TOOL_WORKSHOP.cost,
+                    p.machine_tool_workshops,
+                )
             }
             Build::PowerPlant(k) => {
                 if p.energy > 9_976 || p.grid_level >= MAX_LEVEL {

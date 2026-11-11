@@ -214,3 +214,17 @@ mod tonnes_tests {
         assert_eq!(super::tonnes(25_400), "25.4 million t");
     }
 }
+
+/// Crowns shown as US dollars for player-facing messages, e.g. `$15.0M`.
+pub fn usd(crowns: i64) -> String {
+    let v = (crowns as f64 * USD_PER_CROWN as f64).abs();
+    let sign = if crowns < 0 { "-" } else { "" };
+    let body = match v {
+        x if x >= 1e12 => format!("{:.2}T", x / 1e12),
+        x if x >= 1e9 => format!("{:.2}B", x / 1e9),
+        x if x >= 1e6 => format!("{:.2}M", x / 1e6),
+        x if x >= 1e3 => format!("{:.1}k", x / 1e3),
+        x => format!("{x:.0}"),
+    };
+    format!("{sign}${body}")
+}

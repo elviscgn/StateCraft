@@ -17,6 +17,14 @@ pub(crate) struct PathSearch {
     queue: Vec<usize>,
 }
 
+/// Phase-local storage reservations for an already searched path. `incoming`
+/// includes all cargo sources and state stockpiles that occupy the destination.
+/// The caller updates its reservation table after each successful dispatch.
+pub(crate) struct ReservedPath {
+    pub links: Vec<usize>,
+    pub incoming: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Warehouse {
@@ -288,6 +296,32 @@ impl FreightWorld {
         quantity: u32,
         path: Vec<usize>,
     ) -> Result<(), String> {
+        let incoming = self.incoming(to, good);
+        self.dispatch_reserved(
+            actor,
+            from,
+            to,
+            good,
+            quantity,
+            ReservedPath {
+                links: path,
+                incoming,
+            },
+        )
+    }
+    pub(crate) fn dispatch_reserved(
+        &mut self,
+        actor: CountryId,
+        from: ProvinceId,
+        to: ProvinceId,
+        good: Good,
+        quantity: u32,
+        reserved: ReservedPath,
+    ) -> Result<(), String> {
+        let ReservedPath {
+            links: path,
+            incoming,
+        } = reserved;
         let src = self.warehouse(from).ok_or("Unknown source")?;
         let dst = self.warehouse(to).ok_or("Unknown destination")?;
         if path.is_empty() || path.len() > self.links.len() || from == to {
@@ -323,9 +357,7 @@ impl FreightWorld {
             || quantity == 0
             || quantity > self.warehouses[src].stock[good.index()]
             || self.cargo.len() >= 32768
-            || u64::from(self.warehouses[dst].stock[good.index()])
-                + self.incoming(to, good)
-                + u64::from(quantity)
+            || u64::from(self.warehouses[dst].stock[good.index()]) + incoming + u64::from(quantity)
                 > u64::from(self.warehouses[dst].capacity)
         {
             return Err("Stock, owner or destination reservation".into());

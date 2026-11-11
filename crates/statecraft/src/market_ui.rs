@@ -1,4 +1,5 @@
-//! Read-only purchase estimates; execution remains the simulation's paid command.
+//! Read-only purchase and private production estimates. Execution remains the
+//! simulation's paid command; opportunities never influence AI or world state.
 use crate::{
     navigation::Navigation,
     runtime::{Action, Game},
@@ -7,86 +8,276 @@ use crate::{
 use bevy::prelude::*;
 use statecraft_sim::{Good, World};
 
+/// A private, read-only producer estimate. Nothing here enters AI scoring,
+/// orders or the accounts; quoted margins assume the whole batch actually sells.
+pub(crate) struct Opportunities<'a> {
+    world: &'a World,
+    pub province: statecraft_sim::ProvinceId,
+    workers: u32,
+    power: u32,
+}
+pub(crate) struct Opportunity {
+    pub revenue: i64,
+    pub inputs: i64,
+    pub wages: i64,
+    pub tax: i64,
+    pub net: i64,
+    pub margin_bp: i64,
+    pub hint: &'static str,
+    pub reason: String,
+}
+impl Opportunities<'_> {
+    pub fn for_player(
+        world: &World,
+        selected: statecraft_sim::ProvinceId,
+    ) -> Option<Opportunities<'_>> {
+        let owner = world.player();
+        let p = world
+            .provinces
+            .get(selected.0 as usize)
+            .filter(|p| p.owner == owner)
+            .or_else(|| world.provinces.iter().find(|p| p.owner == owner))?;
+        Some(Opportunities {
+            world,
+            province: p.id,
+            workers: world.workers(p.id).saturating_sub(p.workers_used),
+            power: (if world.day == 0 {
+                p.energy
+            } else {
+                p.power_output
+            })
+            .saturating_sub(p.energy_used),
+        })
+    }
+
+    pub fn estimate(&self, good: Good) -> Opportunity {
+        use statecraft_sim::{Build, Industry, enterprise, society};
+        let w = self.world;
+        let owner = w.player();
+        let c = &w.countries[owner.0 as usize];
+        let industry = Industry(good);
+        let r = industry.recipe_on(w.map);
+        let revenue = i64::from(r.output_amount) * w.market.prices[good];
+        let inputs: i64 = r
+            .inputs
+            .iter()
+            .map(|(g, q)| i64::from(*q) * w.market.prices[*g])
+            .sum();
+        let before_tax = enterprise::batch_margin(w, industry, owner);
+        let wages = revenue - inputs - before_tax;
+        let tax = c.policy.tax_on(revenue);
+        let net = before_tax - tax;
+        let margin_bp = (i128::from(net) * 10_000 / i128::from(revenue.max(1))) as i64;
+        let batches = society::batches_for(1, c.society.capacity_permille()).max(1);
+        let crew = society::workers_per_batch(r.workers, c.labour()) * batches;
+        let stock = w.province_stock(self.province);
+        let missing: Vec<_> = r
+            .inputs
+            .iter()
+            .filter(|(g, q)| stock[*g] < *q)
+            .map(|(g, _)| g.name().to_lowercase())
+            .collect();
+        let (hint, reason) = if net <= 0 {
+            ("Break-even check", "At current quotes, sales do not exceed the cost of recipe inputs, your wages and sales tax.".into())
+        } else if let Err(reason) =
+            w.build_site_quote(owner, self.province, Build::Industry(industry), 0)
+        {
+            ("Site requirement", reason)
+        } else if self.power < r.energy * batches {
+            (
+                "Power capacity",
+                format!(
+                    "One extra level would need about {} MW at full batches; only {} MW is spare here today.",
+                    r.energy * batches,
+                    self.power
+                ),
+            )
+        } else if self.workers < crew {
+            (
+                "Workforce",
+                format!(
+                    "One extra level would need about {crew} workers at your productivity; {} are unused here today.",
+                    self.workers
+                ),
+            )
+        } else if !missing.is_empty() {
+            (
+                "Input stock",
+                format!(
+                    "On-hand stock here is short of a batch of {}. This estimate values those inputs at current quotes, excluding import tariffs.",
+                    missing.join(", ")
+                ),
+            )
+        } else {
+            ("Quote estimate", "This is a margin on one batch if sold. It does not predict buyers, sales volume or future prices.".into())
+        };
+        Opportunity {
+            revenue,
+            inputs,
+            wages,
+            tax,
+            net,
+            margin_bp,
+            hint,
+            reason,
+        }
+    }
+
+    pub fn detail(&self, parent: &mut ChildSpawnerCommands, good: Good) {
+        let w = self.world;
+        let estimate = self.estimate(good);
+        let r = statecraft_sim::Industry(good).recipe_on(w.map);
+        section(
+            parent,
+            "Your production opportunity",
+            Some(w.countries[w.player().0 as usize].name.clone()),
+        );
+        bold(
+            parent,
+            format!("{} estimated margin", estimate.margin()),
+            15.,
+            estimate.color(),
+        );
+        label(
+            parent,
+            format!(
+                "{} net per {} batch if sold at this quote · {}.",
+                money(estimate.net),
+                statecraft_sim::calibration::tonnes(u64::from(r.output_amount)),
+                w.provinces[self.province.0 as usize].name
+            ),
+            12.,
+            INK2,
+        );
+        label(
+            parent,
+            format!("{} · {}", estimate.hint, estimate.reason),
+            12.,
+            MUTED,
+        );
+        label(
+            parent,
+            format!(
+                "Sale {} − inputs {} − wages {} − sales tax {}. Before import tariffs, maintenance, power supply and construction costs. Prices can change during the {}-day build.",
+                money(estimate.revenue),
+                money(estimate.inputs),
+                money(estimate.wages),
+                money(estimate.tax),
+                statecraft_sim::Build::Industry(statecraft_sim::Industry(good)).days_on(w.map)
+            ),
+            12.,
+            MUTED,
+        );
+    }
+}
+impl Opportunity {
+    pub fn margin(&self) -> String {
+        format!("{:+.1}%", self.margin_bp as f64 / 100.)
+    }
+    pub fn color(&self) -> Color {
+        if self.net < 0 {
+            WARM
+        } else if self.net > 0 {
+            POS
+        } else {
+            MUTED
+        }
+    }
+}
+
+#[cfg(test)]
+mod opportunity_tests {
+    use super::*;
+    use statecraft_sim::{Industry, ProvinceId};
+
+    #[test]
+    fn rising_input_costs_wages_and_tax_reduce_the_players_margin_without_changing_rules() {
+        let mut world = statecraft_sim::small_world();
+        let player = world.player();
+        world.market.prices[Good::Steel] = 1_000;
+        world.market.prices[Good::IronOre] = 1;
+        let before = world.clone();
+        let initial = Opportunities::for_player(&world, ProvinceId(0))
+            .unwrap()
+            .estimate(Good::Steel);
+        assert!(initial.net > 0);
+        for good in Good::ALL {
+            let _ = Opportunities::for_player(&world, ProvinceId(0))
+                .unwrap()
+                .estimate(good);
+        }
+        assert_eq!(
+            world, before,
+            "viewing opportunities cannot alter money, goods or the AI"
+        );
+        world.countries[player.0 as usize].policy.tax = 400;
+        let taxed = Opportunities::for_player(&world, ProvinceId(0))
+            .unwrap()
+            .estimate(Good::Steel);
+        assert!(taxed.net < initial.net);
+        world.countries[player.0 as usize].wage *= 2;
+        let higher_wages = Opportunities::for_player(&world, ProvinceId(0))
+            .unwrap()
+            .estimate(Good::Steel);
+        assert!(higher_wages.net < taxed.net);
+        world.market.prices[Good::IronOre] = 10_000;
+        let loss = Opportunities::for_player(&world, ProvinceId(0))
+            .unwrap()
+            .estimate(Good::Steel);
+        assert!(loss.net < 0 && loss.margin_bp < 0);
+        assert_eq!(loss.hint, "Break-even check");
+    }
+
+    #[test]
+    fn estimates_stay_personal_and_profitable_locked_industries_are_not_recommended() {
+        let mut world = statecraft_sim::earth_world();
+        let player = world.player();
+        let foreign = world
+            .provinces
+            .iter()
+            .find(|p| p.owner != player)
+            .unwrap()
+            .id;
+        world.market.prices[Good::Cars] *= 4;
+        let context = Opportunities::for_player(&world, foreign).unwrap();
+        assert_eq!(world.provinces[context.province.0 as usize].owner, player);
+        let cars = context.estimate(Good::Cars);
+        assert!(cars.net > 0);
+        assert_eq!(cars.hint, "Site requirement");
+        assert!(cars.reason.contains("skills"));
+        let c = &world.countries[player.0 as usize];
+        assert_eq!(
+            cars.wages,
+            statecraft_sim::economy::batch_pay(
+                Industry(Good::Cars).recipe().workers,
+                c.labour(),
+                c.wage
+            )
+        );
+        let other = world.provinces[foreign.0 as usize].owner;
+        world.countries[other.0 as usize].wage *= 2;
+        assert_eq!(
+            Opportunities::for_player(&world, foreign)
+                .unwrap()
+                .estimate(Good::Cars)
+                .net,
+            cars.net
+        );
+    }
+}
+
 pub(crate) fn availability(
     w: &World,
     province: statecraft_sim::ProvinceId,
     good: Good,
 ) -> Result<u32, &'static str> {
-    let actor = w.player();
-    if !w.provincial_campaign() {
-        return Err("Manual imports are unavailable in this scenario.");
-    }
-    let Some(_province) = w
-        .provinces
-        .get(province.0 as usize)
-        .filter(|p| p.owner == actor)
-    else {
-        return Err("Select one of your own provinces for delivery.");
-    };
-    if w.besieged(province) {
-        return Err("This province is under siege.");
-    }
-    let f = w.local_freight.as_ref().expect("campaign warehouses");
-    let Some(warehouse) = f.warehouse_at(province) else {
-        return Err("This province has no warehouse.");
-    };
-    let incoming = w.province_incoming(province, good);
-    let space = u64::from(warehouse.capacity).saturating_sub(
-        u64::from(warehouse.stock[good]) + u64::from(warehouse.reserve[good]) + incoming,
-    );
-    if space == 0 {
-        return Err("The destination warehouse is full for this item.");
-    }
-    let price = w.market.prices[good];
-    let afford = (w.countries[actor.0 as usize].treasury / price).max(0) as u64;
-    if afford == 0 {
-        return Err("The treasury cannot afford this item.");
-    }
-    let mut capacity = 0_u32;
-    let mut surplus = 0_u32;
-    let mut connected = false;
-    let mut needs_port = false;
-    for r in w
-        .routes
-        .iter()
-        .filter(|r| r.enabled && (r.a == actor || r.b == actor))
-    {
-        let seller = if r.a == actor { r.b } else { r.a };
-        if !w.countries[seller.0 as usize].trade_open
-            || !statecraft_sim::policy::may_trade(w, actor, seller)
-        {
-            continue;
-        }
-        connected = true;
-        needs_port |= r.sea && w.port_capacity(actor) == 0;
-        let lane = w.lane_capacity(r).saturating_sub(r.last_volume);
-        capacity = capacity.saturating_add(lane);
-        let spare = f
-            .warehouses()
-            .iter()
-            .filter(|h| h.owner == seller && !w.besieged(h.province))
-            .map(|h| h.stock[good].saturating_sub(w.province_target(h.province)[good]))
-            .max()
-            .unwrap_or(0);
-        surplus = surplus.saturating_add(lane.min(spare));
-    }
-    if !connected {
-        return Err("No open shipping lane connects you to a trading partner.");
-    }
-    if capacity == 0 {
-        return Err(if needs_port {
-            "Build a port first to receive sea imports."
-        } else {
-            "No shipping capacity is free today. Advance a day or expand your ports and lanes."
-        });
-    }
-    if surplus == 0 {
-        return Err("Your trading partners have no surplus of this item for sale right now.");
-    }
-    Ok(u64::from(surplus)
-        .min(space)
-        .min(afford)
-        .min(u64::from(statecraft_sim::lanes::PURCHASE_MAX)) as u32)
+    w.purchase_quote(
+        w.player(),
+        province,
+        good,
+        statecraft_sim::lanes::PURCHASE_MAX,
+    )
+    .map(|q| q.amount)
 }
 
 pub(crate) fn buy(
@@ -108,7 +299,6 @@ pub(crate) fn buy(
         return;
     }
     let p = &w.provinces[game.selected.0 as usize];
-    receipt(parent, w, feedback, Some(good));
     let tonnes = statecraft_sim::calibration::tonnes;
     ledger(
         parent,
@@ -150,23 +340,26 @@ pub(crate) fn buy(
         tonnes(incoming),
         if incoming > 0 { POS } else { MUTED },
     );
-    if let Some(arrives) = w
+    let arrival = w
         .shipments
         .iter()
         .filter(|s| s.to_province == Some(p.id) && s.good == good)
         .map(|s| s.arrives)
-        .min()
-    {
-        label(
-            parent,
-            format!(
-                "Next delivery: day {arrives} · {} days remaining",
-                arrives.saturating_sub(w.day)
-            ),
-            12.,
-            POS,
-        );
-    }
+        .min();
+    label(
+        parent,
+        arrival.map_or_else(
+            || "No incoming delivery scheduled.".into(),
+            |arrives| {
+                format!(
+                    "Next delivery: day {arrives} · {} days remaining",
+                    arrives.saturating_sub(w.day)
+                )
+            },
+        ),
+        12.,
+        if arrival.is_some() { POS } else { MUTED },
+    );
     label(
         parent,
         "Construction orders wait in your state stockpile; plant orders go to market stock.",
@@ -236,23 +429,29 @@ pub(crate) fn buy(
         Ok(_) => Some("Choose a smaller order or wait for more shipping capacity and supply."),
         Err(reason) => Some(reason),
     };
-    if let Ok(max) = available {
-        label(
-            parent,
-            format!(
-                "{} available to order now",
-                statecraft_sim::calibration::tonnes(u64::from(max))
-            ),
-            12.,
-            MUTED,
-        );
-    }
+    label(
+        parent,
+        available.map_or_else(
+            |_| "No supply available to order now.".into(),
+            |max| {
+                format!(
+                    "{} available to order now",
+                    statecraft_sim::calibration::tonnes(u64::from(max))
+                )
+            },
+        ),
+        12.,
+        MUTED,
+    );
     let id = control(
         parent,
         &format!(
             "Buy {} · {}",
             statecraft_sim::calibration::tonnes(u64::from(amount)),
-            money(w.market.prices[good] * i64::from(amount))
+            money(
+                w.purchase_quote(w.player(), game.selected, good, amount)
+                    .map_or(w.market.prices[good] * i64::from(amount), |q| q.cost)
+            )
         ),
         Action::Purchase(good, amount),
         percent(100),
@@ -267,9 +466,25 @@ pub(crate) fn buy(
     if let Some(reason) = reason {
         label(parent, reason, 12., WARM);
     }
+    if let Ok(quote) = w.purchase_quote(w.player(), game.selected, good, amount)
+        && quote.premium_amount > 0
+    {
+        label(
+            parent,
+            format!(
+                "Includes {} at the priority price (2× spot).",
+                tonnes(u64::from(quote.premium_amount))
+            ),
+            12.,
+            WARM,
+        );
+    }
+    receipt(parent, w, feedback, Some(good));
+    supplier_access(parent, w, good);
+
     label(
         parent,
-        "Orders need a real seller and a usable lane. Cargo takes time to arrive; the price shown is the current quote.",
+        "Regular surplus is bought at spot. Bidding for suppliers’ working stock costs twice spot and leaves their next day’s needs. The button shows the payable quote; cargo takes time to arrive.",
         11.,
         MUTED,
     );
@@ -285,6 +500,7 @@ mod tests {
         let mut w = statecraft_sim::earth_world();
         let actor = w.player();
         let target = w.provinces.iter().find(|p| p.owner == actor).unwrap().id;
+        w.provinces[target.0 as usize].ports = 0;
         assert!(
             availability(&w, target, Good::Steel)
                 .unwrap_err()
@@ -536,10 +752,16 @@ pub(crate) fn industry_used(w: &World, province: statecraft_sim::ProvinceId, goo
                 .inputs
                 .iter()
                 .filter(|(g, _)| *g == good)
-                .map(|(_, q)| u64::from(*q) * u64::from(p.last_batches[i.index()]))
+                .map(|(_, q)| u64::from(*q) * u64::from(p.industry_batches(i)))
                 .sum::<u64>()
         })
-        .sum()
+        .sum::<u64>()
+        + statecraft_sim::goods::MACHINE_TOOL_WORKSHOP
+            .inputs
+            .iter()
+            .filter(|(g, _)| *g == good)
+            .map(|(_, q)| u64::from(*q) * u64::from(p.workshop_last_batches))
+            .sum::<u64>()
 }
 
 #[cfg(test)]
@@ -550,6 +772,7 @@ mod order_tests {
         let mut w = statecraft_sim::earth_world();
         let actor = w.player();
         let province = w.provinces.iter().find(|p| p.owner == actor).unwrap().id;
+        w.provinces[province.0 as usize].ports = 0;
         let mut sim = statecraft_sim::Simulation::new(w.clone());
         let mut feedback = OrderFeedback::default();
         let before = sim.world.clone();
@@ -636,4 +859,94 @@ pub(crate) fn missing(
             u64::from(stock[g]) + u64::from(reserve[g]) + w.province_incoming(province, good);
         (u64::from(need[g]).saturating_sub(have)).min(u64::from(u32::MAX)) as u32
     }))
+}
+
+/// Global stock and reachable supply are different. List real remote holders and
+/// expose the same paid lane command as Trade instead of a dead-end buy button.
+fn supplier_access(parent: &mut ChildSpawnerCommands, w: &World, good: Good) {
+    let Some(f) = &w.local_freight else {
+        return;
+    };
+    let actor = w.player();
+    let global: u64 = f
+        .warehouses()
+        .iter()
+        .map(|h| u64::from(h.stock[good]))
+        .sum();
+    section(
+        parent,
+        "Find suppliers",
+        Some(statecraft_sim::calibration::tonnes(global)),
+    );
+    label(
+        parent,
+        "Worldwide market stock; held construction reserves and cargo in transit are excluded. Reachable stock depends on trade policy and lanes.",
+        11.,
+        MUTED,
+    );
+    let mut suppliers: Vec<_> = w
+        .countries
+        .iter()
+        .filter(|c| c.id != actor)
+        .map(|c| {
+            let stock: u64 = f
+                .warehouses()
+                .iter()
+                .filter(|h| h.owner == c.id && !w.besieged(h.province))
+                .map(|h| {
+                    u64::from(
+                        h.stock[good]
+                            .saturating_sub(w.province_target(h.province)[good].div_ceil(5)),
+                    )
+                })
+                .sum();
+            (c, stock)
+        })
+        .filter(|(_, n)| *n > 0)
+        .collect();
+    suppliers.sort_by_key(|(c, n)| (std::cmp::Reverse(*n), c.id.0));
+    if suppliers.is_empty() {
+        label(
+            parent,
+            "No foreign warehouse can offer this item above its next day's needs. A higher bid cannot create goods; producers need inputs, power and time.",
+            12.,
+            WARM,
+        );
+    }
+    for (c, n) in suppliers.iter().take(4) {
+        let route = w
+            .routes
+            .iter()
+            .find(|r| (r.a == actor && r.b == c.id) || (r.b == actor && r.a == c.id));
+        let status = if !c.trade_open || !statecraft_sim::policy::may_trade(w, actor, c.id) {
+            "trade restricted"
+        } else if route.is_none() {
+            "no lane"
+        } else if route.is_some_and(|r| !r.enabled) {
+            "lane closed"
+        } else {
+            "connected"
+        };
+        label(
+            parent,
+            format!(
+                "{} · up to {} · {status}",
+                c.name,
+                statecraft_sim::calibration::tonnes(*n)
+            ),
+            12.,
+            INK2,
+        );
+        if route.is_none() && c.trade_open && statecraft_sim::policy::may_trade(w, actor, c.id) {
+            let days = statecraft_sim::lanes::travel_days(w, actor, c.id);
+            let (cost, _) = statecraft_sim::lanes::open_cost(days);
+            button(
+                parent,
+                &format!("Open lane to {} · {} + 4,000 t steel", c.name, money(cost)),
+                Action::OpenLane(c.id.0),
+                percent(100),
+                None,
+            );
+        }
+    }
 }

@@ -140,6 +140,8 @@ pub fn earth_world() -> World {
         .provinces
         .iter()
         .map(|p| Province {
+            machine_tool_workshops: 0,
+            workshop_last_batches: 0,
             id: ProvinceId(p.id),
             name: p.name.clone(),
             owner: CountryId(p.owner),
@@ -248,6 +250,7 @@ pub fn earth_world() -> World {
         c.wage = (c.society.labour_permille() * 4 / 5)
             .clamp(crate::economy::WAGE_RANGE.0, crate::economy::WAGE_RANGE.1);
     }
+    crate::industrialisation::establish(&mut w);
     crate::power::establish(&mut w);
     // Standing forces follow the authored military posture; neighbours with a lane
     // start on mildly friendly terms. Both then change only through play.
@@ -327,11 +330,23 @@ pub fn earth_world() -> World {
             });
         }
     }
-    // A finite starting construction kit prevents the island start from needing
-    // sea imports to build the very port that authorizes those imports.
+    // Retain the finite opening construction kit for early island expansion.
+    // New Zanzibar campaigns also have an authored starting harbour below.
     if let Some(c) = w.countries.iter_mut().find(|c| c.name == "Zanzibar") {
         for (g, q) in Build::Port.materials(0).iter().enumerate() {
             c.stock[g] = c.stock[g].max(*q);
+        }
+    }
+    // Authored starting infrastructure: the island campaign begins with one harbour.
+    if let Some(c) = w.countries.iter().find(|c| c.name == "Zanzibar") {
+        let capital = w
+            .settlements
+            .iter()
+            .filter(|s| w.provinces[s.province.0 as usize].owner == c.id && !s.rural)
+            .max_by_key(|s| s.population)
+            .map(|s| s.province);
+        if let Some(id) = capital {
+            w.provinces[id.0 as usize].ports = 1;
         }
     }
     for c in &w.countries {

@@ -216,6 +216,12 @@ pub fn update(
         });
     }
     for (label, mut node) in &mut labels {
+        if !visible {
+            if node.display != Display::None {
+                node.display = Display::None;
+            }
+            continue;
+        }
         let mut p = anchor(&SITES[label.0]);
         p.x = crate::camera::nearest_copy(p.x, rig.target.x);
         let screen = camera.0.world_to_viewport(

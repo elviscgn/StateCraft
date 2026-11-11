@@ -13,7 +13,7 @@ const MAX_BYTES: u64 = 96 * 1024 * 1024;
 const VERSION: u16 = 1;
 const FORMAT: &str = "statecraft-world";
 const RULESET: &str = "foundation-2";
-const EARTH_RULESET: &str = "earth-provincial-2";
+const EARTH_RULESET: &str = "earth-provincial-11";
 const LOCAL_RULESET: &str = "foundation-local-freight-5";
 const PREVIOUS_LOCAL_RULESETS: [&str; 4] = [
     "foundation-local-freight-1",
@@ -43,6 +43,7 @@ struct Checkpoint {
 }
 
 pub fn validate(world: &World) -> Result<(), String> {
+    crate::reporting::validate(world).map_err(|e| format!("Invalid checkpoint: {e}"))?;
     let fail = |reason: &str| Err(format!("Invalid checkpoint: {reason}"));
     if world.day > 10_000_000
         || world.countries.is_empty()
@@ -96,6 +97,11 @@ pub fn validate(world: &World) -> Result<(), String> {
             || c.stock.iter().any(|s| *s > STOCK_CAPACITY)
         {
             return fail("country ID, name, currency, accounts or stocks");
+        }
+        if c.progress.industry.engineering_days > crate::industrialisation::FRONTIER_DAYS
+            || c.progress.industry.electronics_days > crate::industrialisation::ELECTRONICS_DAYS
+        {
+            return fail("industrial experience");
         }
         let soc = &c.society;
         if [soc.skills, soc.health, soc.institutions]
@@ -164,6 +170,7 @@ pub fn validate(world: &World) -> Result<(), String> {
                 .any(|n| u32::from(*n) >= crate::power::FUEL_MW_DAYS)
             || p.power_output > p.energy
             || p.grid_level > MAX_LEVEL
+            || p.machine_tool_workshops > MAX_LEVEL
             || p.industrial_parks > MAX_LEVEL
             || p.road_access > 1
             || p.ports > MAX_LEVEL
@@ -191,12 +198,14 @@ pub fn validate(world: &World) -> Result<(), String> {
         {
             return fail("geographic polygon bounds");
         }
-        if p.last_batches
-            .iter()
-            .zip(p.industries)
-            // Strong institutions run up to 130% of the prototype's four batches.
-            .any(|(b, l)| *b > crate::society::batches_for(l, 1_300))
+        if p.workshop_last_batches > u32::from(p.machine_tool_workshops)
+            || p.workshop_last_batches > p.last_batches[Good::MachineTools]
         {
+            return fail("workshop production report");
+        }
+        if Industry::ALL.into_iter().any(|i| {
+            p.industry_batches(i) > crate::society::batches_for(p.industries[i.index()], 1_300)
+        }) {
             return fail("production report");
         }
         if let Some(job) = &p.construction {
@@ -208,8 +217,9 @@ pub fn validate(world: &World) -> Result<(), String> {
                 Build::IndustrialPark => p.industrial_parks,
                 Build::RoadAccess => p.road_access,
                 Build::Industry(i) => p.industries[i.index()],
+                Build::MachineToolWorkshop => p.machine_tool_workshops,
             };
-            if !(1..=5).contains(&job.days_left)
+            if !(1..=job.build.days_on(world.map)).contains(&job.days_left)
                 || level >= MAX_LEVEL
                 || (job.build == Build::RoadAccess && p.road_access > 0)
                 || (job.build == Build::Port && !p.coastal)
@@ -275,6 +285,12 @@ pub fn validate(world: &World) -> Result<(), String> {
     if population > 4_000_000_000 {
         return fail("total population");
     }
+    world.plant_freight.validate(world)?;
+    if !world.plant_freight.depots.is_empty()
+        && (!world.provincial_campaign() || world.map != MapKind::Earth)
+    {
+        return fail("Plant freight requires Earth warehouses");
+    }
     for (index, r) in world.routes.iter().enumerate() {
         if r.a == r.b
             || r.a.0 as usize >= world.countries.len()
@@ -330,6 +346,11 @@ pub fn validate(world: &World) -> Result<(), String> {
     }
     if world.provincial_campaign() {
         let freight = world.local_freight.as_ref().expect("campaign");
+        for c in &world.plant_freight.cargo {
+            if c.to.industry.is_none() {
+                local_incoming[c.to.province.0 as usize][c.good] += u64::from(c.amount);
+            }
+        }
         for c in freight.cargo() {
             local_incoming[c.to.0 as usize][c.good.index()] += u64::from(c.quantity);
         }
@@ -368,6 +389,8 @@ pub fn validate(world: &World) -> Result<(), String> {
     for g in Good::ALL {
         let gi = g.index();
         if !(1..=g.base_price() * 4).contains(&world.market.prices[gi])
+            || world.market.quote_remainder[gi].unsigned_abs() >= crate::pricing::SCALE as u64
+            || world.market.quote_pressure[gi].unsigned_abs() > crate::pricing::SCALE as u64
             || [
                 world.market.supply[gi],
                 world.market.demand[gi],
@@ -496,7 +519,12 @@ pub fn decode(raw: &str) -> Result<World, String> {
     let five_goods = FIVE_GOOD_RULESETS.contains(&save.ruleset.as_str());
     let prior = match save.ruleset.as_str() {
         "foundation-1" => expected_ruleset == RULESET,
-        "earth-provincial-1" => expected_ruleset == EARTH_RULESET,
+        "earth-provincial-1" | "earth-provincial-2" | "earth-provincial-3"
+        | "earth-provincial-4" | "earth-provincial-5" | "earth-provincial-6"
+        | "earth-provincial-7" | "earth-provincial-8" | "earth-provincial-9"
+        | "earth-provincial-10" => {
+            expected_ruleset == EARTH_RULESET
+        }
         _ => false,
     };
     if save.format != FORMAT

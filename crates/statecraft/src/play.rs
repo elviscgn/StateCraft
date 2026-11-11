@@ -153,7 +153,6 @@ pub fn policy(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::
         0,
     );
     let r = &c.report;
-    let unit = &c.currency;
     ledger(
         parent,
         "Wage level",
@@ -163,31 +162,31 @@ pub fn policy(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::
     ledger(
         parent,
         "Tariffs collected",
-        format!("{} {unit} / day", number(r.tariffs)),
+        format!("{} / day", money(r.tariffs)),
         INK,
     );
     ledger(
         parent,
         "Private investment",
-        format!("{} {unit} / day", number(r.private_investment)),
+        format!("{} / day", money(r.private_investment)),
         POS,
     );
     ledger(
         parent,
         "Profits sent abroad",
-        format!("{} {unit} / day", number(r.repatriated)),
+        format!("{} / day", money(r.repatriated)),
         WARM,
     );
     ledger(
         parent,
         "Income from companies abroad",
-        format!("{} {unit} / day", number(r.foreign_income)),
+        format!("{} / day", money(r.foreign_income)),
         POS,
     );
     ledger(
         parent,
         "Soldiers' pay",
-        format!("{} {unit} / day", number(r.military)),
+        format!("{} / day", money(r.military)),
         INK,
     );
 }
@@ -460,7 +459,7 @@ pub fn output_rankings(
     }
     label(
         parent,
-        "Real GDP values farm, mine and works output less inputs, plus services, at constant base prices, so only quantities move it. GDP / person divides it by the actual population, in US dollars. Growth compares the latest three months with the same months a year earlier (annualised from the first months before a year is recorded). Construction and government are not counted.",
+        "Real GDP values farm, mine and works output less inputs, plus services, at constant base prices, so only quantities move it. GDP / person divides it by the actual population, in US dollars. Growth compares three months with the same three a year earlier; it needs 15 recorded months. Construction and government are not counted.",
         12.,
         MUTED,
     );
@@ -713,17 +712,16 @@ const ITEM_METRICS: usize = 5;
 const GROWTH_METRIC: usize = 4;
 
 /// Real GDP growth in percent a year at month `i` of a monthly real GDP series:
-/// the latest three months against the same three a year earlier, or, before a
-/// year is recorded, against the first three months, scaled to a yearly rate.
-/// `None` until four months exist.
+/// the latest three months against the same three a year earlier.
+/// `None` until fifteen months exist. Do not extrapolate a startup jump into an
+/// annual growth headline from a few weeks of economic activity.
 fn growth_at(monthly: &[i64], i: usize) -> Option<f64> {
-    if i < 3 {
+    if i < 14 || i >= monthly.len() {
         return None;
     }
-    let back = 12.min(i - 2);
     let sum = |end: usize| monthly[end - 2..=end].iter().sum::<i64>() as f64;
-    let (now, then) = (sum(i), sum(i - back));
-    (then > 0.).then(|| (now / then - 1.) * 100. * 12. / back as f64)
+    let (now, then) = (sum(i), sum(i - 12));
+    (then > 0.).then(|| (now / then - 1.) * 100.)
 }
 /// A country's latest real GDP growth, percent a year.
 pub fn growth(w: &World, c: CountryId) -> Option<f64> {
@@ -759,13 +757,9 @@ fn continent(w: &World, c: CountryId) -> Option<&'static str> {
         .then(|| catalog.countries[c.0 as usize].region.as_str())
 }
 pub fn default_series(w: &World) -> Vec<u16> {
-    let me = w.player();
-    let mut out = vec![SERIES_WORLD];
-    if let Some(i) = continent(w, me).and_then(|r| CONTINENTS.iter().position(|c| *c == r)) {
-        out.push(1 + i as u16);
-    }
-    out.push(SERIES_COUNTRY + me.0);
-    out
+    // A world-total comparison flattens a small nation's line against the axis.
+    // Start with its own observed history; comparison chips remain available.
+    vec![SERIES_COUNTRY + w.player().0]
 }
 pub fn chosen_series(nav: &crate::navigation::Navigation, w: &World) -> Vec<u16> {
     nav.chart_series
@@ -830,6 +824,7 @@ pub(crate) fn market_price_chart(
     parent: &mut ChildSpawnerCommands,
     w: &World,
     good: Good,
+    icons: &Icons,
     images: &mut Assets<Image>,
     handle: &Handle<Image>,
 ) {
@@ -837,7 +832,21 @@ pub(crate) fn market_price_chart(
     let first = points.first().expect("current quote").0;
     let last = w.day.max(first + 1);
     let high = nice(points.iter().map(|p| p.1).fold(1_f64, f64::max) * 1.1);
-    section(parent, "Price history · $ / t", None);
+    row(parent, |r| {
+        art(r, icons, crate::icons::good_art(good), 28., 28.);
+        grow(r, |c| {
+            bold(c, "Price history", 13., INK);
+            label(c, "US dollars per tonne", 10., MUTED);
+        });
+        if let Some(change) = w.market.weekly_change(good) {
+            bold(
+                r,
+                format!("{change:+}% / week"),
+                11.,
+                if change < 0 { WARM } else { POS },
+            );
+        }
+    });
     draw(
         images,
         handle,
@@ -850,7 +859,7 @@ pub(crate) fn market_price_chart(
     parent
         .spawn(Node {
             width: percent(100),
-            height: px(142),
+            height: px(188),
             flex_shrink: 0.,
             ..default()
         })
@@ -920,6 +929,7 @@ pub(crate) fn per_person(gdp: i64, people: u64) -> String {
 }
 fn short(v: f64) -> String {
     match v.abs() {
+        x if x >= 1e12 => format!("{:.1}T", v / 1e12),
         x if x >= 1e9 => format!("{:.1}B", v / 1e9),
         x if x >= 1e6 => format!("{:.1}M", v / 1e6),
         x if x >= 1e4 => format!("{:.0}k", v / 1e3),
@@ -930,10 +940,21 @@ fn short(v: f64) -> String {
 
 /// Rankings › Graphs: one line per chosen world, continent or country, drawn into
 /// one reused image from the monthly history.
+fn graph_value(p: history::Point, metric: usize) -> Option<f64> {
+    let usd = statecraft_sim::calibration::USD_PER_CROWN as f64;
+    match metric {
+        0 => Some(p.real as f64 * usd),
+        1 if p.people > 0 => Some(p.real as f64 * usd / p.people as f64),
+        2 => Some(p.nominal as f64 * usd),
+        3 if p.people > 0 => Some(p.people as f64),
+        _ => None,
+    }
+}
 pub fn graphs(
     parent: &mut ChildSpawnerCommands,
     w: &World,
     nav: &crate::navigation::Navigation,
+    icons: &Icons,
     images: &mut Assets<Image>,
     handle: &Handle<Image>,
 ) {
@@ -941,16 +962,36 @@ pub fn graphs(
     let metric_index = (nav.chart_metric as usize).min(METRICS.len() - 1);
     let good = chart_good(nav);
     let item = metric_index >= ITEM_METRICS;
+    let monetary = metric_index <= 2;
+    let units = match metric_index {
+        0 | 2 => "US dollars / year",
+        1 => "US dollars / person / year",
+        3 => "People",
+        GROWTH_METRIC => "Year-on-year change (%)",
+        ITEM_METRICS => "US dollars / tonne",
+        _ => "Tonnes / month",
+    };
     let title = if item {
         format!("{} · {}", METRICS[metric_index], good.name())
     } else {
         METRICS[metric_index].to_string()
     };
-    section(
-        parent,
-        &title,
-        Some(format!("{} recorded months", w.history.len())),
-    );
+    row(parent, |r| {
+        if item {
+            art(r, icons, crate::icons::good_art(good), 32., 32.);
+        } else {
+            crate::ui::icon(r, icons, "rankings", 25., ACCENT);
+        }
+        grow(r, |c| {
+            bold(c, &title, 17., INK);
+            label(
+                c,
+                format!("{} recorded months · {units}", w.history.len()),
+                11.,
+                MUTED,
+            );
+        });
+    });
     parent
         .spawn(Node {
             column_gap: px(6),
@@ -1085,13 +1126,7 @@ pub fn graphs(
                 let points = history::series(w, &group)
                     .into_iter()
                     .filter_map(|p| {
-                        let v = match metric_index {
-                            0 => p.real as f64,
-                            1 if p.people > 0 => p.real as f64 / p.people as f64,
-                            2 => p.nominal as f64,
-                            3 if p.people > 0 => p.people as f64,
-                            _ => return None,
-                        };
+                        let v = graph_value(p, metric_index)?;
                         Some((p.day, v))
                     })
                     .collect();
@@ -1150,7 +1185,18 @@ pub fn graphs(
                         ..default()
                     })
                     .with_children(|t| {
-                        label(t, short(v), 11., MUTED);
+                        label(
+                            t,
+                            if monetary {
+                                format!("${}", short(v))
+                            } else if metric_index == GROWTH_METRIC {
+                                format!("{v:.0}%")
+                            } else {
+                                short(v)
+                            },
+                            11.,
+                            MUTED,
+                        );
                     });
             }
             let years = (last - first) as f64 / 360.;
@@ -1202,6 +1248,11 @@ pub fn graphs(
                     ..default()
                 })
                 .with_children(|item| {
+                    if let Some(country) = w.countries.iter().find(|c| c.name == *name) {
+                        flag(item, icons, &country.flag, 22.);
+                    } else {
+                        crate::ui::icon(item, icons, "globe", 16., INK2);
+                    }
                     item.spawn((
                         Node {
                             width: px(14),
@@ -1217,6 +1268,8 @@ pub fn graphs(
                             points.last().map_or("—".into(), |p| {
                                 if metric_index == GROWTH_METRIC {
                                     format!("{:+.1}%", p.1)
+                                } else if monetary {
+                                    format!("${}", short(p.1))
                                 } else {
                                     short(p.1)
                                 }
@@ -1314,18 +1367,44 @@ fn draw(
             px[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], a]);
         }
     };
+    let to_xy = |day: u64, v: f64| {
+        (
+            ((day.saturating_sub(first)) as f64 / (last - first).max(1) as f64
+                * f64::from(width - 8)
+                + 4.) as i32,
+            (f64::from(height - 4) * (1. - (v - low) / (top - low).max(f64::EPSILON)) + 2.) as i32,
+        )
+    };
+    // Shade only the observed line's interval. A single observation remains a dot;
+    // no synthetic history, smoothing or extrapolation is introduced.
+    if low >= 0.
+        && let [(.., colour, points)] = lines
+    {
+        for pair in points.windows(2) {
+            let (a, b) = (to_xy(pair[0].0, pair[0].1), to_xy(pair[1].0, pair[1].1));
+            for x in a.0..=b.0 {
+                let y = a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0).max(1);
+                for at in y.max(0)..height {
+                    let alpha = (48. * (height - at) as f32 / (height - y).max(1) as f32) as u8;
+                    put(x, at, *colour, alpha);
+                }
+            }
+        }
+    }
     for k in 0..=4 {
         let y = (height - 2) * k / 4 + 1;
         for x in 0..width {
-            put(x, y, [70, 68, 62], 255);
+            if x % 8 < 4 {
+                put(x, y, [100, 96, 85], 90);
+            }
+        }
+        let x = (width - 2) * k / 4 + 1;
+        for y in 0..height {
+            if y % 8 < 3 {
+                put(x, y, [100, 96, 85], 45);
+            }
         }
     }
-    let to_xy = |day: u64, v: f64| {
-        (
-            ((day - first) as f64 / (last - first) as f64 * f64::from(width - 8) + 4.) as i32,
-            (f64::from(height - 4) * (1. - (v - low) / (top - low)) + 2.) as i32,
-        )
-    };
     for (_, color, points) in lines {
         let mut dot = |x: i32, y: i32| {
             for dy in -3..=3 {
@@ -1658,14 +1737,53 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
     );
     label(
         parent,
-        "Advanced works need trained people before they can be built. Skills come from education spending (Country › Budget) and grow over years. Foreign companies bring their own managers and can build with 10 points less.",
+        "Education funding trains the workforce. Actual engineering and electronics production builds industrial experience. Upgrade points are optional efficiency bonuses; they cannot replace these factory requirements. Imports and waiting do not count as production experience.",
         12.,
         MUTED,
     );
-    for i in Industry::ALL {
+    let experience = statecraft_sim::industrialisation::experience(w, c.id);
+    ledger(
+        parent,
+        "Engineering production days",
+        format!(
+            "{} / 180 advanced · 720 frontier",
+            experience.engineering_days
+        ),
+        INK,
+    );
+    ledger(
+        parent,
+        "Electronics production days",
+        format!("{} / 360 frontier", experience.electronics_days),
+        INK,
+    );
+    button(
+        parent,
+        "Fund workforce education",
+        Action::CountryTab(1),
+        Val::Auto,
+        None,
+    );
+    label(
+        parent,
+        "Advanced works also require a local industrial park and sufficient installed generation. Frontier works add a local university. Existing plants keep running; these requirements apply to new construction.",
+        12.,
+        MUTED,
+    );
+    let site = w.provinces.iter().find(|p| p.owner == c.id);
+    for good in [
+        Good::Tools,
+        Good::ElectricMotors,
+        Good::MachineTools,
+        Good::CircuitBoards,
+        Good::Semiconductors,
+    ] {
+        let i = Industry(good);
         let need = i.skill_required();
-        let open = s.skills >= need;
-        let foreign = s.skills + geopolitics::KNOW_HOW >= need;
+        let requirement =
+            site.and_then(|p| statecraft_sim::industrialisation::check(w, p, i).err());
+        let open = s.skills >= need && requirement.is_none();
+        let foreign = s.skills + geopolitics::KNOW_HOW >= need && requirement.is_none();
         row(parent, |r| {
             grow(r, |t| {
                 bold(t, i.recipe().name, 13., INK);
@@ -1702,7 +1820,9 @@ pub fn technology(parent: &mut ChildSpawnerCommands, w: &World) {
             bold(
                 r,
                 if open {
-                    "Available".to_string()
+                    "Requirements met".to_string()
+                } else if let Some(reason) = &requirement {
+                    reason.clone()
                 } else if foreign {
                     format!("Needs {}% (foreign firms can)", need / 10_000)
                 } else {
@@ -1939,14 +2059,14 @@ pub fn national_skills(parent: &mut ChildSpawnerCommands, w: &World, _icons: &Ic
     let level = p.level();
     section(
         parent,
-        &format!("National level {level}"),
-        Some(format!("{} skill points available", p.available())),
+        &format!("Optional national upgrades · level {level}"),
+        Some(format!("{} upgrade points available", p.available())),
     );
     let (lo, hi) = (xp_for(level), xp_for(level + 1));
     label(
         parent,
         format!(
-            "{} / {} experience to level {}. Each level grants {POINTS_PER_LEVEL} points; level k of a skill costs k points. Experience comes once per achievement: a new industry, a new export market, workforce skills, growth in real GDP per person, grid build-out and territory taken.",
+            "{} / {} experience to level {}. Each level grants {POINTS_PER_LEVEL} points; level k of an upgrade costs k points. These optional efficiency bonuses do not replace education or unlock factories. Experience comes once per achievement: a new industry, a new export market, workforce skills, growth in real GDP per person, grid build-out and territory taken.",
             p.xp - lo,
             hi - lo,
             level + 1
@@ -2308,6 +2428,31 @@ pub fn education_rankings(parent: &mut ChildSpawnerCommands, w: &World, icons: &
 #[cfg(test)]
 mod clarity_tests {
     use super::*;
+    #[test]
+    fn growth_needs_comparable_years_instead_of_extrapolating_startup() {
+        let mut monthly = vec![100; 15];
+        monthly[12..].fill(150);
+        for i in 0..14 {
+            assert_eq!(growth_at(&monthly, i), None);
+        }
+        assert_eq!(growth_at(&monthly, 14), Some(50.));
+        monthly[..3].fill(0);
+        assert_eq!(growth_at(&monthly, 14), None);
+    }
+    #[test]
+    fn graph_money_uses_the_same_dollars_and_real_people_as_the_rest_of_the_ui() {
+        let p = history::Point {
+            day: 30,
+            real: 100_000,
+            nominal: 200_000,
+            people: 2_000_000,
+        };
+        assert_eq!(graph_value(p, 0), Some(5_000_000_000.));
+        assert_eq!(graph_value(p, 1), Some(2_500.));
+        assert_eq!(graph_value(p, 2), Some(10_000_000_000.));
+        assert_eq!(graph_value(p, 3), Some(2_000_000.));
+        assert_eq!(graph_value(history::Point { people: 0, ..p }, 1), None);
+    }
     #[test]
     fn capita_uses_real_people_and_retains_small_values() {
         // 0.05 Crowns a person is $2,500 at the calibration rate.

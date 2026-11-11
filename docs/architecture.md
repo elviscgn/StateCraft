@@ -58,7 +58,9 @@ foundation for replay, not a shipped replay file format or a cryptographic check
 
 1. Advance the integer day; reset daily reports, route usage and reusable buffers.
 2. Deliver due cargo and count all remaining destination reservations.
-3. Finish funded construction jobs when their five-day timer expires.
+3. Finish funded construction jobs when their saved timer expires. New Earth
+   projects use `Build::days_on`; prototypes retain their five-day timer (see
+   [construction pacing](zanzibar-project-and-pacing.md)).
 4. Plan national working buffers from installed recipes and actual population;
    owners can fund limited enterprise working capital from household savings.
 5. Produce: allocate proportional local workforce and energy shares, limit batches
@@ -117,23 +119,21 @@ consistent national-accounts definition is implemented.
 
 ## Market and logistics abstractions
 
-Domestic goods currently pool instantly within each country. There are no local
-roads, warehouses, individual vehicles or transport prices yet. This is the largest
-intentional simplification. International routes share a daily tonne capacity
-across all goods and both directions, with two/three-day transit times. A paid
-shipment removes seller stock immediately, reserves buyer storage, and arrives
-only on its scheduled day. Closing trade prevents new orders; it does not erase
-contracts or duplicate cargo. A route lookup table is built into reusable scratch
-storage, avoiding a full route scan for every buyer/seller/good pair.
+Earth keeps one market warehouse and state stockpile per province, with paid,
+capacity-limited domestic and international freight. The led country's individual
+factories now have their own input/output stores and automatic last-mile delivery.
+Drawn paid roads/rails connect terminals within a province; other countries retain
+production from provincial warehouse pools. See [plant freight](plant-freight.md)
+for reservations, rollout, commissioning costs and the remaining abstractions.
 
-The price board is one global spot quote per good. Submitted orders are individually
-bounded by available cash; actual matching rechecks the shared account and capacity,
-so multiple goods cannot overdraw it. Quotes respond by at most roughly 5% per day
-(minimum one indivisible credit), with explicit one-quarter/four-times base bounds.
-Orders target working buffers, not supply/demand curves or negotiated limit orders.
-There are no freight fees, local prices, arbitrage, currency conversions, tariffs
-or borrowing. The larger fixture contains connected three-country regions sharing
-this quote board, not a claim to reproduce all complexities of a 96-country world.
+The price board is one global spot quote per good. Submitted orders are bounded by
+cash; matching rechecks shared money, stock and route capacity. Earth filters order
+pressure over eight days and accumulates fractional quote changes, at up to 0.5%
+per day before whole-Crown rounding, rather than forcing a minimum daily Crown.
+The prototype retains its earlier pricing. Bounds remain one-quarter/four-times
+base prices. Cheap goods still have coarse whole-Crown quotes; there are no local
+prices, negotiated limit orders or guaranteed margins. All fees, tariffs and credit
+remain subject to their existing paid campaign accounting.
 
 Specialisation starts from resource endowments and installed capital: Aster has
 manufacturing, Marov ore/steel, Veyra agriculture/food. They use exactly the same
@@ -154,16 +154,20 @@ after measurements justify it, using immutable inputs and per-country output
 buffers followed by a stable serial commit. Never allow thread scheduling to
 choose a market winner or reduction order.
 
-Shared primitive mesh/material handles, bounded cosmetic town growth, no shadow
-maps, 4x MSAA for map edges, a bounded pool of 48 indicative cargo markers, and camera culling keep
+Shared primitive mesh/material handles, bounded cosmetic town growth, a single
+4,096-pixel shadow cascade, 4x MSAA for map edges, a bounded pool of 48 indicative cargo markers, and camera culling keep
 the small scene inexpensive. Province meshes are created on load; town geometry
 rebuilds only when installed capacity or construction visibility changes. Strategic
 arcs are presentation, not a simulated geometry route. Settlement view now enters a separate local stage keyed to the selected province;
 it is not a second economic simulation. The visual map milestone in
 `map-milestone.md` supersedes the original flat-board renderer description. UI economic
 text publishes up to 4 Hz and changes only when values differ. Camera movement
-updates at most 60 Hz (VSync on top, so a 120 Hz display is not driven at 120), watching uses 30 Hz. Ground keeps a 30 Hz target while paused for cosmetic ocean
-motion; paused World and unfocused idle retain low-frequency updates. F10 explicitly enables uncapped continuous benchmarking.
+uses a 60 Hz update timer with VSync; watching a running world uses 30 Hz. After
+camera motion settles, paused Ground, paused World and menus use a one-second
+idle timer. Window events still wake input immediately; these timers are targets,
+not hard frame-rate caps. Unrelated raw device events do not request updates.
+Background idle also uses a one-second timer. F10 explicitly enables continuous
+uncapped benchmarking while the game is focused and its menu is closed.
 
 Development builds are the normal way to run StateCraft (`cargo build -j 2`; the dev
 profile compiles the native shell at opt-level 1, simulation at 3 and dependencies at 3). Measured hot spots
@@ -171,7 +175,8 @@ fixed for them: the World map linked settlement roads with an O(n³) search (2 m
 45 s at startup for 6,143 settlements; now O(n²), well under a second); camera
 framing on entering Ground built a complete second `Land` (relief, rivers, town plans)
 only to read island outlines, now `Land::islands_for`; and entering Ground spawned up
-to six full districts in one frame, now at most two new districts per frame. Ocean swells and river ripples animate in presentation shaders using real time.
+to six full districts in one frame, now at most two new districts per frame. Ocean swells, river ripples and clouds use a separate presentation clock that stops
+while paused, in menus or unfocused; returning does not animate the time spent away.
 They do not advance the economy or simulate fluid flow, citizens or per-tonne cargo.
 
 The headless runner records p50/p95/max wall time per tick plus repeatability
@@ -191,6 +196,15 @@ Freight pathfinding reuses transient BFS buffers without changing stable search
 order or saved state. The [6 November measurements](performance-2026-11-06.md)
 record entity churn, wall-time variability, remaining simulation hitches and an
 exactly matching twenty-year continuation.
+
+Daily domestic replenishment reuses the phase's incoming-cargo table, including
+international and plant arrivals, and adds each successful departure immediately.
+State stockpiles still occupy destination storage. The ordinary ownership, stock,
+path, congestion, arrival-date and storage checks remain in force; no reservation
+cache is saved. Supplier scans borrow inventories instead of copying the full
+catalogue for each good. Ground freight reuses the loaded region's projection
+frame and leaves unchanged transforms and visibility alone. See the
+[8 November performance record](performance-2026-11-08.md) for measurements and limits.
 
 ## Saves, assets and dependency choices
 
@@ -246,8 +260,9 @@ presentation abstraction, not a traversable geographic or transport simulation.
 Existing capacities use bounded Kenney samples with embedded glTF and textures and
 bundled CC0 notices. Freeform placement and persistent spatial layout now run in
 the native app; confirmation calls the existing paid command validator. Local
-road/rail/power drawings are saved route plans, with no invented costs or capacity.
-The checksum-bound layout sidecar is presentation metadata, not economic authority.
+road/rail drawings can now commission paid local freight connections. Power
+line drawings remain plans. The checksum-bound layout sidecar stays presentation
+metadata; economic connections and cargo live in the simulation checkpoint.
 See [world-rendering.md](world-rendering.md) for current layers and limits; earlier
 map and shell milestone notes describe their historical checkpoints. The React
 prototype is a reference and has not been ported into the native executable.
@@ -334,7 +349,8 @@ the existing abstract overland access; intervening transit treaties are not mode
 Each sea lane is capped by both national port capacities, separately per lane;
 ports do not yet share a single congestion budget across all lanes. Profiled nations
 start with enough port levels in their most populous coastal province for their
-initial sea lanes. Zanzibar starts with none. Ports use paid five-day construction.
+initial sea lanes. Zanzibar starts with none. New Earth ports use paid 45-day
+construction; existing jobs keep their remaining timers.
 Legacy routes default to overland and keep their existing obligations.
 Zanzibar's initial stock includes one finite port construction kit; without it,
 requiring a port to import its own construction materials would deadlock the island
@@ -371,7 +387,7 @@ their existing generation; no fuel or money is granted on load.
 ## Industrial parks and site access
 
 An industrial park requires provincial road access and available grid power, costs
-money and construction goods, and takes the same five days as other public works.
+money and construction goods, and uses the shared construction duration for its type.
 Each level offers eight private plant levels. Viable private works projects receive
 a doubled site-preference score while serviced space remains; farms and extractors
 do not. Projects still need demand, labour, inputs, skills, investment cash and paid
@@ -450,3 +466,114 @@ bids. Recruitment and peacetime maintenance also buy their rifles, ammunition,
 diesel or tools rather than taking them unpaid. Supplies are drawn from any of
 the country's warehouses at once without freight: an abstraction of military
 logistics.
+
+
+## Machine-tool bootstrap workshops
+
+The Earth provincial campaign offers **Basic machine-tool workshop** in the
+Industry catalogue. It requires 30% national skills (including normal know-how
+rules), a paid construction contract, 6,000 t steel, 2,000 t cement and 4,000 t
+ordinary tools. Construction takes 120 economic days. No machine tools, electric
+motors or mechanical components are needed to commission it.
+
+Each workshop can run one batch per day: 4,000 t steel and 1,000 t ordinary tools
+become 1,000 t machine tools, drawing 4 MW and a base crew of 40. Society adjusts
+the crew and wage bill as usual. Ordinary tools consumed in each batch represent
+ongoing tooling wear; workshops do not use the advanced works' separate periodic
+machine-tool maintenance. This is an authored bootstrap abstraction, not a model
+of individual lathes. Profits are not guaranteed: normal price, input, workforce,
+power, storage and payroll constraints still apply.
+
+Advanced machine-tool works retain their existing recipe (steel, mechanical
+components and electric motors), base crew of 20 and higher batch capacity.
+Workshop output is the same conserved Machine tools good and can therefore equip
+advanced construction after freight collection. Workshop terminals carry a
+separate saved method and per-method ordinal; their input stores, throughput and
+payroll cannot be confused with the advanced works. Workshops are public plants;
+private advanced works receive no ownership share of workshop production. AI
+public investment can choose a workshop for an observed, profitable shortage,
+using the same paid command validator. No initial stock or money is granted.
+
+Legacy saves default to zero workshops; zero method/report fields are omitted to
+retain existing checksum compatibility. Workshops use ordinary plant delivery,
+shared local roads and finite reservations. Where the bounded depot registry is
+full, unrepresented levels retain the existing provincial production fallback.
+
+Verification on 8 November 2026: the required workspace run passed 234 tests,
+with 0 failures and 4 ignored. Formatting and strict all-target clippy passed.
+After the final production-summary update, native tests were rerun: 69 passed,
+zero failed, one ignored. Workshop regressions cover zero-machine-tool startup,
+paid construction and atomic rejection, real wages/inputs, distinct advanced
+stores and ownership, goods/money conservation, legacy defaults and exact save
+continuation. Hidden native catalogue captures and the final bundled production
+screen were inspected using only an isolated /tmp fixture. The signed debug
+bundle passed codesign verification. These checks do not establish long-session
+performance, frame-rate, thermal or energy guarantees. The bundle script now
+updates Finder's bundle modification date to match its packaged executable.
+
+
+## Explicit trade controls
+
+Border policy is changed using the Open borders / Close borders button at the
+start of Trade in the sidebar. The sidebar continuously labels the player's
+trade Open or Closed; the policy card explains that closing stops firms'
+automatic imports and exports, while state purchases and existing cargo still
+arrive. The plain O key no longer changes border policy, so an accidental keypress
+cannot silently interrupt fuel, factory inputs or exports. Other controls remain
+available through their existing visible buttons.
+
+
+Market receipts and order quantities are content updates, so they preserve the
+current item's scroll position. Actual page/item changes, catalogue pages and
+search filters still reset to the start. Purchase receipts appear below Buy;
+delivery and availability captions keep their slots as orders arrive or supply
+runs out, keeping the order controls in place.
+
+Verification on 8 November 2026: the workspace suite passed 235 tests with
+zero failures and 4 ignored. After the purchase-scroll fix, all 71 native
+tests passed with one ignored. The regression performs a paid order and checks
+that its receipt preserves the selected item, scroll position and Buy entity;
+quantity changes also preserve position, while choosing another item resets it.
+Formatting and strict all-target clippy passed. The signed debug bundle's open
+and closed trade states and Markets panel were inspected through hidden native
+captures of isolated /tmp save copies.
+
+## Industrial progression and country entry (8 November)
+
+The current rules and limits are documented in
+[industrial progression](industrial-progression-2026-11-08.md). Earth provincial
+ruleset `earth-provincial-8` accepts earlier saves without altering their initial
+checksum or adding inventories. New advanced/frontier construction adds saved
+production-experience and local infrastructure requirements. New player factories
+need drawn freight connections; old completed factories retain their service.
+New route durations are saved, and cargo rendering follows their actual timings.
+State procurement shares its quote calculation with Markets and can pay a disclosed
+premium for real working stock. New-campaign opening buffers are finite and drawn
+from installed capacity. Country navigation consolidates education, development,
+production, stockpiles and optional upgrades; the floating guide is opt-in.
+
+On 9 November, Earth ruleset `earth-provincial-9` changes new local road/rail
+commissioning to a cash-only contract paid to domestic enterprises. Warehouse
+materials are neither required nor consumed; existing route geometry and past
+ledger spending are retained. Detailed coastal World-map fills and outlines share
+the offline land mask with local route validation. These are presentation and
+command-validation changes, not save geometry migrations.
+
+Ruleset `earth-provincial-10` applies the province stockpile limit to player
+factories with their own stores. Finished goods already in the province warehouse,
+in transit or at the plant now count, so a factory stops with a Demand bottleneck
+once the province holds about two weeks of its output beyond twice its working
+target, instead of piling up unsold goods. The two weeks let a factory start above
+an opening stock of its own product. Other countries' pooled production already
+had a four-day limit. Existing stockpiles are not removed and their storage cost
+is unchanged.
+
+Ruleset `earth-provincial-11` makes player factory orders cover delivery time.
+Each factory now seeks five days of full-rate inputs plus its warehouse delivery
+days, and its province warehouse also orders full-rate inputs for the observed
+mean trip of cargo already inbound. Previously the five days included goods in
+transit, so a mill 17 days from its wheat could not average more than about half
+speed. On-site stock up to five days and output collection keep priority over the
+transit top-up on a shared route. The allowance is a measured mean of cargo now
+moving, not a forecast of seller or lane availability; it holds more goods in
+transit, and it cannot help when the world or the buyer's cash is short.

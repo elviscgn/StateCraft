@@ -183,3 +183,30 @@ fn simulated_output_ranks_like_the_gdp_targets() {
     eprintln!("value added vs GDP target rank correlation {rho:.3}");
     assert!(rho > 0.8, "rank correlation {rho:.3}");
 }
+
+#[test]
+fn specialist_producers_and_finished_buffers_exist_for_industrial_supply() {
+    let w = earth_world();
+    for g in [
+        Good::Lubricants,
+        Good::MiningExplosives,
+        Good::IndustrialRobots,
+        Good::Generators,
+        Good::IndustrialSpareParts,
+        Good::Locomotives,
+        Good::FreightWagons,
+        Good::AgriculturalMachinery,
+        Good::Compressors,
+    ] {
+        assert!(
+            w.provinces.iter().any(|p| p.industries[g] > 0),
+            "no real {} producer",
+            g.name()
+        );
+        assert!(
+            w.total_goods()[g] > 0,
+            "no finite opening {} stock",
+            g.name()
+        );
+    }
+}

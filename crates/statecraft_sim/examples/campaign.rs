@@ -53,24 +53,7 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
         let p = &w.provinces[province.0 as usize];
         for build in Build::ALL {
             // Price and site only: materials can be imported.
-            let Ok(cost) = w.build_check(z, *province, build, 0).or_else(|e| {
-                if e.starts_with("Requires") && e.ends_with("t Steel") || e.ends_with("t Tools") {
-                    // Quote without materials: same formula as build_check.
-                    let (base, level) = match build {
-                        Build::Industry(i) => (i.recipe().cost, p.industries[i.index()]),
-                        Build::Grid => (450, p.grid_level),
-                        Build::PowerPlant(k) => (k.cost(), p.grid_level),
-                        Build::School => (600, p.schools),
-                        Build::University => (1_800, p.universities),
-                        Build::Port => (1_200, p.ports),
-                        Build::IndustrialPark => (900, p.industrial_parks),
-                        Build::RoadAccess => (300, p.road_access),
-                    };
-                    Ok((base * (1 + i64::from(level)) * i64::from(c.wage) + 999) / 1_000)
-                } else {
-                    Err(e)
-                }
-            }) else {
+            let Ok(cost) = w.build_site_quote(z, *province, build, 0) else {
                 continue;
             };
             let value = match build {
@@ -82,14 +65,24 @@ fn play_zanzibar(sim: &mut Simulation, z: CountryId) {
                 | Build::Port
                 | Build::IndustrialPark
                 | Build::RoadAccess => 0,
-                Build::Industry(i) => {
-                    let r = i.recipe();
-                    let margin = enterprise::batch_margin(w, i, z);
-                    let power = p.energy_used + r.energy * 4 <= p.energy;
+                Build::Industry(_) | Build::MachineToolWorkshop => {
+                    let r = build.recipe_on(w.map).expect("production building");
+                    let batches = if build == Build::MachineToolWorkshop {
+                        1
+                    } else {
+                        4
+                    };
+                    let margin = i64::from(r.output_amount) * w.market.prices[r.output]
+                        - economy::batch_pay(r.workers, c.labour(), c.wage)
+                        - r.inputs
+                            .iter()
+                            .map(|&(g, q)| i64::from(q) * w.market.prices[g])
+                            .sum::<i64>();
+                    let power = p.energy_used + r.energy * batches <= p.energy;
                     if margin <= 0 || !power {
                         0
                     } else {
-                        margin * 4 * 365 * 100 / cost.max(1)
+                        margin * i64::from(batches) * 365 * 100 / cost.max(1)
                     }
                 }
             };
