@@ -106,7 +106,19 @@ pub fn equipment_strength(w: &World, c: CountryId, defending: bool) -> u64 {
 /// Daily pay of one division, from the treasury to households.
 pub const DIVISION_PAY: Money = 3;
 /// Most divisions an AI government raises in one week of war.
-const MAX_WAR_BATCH: u32 = 40;
+pub(crate) const MAX_WAR_BATCH: u32 = 40;
+/// Days of division pay a government keeps its standing army funded for from
+/// the treasury: a rich state holds about one division per ten years of pay it
+/// has saved *(starting point)*.
+pub const WEALTH_RESERVE_DAYS: Money = 3_600;
+/// Share of the strongest army that can reach it which an AI government matches
+/// in peacetime, in percent. Its allies are expected to cover the rest.
+pub const THREAT_SHARE: u64 = 50;
+/// Provinces taken from other countries that make a country a conqueror its
+/// reachable neighbours band together against.
+pub const COALITION_CONQUESTS: u32 = 3;
+/// Relations at or above which two threatened governments ally against a conqueror.
+pub const COALITION_RELATION: i32 = -20;
 /// Months of treasury the Earth equipment budget spreads over (see
 /// [`Simulation::equipment_order`]).
 pub const PROCUREMENT_MONTHS: Money = 60;
@@ -333,6 +345,14 @@ pub struct Army {
     /// Whether an old save's divisions have been handed back as rifles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub arsenal: bool,
+    /// Divisions an AI government is building towards, set each week from its
+    /// wealth and the strongest army that can reach it. Saved, so that the daily
+    /// rifle and ammunition orders continue identically after a load.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub target: u32,
+}
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 impl Army {
     pub fn stationed_total(&self) -> u32 {
@@ -361,6 +381,7 @@ impl Default for Army {
             auto_fight: None,
             click_wear: PerGood::default(),
             arsenal: false,
+            target: 0,
         }
     }
 }
@@ -613,7 +634,138 @@ fn skill(w: &World, c: CountryId, s: crate::progress::NationalSkill) -> u64 {
     })
 }
 
+/// Provinces each country holds that the Earth catalogue gives to another
+/// country. Zero everywhere on worlds not built from the catalogue.
+pub fn conquests(w: &World) -> Vec<u32> {
+    let mut out = vec![0; w.countries.len()];
+    let catalog = &crate::geography::earth_catalog().provinces;
+    if w.map != MapKind::Earth || catalog.len() != w.provinces.len() {
+        return out;
+    }
+    for (p, c) in w.provinces.iter().zip(catalog) {
+        if c.owner != p.owner.0 {
+            out[p.owner.0 as usize] += 1;
+        }
+    }
+    out
+}
+
 impl Simulation {
+    /// Which countries can reach which, row `a` and column `b` of an `n` by `n`
+    /// table: a land border between their provinces, a shipping lane, or
+    /// warships at a port within a short crossing of `b`'s coast.
+    pub(crate) fn reach_table(&self) -> Vec<bool> {
+        let w = &self.world;
+        let n = w.countries.len();
+        let mut reach = vec![false; n * n];
+        let mut mark = |a: usize, b: usize| {
+            if a != b {
+                reach[a * n + b] = true;
+            }
+        };
+        let adjacency = self.adjacency();
+        for p in &w.provinces {
+            for q in &adjacency[p.id.0 as usize] {
+                let (a, b) = (
+                    p.owner.0 as usize,
+                    w.provinces[q.0 as usize].owner.0 as usize,
+                );
+                mark(a, b);
+                mark(b, a);
+            }
+        }
+        for r in w.routes.iter().filter(|r| r.enabled && r.capacity > 0) {
+            mark(r.a.0 as usize, r.b.0 as usize);
+            mark(r.b.0 as usize, r.a.0 as usize);
+        }
+        for port in w.provinces.iter().filter(|p| p.ports > 0) {
+            let a = port.owner.0 as usize;
+            if w.countries[a].army.equipment[Good::Warships] == 0 {
+                continue;
+            }
+            for p in &w.provinces {
+                if p.owner != port.owner && within_sea_reach(port, p) {
+                    mark(a, p.owner.0 as usize);
+                }
+            }
+        }
+        reach
+    }
+    /// Attack strength of the strongest army that can reach `me` and is not its
+    /// ally, treaty partner or friend.
+    fn threat_to(&self, me: CountryId, reach: &[bool]) -> u64 {
+        let w = &self.world;
+        let n = w.countries.len();
+        let policy = &w.countries[me.0 as usize].policy;
+        (0..n)
+            .map(|j| CountryId(j as u16))
+            .filter(|other| {
+                *other != me
+                    && reach[other.0 as usize * n + me.0 as usize]
+                    && !policy.allies.contains(other)
+                    && !policy.agreements.contains(other)
+                    && relation(w, me, *other) < FRIEND_RELATION
+            })
+            .map(|other| strength(w, other))
+            .max()
+            .unwrap_or(0)
+    }
+    /// Weekly: AI governments a conqueror can reach ally with each other, so an
+    /// attack on one brings in the rest (see [`Act::DeclareWar`]).
+    fn form_coalitions(&mut self, reach: &[bool]) {
+        let n = self.world.countries.len();
+        let taken = conquests(&self.world);
+        for x in 0..n {
+            if taken[x] < COALITION_CONQUESTS {
+                continue;
+            }
+            let conqueror = CountryId(x as u16);
+            let members: Vec<CountryId> = (0..n)
+                .map(|j| CountryId(j as u16))
+                .filter(|m| {
+                    let c = &self.world.countries[m.0 as usize];
+                    *m != conqueror
+                        && c.ai
+                        && reach[x * n + m.0 as usize]
+                        && !c.policy.allies.contains(&conqueror)
+                        && self.world.provinces.iter().any(|p| p.owner == *m)
+                })
+                .collect();
+            let mut joined = vec![];
+            for (i, &a) in members.iter().enumerate() {
+                for &b in &members[i + 1..] {
+                    let w = &self.world;
+                    if w.countries[a.0 as usize].policy.allies.contains(&b)
+                        || at_war(w, a, b)
+                        || relation(w, a, b) < COALITION_RELATION
+                    {
+                        continue;
+                    }
+                    let w = &mut self.world;
+                    for (p, q) in [(a, b), (b, a)] {
+                        let allies = &mut w.countries[p.0 as usize].policy.allies;
+                        allies.push(q);
+                        allies.sort_by_key(|c| c.0);
+                    }
+                    adjust(w, a, b, 10);
+                    for m in [a, b] {
+                        if !joined.contains(&m) {
+                            joined.push(m);
+                        }
+                    }
+                }
+            }
+            joined.sort_by_key(|c| c.0);
+            for m in joined {
+                let w = &mut self.world;
+                let text = format!(
+                    "{} joins the coalition against {}",
+                    w.countries[m.0 as usize].name, w.countries[x].name
+                );
+                news(w, text);
+            }
+        }
+    }
     fn land_neighbours(&self, a: CountryId, b: CountryId) -> Vec<ProvinceId> {
         let adjacency = self.adjacency();
         let w = &self.world;
@@ -934,6 +1086,22 @@ impl Simulation {
                         "{name} is out of reach: no land border and no shipping lane"
                     ));
                 }
+                // Defensive allies that can reach the attacker join the war.
+                let joiners: Vec<CountryId> = self.world.countries[target.0 as usize]
+                    .policy
+                    .allies
+                    .iter()
+                    .copied()
+                    .filter(|ally| {
+                        let w = &self.world;
+                        *ally != actor
+                            && w.countries[ally.0 as usize].ai
+                            && w.provinces.iter().any(|p| p.owner == *ally)
+                            && !at_war(w, *ally, actor)
+                            && !in_truce(w, *ally, actor)
+                            && self.reachable(*ally, actor)
+                    })
+                    .collect();
                 let w = &mut self.world;
                 both(w, &|p, c| p.agreements.retain(|x| *x != c), actor, target);
                 adjust(w, actor, target, -80);
@@ -954,6 +1122,26 @@ impl Simulation {
                     last_stands: Vec::new(),
                 });
                 news(w, format!("{me} declares war on {name}"));
+                for ally in joiners {
+                    adjust(w, ally, actor, -80);
+                    w.wars.push(War {
+                        attacker: ally,
+                        defender: actor,
+                        started: day,
+                        taken: vec![],
+                        attacker_losses: 0,
+                        defender_losses: 0,
+                        siege: None,
+                        battles: Vec::new(),
+                        cooldowns: Vec::new(),
+                        last_stands: Vec::new(),
+                    });
+                    let text = format!(
+                        "{} joins the war against {me}, honouring its alliance with {name}",
+                        w.countries[ally.0 as usize].name
+                    );
+                    news(w, text);
+                }
             }
             Act::Peace => {
                 let index = war_between(w, actor, target).ok_or("Not at war")?;
@@ -2052,6 +2240,8 @@ impl Simulation {
         if self.world.relations.len() != n * n {
             self.world.relations = vec![0; n * n];
         }
+        let taken = conquests(&self.world);
+        let reach = self.reach_table();
         for a in 0..n {
             for b in a + 1..n {
                 let (ia, ib) = (CountryId(a as u16), CountryId(b as u16));
@@ -2082,6 +2272,13 @@ impl Simulation {
                 } else if rivals(w, ia, ib) && !in_truce(w, ia, ib) {
                     delta -= FRICTION;
                 }
+                // Governments a conqueror can reach grow wary of it: a point a
+                // month for every three provinces it has taken, up to five.
+                for (x, y) in [(a, b), (b, a)] {
+                    if w.countries[x].ai && taken[y] >= COALITION_CONQUESTS && reach[y * n + x] {
+                        delta -= (taken[y] / COALITION_CONQUESTS).min(5) as i32;
+                    }
+                }
                 adjust(&mut self.world, ia, ib, delta);
             }
         }
@@ -2090,6 +2287,8 @@ impl Simulation {
     /// Weekly decisions of AI governments about armies, war and peace and diplomacy.
     pub(crate) fn geopolitics_ai(&mut self) {
         let n = self.world.countries.len();
+        let reach = self.reach_table();
+        self.form_coalitions(&reach);
         for ci in 0..n {
             let me = CountryId(ci as u16);
             let c = &self.world.countries[ci];
@@ -2104,7 +2303,16 @@ impl Simulation {
                 })
                 .collect();
             let population = self.world.population(me);
-            let mut target = population * (posture + 1) / 1_500;
+            // A standing army from its people and posture, plus what its savings
+            // can keep paid, or half the strongest army that can reach it,
+            // whichever is larger. Its allies are expected to cover the rest.
+            let base = population * (posture + 1) / 1_500;
+            let treasury = self.world.countries[ci].treasury.max(0);
+            let wealth =
+                (treasury / (DIVISION_PAY * WEALTH_RESERVE_DAYS)).min(Money::from(u32::MAX)) as u32;
+            let threat = self.threat_to(me, &reach);
+            let threatened = (threat * THREAT_SHARE / 100 / 1_000).min(u64::from(u32::MAX)) as u32;
+            let mut target = base.saturating_add(wealth).max(threatened);
             if !wars.is_empty() {
                 target *= 2;
                 // At war it aims to outnumber its strongest enemy by a fifth.
@@ -2123,13 +2331,17 @@ impl Simulation {
                     .unwrap_or(0);
                 target = target.max(strongest * 6 / 5);
             }
+            let wanted = target.min(manpower(&self.world, me));
+            self.world.countries[ci].army.target = wanted;
             let c = &self.world.countries[ci];
             let pay = Money::from(c.army.divisions + 1) * DIVISION_PAY;
-            let income = c.report.tax.max(1);
-            let wanted = target.min(manpower(&self.world, me));
+            // Daily pay it can carry: two fifths of today's taxes, plus its
+            // savings spread over [`WEALTH_RESERVE_DAYS`].
+            let afford = c.report.tax.max(1) * 2 / 5 + treasury / WEALTH_RESERVE_DAYS;
+            let menaced = threatened > c.army.divisions;
             if c.army.divisions < wanted
                 && c.treasury > 2_500
-                && (pay <= income * 2 / 5 || !wars.is_empty())
+                && (pay <= afford || !wars.is_empty())
             {
                 // At war an army is rebuilt in proportion to what it lacks, fastest
                 // when its own provinces are under attack. Each batch still needs
@@ -2139,8 +2351,12 @@ impl Simulation {
                 let invaded = wars
                     .iter()
                     .any(|i| self.world.wars[*i].battles.iter().any(|b| b.defender == me));
-                let mut batch = if wars.is_empty() {
-                    1
+                // In peace it builds up over about three months, twice as fast
+                // when a stronger army can reach it.
+                let mut batch = if wars.is_empty() && menaced {
+                    (gap / 6).clamp(2, MAX_WAR_BATCH)
+                } else if wars.is_empty() {
+                    (gap / 12).clamp(1, MAX_WAR_BATCH / 2)
                 } else if invaded {
                     (gap / 4).clamp(2, MAX_WAR_BATCH)
                 } else {
@@ -2149,7 +2365,10 @@ impl Simulation {
                 while batch > 0 && self.recruit(me, batch as i16).is_err() {
                     batch /= 2;
                 }
-            } else if wars.is_empty() && c.army.divisions > 0 && pay > income * 3 / 5 {
+            } else if wars.is_empty()
+                && c.army.divisions > 0
+                && (c.army.divisions > wanted || pay > afford * 3 / 2)
+            {
                 let _ = self.recruit(me, -1);
             }
             // Seek peace from losing or long wars against other AI countries, and
