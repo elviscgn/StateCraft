@@ -1026,6 +1026,42 @@ pub struct GroundTiles {
     fallback: Handle<StandardMaterial>,
     tasks: Vec<(usize, bevy::tasks::Task<Image>)>,
 }
+/// Chooses which sharp tiles to revert and which missing tiles to bake, nearest first.
+///
+/// Only the nearest `TILE_LIMIT` tiles inside `radius` may be requested. Eviction
+/// removes the farthest sharp tiles first, so it can never revert a requested tile.
+/// Without that bound, more than `TILE_LIMIT` tiles in range were baked, evicted
+/// and re-baked every frame, saturating the bake threads and texture uploads.
+fn plan_tiles(
+    distances: &[f32],
+    sharp: &[bool],
+    baking: &[usize],
+    radius: f32,
+    active: bool,
+) -> (Vec<usize>, Vec<usize>) {
+    let mut nearest: Vec<usize> = (0..distances.len())
+        .filter(|&i| distances[i] < radius)
+        .collect();
+    nearest.sort_by(|&a, &b| distances[a].total_cmp(&distances[b]).then(a.cmp(&b)));
+    nearest.truncate(TILE_LIMIT);
+    let mut kept: Vec<usize> = (0..distances.len()).filter(|&i| sharp[i]).collect();
+    kept.sort_by(|&a, &b| distances[b].total_cmp(&distances[a]).then(b.cmp(&a)));
+    let over = kept.len().saturating_sub(TILE_LIMIT);
+    let evict: Vec<usize> = kept
+        .iter()
+        .enumerate()
+        .filter(|&(rank, &i)| !active || distances[i] > radius * 1.6 || rank < over)
+        .map(|(_, &i)| i)
+        .collect();
+    if !active {
+        return (evict, Vec::new());
+    }
+    let wanted = nearest
+        .into_iter()
+        .filter(|i| (!sharp[*i] || evict.contains(i)) && !baking.contains(i))
+        .collect();
+    (evict, wanted)
+}
 /// Streams sharp tiles around the camera and reverts far ones to the soft fallback.
 pub fn stream_tiles(
     mut commands: Commands,
@@ -1065,41 +1101,24 @@ pub fn stream_tiles(
         ));
         chunk.near = Some(material);
     }
-    // Revert far tiles; keep the sharp set bounded.
-    let mut sharp: Vec<(usize, f32)> = tiles
+    let distances: Vec<f32> = tiles
         .chunks
         .iter()
-        .enumerate()
-        .filter(|(_, c)| c.near.is_some())
-        .map(|(i, c)| (i, c.centre.distance(centre)))
+        .map(|c| c.centre.distance(centre))
         .collect();
-    sharp.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let over = sharp.len().saturating_sub(TILE_LIMIT);
-    for (rank, (index, distance)) in sharp.iter().enumerate() {
-        if !active || *distance > radius * 1.6 || rank < over {
-            let chunk = &mut tiles.chunks[*index];
-            commands.entity(chunk.entity).insert((
-                Mesh3d(chunk.low_mesh.clone()),
-                MeshMaterial3d(tiles.fallback.clone()),
-            ));
-            chunk.near = None;
-        }
+    let sharp: Vec<bool> = tiles.chunks.iter().map(|c| c.near.is_some()).collect();
+    let baking: Vec<usize> = tiles.tasks.iter().map(|(i, _)| *i).collect();
+    let (evict, wanted) = plan_tiles(&distances, &sharp, &baking, radius, active);
+    for index in evict {
+        let chunk = &mut tiles.chunks[index];
+        commands.entity(chunk.entity).insert((
+            Mesh3d(chunk.low_mesh.clone()),
+            MeshMaterial3d(tiles.fallback.clone()),
+        ));
+        chunk.near = None;
     }
-    if !active {
-        return;
-    }
-    // Start the nearest missing tiles.
     let pool = bevy::tasks::AsyncComputeTaskPool::get();
-    let mut wanted: Vec<(usize, f32)> = tiles
-        .chunks
-        .iter()
-        .enumerate()
-        .filter(|(i, c)| c.near.is_none() && !tiles.tasks.iter().any(|(t, _)| t == i))
-        .map(|(i, c)| (i, c.centre.distance(centre)))
-        .filter(|(_, d)| *d < radius)
-        .collect();
-    wanted.sort_by(|a, b| a.1.total_cmp(&b.1));
-    for (index, _) in wanted {
+    for index in wanted {
         if tiles.tasks.len() >= 3 {
             break;
         }
@@ -2480,6 +2499,36 @@ pub fn sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tile_streaming_settles_when_more_tiles_are_in_range_than_the_limit() {
+        // Sixty tiles all inside the radius: more than TILE_LIMIT can be sharp.
+        let distances: Vec<f32> = (0..60).map(|i| i as f32 * 0.25).collect();
+        let radius = 20.;
+        let mut sharp = vec![false; distances.len()];
+        let mut bakes = 0;
+        for frame in 0..200 {
+            let (evict, wanted) = plan_tiles(&distances, &sharp, &[], radius, true);
+            for i in evict {
+                sharp[i] = false;
+            }
+            // Bakes finish instantly here; the real system starts at most three per frame.
+            for i in wanted.into_iter().take(3) {
+                sharp[i] = true;
+                if frame >= 20 {
+                    bakes += 1;
+                }
+            }
+        }
+        assert_eq!(bakes, 0, "tiles kept being re-baked after settling");
+        assert_eq!(sharp.iter().filter(|s| **s).count(), TILE_LIMIT);
+        assert!(
+            sharp[..TILE_LIMIT].iter().all(|s| *s),
+            "nearest tiles are sharp"
+        );
+        let (evict, wanted) = plan_tiles(&distances, &sharp, &[], radius, false);
+        assert_eq!(evict.len(), TILE_LIMIT);
+        assert!(wanted.is_empty());
+    }
     #[test]
     fn settlements_stay_inside_their_country_and_dem_edges_are_continuous() {
         for name in ["Swahilia", "Zanzibar", "Nordmark"] {
