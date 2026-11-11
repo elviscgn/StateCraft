@@ -73,8 +73,8 @@ day-365 save and rendered Ground with the Country inspector successfully.
 - Paused Ground joins paused World on a one-second idle timer, replacing its
   former 30 Hz timer. Menus also use the one-second timer, including after an
   uncapped session. Input/window events still wake updates immediately.
-- Focused pacing ignores unrelated raw device events. Running views retain a
-  30 Hz timer and camera movement a 60 Hz timer with VSync. Events may trigger
+- Focused pacing ignores unrelated raw device events. Running views retained a
+  30 Hz timer (raised to 60 Hz on 12 November, below) and camera movement a 60 Hz timer with VSync. Events may trigger
   extra redraws; these are scheduling targets, not hard FPS caps.
 - The presentation clock stops water and cloud animation on pause, menus and
   focus loss. Resuming uses a bounded frame delta and never catches up time away.
@@ -120,3 +120,22 @@ available. No interactive smoke window interrupted the existing game session.
 Local, ignored evidence is under `artifacts/local/performance-2026-11-08/`:
 before/after benchmark logs, the CPU sample, regression logs and the identical
 final checkpoint. Measurements exclude native rendering and GPU presentation.
+
+## Running cadence raised to 60 Hz (12 November)
+
+A player reported 16 FPS in Ground while running at 1×. The scripted `--measure`
+run on a copy of that day-11,882 save, debug bundle, 2560×1536 at scale 2, gave:
+
+| Phase | 60 Hz cap: FPS, p50, p99 | 30 Hz cap: FPS, p50, p99 |
+| --- | --- | --- |
+| World pan | 33.1, 16.7 ms, 241 ms | 14.5, 33.3 ms, 280 ms |
+| Regional hold | 50.2, 16.7 ms, 175 ms | 25.5, 33.3 ms, 206 ms |
+| Ground | 47.9, 16.7 ms, 182 ms | 25.4, 33.4 ms, 202 ms |
+
+Frames fit 16.7 ms, so the 30 Hz running cap halved smoothness without saving
+render work that was needed. Running views now use the 60 Hz timer. The 30 Hz run
+is reproducible with `STATECRAFT_MEASURE_CADENCE=30 statecraft --measure`.
+
+Not fixed: 175–280 ms p99 hitches remain while running, most likely simulation
+days on the main thread. These are short single-machine runs, not sustained,
+thermal or energy measurements; the higher cadence uses more power while running.
