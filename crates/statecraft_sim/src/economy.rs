@@ -534,6 +534,29 @@ impl Simulation {
                 );
             }
         }
+        // Cargo may not cross a besieged province either: new transit would keep
+        // its freight obligations open and stop ownership ever passing.
+        let campaign = self
+            .world
+            .local_freight
+            .as_ref()
+            .is_some_and(|f| f.campaign());
+        let path = match path {
+            Some(path) if self.crosses_siege(&path.links) => {
+                return Err("The route crosses a province under siege".into());
+            }
+            Some(path) => Some(path),
+            None if campaign => {
+                let graph = self.siege_free_graph();
+                let f = self.world.local_freight.as_ref().expect("campaign");
+                let links = f
+                    .path_in(&graph, actor, from, to)
+                    .ok_or("No open freight path")?;
+                let incoming = f.incoming(to, good);
+                Some(crate::provincial_freight::ReservedPath { links, incoming })
+            }
+            None => None,
+        };
         let freight = self
             .world
             .local_freight
@@ -543,6 +566,34 @@ impl Simulation {
             Some(path) => freight.dispatch_reserved(actor, from, to, good, amount, path),
             None => freight.dispatch(actor, from, to, good, amount),
         }
+    }
+    /// Open same-owner corridors that neither start, end nor pass through a
+    /// besieged province.
+    fn siege_free_graph(&self) -> Vec<Vec<(usize, usize)>> {
+        let f = self.world.local_freight.as_ref().expect("campaign");
+        let besieged: Vec<bool> = f
+            .warehouses()
+            .iter()
+            .map(|w| self.world.besieged(w.province))
+            .collect();
+        let mut graph = f.open_graph();
+        for (at, edges) in graph.iter_mut().enumerate() {
+            if besieged[at] {
+                edges.clear();
+            } else {
+                edges.retain(|(next, _)| !besieged[*next]);
+            }
+        }
+        graph
+    }
+    fn crosses_siege(&self, links: &[usize]) -> bool {
+        self.world.local_freight.as_ref().is_some_and(|f| {
+            links.iter().any(|&i| {
+                f.links()
+                    .get(i)
+                    .is_some_and(|l| self.world.besieged(l.a) || self.world.besieged(l.b))
+            })
+        })
     }
 
     pub fn advance(&mut self, days: u32) {
@@ -2024,12 +2075,7 @@ impl Simulation {
     /// every movement uses the ordinary path/capacity/reservation validator.
     fn replenish_provinces<const CACHED: bool>(&mut self) {
         let n = self.world.provinces.len();
-        let graph = self
-            .world
-            .local_freight
-            .as_ref()
-            .expect("campaign")
-            .open_graph();
+        let graph = self.siege_free_graph();
         // Preserve the rotated global priority within each owner while avoiding
         // a full world scan for every good and destination.
         let mut suppliers = vec![Vec::new(); self.world.countries.len()];
