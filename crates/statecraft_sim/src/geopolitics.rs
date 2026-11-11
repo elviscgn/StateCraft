@@ -655,10 +655,12 @@ impl Simulation {
     /// from its ports. Earth only, where the catalogue records each original owner.
     pub fn cut_off_provinces(&self) -> Vec<ProvinceId> {
         let w = &self.world;
-        if w.map != MapKind::Earth {
+        let catalog = &crate::geography::earth_catalog().provinces;
+        // Original owners come from the Earth catalogue, so only a world built
+        // from it has them; a small fixture marked as Earth does not.
+        if w.map != MapKind::Earth || catalog.len() != w.provinces.len() {
             return Vec::new();
         }
-        let catalog = &crate::geography::earth_catalog().provinces;
         let original = |i: usize| catalog.get(i).map(|c| c.owner);
         let held: Vec<usize> = (0..w.provinces.len())
             .filter(|i| original(*i).is_some_and(|o| o != w.provinces[*i].owner.0))

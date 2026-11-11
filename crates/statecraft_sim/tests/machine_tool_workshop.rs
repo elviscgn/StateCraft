@@ -224,9 +224,11 @@ fn workshop_and_advanced_works_keep_distinct_stores_recipes_and_save_limits() {
         sim.step();
         reconcile(&sim.world, goods, money);
     }
-    assert_eq!(
-        sim.world.companies[0].profit_month, 0,
-        "an idle advanced plant must not claim the public workshop's output"
+    // Private works in the led country pass to the state, so no company can
+    // claim the public workshop's output.
+    assert!(
+        sim.world.companies.iter().all(|c| c.province != SITE),
+        "the led country's private works pass to the state"
     );
     let standard = Terminal {
         workshop: false,
