@@ -850,7 +850,10 @@ fn frame_cadence(paused: bool, menu: bool, unlimited: bool, moving: bool) -> u8 
     } else if paused {
         1
     } else {
-        30
+        // A running world animates trains, cargo and water every frame. Ground
+        // and World both hold about 16.7 ms frames on the reference Mac, so a
+        // 30 Hz cap only halved smoothness; paused views and menus still sleep.
+        60
     }
 }
 
@@ -879,7 +882,10 @@ pub fn pace(
         window.present_mode = present;
     }
     let cadence = if options.measure && !clock.paused && !brand.open {
-        60
+        std::env::var("STATECRAFT_MEASURE_CADENCE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(60)
     } else {
         frame_cadence(
             clock.paused,
@@ -923,7 +929,7 @@ mod tests {
     fn paused_scenes_and_menus_sleep_but_camera_motion_and_benchmarks_stay_responsive() {
         assert_eq!(frame_cadence(true, false, false, false), 1);
         assert_eq!(frame_cadence(true, false, false, true), 60);
-        assert_eq!(frame_cadence(false, false, false, false), 30);
+        assert_eq!(frame_cadence(false, false, false, false), 60);
         assert_eq!(frame_cadence(false, true, true, true), 1);
         assert_eq!(frame_cadence(true, false, true, false), 255);
     }
