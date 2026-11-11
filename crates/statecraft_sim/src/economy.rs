@@ -1155,7 +1155,11 @@ impl Simulation {
                     };
                     // Two weeks gives a factory room to start above an opening
                     // stock of its own product, while still ending a glut early.
-                    let (days, lines) = if depot.is_some() {
+                    // A machine-tool workshop is counted apart from the
+                    // industry levels and makes one batch per workshop.
+                    let (days, lines) = if depot.is_some() && workshop {
+                        (14, u32::from(p.machine_tool_workshops))
+                    } else if depot.is_some() {
                         (14, u32::from(p.industries[Industry(r.output).index()]) * 4)
                     } else {
                         (4, installed)
