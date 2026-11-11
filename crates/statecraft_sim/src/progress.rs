@@ -99,7 +99,7 @@ impl NationalSkill {
             Self::Governance => "Each level: 8% less public money is lost to corruption",
             Self::Attack => "Each level: armies hit 5% harder when attacking",
             Self::Defence => "Each level: armies hold 5% better when defending",
-            Self::Mobilisation => "Each level: 10% more manpower, divisions 5% cheaper",
+            Self::Mobilisation => "Each level: rifles count for 10% more in battle",
             Self::Intelligence => "Each level: 4% fewer losses in every battle",
         }
     }
@@ -114,7 +114,7 @@ impl NationalSkill {
             Self::Governance => "less money lost to corruption",
             Self::Attack => "stronger attacks",
             Self::Defence => "stronger defence",
-            Self::Mobilisation => "more manpower",
+            Self::Mobilisation => "stronger rifles",
             Self::Intelligence => "fewer battle losses",
         }
     }

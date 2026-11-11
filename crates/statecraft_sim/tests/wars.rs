@@ -154,7 +154,9 @@ fn a_war_tick_buys_ammunition_and_fuel_from_real_stock() {
     let used = sim.world.ledger.consumed[Good::Ammunition] - ledger.consumed[Good::Ammunition];
     assert!(used > 0, "no ammunition used at war");
     assert!(sim.world.countries[a.0 as usize].report.military > 0);
-    assert!(sim.world.countries[a.0 as usize].treasury < treasury);
+    // Tax can outweigh a day of war, so compare against the day's revenue.
+    let c = &sim.world.countries[a.0 as usize];
+    assert!(c.treasury < treasury + c.report.tax + c.report.tariffs);
     // Money moved between accounts only; goods left only through the ledger.
     assert_eq!(sim.world.total_money(), money);
     let now = sim.world.total_goods();

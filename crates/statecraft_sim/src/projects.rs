@@ -130,7 +130,7 @@ pub fn zanzibar(w: &World) -> Option<Project> {
         next.unwrap_or_else(|| if !completed[4] {
             plant_task(w, workshop)
         } else {
-            ("Your machinery foundation is working".into(), "Next: components and motors, reliable power, an industrial park and continued engineering production. Advanced factories need 180 active engineering days; frontier industry needs 720 plus 360 electronics days and a university. Choose your next industry in Technology.".into(), Task::Trade)
+            ("Your machinery foundation is working".into(), "Next: components and motors, reliable power and continued engineering production. Advanced factories need 180 active engineering days; frontier industry needs 720 plus 360 electronics days and a university. Choose your next industry in Technology.".into(), Task::Trade)
         })
     };
     Some(Project {

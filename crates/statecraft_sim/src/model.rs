@@ -40,7 +40,11 @@ pub enum Build {
     Port,
     IndustrialPark,
     RoadAccess,
+    /// Barracks and depots: troops are stationed here and supply nearby attacks.
+    MilitaryBase,
 }
+/// Share of a level's steel that comes back when it is taken down.
+pub const SALVAGE_PERCENT: u32 = 80;
 /// Sea trade one port level handles a day, in kilotonnes (25,000 t).
 pub const PORT_STEP: u32 = 25;
 impl Build {
@@ -65,12 +69,13 @@ impl Build {
             Self::University => 180,
             Self::IndustrialPark => 120,
             Self::RoadAccess => 20,
+            Self::MilitaryBase => 45,
         }
     }
     /// Every industry in catalogue order, then the local grid, schools and
     /// universities.
-    pub const ALL: [Self; INDUSTRY_COUNT + 11] = {
-        let mut out = [Self::Grid; INDUSTRY_COUNT + 11];
+    pub const ALL: [Self; INDUSTRY_COUNT + 12] = {
+        let mut out = [Self::Grid; INDUSTRY_COUNT + 12];
         let mut i = 0;
         while i < INDUSTRY_COUNT {
             out[i] = Self::Industry(Industry::ALL[i]);
@@ -86,6 +91,7 @@ impl Build {
         out[INDUSTRY_COUNT + 8] = Self::IndustrialPark;
         out[INDUSTRY_COUNT + 9] = Self::RoadAccess;
         out[INDUSTRY_COUNT + 10] = Self::MachineToolWorkshop;
+        out[INDUSTRY_COUNT + 11] = Self::MilitaryBase;
         out
     };
     pub fn name(self) -> &'static str {
@@ -99,6 +105,7 @@ impl Build {
             Self::Port => "Port",
             Self::IndustrialPark => "Industrial park (8 private plant levels)",
             Self::RoadAccess => "Road access",
+            Self::MilitaryBase => "Military base",
         }
     }
     pub const fn industry(self) -> Option<Industry> {
@@ -126,6 +133,21 @@ impl Build {
             _ => self.materials(level),
         }
     }
+    /// Steel recovered by removing the newest of `installed` levels: 80% of what
+    /// that level's steel cost, and no cash.
+    pub fn salvage_on(self, map: MapKind, installed: u16) -> u32 {
+        if installed == 0 {
+            return 0;
+        }
+        self.materials_on(map, installed - 1)[Good::Steel] * SALVAGE_PERCENT / 100
+    }
+    /// What the materials in `levels` levels of this building cost at these prices.
+    pub fn worth_on(self, map: MapKind, levels: u16, prices: &PerGood<Money>) -> Money {
+        (0..levels)
+            .flat_map(|level| self.materials_on(map, level).into_iter().enumerate())
+            .map(|(good, quantity)| Money::from(quantity) * prices[good])
+            .sum()
+    }
     /// Materials consumed by adding a level to one that has `level` already.
     pub fn materials(self, level: u16) -> Inventory {
         match self {
@@ -142,6 +164,9 @@ impl Build {
             Self::RoadAccess => {
                 PerGood::with(&[(Good::Concrete, 4), (Good::Lumber, 2), (Good::Tools, 2)])
             }
+            // Adding to a working plant is a flat price in steel, however many
+            // the province already runs.
+            Self::PowerPlant(_) if level >= 1 => PerGood::with(&[(Good::Steel, 60)]),
             Self::PowerPlant(kind) => PerGood::with(&[
                 (Good::Steel, 4),
                 (Good::ElectricalCables, 2),
@@ -161,6 +186,7 @@ impl Build {
             ]),
             // Classrooms and lecture halls: building materials, plus computers
             // and furniture for a university.
+            Self::MilitaryBase => PerGood::with(&[(Good::Steel, 12), (Good::Tools, 2)]),
             Self::School => PerGood::with(&[
                 (Good::Cement, 4),
                 (Good::Lumber, 4),
@@ -400,6 +426,8 @@ pub struct Province {
     /// residents of school age. Older saves load with none.
     #[serde(default)]
     pub schools: u16,
+    #[serde(default, skip_serializing_if = "zero_levels")]
+    pub military_bases: u16,
     /// Installed university levels; each enrols
     /// [`crate::society::UNIVERSITY_SEATS`] residents of student age.
     #[serde(default)]
@@ -571,6 +599,16 @@ pub struct World {
     /// Pairs that made peace and may not fight again before the day given.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub truces: Vec<(CountryId, CountryId, u64)>,
+    /// State stockpiles on sale abroad: seller, province, good. Each ends when the
+    /// stockpile is empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub state_exports: Vec<(CountryId, ProvinceId, Good)>,
+    /// Conquests cut off from their holder, returning to their original owner.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut_off: Vec<ProvinceId>,
+    /// An enemy massing against the player before invading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invasion_warning: Option<crate::geopolitics::InvasionWarning>,
     /// Monthly market snapshots, oldest first.
     #[serde(default)]
     pub history: Vec<crate::history::Snapshot>,
@@ -613,6 +651,7 @@ impl Province {
             Build::Port => self.ports,
             Build::IndustrialPark => self.industrial_parks,
             Build::RoadAccess => self.road_access,
+            Build::MilitaryBase => self.military_bases,
         }
     }
 }
@@ -895,7 +934,7 @@ impl World {
         province: ProvinceId,
         build: Build,
     ) -> Result<Money, String> {
-        let price = self.materials_check(actor, province, build, 0, true)?;
+        let price = self.materials_check(actor, province, build, true)?;
         let c = &self.countries[actor.0 as usize];
         if c.treasury < price {
             return Err(format!(
@@ -912,7 +951,6 @@ impl World {
         actor: CountryId,
         province: ProvinceId,
         build: Build,
-        know_how: u32,
     ) -> Result<Money, String> {
         let p = self
             .provinces
@@ -921,7 +959,7 @@ impl World {
         if actor.0 as usize >= self.countries.len() {
             return Err("Unknown country".into());
         }
-        if p.owner != actor && know_how == 0 {
+        if p.owner != actor {
             return Err("You can build only in your own territory".into());
         }
         if p.construction.is_some() {
@@ -964,7 +1002,7 @@ impl World {
                     _ => {}
                 }
                 let skills = &self.countries[p.owner.0 as usize].society;
-                if skills.active && skills.skills + know_how < i.skill_required() {
+                if skills.active && skills.skills < i.skill_required() {
                     return Err(format!(
                         "{} needs {}% national skills (education)",
                         i.recipe().name,
@@ -979,9 +1017,7 @@ impl World {
                     return Err("Workshops require the Earth provincial campaign".into());
                 }
                 let skills = &self.countries[p.owner.0 as usize].society;
-                if skills.active
-                    && skills.skills.saturating_add(know_how) < Tier::Industrial.skill()
-                {
+                if skills.active && skills.skills < Tier::Industrial.skill() {
                     return Err("Basic machine-tool workshops need 30% national skills".into());
                 }
                 (
@@ -1005,21 +1041,15 @@ impl World {
                 (450, p.grid_level)
             }
             Build::School => (600, p.schools),
+            Build::MilitaryBase => (400, p.military_bases),
             Build::RoadAccess => {
                 if p.road_access > 0 {
                     return Err("Road access is already installed".into());
                 }
                 (300, p.road_access)
             }
-            Build::IndustrialPark => {
-                if p.road_access == 0 {
-                    return Err("Industrial parks need road access".into());
-                }
-                if p.energy == 0 || (self.day > 0 && p.power_output == 0) {
-                    return Err("Industrial parks need available grid power".into());
-                }
-                (900, p.industrial_parks)
-            }
+            // Kept only so older saves still load; no new ones can be built.
+            Build::IndustrialPark => return Err("Industrial parks have been removed".into()),
             Build::Port => {
                 if !p.coastal {
                     return Err("Ports can be built only on the coast".into());
@@ -1052,6 +1082,13 @@ impl World {
                 .progress
                 .reduction(crate::progress::NationalSkill::Construction),
         );
+        // Upgrades are paid in steel; the cash fee covers first works only.
+        if self.map == MapKind::Earth
+            && matches!(build, Build::Industry(_) | Build::PowerPlant(_))
+            && level >= 1
+        {
+            return Ok(1);
+        }
         let price = ((cost * (1 + i64::from(level)) * wage * builder / 1_000 + 999) / 1_000).max(1);
         Ok(price)
     }
@@ -1061,9 +1098,8 @@ impl World {
         actor: CountryId,
         province: ProvinceId,
         build: Build,
-        know_how: u32,
     ) -> Result<Money, String> {
-        self.materials_check(actor, province, build, know_how, false)
+        self.materials_check(actor, province, build, false)
     }
     /// As [`Self::build_check`]; `state` also counts the owner's state stockpile,
     /// which only the state's own construction may draw on.
@@ -1072,10 +1108,9 @@ impl World {
         actor: CountryId,
         province: ProvinceId,
         build: Build,
-        know_how: u32,
         state: bool,
     ) -> Result<Money, String> {
-        let price = self.build_site_quote(actor, province, build, know_how)?;
+        let price = self.build_site_quote(actor, province, build)?;
         let p = &self.provinces[province.0 as usize];
         let stock = match &self.local_freight {
             Some(freight) => {
@@ -1095,12 +1130,41 @@ impl World {
             if stock[g.index()] < materials[g.index()] {
                 return Err(format!(
                     "Requires {} {}",
-                    crate::calibration::tonnes(u64::from(materials[g.index()])),
+                    crate::calibration::item_count(u64::from(materials[g.index()])),
                     g.name()
                 ));
             }
         }
         Ok(price)
+    }
+}
+
+impl World {
+    /// Puts steel recovered from a dismantled level into the owner's state
+    /// stockpile. It re-enters the goods ledger as production.
+    pub(crate) fn store_salvage(
+        &mut self,
+        province: ProvinceId,
+        amount: u32,
+    ) -> Result<(), String> {
+        if amount == 0 {
+            return Ok(());
+        }
+        let g = Good::Steel.index();
+        if let Some(freight) = &mut self.local_freight {
+            let house = freight
+                .warehouse_mut(province)
+                .ok_or("No warehouse here to receive the steel")?;
+            if house.stock[g] + house.reserve[g] + amount > STOCK_CAPACITY {
+                return Err("The warehouse has no room for the recovered steel".into());
+            }
+            house.reserve[g] += amount;
+        } else {
+            let owner = self.provinces[province.0 as usize].owner;
+            self.countries[owner.0 as usize].stock[g] += amount;
+        }
+        self.ledger.produced[g] += u64::from(amount);
+        Ok(())
     }
 }
 
@@ -1125,6 +1189,26 @@ pub enum Command {
         good: Good,
         amount: u32,
     },
+    /// One click in a battle: one attack, adding to the next round.
+    ClickStrike {
+        actor: CountryId,
+        province: ProvinceId,
+        weapon: Good,
+    },
+    /// Lets the army fight unattended for some days at a share of full power.
+    SetAutoFight {
+        actor: CountryId,
+        days: u16,
+        permille: u16,
+    },
+    /// Starts or stops selling a state stockpile to foreign buyers. They pay the
+    /// treasury the world price, and a state sale goes ahead of private exporters.
+    ExportReserve {
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+        on: bool,
+    },
     SetAutoFreight {
         actor: CountryId,
         enabled: bool,
@@ -1143,6 +1227,15 @@ pub enum Command {
         actor: CountryId,
         province: ProvinceId,
         build: Build,
+    },
+    /// Add a production line inside an existing factory: paid like building one,
+    /// with no new site or connection.
+    UpgradePlant {
+        actor: CountryId,
+        province: ProvinceId,
+        build: Build,
+        /// The building's own line.
+        anchor: u16,
     },
     Demolish {
         actor: CountryId,
@@ -1181,6 +1274,17 @@ pub enum Command {
     Recruit {
         actor: CountryId,
         divisions: i16,
+    },
+    /// Open a provincial battle at a connected enemy province.
+    LaunchAttack {
+        actor: CountryId,
+        province: ProvinceId,
+    },
+    /// Move divisions from the reserve to a base (positive) or back (negative).
+    Station {
+        actor: CountryId,
+        province: ProvinceId,
+        change: i32,
     },
     /// Raise (`up`) or withdraw one level of a national skill.
     AllocateSkill {

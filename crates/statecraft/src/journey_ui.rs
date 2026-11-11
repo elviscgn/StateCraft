@@ -141,8 +141,8 @@ pub fn refresh(
                 format!(
                     "Last {} days · {} tools made · {} machine tools made",
                     recent.days,
-                    statecraft_sim::calibration::tonnes(recent.produced[Good::Tools]),
-                    statecraft_sim::calibration::tonnes(recent.produced[Good::MachineTools])
+                    statecraft_sim::calibration::item_count(recent.produced[Good::Tools]),
+                    statecraft_sim::calibration::item_count(recent.produced[Good::MachineTools])
                 ),
                 12.,
                 INK2,
@@ -167,8 +167,8 @@ pub fn refresh(
     }
 }
 
-fn tonnes(amount: u32) -> String {
-    statecraft_sim::calibration::tonnes(u64::from(amount))
+fn item_count(amount: u32) -> String {
+    statecraft_sim::calibration::item_count(u64::from(amount))
 }
 
 /// Shared project detail, visible in Today even after the floating card is hidden.
@@ -216,16 +216,16 @@ pub fn detail(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
         section(card, "Your chain today", Some(format!("Day {}", w.day)));
         for good in [Good::Cement, Good::Tools, Good::MachineTools] {
             let i = statecraft_sim::Industry(good);
-            good_ledger(card, icons, good, format!("{} made · {} in stock", tonnes(c.report.produced[good]), tonnes(w.province_stock(province)[good])), if p.last_batches[good] > 0 { POS } else { INK2 });
+            good_ledger(card, icons, good, format!("{} made · {} in stock", item_count(c.report.produced[good]), item_count(w.province_stock(province)[good])), if p.last_batches[good] > 0 { POS } else { INK2 });
             label(card, format!("{} · {} levels · {} batches · {}", i.recipe().name, p.industries[good], p.last_batches[good], p.status[good]), 12., MUTED);
         }
-        label(card, format!("Over {} recorded days: {} tools and {} machine tools produced locally. Export receipts: {} (all goods).", recent.days, statecraft_sim::calibration::tonnes(recent.produced[Good::Tools]), statecraft_sim::calibration::tonnes(recent.produced[Good::MachineTools]), money(recent.exports)), 13., INK2);
+        label(card, format!("Over {} recorded days: {} tools and {} machine tools produced locally. Export receipts: {} (all goods).", recent.days, statecraft_sim::calibration::item_count(recent.produced[Good::Tools]), statecraft_sim::calibration::item_count(recent.produced[Good::MachineTools]), money(recent.exports)), 13., INK2);
         let mut deliveries: Vec<_> = w.shipments.iter().filter(|s| s.to_province == Some(province)).collect();
         deliveries.sort_by_key(|s| (s.arrives, s.good.index()));
         if !deliveries.is_empty() {
             section(card, "Follow your deliveries", None);
             for s in deliveries.iter().take(5) {
-                label(card, format!("{} {} · from {} · arrives in {} days · {}", tonnes(s.amount), s.good.name().to_lowercase(), w.countries[s.from.0 as usize].name, s.arrives.saturating_sub(w.day), if s.state { "state construction stock" } else { "plant stock" }), 12., INK2);
+                label(card, format!("{} {} · from {} · arrives in {} days · {}", item_count(s.amount), s.good.name().to_lowercase(), w.countries[s.from.0 as usize].name, s.arrives.saturating_sub(w.day), if s.state { "state construction stock" } else { "plant stock" }), 12., INK2);
             }
         }
         control(card, "Show project on the ground", Action::HideProject(false), percent(100), Style::Ghost, None, None);
@@ -279,9 +279,9 @@ fn build_action(card: &mut ChildSpawnerCommands, w: &World, project: &Project, b
             let needs: Vec<_> = Good::ALL
                 .into_iter()
                 .filter(|g| short[*g] > 0)
-                .map(|g| format!("{} {}", tonnes(short[g]), g.name().to_lowercase()))
+                .map(|g| format!("{} {}", item_count(short[g]), g.name().to_lowercase()))
                 .collect();
-            if !needs.is_empty() && w.build_site_quote(owner, p.id, build, 0).is_ok() {
+            if !needs.is_empty() && w.build_site_quote(owner, p.id, build).is_ok() {
                 label(
                     card,
                     format!(

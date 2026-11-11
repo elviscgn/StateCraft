@@ -100,7 +100,7 @@ fn earth_ports_follow_profiles_and_sea_lanes() {
 fn zanzibar_can_fund_an_expansion_port_from_starting_materials() {
     let w = earth_world();
     assert!(
-        w.build_check(CountryId(0), ProvinceId(0), Build::Port, 0)
+        w.build_check(CountryId(0), ProvinceId(0), Build::Port)
             .is_ok()
     );
 }

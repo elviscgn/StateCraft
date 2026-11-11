@@ -55,7 +55,7 @@ fn payroll_credit_keeps_an_illiquid_economy_working() {
     let z = sim.world.player();
     let zi = z.0 as usize;
     // Isolate payroll credit with a complete local food chain. Otherwise this
-    // test depends on a foreign investor finishing Zanzibar's missing mill
+    // test depends on a private investor finishing Zanzibar's missing mill
     // before day 60, which is a construction-pacing assumption, not credit.
     let province = sim
         .world
@@ -245,17 +245,17 @@ fn construction_costs_follow_wages() {
         .provinces
         .iter()
         .find(|p| {
-            w.build_check(p.owner, p.id, Build::Industry(Industry::Farm), 0)
+            w.build_check(p.owner, p.id, Build::Industry(Industry::Farm))
                 .is_ok()
         })
         .map(|p| (p.owner, p.id))
         .expect("some province can build a farm");
     let full = w
-        .build_check(owner, province, Build::Industry(Industry::Farm), 0)
+        .build_check(owner, province, Build::Industry(Industry::Farm))
         .unwrap();
     w.countries[owner.0 as usize].wage /= 2;
     let half = w
-        .build_check(owner, province, Build::Industry(Industry::Farm), 0)
+        .build_check(owner, province, Build::Industry(Industry::Farm))
         .unwrap();
     assert!(half * 2 >= full && half * 2 <= full + 2, "{full} -> {half}");
 }
@@ -324,7 +324,7 @@ fn real_gdp_counts_value_added_once_at_base_prices() {
     }
 }
 
-/// Household savings build companies at home, not only abroad.
+/// Household savings build companies at home, and only at home.
 #[test]
 fn savings_build_domestic_companies() {
     let mut sim = game();
@@ -333,10 +333,7 @@ fn savings_build_domestic_companies() {
     let domestic = w.companies.iter().filter(|c| !c.foreign(w)).count();
     let foreign = w.companies.len() - domestic;
     assert!(domestic > 0, "no domestic company");
-    assert!(
-        domestic * 3 >= foreign,
-        "{domestic} domestic against {foreign} foreign companies"
-    );
+    assert_eq!(foreign, 0, "nobody invests abroad");
 }
 
 /// A country whose firms lose all their cash recovers employment from household
