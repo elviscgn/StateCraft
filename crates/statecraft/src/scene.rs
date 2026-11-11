@@ -279,9 +279,19 @@ pub fn sync_scene(
     mut roots: Query<(Entity, &mut Visibility), With<MapRoot>>,
     mut cache: Local<SceneCache>,
 ) {
-    let owners: Vec<_> = game.sim.world.provinces.iter().map(|p| p.owner.0).collect();
-    if game.scene_revision != cache.revision || (!cache.owners.is_empty() && cache.owners != owners)
-    {
+    let world = &game.sim.world;
+    // Earth updates province paint, country markers and borders in earth::update.
+    // Replacing its geographic meshes here stalls rendering on every annexation.
+    let earth = crate::earth::enabled(world);
+    let ownership_changed = !earth
+        && !cache.owners.is_empty()
+        && (cache.owners.len() != world.provinces.len()
+            || cache
+                .owners
+                .iter()
+                .zip(&world.provinces)
+                .any(|(owner, province)| *owner != province.owner.0));
+    if game.scene_revision != cache.revision || ownership_changed {
         for (entity, _) in &mut roots {
             commands.entity(entity).despawn();
         }
@@ -294,7 +304,12 @@ pub fn sync_scene(
         );
         cache.revision = game.scene_revision;
     }
-    cache.owners = owners;
+    cache.owners.clear();
+    if !earth {
+        cache
+            .owners
+            .extend(world.provinces.iter().map(|p| p.owner.0));
+    }
     for (_, mut visible) in &mut roots {
         visible.set_if_neq(if game.detail {
             Visibility::Hidden
@@ -323,23 +338,137 @@ pub fn animate_cargo(
             .get(visual.0)
             .filter(|_| !game.detail && !crate::earth::enabled(&game.sim.world))
         else {
-            *visibility = Visibility::Hidden;
+            visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
         let (Some(a), Some(b)) = (
             capital(&game.sim.world, shipment.from.0),
             capital(&game.sim.world, shipment.to.0),
         ) else {
-            *visibility = Visibility::Hidden;
+            visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
         let duration = (shipment.arrives - shipment.departed) as f64;
         let progress = ((game.sim.world.day - shipment.departed) as f64
             + clock.accumulator.min(1.0))
             / duration;
-        transform.translation = arc(a, b, progress.clamp(0.0, 1.0) as f32);
-        transform.rotation = Quat::from_rotation_y(progress as f32 * 2.0);
-        material.0 = geo.cargo[shipment.good.index()].clone();
-        *visibility = Visibility::Inherited;
+        let mut next = *transform;
+        next.translation = arc(a, b, progress.clamp(0.0, 1.0) as f32);
+        next.rotation = Quat::from_rotation_y(progress as f32 * 2.0);
+        transform.set_if_neq(next);
+        if material.0 != geo.cargo[shipment.good.index()] {
+            material.0 = geo.cargo[shipment.good.index()].clone();
+        }
+        visibility.set_if_neq(Visibility::Inherited);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use statecraft_sim::{CountryId, Simulation};
+
+    #[test]
+    fn earth_annexation_updates_paint_and_markers_without_replacing_geography() {
+        let world = statecraft_sim::earth_world();
+        let province = world
+            .provinces
+            .iter()
+            .find(|p| {
+                world
+                    .provinces
+                    .iter()
+                    .filter(|other| other.owner == p.owner)
+                    .count()
+                    > 1
+            })
+            .unwrap()
+            .id;
+        let old_owner = world.provinces[province.0 as usize].owner;
+        let new_owner = CountryId(if old_owner.0 == 0 { 1 } else { 0 });
+        let mut app = App::new();
+        app.insert_resource(Game {
+            sim: Simulation::new(world),
+            selected: province,
+            province_picked: false,
+            ground_country: old_owner,
+            selected_deposit: None,
+            detail: false,
+            notice: String::new(),
+            revision: 0,
+            scene_revision: 0,
+        })
+        .insert_resource(Geometry {
+            cube: default(),
+            earth_texture: default(),
+            route: default(),
+            cargo: Vec::new(),
+        })
+        .init_resource::<Rig>()
+        .init_resource::<crate::landscape::MapStyle>()
+        .init_resource::<crate::earth::EarthCache>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .add_systems(Update, (sync_scene, crate::earth::update).chain());
+        let root = app.world_mut().spawn((MapRoot, Visibility::Inherited)).id();
+        let patch = app
+            .world_mut()
+            .spawn((
+                ChildOf(root),
+                crate::earth::EarthPatch(province.0 as usize),
+                MeshMaterial3d::<StandardMaterial>::default(),
+                Visibility::Inherited,
+            ))
+            .id();
+        let marker = app
+            .world_mut()
+            .spawn((
+                ChildOf(root),
+                crate::earth::EarthMarker(old_owner.0 as usize),
+                Transform::default(),
+                Visibility::Inherited,
+            ))
+            .id();
+        app.update();
+        let paint = app
+            .world()
+            .get::<MeshMaterial3d<StandardMaterial>>(patch)
+            .unwrap()
+            .0
+            .clone();
+        app.world_mut()
+            .resource_mut::<Game>()
+            .sim
+            .world
+            .assign_owner(province, new_owner)
+            .unwrap();
+        let expected = app.world().resource::<Game>().sim.world.clone();
+        app.update();
+        assert!(
+            app.world().get_entity(root).is_ok(),
+            "annexation retains geographic entities"
+        );
+        assert_ne!(
+            paint,
+            app.world()
+                .get::<MeshMaterial3d<StandardMaterial>>(patch)
+                .unwrap()
+                .0
+        );
+        let next = expected
+            .provinces
+            .iter()
+            .find(|p| p.owner == old_owner)
+            .unwrap();
+        let pt = Vec2::new(next.center[0] as f32 / 100., next.center[1] as f32 / 100.);
+        assert_eq!(
+            app.world().get::<Transform>(marker).unwrap().translation,
+            Vec3::new(pt.x, crate::earth::height(pt) + 0.09, pt.y)
+        );
+        assert_eq!(
+            app.world().resource::<Game>().sim.world,
+            expected,
+            "presentation preserves the world"
+        );
     }
 }

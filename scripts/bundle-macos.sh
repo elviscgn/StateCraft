@@ -11,7 +11,7 @@ case "${1:-}" in
     "") cargo build --locked --release -p statecraft ;;
     *) echo "Usage: $0 [--debug]" >&2; exit 2 ;;
 esac
-bundle="$PWD/dist/StateCraft.app"
+bundle="${STATECRAFT_BUNDLE_DIR:-$PWD/dist/StateCraft.app}"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 iconset="$(mktemp -d)/StateCraft.iconset"
 mkdir -p "$iconset"
@@ -57,5 +57,7 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 codesign --force --sign - "$bundle"
+# Finder shows the bundle directory date, even when only its contents changed.
+touch -r "$bundle/Contents/MacOS/statecraft" "$bundle"
 echo "Built $bundle ($profile, $(uname -m))"
 echo "Launch: open '$bundle'"

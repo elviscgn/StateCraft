@@ -2,7 +2,7 @@
 > are distinct from today's simulation-derived Ground capitals and settlement LOD.
 > Old capture failures and proposed next steps below describe that checkpoint.
 > See [world-rendering.md](world-rendering.md), [verification.md](verification.md)
-> and [the current handoff](../NEXT_AGENT_HANDOFF.md) for current behaviour.
+> and [the current handoff](handoff.md) for current behaviour.
 
 # East African settlement scenery foundation
 

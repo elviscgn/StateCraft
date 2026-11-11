@@ -54,6 +54,20 @@ fn payroll_credit_keeps_an_illiquid_economy_working() {
     let mut sim = game();
     let z = sim.world.player();
     let zi = z.0 as usize;
+    // Isolate payroll credit with a complete local food chain. Otherwise this
+    // test depends on a foreign investor finishing Zanzibar's missing mill
+    // before day 60, which is a construction-pacing assumption, not credit.
+    let province = sim
+        .world
+        .provinces
+        .iter()
+        .find(|p| p.owner == z)
+        .unwrap()
+        .id;
+    sim.world.provinces[province.0 as usize].industries.fill(0);
+    sim.world.provinces[province.0 as usize].industries[Good::Bread] = 1;
+    sim.world.provinces[province.0 as usize].industries[Good::Flour] = 1;
+    sim.world.provinces[province.0 as usize].industries[Good::Wheat] = 1;
     let total = sim.world.total_money();
     // Move nearly all of Zanzibar's money to another country's households.
     let c = &mut sim.world.countries[zi];
@@ -61,15 +75,31 @@ fn payroll_credit_keeps_an_illiquid_economy_working() {
     c.treasury = 10;
     c.industry_cash = 10;
     c.household_cash = 10;
-    sim.world.countries[0].household_cash += moved;
+    let counterparty = sim.world.countries.iter().find(|c| c.id != z).unwrap().id;
+    sim.world.countries[counterparty.0 as usize].household_cash += moved;
     assert_eq!(sim.world.total_money(), total);
-    sim.advance(60);
-    let c = &sim.world.countries[zi];
-    assert!(c.report.workers > 0, "no one works on credit");
-    assert!(
-        c.report.household_consumed[Good::Bread.index()] > 0,
-        "no food bought"
-    );
+    let mut last_work = 0;
+    let mut last_food = 0;
+    let mut credit_used = false;
+    for day in 1..=60 {
+        let opening = sim.world.countries[zi].industry_cash;
+        sim.step();
+        let c = &sim.world.countries[zi];
+        credit_used |= c.industry_cash < 0 || c.report.wages > opening.max(0) + c.report.equity;
+        if c.report.workers > 0 {
+            last_work = day;
+        }
+        if c.report.household_consumed[Good::Bread] > 0 {
+            last_food = day;
+        }
+        assert_eq!(sim.world.total_money(), total);
+    }
+    // Integer batches legitimately pause while buffers are full. Verify credit
+    // actually financed payroll and that activity continues into month two,
+    // rather than requiring the arbitrarily chosen final day to be active.
+    assert!(credit_used, "payroll never needed its credit facility");
+    assert!(last_work > 30, "no work after day {last_work}");
+    assert!(last_food > 30, "no food bought after day {last_food}");
     assert_eq!(sim.world.total_money(), total);
 }
 
@@ -407,7 +437,16 @@ fn the_state_can_import_capital_goods() {
             assert!(sim.world.shipments.len() > before);
             assert!(sim.world.countries[z.0 as usize].treasury < treasury);
         }
-        Err(e) => assert!(e.contains("for sale") || e.contains("treasury"), "{e}"),
+        Err(e) => {
+            assert_eq!(
+                sim.world
+                    .purchase_quote(z, province, Good::Steel, 10)
+                    .unwrap_err(),
+                e
+            );
+            assert_eq!(sim.world.countries[z.0 as usize].treasury, treasury);
+            assert_eq!(sim.world.shipments.len(), before);
+        }
     }
     assert_eq!(sim.world.total_money(), money);
     assert!(

@@ -1,59 +1,7 @@
-//! Presentation-only coastal mask. Saved polygons and offline source grids are untouched.
+//! Native presentation of the shared offline coastal land mask.
 use bevy::prelude::*;
-use statecraft_sim::{ProvinceId, terrain};
-use std::sync::OnceLock;
-const W: usize = 640;
-const H: usize = 768;
-const STEP: f64 = 1. / 128.;
-fn position(x: usize, y: usize) -> (f64, f64) {
-    (36. + (x as f64 + 0.5) * STEP, -3. - (y as f64 + 0.5) * STEP)
-}
-fn mask() -> &'static [Option<ProvinceId>] {
-    static MASK: OnceLock<Vec<Option<ProvinceId>>> = OnceLock::new();
-    MASK.get_or_init(|| {
-        let cell = |i: usize| -> Option<ProvinceId> {
-            let (lon, lat) = position(i % W, i / W);
-            if terrain::landcover(lon, lat) == Some(80) {
-                return None;
-            }
-            terrain::province(lon, lat).or_else(|| {
-                // Reconcile small source-coast discrepancies only, with stable tie order.
-                for radius in 1_i32..=12 {
-                    for dy in -radius..=radius {
-                        for dx in -radius..=radius {
-                            if dx.abs().max(dy.abs()) != radius {
-                                continue;
-                            }
-                            if let Some(id) =
-                                terrain::province(lon + dx as f64 * STEP, lat + dy as f64 * STEP)
-                            {
-                                return Some(id);
-                            }
-                        }
-                    }
-                }
-                None
-            })
-        };
-        // Rows are independent and the result is order-stable, so split them across threads.
-        let threads = std::thread::available_parallelism()
-            .map_or(4, |n| n.get())
-            .min(8);
-        let rows_per = H.div_ceil(threads);
-        let mut out = vec![None; W * H];
-        std::thread::scope(|scope| {
-            for (k, chunk) in out.chunks_mut(rows_per * W).enumerate() {
-                let cell = &cell;
-                scope.spawn(move || {
-                    for (j, slot) in chunk.iter_mut().enumerate() {
-                        *slot = cell(k * rows_per * W + j);
-                    }
-                });
-            }
-        });
-        out
-    })
-}
+use statecraft_sim::ProvinceId;
+use statecraft_sim::coastline::{H, STEP, W, mask};
 pub fn pick(p: Vec2) -> Option<ProvinceId> {
     let x = ((p.x as f64 * 4. - 36.) / STEP).floor() as usize;
     let y = ((-3. + p.y as f64 * 4.) / STEP).floor() as usize;

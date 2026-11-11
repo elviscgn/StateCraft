@@ -88,6 +88,15 @@ pub struct Navigation {
     pub order_for_plants: bool,
     pub activity: bool,
     pub summary_hidden: bool,
+    /// Session-only visibility; the project remains available in Economy › Today.
+    pub project_visible: bool,
+    /// Opt-in planning calculator; ordinary Markets opens with prices only.
+    pub show_margins: bool,
+    /// Trade figures held for reading while the world runs; never economic authority.
+    pub trade_snapshot: Option<(
+        statecraft_sim::CountryId,
+        statecraft_sim::reporting::Summary,
+    )>,
     /// Rankings › Graphs: `0` real GDP, `1` per person, `2` nominal, `3` population,
     /// `4` real GDP growth, `5`–`7` the chosen item's price, output and exports.
     pub chart_metric: u8,

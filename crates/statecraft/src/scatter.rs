@@ -37,6 +37,7 @@ pub struct Chunk;
 pub struct Streamed {
     level: u8,
     revision: u64,
+    clearing: u64,
     center: Vec2,
     radius: f32,
 }
@@ -251,6 +252,7 @@ pub fn stream(
     models: Res<Models>,
     scatter: Res<Scatter>,
     land: Res<Land>,
+    clearing: Res<crate::clearing::Clearing>,
     mut streamed: ResMut<Streamed>,
     chunks: Query<(Entity, &Chunk)>,
     root: Query<Entity, With<crate::ground::GroundRoot>>,
@@ -264,7 +266,10 @@ pub fn stream(
     let level = level_for(rig.distance);
     let radius = rig.distance * 1.5 / rig.pitch.sin().max(0.4) + CHUNK;
     let center = Vec2::new(rig.target.x, rig.target.z);
+    let cleared = game.ground_country == game.sim.world.player();
+    let clearing_revision = if cleared { clearing.revision } else { 0 };
     let stale = streamed.level != level
+        || streamed.clearing != clearing_revision
         || streamed.revision != scatter.revision
         || chunks.is_empty() != (scatter.len() == 0)
         || center.distance(streamed.center) > radius * 0.25
@@ -299,6 +304,9 @@ pub fn stream(
                     if stride == usize::MAX || i % stride != 0 || live_trees >= 6000 {
                         continue;
                     }
+                    if cleared && clearing.contains(p.at) {
+                        continue;
+                    }
                     live_trees += 1;
                     let model = models.get(KEYS[p.model as usize]);
                     let transform = Transform::from_xyz(p.at.x, land.height(p.at), p.at.y)
@@ -316,6 +324,7 @@ pub fn stream(
     }
     streamed.level = level;
     streamed.revision = scatter.revision;
+    streamed.clearing = clearing_revision;
     streamed.center = center;
     streamed.radius = radius;
 }

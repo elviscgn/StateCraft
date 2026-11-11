@@ -34,6 +34,7 @@ pub enum Field {
     Clock,
     Province,
     AllCountry,
+    TradeStatus,
     PanelTitle,
     PanelSubtitle,
 }
@@ -129,7 +130,7 @@ fn dynamic(
     parent.commands().entity(id).insert(field);
     id
 }
-fn icon(
+pub(crate) fn icon(
     parent: &mut ChildSpawnerCommands,
     icons: &Icons,
     key: &str,
@@ -172,7 +173,7 @@ pub(crate) fn art(
     }
 }
 /// A ledger row led by a good's illustration; the name stays as the label.
-fn good_ledger(
+pub(crate) fn good_ledger(
     parent: &mut ChildSpawnerCommands,
     icons: &Icons,
     good: Good,
@@ -515,6 +516,10 @@ pub fn setup(
                     bold(brand, "StateCraft", 19., INK);
                 });
                 left.spawn((
+                    Button,
+                    Hovered::default(),
+                    ClickAction(Action::CountryTab(0)),
+                    Available(true),
                     Node {
                         height: px(34),
                         padding: UiRect::left(px(24)),
@@ -558,9 +563,9 @@ pub fn setup(
             })
             .with_children(|ledger| {
                 figure(ledger, "Treasury", Field::Treasury, INK);
-                figure(ledger, "Tax − transfers", Field::Net, POS);
+                figure(ledger, "Tax − transfers · avg", Field::Net, POS);
                 figure(ledger, "People", Field::People, INK);
-                figure(ledger, "Skills", Field::Research, INK);
+                figure(ledger, "Workforce skills", Field::Research, INK);
                 figure(ledger, "Stability", Field::Stability, INK);
             });
             bar.spawn(Node {
@@ -714,6 +719,9 @@ pub fn setup(
             // The heading follows the nation being led, not the one at launch.
             rail.commands().entity(heading).insert(Field::Nation);
             for (i, s) in Screen::ALL.into_iter().enumerate() {
+                if matches!(s, Screen::Technology | Screen::Skills | Screen::Companies) {
+                    continue;
+                }
                 if i == 5 {
                     group(rail, "Abroad");
                 }
@@ -724,6 +732,8 @@ pub fn setup(
                     group(rail, "World");
                 }
                 let title = match s {
+                    Screen::Country => "Your country",
+                    Screen::Economy => "Markets",
                     Screen::Trade => "Trade",
                     Screen::Companies => "Companies",
                     _ => s.title(),
@@ -731,11 +741,17 @@ pub fn setup(
                 control(
                     rail,
                     title,
-                    Action::Panel(s),
+                    if s == Screen::Country {
+                        Action::CountryTab(0)
+                    } else if s == Screen::Economy {
+                        Action::Markets
+                    } else {
+                        Action::Panel(s)
+                    },
                     percent(100),
                     Style::Nav,
                     Some((&icons, s.icon())),
-                    None,
+                    (s == Screen::Trade).then_some(Field::TradeStatus),
                 );
             }
         });
@@ -1253,6 +1269,7 @@ pub fn refresh(
 ) {
     let w = &game.sim.world;
     let c = &w.countries[w.player().0 as usize];
+    let recent = statecraft_sim::reporting::recent(w, c.id);
     for (mut node, panel, pager, bar, summary, tools, resources, activity, catalogue) in &mut nodes
     {
         if panel {
@@ -1303,7 +1320,7 @@ pub fn refresh(
         let value = match f {
             Field::Nation => c.name.clone(),
             Field::Treasury => money(c.treasury),
-            Field::Net => signed_money(c.report.tax - c.report.public_transfers),
+            Field::Net => signed_average(recent.tax - recent.transfers, recent.days),
             Field::People => people(w.people(c.id)),
             // National skills: what schools build and what unlocks industries.
             Field::Research if c.society.active => format!("{}%", c.society.skills / 10_000),
@@ -1326,6 +1343,12 @@ pub fn refresh(
                 }
             }
             Field::AllCountry => format!("All {}", c.name),
+            Field::TradeStatus => if c.trade_open {
+                "Trade · Open"
+            } else {
+                "Trade · Closed"
+            }
+            .into(),
             Field::PanelTitle => nav.screen.map_or("", Screen::title).into(),
             Field::PanelSubtitle => format!(
                 "Inspecting {} · {}",
@@ -1375,8 +1398,25 @@ pub fn tier_color(t: statecraft_sim::Tier) -> Color {
 /// which staple grain prices match the world (see `docs/units.md`).
 pub fn money(crowns: i64) -> String {
     let usd = i128::from(crowns) * i128::from(statecraft_sim::calibration::USD_PER_CROWN);
-    let sign = if usd < 0 { "-" } else { "" };
-    let v = usd.unsigned_abs() as f64;
+    dollars(usd as f64)
+}
+/// Average only for presentation. Convert before division so a small sale over
+/// thirty days does not round to zero whole Crowns and disappear again.
+pub(crate) fn money_average(crowns: i64, days: u32) -> String {
+    dollars(
+        crowns as f64 * statecraft_sim::calibration::USD_PER_CROWN as f64 / f64::from(days.max(1)),
+    )
+}
+fn signed_average(crowns: i64, days: u32) -> String {
+    format!(
+        "{}{}",
+        if crowns >= 0 { "+" } else { "" },
+        money_average(crowns, days)
+    )
+}
+fn dollars(usd: f64) -> String {
+    let sign = if usd < 0. { "-" } else { "" };
+    let v = usd.abs();
     let body = match v {
         x if x >= 1e12 => format!("{:.2}T", x / 1e12),
         x if x >= 1e9 => format!("{:.2}B", x / 1e9),
@@ -1458,6 +1498,8 @@ pub fn button_colors(
     {
         let selected = match action.0 {
             Action::Panel(s) => nav.rail_screen() == Some(s),
+            Action::CountryTab(_) => nav.screen == Some(Screen::Country),
+            Action::Markets => nav.screen == Some(Screen::Economy) && nav.tab == 2,
             // One selected section at a time: an open management panel owns the highlight.
             Action::GroundBuild(tab) | Action::Catalogue(tab) => {
                 nav.catalogue == Some(tab) && (nav.screen.is_none() || nav.peek)
@@ -1734,6 +1776,7 @@ fn province_rows(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     format!(
                         "{} works",
                         p.industries.iter().map(|v| u32::from(*v)).sum::<u32>()
+                            + u32::from(p.machine_tool_workshops)
                     ),
                     12.,
                     MUTED,
@@ -1749,13 +1792,18 @@ fn today(
     briefing: &mut crate::play::Briefing,
 ) {
     let c = &w.countries[game.inspected_country().0 as usize];
+    let recent = statecraft_sim::reporting::recent(w, c.id);
     if c.id == w.player() {
+        crate::journey_ui::detail(parent, w, icons);
         crate::play::adviser(parent, w, icons, briefing);
     }
     let provinces: Vec<_> = w.provinces.iter().filter(|p| p.owner == c.id).collect();
     let installed: usize = provinces
         .iter()
-        .map(|p| p.industries.iter().map(|v| usize::from(*v)).sum::<usize>())
+        .map(|p| {
+            p.industries.iter().map(|v| usize::from(*v)).sum::<usize>()
+                + usize::from(p.machine_tool_workshops)
+        })
         .sum();
     let running = provinces
         .iter()
@@ -1798,10 +1846,10 @@ fn today(
             );
             metric(
                 k,
-                "Trade balance",
-                format!("{:+}", c.report.exports - c.report.imports),
-                &c.currency,
-                if c.report.exports < c.report.imports {
+                "Trade balance / day",
+                signed_average(recent.exports - recent.imports, recent.days),
+                &format!("{}-day average", recent.days),
+                if recent.exports < recent.imports {
                     WARM
                 } else {
                     POS
@@ -1849,11 +1897,8 @@ fn today(
                     }
                     let mut count = 0;
                     for p in &provinces {
-                        for industry in Industry::ALL {
-                            if p.industries[industry.index()] == 0 {
-                                continue;
-                            }
-                            let cause = p.status[industry.index()];
+                        for build in production_builds(p) {
+                            let cause = production_status(w, p, build);
                             if matches!(
                                 cause,
                                 statecraft_sim::Bottleneck::Idle
@@ -1863,7 +1908,7 @@ fn today(
                             }
                             card(
                                 left,
-                                &format!("{} · {}", industry.recipe().name, p.name),
+                                &format!("{} · {}", build.name(), p.name),
                                 format!("{}", cause),
                                 Some(("See the works", Action::Tab(1))),
                             );
@@ -1950,6 +1995,43 @@ fn today(
                 });
         });
 }
+fn production_builds(p: &statecraft_sim::Province) -> impl Iterator<Item = Build> + '_ {
+    Industry::ALL
+        .into_iter()
+        .map(Build::Industry)
+        .chain([Build::MachineToolWorkshop])
+        .filter(|b| p.level_of(*b) > 0)
+}
+fn production_batches(p: &statecraft_sim::Province, build: Build) -> u32 {
+    match build {
+        Build::MachineToolWorkshop => p.workshop_last_batches,
+        Build::Industry(i) => p.industry_batches(i),
+        _ => 0,
+    }
+}
+fn production_status(
+    w: &World,
+    p: &statecraft_sim::Province,
+    build: Build,
+) -> statecraft_sim::Bottleneck {
+    use statecraft_sim::Bottleneck;
+    let industry = build.industry().expect("production building");
+    let mut status = None;
+    for d in &w.plant_freight.depots {
+        let t = d.terminal;
+        if t.province == p.id
+            && t.industry == Some(industry)
+            && t.workshop == (build == Build::MachineToolWorkshop)
+            && t.unit < p.level_of(build)
+        {
+            if !matches!(d.status, Bottleneck::Operating | Bottleneck::Idle) {
+                return d.status;
+            }
+            status = Some(d.status);
+        }
+    }
+    status.unwrap_or(p.status[industry.index()])
+}
 fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Game) {
     section(
         parent,
@@ -1988,12 +2070,11 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game:
         .iter()
         .filter(|p| p.owner == game.inspected_country())
     {
-        for industry in Industry::ALL {
-            let level = p.industries[industry.index()];
-            if level == 0 {
-                continue;
-            }
-            let recipe = industry.recipe();
+        for build in production_builds(p) {
+            let level = p.level_of(build);
+            let recipe = build.recipe_on(w.map).expect("production building");
+            let batches = production_batches(p, build);
+            let status = production_status(w, p, build);
             parent
                 .spawn((
                     Node {
@@ -2033,8 +2114,7 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game:
                             cell,
                             &format!(
                                 "{} {}",
-                                u64::from(recipe.output_amount)
-                                    * u64::from(p.last_batches[industry.index()]),
+                                u64::from(recipe.output_amount) * u64::from(batches),
                                 recipe.output.name()
                             ),
                             Action::Market(recipe.output),
@@ -2049,7 +2129,7 @@ fn production(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game:
                         ..default()
                     })
                     .with_children(|row| {
-                        label(row, format!("{}", p.status[industry.index()]), 13., MUTED);
+                        label(row, format!("{status}"), 13., MUTED);
                     });
                 });
         }
@@ -2132,7 +2212,67 @@ fn country(
             });
         return;
     }
+    if tab == 5 {
+        crate::play::national_skills(parent, w, icons);
+        return;
+    }
     if tab == 2 {
+        crate::play::technology(parent, w);
+        return;
+    }
+    if tab == 0 {
+        section(parent, "Your country at a glance", Some(c.name.clone()));
+        let (power, used) = w.provinces.iter().filter(|p| p.owner == c.id).fold(
+            (0_u64, 0_u64),
+            |(power, used), p| {
+                (
+                    power + u64::from(p.power_output),
+                    used + u64::from(p.energy_used),
+                )
+            },
+        );
+        ledger(parent, "Treasury", money(c.treasury), INK);
+        let recent = statecraft_sim::reporting::recent(w, c.id);
+        ledger(
+            parent,
+            "Tax minus household transfers · daily average",
+            signed_money((recent.tax - recent.transfers) / i64::from(recent.days.max(1))),
+            INK,
+        );
+        ledger(
+            parent,
+            "Production workers",
+            number(i64::from(c.report.workers)),
+            INK,
+        );
+        ledger(
+            parent,
+            "Electricity used / available",
+            format!("{used} / {power} MW"),
+            if used >= power { WARM } else { INK },
+        );
+        ledger(
+            parent,
+            "Trade borders",
+            if c.trade_open {
+                "Open"
+            } else {
+                "Closed — automatic imports and exports stopped"
+            }
+            .into(),
+            if c.trade_open { POS } else { WARM },
+        );
+        parent
+            .spawn(Node {
+                column_gap: px(8),
+                flex_wrap: FlexWrap::Wrap,
+                ..default()
+            })
+            .with_children(|r| {
+                button(r, "Budget & education", Action::Tab(1), Val::Auto, None);
+                button(r, "Industrial development", Action::Tab(2), Val::Auto, None);
+                button(r, "Optional upgrades", Action::Tab(5), Val::Auto, None);
+            });
         section(parent, &format!("People of {}", c.name), None);
         ledger(parent, "Population", people(w.people(c.id)), INK);
         let available: u32 = w
@@ -2161,7 +2301,7 @@ fn country(
         );
         ledger(
             parent,
-            "Skills",
+            "Workforce skills · built by education",
             format!("{}%", c.society.skills / 10_000),
             INK,
         );
@@ -2184,9 +2324,8 @@ fn country(
             Val::Auto,
             None,
         );
-        return;
     }
-    if tab == 0 || tab == 3 {
+    if tab == 0 {
         section(parent, "Economic output · yearly", None);
         if w.history.is_empty() {
             label(
@@ -2197,6 +2336,17 @@ fn country(
             );
         } else {
             let real = statecraft_sim::history::yearly_real_gdp(w, c.id);
+            if w.history.len() < 12 {
+                label(
+                    parent,
+                    format!(
+                        "Early estimate · annualised from {} recorded months. A new factory can move this rate sharply; it is not a completed year's earnings.",
+                        w.history.len()
+                    ),
+                    12.,
+                    ACCENT,
+                );
+            }
             ledger(parent, "Real GDP", format!("{} / year", money(real)), INK);
             ledger(
                 parent,
@@ -2225,37 +2375,11 @@ fn country(
         );
     }
 
+    if tab == 0 {
+        return;
+    }
     if tab == 3 {
-        section(parent, "Trade · today", None);
-        ledger(parent, "Export receipts", money(c.report.exports), INK);
-        ledger(parent, "Import spending", money(c.report.imports), INK);
-        let balance = c.report.exports - c.report.imports;
-        ledger(
-            parent,
-            "Trade balance",
-            signed_money(balance),
-            if balance < 0 { WARM } else { POS },
-        );
-        label(
-            parent,
-            "GDP measures production, not treasury cash. Trade balance is exports minus imports; it is not government revenue.",
-            13.,
-            MUTED,
-        );
-        button(
-            parent,
-            "Inspect production and markets",
-            Action::Panel(Screen::Economy),
-            Val::Auto,
-            None,
-        );
-        button(
-            parent,
-            "Open world rankings",
-            Action::Panel(Screen::Rankings),
-            Val::Auto,
-            None,
-        );
+        production(parent, w, icons, game);
         return;
     }
 
@@ -2367,16 +2491,23 @@ fn country(
                     return;
                 }
                 section(right, "Trade and goods", None);
+                let recent = statecraft_sim::reporting::recent(w, c.id);
+                label(
+                    right,
+                    format!("Daily averages over {} recorded days", recent.days),
+                    12.,
+                    MUTED,
+                );
                 ledger(
                     right,
                     "Exports",
-                    format!("{} / day", money(c.report.exports)),
+                    format!("{} / day", money_average(recent.exports, recent.days)),
                     POS,
                 );
                 ledger(
                     right,
                     "Imports",
-                    format!("{} / day", money(c.report.imports)),
+                    format!("{} / day", money_average(recent.imports, recent.days)),
                     INK,
                 );
                 let stocks = w.country_stock(c.id);
@@ -2444,7 +2575,7 @@ fn public_services(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_
     let mine = c.id == w.player();
     let pct = |ppm: u32| format!("{}%", ppm / 10_000);
     for (index, (name, share, stock, built)) in [
-        ("Education", s.education, s.skills, "Skills"),
+        ("Education", s.education, s.skills, "Workforce skills"),
         ("Healthcare", s.healthcare, s.health, "Health"),
         ("Governance", s.governance, s.institutions, "Institutions"),
     ]
@@ -2522,17 +2653,15 @@ pub(crate) enum ProvinceValue {
     Energy,
     Iron,
     Industry(Industry),
+    Workshop,
 }
 impl ProvinceValue {
     fn value(self, w: &World, selected: statecraft_sim::ProvinceId) -> String {
         let p = &w.provinces[selected.0 as usize];
         match self {
-            Self::Works => p
-                .industries
-                .iter()
-                .map(|v| u32::from(*v))
-                .sum::<u32>()
-                .to_string(),
+            Self::Works => (p.industries.iter().map(|v| u32::from(*v)).sum::<u32>()
+                + u32::from(p.machine_tool_workshops))
+            .to_string(),
             Self::Workers => p.workers_used.to_string(),
             Self::Energy => format!(
                 "{} / {}",
@@ -2540,7 +2669,16 @@ impl ProvinceValue {
                 power(if w.day == 0 { p.energy } else { p.power_output })
             ),
             Self::Iron => statecraft_sim::calibration::tonnes((i64::from(p.iron_deposit)) as u64),
-            Self::Industry(i) => format!("{} · {}", p.industries[i.index()], p.status[i.index()]),
+            Self::Industry(i) => format!(
+                "{} · {}",
+                p.industries[i.index()],
+                production_status(w, p, Build::Industry(i))
+            ),
+            Self::Workshop => format!(
+                "{} · {}",
+                p.machine_tool_workshops,
+                production_status(w, p, Build::MachineToolWorkshop)
+            ),
         }
     }
 }
@@ -2680,6 +2818,15 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                         );
                     }
                 }
+                if p.machine_tool_workshops > 0 {
+                    province_ledger(
+                        right,
+                        Build::MachineToolWorkshop.name(),
+                        ProvinceValue::Workshop,
+                        w,
+                        game,
+                    );
+                }
                 if let Some(c) = &p.construction {
                     card(
                         right,
@@ -2741,6 +2888,10 @@ fn markets(
     }
     let c = &w.countries[game.inspected_country().0 as usize];
     let selected = nav.good.unwrap_or(Good::Wheat);
+    let opportunities = nav
+        .show_margins
+        .then(|| crate::market_ui::Opportunities::for_player(w, game.selected))
+        .flatten();
     let Some(good) = Some(selected)
         .filter(|g| crate::item_search::matches(*g, query))
         .or_else(|| {
@@ -2778,7 +2929,11 @@ fn markets(
                     Some(format!("{} goods", Good::ALL.len())),
                 );
                 label(table, "Prices are per tonne. One model unit is a kilotonne; money converts at $50,000 per Crown. Wages and household money are not yet calibrated to the same scale.", 12., MUTED);
-                label(table, "Percentages show how much each price rose or fell over the past week.", 12., MUTED);
+                label(table, "Week figures show price changes. The optional margin calculator uses your nation's costs at current quotes.", 12., MUTED);
+                control(table, if nav.show_margins { "Hide margin estimates" } else { "Show my margin estimates" }, Action::MarketMargins(!nav.show_margins), Val::Auto, Style::Ghost, None, None);
+                if let Some(opportunities) = &opportunities {
+                    label(table, format!("Your margin · {} / {} · after inputs, local wages and sales tax. Select an item for its cost breakdown.", w.countries[w.player().0 as usize].name, w.provinces[opportunities.province.0 as usize].name), 12., ACCENT);
+                }
                 for category in statecraft_sim::Category::ALL {
                     let goods: Vec<_> = Good::ALL.into_iter().filter(|g| g.category() == category && crate::item_search::matches(*g, query)).collect();
                     if goods.is_empty() { continue; }
@@ -2789,7 +2944,7 @@ fn markets(
                             .spawn((
                                 Node {
                                     width: percent(100),
-                                    height: px(40),
+                                    min_height: px(if opportunities.is_some() { 54. } else { 40. }),
                                     align_items: AlignItems::Center,
                                     column_gap: px(8),
                                     border: UiRect::bottom(px(1)),
@@ -2812,6 +2967,7 @@ fn markets(
                                 row.spawn(Node {
                                     flex_grow: 1.,
                                     flex_basis: px(0),
+                                    flex_direction: FlexDirection::Column,
                                     overflow: Overflow::clip(),
                                     ..default()
                                 })
@@ -2825,10 +2981,15 @@ fn markets(
                                         None,
                                         None,
                                     );
+                                    if let Some(opportunities) = &opportunities {
+                                        let estimate = opportunities.estimate(g);
+                                        label(n, format!("{} est. margin", estimate.margin()), 11., estimate.color());
+                                    }
                                 });
-                                bold(row, price_per_tonne(price), 13., INK);
-                                label(
-                                    row,
+                                row.spawn(Node { width: px(112), flex_shrink: 0., flex_direction: FlexDirection::Column, align_items: AlignItems::FlexEnd, row_gap: px(3), ..default() }).with_children(|quote| {
+                                    bold(quote, price_per_tonne(price), 13., INK);
+                                    label(
+                                    quote,
                                     w.market.weekly_change(g).map_or("—".to_string(), |d| format!("{d:+}% this week")),
                                     11.,
                                     match w.market.weekly_change(g) {
@@ -2837,6 +2998,7 @@ fn markets(
                                         _ => MUTED,
                                     },
                                 );
+                                });
                             });
                     }
                 }
@@ -2897,11 +3059,14 @@ fn markets(
                     28.,
                     INK,
                 );
-                crate::market_ui::buy(detail, w, nav, game, good, feedback);
+                if let Some(opportunities) = &opportunities {
+                    opportunities.detail(detail, good);
+                }
                 if let Some(images) = images {
                     let handle = chart.get_or_insert_with(|| images.add(crate::play::blank_market_chart())).clone();
-                    crate::play::market_price_chart(detail, w, good, images, &handle);
+                    crate::play::market_price_chart(detail, w, good, icons, images, &handle);
                 }
+                crate::market_ui::buy(detail, w, nav, game, good, feedback);
                 let r = statecraft_sim::Industry(good).recipe_on(w.map);
                 let inputs: Vec<String> = r
                     .inputs
@@ -3002,7 +3167,13 @@ fn markets(
         });
     crate::play::intelligence(parent, w, good);
 }
-fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Game) {
+fn trade(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    icons: &Icons,
+    game: &Game,
+    nav: &Navigation,
+) {
     if w.local_freight.is_some() && !w.provincial_campaign() {
         label(
             parent,
@@ -3013,32 +3184,111 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
         return;
     }
     let c = &w.countries[game.inspected_country().0 as usize];
+    section(parent, "Trade policy", None);
+    parent
+        .spawn((Node {
+            width: percent(100),
+            padding: UiRect::all(px(12)),
+            column_gap: px(16),
+            align_items: AlignItems::Center,
+            border: UiRect::left(px(3)),
+            ..default()
+        }, BackgroundColor(CARD), BorderColor::all(if c.trade_open { POS } else { WARM })))
+        .with_children(|row| {
+            row.spawn(Node {
+                flex_grow: 1., flex_basis: px(0),
+                flex_direction: FlexDirection::Column, row_gap: px(5),
+                ..default()
+            }).with_children(|text| {
+                bold(text, if c.trade_open { "Borders open" } else { "Borders closed" },
+                    17., if c.trade_open { POS } else { WARM });
+                label(text, if c.trade_open {
+                    "Firms can import fuel and inputs, and export goods."
+                } else {
+                    "Automatic imports and exports are stopped. Factories cannot buy fuel or inputs from abroad."
+                }, 12., INK2);
+                label(text, "State purchases and cargo already on the way still arrive.", 11., MUTED);
+            });
+            if c.id == w.player() {
+                control(row, if c.trade_open { "Close borders" } else { "Open borders" },
+                    Action::Trade, Val::Auto, Style::Button, None, None);
+            }
+        });
+    let held = nav
+        .trade_snapshot
+        .as_ref()
+        .filter(|(country, _)| *country == c.id);
+    let recent = held.map_or_else(
+        || statecraft_sim::reporting::recent(w, c.id),
+        |(_, snapshot)| snapshot.clone(),
+    );
     let incoming = w.shipments.iter().filter(|s| s.to == c.id).count();
     let outgoing = w.shipments.iter().filter(|s| s.from == c.id).count();
+    label(
+        parent,
+        format!(
+            "{} · days {}–{} · {} recorded days. Daily averages include quiet days; totals retain sales after the day changes.",
+            if held.is_some() {
+                "Figures held for reading"
+            } else {
+                "Recent trade"
+            },
+            recent.first,
+            recent.last,
+            recent.days
+        ),
+        13.,
+        INK2,
+    );
+    control(
+        parent,
+        if held.is_some() {
+            "Resume live figures"
+        } else {
+            "Hold figures to read"
+        },
+        Action::HoldTrade(held.is_none()),
+        Val::Auto,
+        Style::Ghost,
+        None,
+        None,
+    );
     parent
         .spawn((
             Node {
-                height: px(70),
+                min_height: px(90),
                 width: percent(100),
                 ..default()
             },
             BackgroundColor(CARD),
         ))
         .with_children(|row| {
-            metric(row, "Exports", money(c.report.exports), "", POS);
-            metric(row, "Imports", money(c.report.imports), "", INK);
+            metric(
+                row,
+                "Exports / day",
+                money_average(recent.exports, recent.days),
+                &format!("{} total", money(recent.exports)),
+                POS,
+            );
+            metric(
+                row,
+                "Imports / day",
+                money_average(recent.imports, recent.days),
+                &format!("{} total", money(recent.imports)),
+                INK,
+            );
             metric(row, "Incoming", incoming.to_string(), "shipments", INK);
             metric(row, "Outgoing", outgoing.to_string(), "shipments", INK);
         });
-    // What actually crossed the border today, by item and value.
-    let prices = &w.market.prices;
-    let top = |amounts: &statecraft_sim::Inventory| {
-        let mut v: Vec<(Good, u32, i64)> = Good::ALL
+    // Retain actual dispatched quantities. Multiplying old tonnes by today's
+    // quote would mislabel a valuation as the money their buyers really paid.
+    let top = |amounts: &statecraft_sim::PerGood<u64>| {
+        let mut v: Vec<(Good, u64)> = Good::ALL
             .into_iter()
             .filter(|g| amounts[*g] > 0)
-            .map(|g| (g, amounts[g], i64::from(amounts[g]) * prices[g]))
+            .map(|g| (g, amounts[g]))
             .collect();
-        v.sort_by_key(|(g, _, value)| (std::cmp::Reverse(*value), g.index()));
+        v.sort_by_key(|(g, amount)| (std::cmp::Reverse(*amount), g.index()));
         v.truncate(10);
         v
     };
@@ -3051,8 +3301,8 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
         })
         .with_children(|cols| {
             for (title, list, color) in [
-                ("You export", top(&c.report.exported), POS),
-                ("You import", top(&c.report.imported), INK),
+                ("Recent exports", top(&recent.exported), POS),
+                ("Recent imports", top(&recent.imported), INK),
             ] {
                 cols.spawn(Node {
                     flex_grow: 1.,
@@ -3062,11 +3312,11 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
                     ..default()
                 })
                 .with_children(|col| {
-                    section(col, title, Some("today, by value".into()));
+                    section(col, title, Some(format!("{}-day quantities", recent.days)));
                     if list.is_empty() {
-                        label(col, "Nothing today.", 13., MUTED);
+                        label(col, "No cargo in this recorded period.", 13., MUTED);
                     }
-                    for (good, amount, value) in list {
+                    for (good, amount) in list {
                         col.spawn((
                             Button,
                             Hovered::default(),
@@ -3090,52 +3340,25 @@ fn trade(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons, game: &Gam
                             .with_children(|n| {
                                 bold(n, good.name(), 13., INK);
                             });
-                            label(
-                                row,
-                                statecraft_sim::calibration::tonnes(u64::from(amount)),
-                                12.,
-                                MUTED,
-                            );
-                            bold(row, money(value), 13., color);
+                            bold(row, statecraft_sim::calibration::tonnes(amount), 13., color);
                         });
                     }
                 });
             }
         });
-    section(parent, "Trade policy", None);
-    parent
-        .spawn(Node {
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::SpaceBetween,
-            ..default()
-        })
-        .with_children(|row| {
-            label(
-                row,
-                if c.trade_open {
-                    "Borders are open for new trade."
-                } else {
-                    "Borders are closed for new trade."
-                },
-                14.,
-                INK2,
-            );
-            if c.id == w.player() {
-                control(
-                    row,
-                    if c.trade_open {
-                        "Close borders"
-                    } else {
-                        "Open borders"
-                    },
-                    Action::Trade,
-                    Val::Auto,
-                    Style::Button,
-                    None,
-                    None,
-                );
-            }
-        });
+    section(
+        parent,
+        "Latest day · live detail",
+        Some(format!("Day {}", w.day)),
+    );
+    ledger(parent, "Exports today", money(c.report.exports), POS);
+    ledger(parent, "Imports today", money(c.report.imports), INK);
+    label(
+        parent,
+        "Live figures reset each day. The recent view above keeps the last 30 recorded days and survives saving and loading.",
+        12.,
+        MUTED,
+    );
     section(parent, "Connected markets", None);
     for route in w.routes.iter().filter(|r| r.a == c.id || r.b == c.id) {
         let id = if route.a == c.id { route.b } else { route.a };
@@ -3419,7 +3642,14 @@ fn tabs(screen: Screen) -> &'static [&'static str] {
             "Companies",
             "Logistics",
         ],
-        Screen::Country => &["Overview", "Budget", "People", "Economy", "Inventory"],
+        Screen::Country => &[
+            "Overview",
+            "Budget & education",
+            "Development",
+            "Production",
+            "Stockpiles",
+            "Upgrades",
+        ],
         Screen::Provinces => &["Provinces"],
         Screen::Diplomacy => &["Relations", "News"],
         Screen::Military => &["Forces"],
@@ -3515,7 +3745,13 @@ pub fn workspace(
         return;
     }
     let reset_scroll = last.as_ref().is_none_or(|previous| {
-        previous.1 != key.1 || previous.2 != key.2 || previous.5 != key.5 || previous.4.5 != key.4.5
+        previous.1 != key.1
+            || previous.2 != key.2
+            || previous.3 != key.3
+            || previous.4.5 != key.4.5
+            || previous.5.3 != key.5.3
+            || previous.5.4 != key.5.4
+            || previous.5.6 != key.5.6
     });
     *published = Some(std::time::Instant::now());
     *last = Some(key);
@@ -3548,7 +3784,7 @@ pub fn workspace(
                                 query,
                                 order_feedback.as_deref(),
                             ),
-                            3 => trade(parent, w, &icons, &game),
+                            3 => trade(parent, w, &icons, &game, &nav),
                             4 => crate::play::companies(parent, w, &game),
                             _ => {
                                 crate::market_ui::receipt(
@@ -3583,7 +3819,7 @@ pub fn workspace(
                                 let handle = chart
                                     .get_or_insert_with(|| images.add(crate::play::blank_chart()))
                                     .clone();
-                                crate::play::graphs(parent, w, &nav, images, &handle)
+                                crate::play::graphs(parent, w, &nav, &icons, images, &handle)
                             }
                         }
                         Screen::Rankings if nav.tab == 6 => {
@@ -3807,6 +4043,7 @@ pub fn workspace(
                                         crate::construction::Tool::Facility(Build::Industry(*i))
                                     })
                                     .chain([
+                                        crate::construction::Tool::Facility(Build::MachineToolWorkshop),
                                         crate::construction::Tool::Facility(Build::School),
                                         crate::construction::Tool::Facility(Build::University),
                                     ])
@@ -3839,6 +4076,7 @@ pub fn workspace(
                                             Build::Port => format!("{needs} · {} of daily sea trade capacity per lane", statecraft_sim::calibration::tonnes(u64::from(statecraft_sim::PORT_STEP))),
                                             Build::IndustrialPark => format!("{needs} · attracts funded private plants; needs road access and power"),
                                             Build::RoadAccess => format!("{needs} · services industrial park sites"),
+                                            Build::MachineToolWorkshop => format!("{needs} · steel + ordinary tools → machine tools · 1 batch/day, 4 MW, 30% skills"),
                                             _ => needs,
                                         };
                                         match w.build_quote(w.player(), game.selected, build) {
@@ -3846,7 +4084,7 @@ pub fn workspace(
                                                 format!(
                                                     "{} · {} days",
                                                     money(cost),
-                                                    statecraft_sim::BUILD_DAYS
+                                                    build.days_on(w.map)
                                                 ),
                                                 if build == Build::University {
                                                     format!("{needs} · needs skilled lecturers")
@@ -3868,7 +4106,7 @@ pub fn workspace(
                                                 if legal && !lacking.is_empty() && w.provincial_campaign() {
                                                     let cost: i64 = Good::ALL
                                                         .into_iter()
-                                                        .map(|g| i64::from(short[g]) * w.market.prices[g])
+                                                        .map(|g| w.purchase_quote(w.player(), game.selected, g, short[g].min(statecraft_sim::lanes::PURCHASE_MAX)).map_or(i64::from(short[g]) * w.market.prices[g], |q| q.cost))
                                                         .sum();
                                                     (
                                                         format!("Click to buy what's missing · about {}", money(cost)),
@@ -3881,10 +4119,9 @@ pub fn workspace(
                                             }
                                         }
                                     }
-                                    crate::construction::Tool::Route(_) => (
-                                        "Planning only".to_string(),
-                                        "Saved route plan only: no capacity or income yet"
-                                            .to_string(),
+                                    crate::construction::Tool::Route(kind) => (
+                                        if kind == crate::construction::RouteKind::Power { "Transmission plan" } else { "Draw a freight connection" }.to_string(),
+                                        if kind == crate::construction::RouteKind::Power { "Power lines remain plans; generation is shared provincially." } else { "Connect a factory to the port / warehouse. Paid routes carry actual cargo; rail has greater capacity." }.to_string(),
                                         true,
                                     ),
                                 };
@@ -4322,14 +4559,14 @@ pub fn refresh_labels(
     for (label, mut node) in ordered {
         let retained = previous.contains(&(label.world, label.province));
         let Some(p) = w.provinces.get(label.province as usize) else {
-            node.display = Display::None;
+            set_display(&mut node, false);
             continue;
         };
         let foreign_ground = game.detail && label.world && p.owner != w.player();
         if (label.world == game.detail && !foreign_ground)
             || (!label.world && p.owner != game.ground_country)
         {
-            node.display = Display::None;
+            set_display(&mut node, false);
             continue;
         }
         let at = if foreign_ground {
@@ -4343,7 +4580,7 @@ pub fn refresh_labels(
                     ((ah - al).element_product()).total_cmp(&(bh - bl).element_product())
                 });
             let Some(site) = site else {
-                node.display = Display::None;
+                set_display(&mut node, false);
                 continue;
             };
             let (lo, hi) = site.bounds();
@@ -4381,7 +4618,7 @@ pub fn refresh_labels(
             // Province names belong to the ground frame being shown; a province
             // outside it has no position there and must not fall back to its centre.
             let Some(near) = land.try_anchor(p.id) else {
-                node.display = Display::None;
+                set_display(&mut node, false);
                 continue;
             };
             Vec3::new(near.x, 0.25, near.y + 0.5)
@@ -4412,15 +4649,23 @@ pub fn refresh_labels(
                 || regions.overlaps(rect)
                 || (label.world && rig.shown > if retained { 72. } else { 68. });
             set_display(&mut node, !hidden);
-            node.left = px(screen.x - width / 2.);
-            node.top = px(screen.y - if label.world { 24. } else { 0. });
-            node.width = px(width);
+            let left = px(screen.x - width / 2.);
+            let top = px(screen.y - if label.world { 24. } else { 0. });
+            if node.left != left {
+                node.left = left;
+            }
+            if node.top != top {
+                node.top = top;
+            }
+            if node.width != px(width) {
+                node.width = px(width);
+            }
             if !hidden {
                 occupied.push(rect);
                 next.insert((label.world, label.province));
             }
         } else {
-            node.display = Display::None;
+            set_display(&mut node, false);
         }
     }
     *previous = next;
@@ -4437,7 +4682,11 @@ pub fn scrolling(
             &UiGlobalTransform,
             &Node,
         ),
-        Or<(With<Workspace>, With<Catalogue>)>,
+        Or<(
+            With<Workspace>,
+            With<Catalogue>,
+            With<crate::construction_ui::Bar>,
+        )>,
     >,
 ) {
     if brand.open || scroll.delta.y == 0. {
@@ -4474,11 +4723,18 @@ pub fn responsive(
         Option<&Style>,
         Has<RailGroup>,
         Option<&TopFigure>,
+        Has<crate::construction_ui::Bar>,
     )>,
 ) {
     let size = options.ui_size(&window);
     let compact = size.y < 820.;
-    for (mut node, style, group, figure) in &mut nodes {
+    for (mut node, style, group, figure, inspector) in &mut nodes {
+        if inspector {
+            let height = px(crate::construction_ui::max_height(size.y));
+            if node.max_height != height {
+                node.max_height = height;
+            }
+        }
         if let Some(figure) = figure {
             let visible = match figure.0 {
                 Field::Research | Field::Stability => size.x >= 1280.,
@@ -4755,10 +5011,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
     });
 
     // 3. Plants here: one line each with a coloured status.
-    let plants: Vec<Industry> = Industry::ALL
-        .into_iter()
-        .filter(|i| p.industries[i.index()] > 0)
-        .collect();
+    let plants: Vec<Build> = production_builds(p).collect();
     if !plants.is_empty() || p.construction.is_some() {
         section(
             parent,
@@ -4775,10 +5028,11 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     ],
                 );
             }
-            for industry in plants {
-                let i = industry.index();
-                let running = p.last_batches[i] > 0;
-                let r = industry.recipe();
+            for build in plants {
+                let batches = production_batches(p, build);
+                let status = production_status(w, p, build);
+                let running = batches > 0;
+                let r = build.recipe_on(w.map).expect("production building");
                 let inputs: Vec<String> = r
                     .inputs
                     .iter()
@@ -4787,12 +5041,12 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 cells(
                     c,
                     &[
-                        (format!("{} ×{}", r.name, p.industries[i]), 40., INK, true),
+                        (format!("{} ×{}", r.name, p.level_of(build)), 40., INK, true),
                         (
                             if running {
-                                format!("Running · {} batches", p.last_batches[i])
+                                format!("Running · {batches} batches")
                             } else {
-                                format!("Stopped · {}", p.status[i])
+                                format!("Stopped · {status}")
                             },
                             30.,
                             if running { POS } else { WARM },
@@ -5025,6 +5279,317 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
 #[cfg(test)]
 mod label_stability {
     use super::*;
+    #[derive(Resource, Default)]
+    struct LabelChanges(usize);
+
+    fn count_label_changes(
+        nodes: Query<(), (With<SceneLabel>, Changed<Node>)>,
+        mut count: ResMut<LabelChanges>,
+    ) {
+        count.0 = nodes.iter().count();
+    }
+
+    fn map_labels_app() -> App {
+        let world = statecraft_sim::earth_world();
+        let player = world.player();
+        let selected = world
+            .provinces
+            .iter()
+            .find(|p| p.owner == player)
+            .unwrap()
+            .id;
+        let mut app = App::new();
+        for p in &world.provinces {
+            app.world_mut().spawn((
+                SceneLabel {
+                    province: p.id.0,
+                    world: false,
+                    small: false,
+                },
+                Node {
+                    display: Display::None,
+                    ..default()
+                },
+            ));
+        }
+        for c in &world.countries {
+            let p = world.provinces.iter().find(|p| p.owner == c.id).unwrap();
+            app.world_mut().spawn((
+                SceneLabel {
+                    province: p.id.0,
+                    world: true,
+                    small: false,
+                },
+                Node {
+                    display: Display::None,
+                    ..default()
+                },
+            ));
+        }
+        let mut rig = crate::camera::Rig::for_world(&world);
+        rig.target = Vec3::ZERO;
+        rig.pitch = std::f32::consts::FRAC_PI_2 - 0.001;
+        rig.shown = 35.5;
+        rig.distance = 35.5;
+        let mut camera = Camera::default();
+        camera.computed.target_info = Some(bevy::camera::RenderTargetInfo {
+            physical_size: UVec2::new(1440, 900),
+            scale_factor: 1.,
+        });
+        use bevy::camera::CameraProjection;
+        let mut projection = OrthographicProjection::default_3d();
+        projection.scaling_mode = bevy::camera::ScalingMode::FixedVertical {
+            viewport_height: 1.,
+        };
+        projection.scale = 60.;
+        projection.update(1440., 900.);
+        camera.computed.clip_from_view = projection.get_clip_from_view();
+        app.world_mut().spawn((
+            camera,
+            GlobalTransform::from(rig.transform()),
+            crate::camera::WorldCamera,
+        ));
+        app.world_mut().spawn((
+            Window {
+                resolution: bevy::window::WindowResolution::new(1440, 900),
+                ..default()
+            },
+            PrimaryWindow,
+        ));
+        app.insert_resource(Game {
+            sim: statecraft_sim::Simulation::new(world),
+            selected,
+            province_picked: true,
+            selected_deposit: None,
+            ground_country: player,
+            detail: false,
+            notice: String::new(),
+            revision: 0,
+            scene_revision: 0,
+        })
+        .insert_resource(Options {
+            peak_test: false,
+            provincial_slice: false,
+            save: "/tmp/statecraft-label-profile/checkpoint.json".into(),
+            smoke: false,
+            earth_smoke: false,
+            earth_economy_smoke: false,
+            capture: None,
+            capture_size: [1440, 900],
+            focus_country: None,
+            capture_mode: 1,
+            light_theme: false,
+            capture_menu: false,
+            capture_panel: false,
+            capture_screen: None,
+            world_view: true,
+            capture_view: None,
+            capture_town: None,
+            lead: None,
+            measure: false,
+        })
+        .insert_resource(rig)
+        .init_resource::<crate::input::Regions>()
+        .init_resource::<crate::ground::Land>()
+        .init_resource::<Navigation>()
+        .init_resource::<LabelChanges>()
+        .add_systems(Update, (refresh_labels, count_label_changes).chain());
+        app
+    }
+
+    /// Label publication/change detection only; excludes layout, text shaping and GPU work.
+    #[test]
+    #[ignore]
+    fn profile_map_labels() {
+        let mut app = map_labels_app();
+        for _ in 0..5 {
+            app.update();
+        }
+        let visible = app
+            .world_mut()
+            .query::<(&SceneLabel, &Node)>()
+            .iter(app.world())
+            .filter(|(_, n)| n.display != Display::None)
+            .count();
+        assert!(visible > 0);
+        let mut samples = Vec::new();
+        let mut changed = 0;
+        for _ in 0..240 {
+            let start = std::time::Instant::now();
+            app.update();
+            samples.push(start.elapsed().as_secs_f64() * 1_000_000.);
+            changed += app.world().resource::<LabelChanges>().0;
+        }
+        samples.sort_by(f64::total_cmp);
+        println!(
+            "LABEL_PROFILE visible={visible} changed_per_update={} p50_us={:.2} p95_us={:.2}",
+            changed / 240,
+            samples[120],
+            samples[228]
+        );
+    }
+
+    #[test]
+    fn stationary_map_labels_preserve_layout_and_navigation_still_updates_them() {
+        let mut app = map_labels_app();
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(app.world().resource::<LabelChanges>().0, 0);
+        let checksum = app.world().resource::<Game>().sim.world.checksum();
+        let visible = |app: &mut App| {
+            app.world_mut()
+                .query::<(&SceneLabel, &Node)>()
+                .iter(app.world())
+                .filter(|(_, n)| n.display != Display::None)
+                .count()
+        };
+        assert!(visible(&mut app) > 0);
+        let camera = app
+            .world_mut()
+            .query_filtered::<Entity, With<crate::camera::WorldCamera>>()
+            .single(app.world())
+            .unwrap();
+        let moved = app.world().resource::<crate::camera::Rig>().transform();
+        app.world_mut()
+            .get_mut::<GlobalTransform>(camera)
+            .unwrap()
+            .set_if_neq(GlobalTransform::from(Transform {
+                translation: moved.translation + Vec3::X,
+                ..moved
+            }));
+        app.update();
+        assert!(app.world().resource::<LabelChanges>().0 > 0);
+        app.world_mut()
+            .resource_mut::<Navigation>()
+            .open(Screen::Country);
+        app.update();
+        app.world_mut().resource_mut::<Navigation>().close();
+        app.update();
+        assert!(visible(&mut app) > 0);
+        app.update();
+        assert_eq!(app.world().resource::<LabelChanges>().0, 0);
+        app.world_mut().resource_mut::<Game>().detail = true;
+        app.update();
+        assert_eq!(visible(&mut app), 0);
+        app.update();
+        assert_eq!(app.world().resource::<LabelChanges>().0, 0);
+        assert_eq!(
+            app.world().resource::<Game>().sim.world.checksum(),
+            checksum
+        );
+    }
+
+    #[test]
+    fn purchase_feedback_and_quantity_changes_preserve_market_scroll() {
+        let mut world = statecraft_sim::earth_world();
+        let player = world.player();
+        let selected = world
+            .provinces
+            .iter()
+            .find(|p| p.owner == player)
+            .unwrap()
+            .id;
+        world.provinces[selected.0 as usize].ports = 1;
+        let good = Good::ALL
+            .into_iter()
+            .find(|g| crate::market_ui::availability(&world, selected, *g).is_ok_and(|n| n > 1))
+            .unwrap();
+        let mut app = App::new();
+        app.insert_resource(Game {
+            sim: statecraft_sim::Simulation::new(world),
+            selected,
+            province_picked: true,
+            selected_deposit: None,
+            ground_country: player,
+            detail: true,
+            notice: String::new(),
+            revision: 0,
+            scene_revision: 0,
+        })
+        .insert_resource(Icons(Default::default()))
+        .insert_resource(MapFonts {
+            capitals: default(),
+            places: default(),
+        })
+        .init_resource::<Navigation>()
+        .init_resource::<crate::market_ui::OrderFeedback>()
+        .add_systems(Update, workspace);
+        let root = app
+            .world_mut()
+            .spawn((Node::default(), Workspace, ScrollPosition::default()))
+            .id();
+        {
+            let mut nav = app.world_mut().resource_mut::<Navigation>();
+            nav.open_tab(Screen::Economy, 2);
+            nav.good = Some(good);
+            nav.order_amount = 1;
+        }
+        app.update();
+        app.world_mut().get_mut::<ScrollPosition>(root).unwrap().y = 320.;
+        let buy_button = app
+            .world_mut()
+            .query::<(Entity, &ClickAction)>()
+            .iter(app.world())
+            .find(|(_, action)| action.0 == Action::Purchase(good, 1))
+            .unwrap()
+            .0;
+        app.world_mut()
+            .resource_scope(|world, mut game: Mut<Game>| {
+                let before = game.sim.world.countries[player.0 as usize].report.imported[good];
+                let treasury = game.sim.world.countries[player.0 as usize].treasury;
+                let shipments = game.sim.world.shipments.len();
+                game.sim
+                    .command(statecraft_sim::Command::Purchase {
+                        actor: player,
+                        province: selected,
+                        good,
+                        amount: 1,
+                        stockpile: true,
+                    })
+                    .unwrap();
+                world
+                    .resource_mut::<crate::market_ui::OrderFeedback>()
+                    .record(
+                        &game.sim.world,
+                        selected,
+                        good,
+                        1,
+                        before,
+                        treasury,
+                        shipments,
+                        None,
+                    );
+                game.change();
+            });
+        app.update();
+        assert_eq!(app.world().get::<ScrollPosition>(root).unwrap().y, 320.);
+        assert_eq!(app.world().resource::<Navigation>().good, Some(good));
+        assert_eq!(
+            app.world().get::<ClickAction>(buy_button).unwrap().0,
+            Action::Purchase(good, 1)
+        );
+        assert_eq!(
+            app.world()
+                .resource::<crate::market_ui::OrderFeedback>()
+                .last
+                .as_ref()
+                .unwrap()
+                .filled,
+            1
+        );
+        app.world_mut().resource_mut::<Navigation>().order_amount = 5;
+        app.update();
+        assert_eq!(app.world().get::<ScrollPosition>(root).unwrap().y, 320.);
+        app.world_mut().resource_mut::<Navigation>().good = Some(if good == Good::Tools {
+            Good::Steel
+        } else {
+            Good::Tools
+        });
+        app.update();
+        assert_eq!(app.world().get::<ScrollPosition>(root).unwrap().y, 0.);
+    }
+
     #[test]
     fn unchanged_visibility_does_not_invalidate_layout() {
         let mut world = bevy::prelude::World::new();

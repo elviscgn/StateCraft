@@ -53,19 +53,19 @@ impl Plugin for OceanPlugin {
     }
 }
 pub fn animate(
-    time: Res<Time<Real>>,
+    time: Res<crate::performance::SceneryTime>,
     game: Res<crate::runtime::Game>,
     surface: Res<OceanSurface>,
     mut materials: ResMut<Assets<OceanMaterial>>,
     mut rivers: ResMut<Assets<RiverMaterial>>,
 ) {
-    if !game.detail {
+    if !game.detail || !time.is_changed() {
         return;
     }
     if let Some(mut material) = rivers.get_mut(&surface.1) {
-        material.params.x = time.elapsed_secs();
+        material.params.x = time.0;
     }
     if let Some(mut material) = materials.get_mut(&surface.0) {
-        material.params.x = time.elapsed_secs();
+        material.params.x = time.0;
     }
 }

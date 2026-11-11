@@ -118,12 +118,13 @@ fn main() -> Result<(), String> {
         total.saturating_sub(production + market).as_secs_f64() * 1_000_000. / samples.len() as f64,
     );
     println!(
-        "{} days × {} runs | elapsed {:.3}s | tick µs: p50 {:.2}, p95 {:.2}, max {:.2}",
+        "{} days × {} runs | elapsed {:.3}s | tick µs: p50 {:.2}, p95 {:.2}, p99 {:.2}, max {:.2}",
         days,
         runs,
         wall.as_secs_f64(),
         percentile(50),
         percentile(95),
+        percentile(99),
         percentile(100)
     );
     let world = result.expect("at least one run");

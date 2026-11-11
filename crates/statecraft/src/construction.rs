@@ -98,6 +98,31 @@ impl Layout {
         self.next_id += 1;
         id
     }
+    pub fn closed(&self, w: &World, f: &Facility) -> bool {
+        f.ready_day <= w.day
+            && f.build.industry().is_some()
+            && !statecraft_sim::plant_freight::PlantFreight::active(w, self.terminal(f))
+    }
+    /// Stable per-kind ordinal: visual IDs never own inventory; the simulation terminal does.
+    pub fn terminal(&self, f: &Facility) -> statecraft_sim::plant_freight::Terminal {
+        let industry = f.build.industry();
+        let unit = if industry.is_some() || f.build == Build::Port {
+            self.facilities
+                .iter()
+                .filter(|other| {
+                    other.province == f.province && other.build == f.build && other.id < f.id
+                })
+                .count() as u16
+        } else {
+            0
+        };
+        statecraft_sim::plant_freight::Terminal {
+            workshop: f.build == Build::MachineToolWorkshop,
+            province: f.province,
+            industry,
+            unit,
+        }
+    }
     pub fn facility(&self, id: u64) -> Option<&Facility> {
         self.facilities.iter().find(|f| f.id == id)
     }
@@ -186,7 +211,7 @@ pub struct Pending {
     pub point: Point,
     pub rotation: u8,
 }
-type ProvinceSignature = (statecraft_sim::PerGood<u16>, [u32; 10], Option<Build>, u8);
+type ProvinceSignature = (statecraft_sim::PerGood<u16>, [u32; 11], Option<Build>, u16);
 
 #[derive(Resource, Default)]
 pub struct Construction {
@@ -249,6 +274,25 @@ impl Construction {
         at: Vec2,
         rotation: u8,
     ) -> Result<(ProvinceId, i64), String> {
+        let province = self.site_province(w, land, at, rotation, self.moving)?;
+        if build == Build::Port && port_quay(land, at).is_none() {
+            return Err("Place the port beside an open sea coast".into());
+        }
+        let cost = if self.moving.is_some() {
+            0
+        } else {
+            w.build_quote(w.player(), province, build)?
+        };
+        Ok((province, cost))
+    }
+    fn site_province(
+        &self,
+        w: &World,
+        land: &Land,
+        at: Vec2,
+        rotation: u8,
+        ignore: Option<u64>,
+    ) -> Result<ProvinceId, String> {
         let province = land.province(at).ok_or("Needs dry land")?;
         if land.wet(at) {
             return Err("Rivers need a bridge, not a building".into());
@@ -288,18 +332,84 @@ impl Construction {
             .facilities
             .iter()
             .filter(|f| {
-                Some(f.id) != self.moving && w.provinces[f.province.0 as usize].owner == w.player()
+                Some(f.id) != ignore && w.provinces[f.province.0 as usize].owner == w.player()
             })
-            .any(|f| f.point.ground(w).distance(at) < 0.48)
+            .any(|f| f.point.ground(w).distance(at) < 0.60)
         {
             return Err("Too close to another facility".into());
         }
-        let cost = if self.moving.is_some() {
-            0
-        } else {
-            w.build_quote(w.player(), province, build)?
+        if self
+            .layout
+            .routes
+            .iter()
+            .filter(|r| r.actor == w.player() && r.kind != RouteKind::Power)
+            .any(|r| {
+                r.points
+                    .windows(2)
+                    .any(|pair| segment_distance(at, pair[0].ground(w), pair[1].ground(w)) < 0.30)
+            })
+        {
+            return Err("Keep the building clear of the road or railway".into());
+        }
+        Ok(province)
+    }
+    fn free_site(
+        &self,
+        w: &World,
+        land: &Land,
+        desired: Vec2,
+        province: ProvinceId,
+        build: Build,
+    ) -> Option<Vec2> {
+        let valid = |at| {
+            self.site_province(w, land, at, 0, None)
+                .is_ok_and(|id| id == province)
+                && (build != Build::Port || port_quay(land, at).is_some())
         };
-        Ok((province, cost))
+        // Initial Zanzibar facilities belong to the capital island; the other
+        // island is available for the player's own expansion and routes.
+        if w.day == 0 && w.countries[w.player().0 as usize].name == "Zanzibar" {
+            let town = land
+                .towns
+                .iter()
+                .filter(|t| t.province == province && !t.village)
+                .max_by_key(|t| t.people)?;
+            let island = land
+                .islands
+                .iter()
+                .find(|i| i.province == province && crate::ground::inside(town.centre, &i.ring))?;
+            let (lo, hi) = island.bounds();
+            let mut best: Option<(f32, Vec2)> = None;
+            let nx = ((hi.x - lo.x) / 0.12).ceil() as usize;
+            let nz = ((hi.y - lo.y) / 0.12).ceil() as usize;
+            for z in 0..=nz {
+                for x in 0..=nx {
+                    let at = lo + Vec2::new(x as f32, z as f32) * 0.12;
+                    let distance = at.distance_squared(desired);
+                    if best.is_none_or(|(d, _)| distance < d)
+                        && crate::ground::inside(at, &island.ring)
+                        && valid(at)
+                    {
+                        best = Some((distance, at));
+                    }
+                }
+            }
+            return best.map(|(_, at)| at);
+        }
+        if valid(desired) {
+            return Some(desired);
+        }
+        for ring in 1..=8 {
+            for step in 0..24 {
+                let at = desired
+                    + Vec2::from_angle(step as f32 * std::f32::consts::TAU / 24.)
+                        * (ring as f32 * 0.25);
+                if valid(at) {
+                    return Some(at);
+                }
+            }
+        }
+        None
     }
     pub fn confirm(&mut self, game: &mut Game, land: &Land) -> Result<(), String> {
         let pending = self.pending.ok_or("Click a valid position first")?;
@@ -331,7 +441,7 @@ impl Construction {
                 build,
                 point: pending.point,
                 rotation: pending.rotation,
-                ready_day: game.sim.world.day + u64::from(statecraft_sim::BUILD_DAYS),
+                ready_day: game.sim.world.day + u64::from(build.days_on(game.sim.world.map)),
             });
             self.selection = Some(Selection::Facility(id));
         }
@@ -341,16 +451,46 @@ impl Construction {
         self.revision += 1;
         Ok(())
     }
-    pub fn finish_route(&mut self, w: &World, land: &Land) -> Result<(), String> {
+    pub fn finish_route(&mut self, game: &mut Game, land: &Land) -> Result<(), String> {
+        let w = &game.sim.world;
         let Some(Tool::Route(kind)) = self.tool else {
             return Err("Choose a route tool".into());
         };
+        if self.layout.routes.len() >= 512 {
+            return Err("Route limit reached".into());
+        }
         if self.route.len() < 2 {
             return Err("Add at least two points".into());
         }
         for pair in self.route.windows(2) {
             self.valid_segment(w, land, pair[0], pair[1])?;
         }
+        if kind != RouteKind::Power {
+            let (a, start) = self.terminal_at(w, land, self.route[0])?;
+            let (b, end) = self.terminal_at(w, land, *self.route.last().expect("two points"))?;
+            let mut snapped = self.route.clone();
+            snapped[0] = start;
+            *snapped.last_mut().expect("two points") = end;
+            self.valid_corridor(w, land, &snapped)?;
+            let mode = if kind == RouteKind::Road {
+                statecraft_sim::plant_freight::Mode::Road
+            } else {
+                statecraft_sim::plant_freight::Mode::Rail
+            };
+            let points = snapped
+                .iter()
+                .map(|p| statecraft_sim::plant_freight::Point { x: p.x, z: p.z })
+                .collect();
+            let actor = w.player();
+            game.sim.build_plant_route(actor, a, b, mode, points)?;
+            self.route = snapped;
+            game.revision += 1;
+            game.notice = format!(
+                "{} opened. Goods dispatch automatically between connected terminals.",
+                kind.name()
+            );
+        }
+        let w = &game.sim.world;
         let id = self.layout.id();
         self.layout.routes.push(RoutePlan {
             id,
@@ -364,9 +504,76 @@ impl Construction {
         self.revision += 1;
         Ok(())
     }
+    pub fn terminal_at(
+        &self,
+        w: &World,
+        land: &Land,
+        point: Point,
+    ) -> Result<(statecraft_sim::plant_freight::Terminal, Point), String> {
+        let at = point.ground(w);
+        self.connection_points(w, land)
+            .into_iter()
+            .map(|(terminal, point)| (point.ground(w).distance(at), terminal, point))
+            .filter(|(distance, _, _)| *distance <= 0.45)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, terminal, point)| (terminal, point))
+            .ok_or_else(|| {
+                if self.layout.facilities.iter().any(|f| self.layout.closed(w, f) && f.point.ground(w).distance(at) <= 0.45) {
+                    "This works has closed. It has no freight terminal; build a new works to connect.".into()
+                } else { "Click a blue connection dot on a completed factory or port".into() }
+            })
+    }
+    /// The drawing markers and endpoint snapping share the same eligible terminals.
+    fn connection_points(
+        &self,
+        w: &World,
+        land: &Land,
+    ) -> Vec<(statecraft_sim::plant_freight::Terminal, Point)> {
+        use statecraft_sim::plant_freight::{PlantFreight, Terminal};
+        let mut points: Vec<_> = self
+            .layout
+            .facilities
+            .iter()
+            .filter(|f| {
+                f.ready_day <= w.day
+                    && w.provinces[f.province.0 as usize].owner == w.player()
+                    && (f.build == Build::Port
+                        || (f.build.industry().is_some()
+                            && PlantFreight::active(w, self.layout.terminal(f))))
+            })
+            .map(|f| (self.layout.terminal(f), f.point))
+            .collect();
+        for p in w
+            .provinces
+            .iter()
+            .filter(|p| p.owner == w.player() && p.ports == 0)
+        {
+            points.push((
+                Terminal {
+                    workshop: false,
+                    unit: 0,
+                    province: p.id,
+                    industry: None,
+                },
+                Point::from_ground(w, land.anchor(p.id)),
+            ));
+        }
+        points
+    }
     pub fn valid_segment(&self, w: &World, land: &Land, a: Point, b: Point) -> Result<(), String> {
+        let authored = [
+            statecraft_sim::plant_freight::Point { x: a.x, z: a.z },
+            statecraft_sim::plant_freight::Point { x: b.x, z: b.z },
+        ];
         let a = a.ground(w);
         let b = b.ground(w);
+        if w.map == statecraft_sim::MapKind::Earth && w.provincial_campaign() {
+            let province = land.province(a).ok_or("Start on dry land")?;
+            statecraft_sim::plant_freight::PlantFreight::check_ground(
+                &w.provinces[province.0 as usize],
+                &authored,
+            )?;
+        }
         let count = (a.distance(b) / 0.04).ceil().clamp(1., 1024.) as usize;
         for i in 0..=count {
             let p = a.lerp(b, i as f32 / count as f32);
@@ -379,6 +586,37 @@ impl Construction {
         }
         Ok(())
     }
+    /// Native clearance checks complement the simulation's paid graph validator.
+    /// End yards may contain the terminal itself; unrelated buildings must stay clear.
+    pub fn valid_corridor(&self, w: &World, land: &Land, points: &[Point]) -> Result<(), String> {
+        let Some(first) = points.first().copied() else {
+            return Ok(());
+        };
+        let last = *points.last().expect("first point");
+        let (start, end) = (first.ground(w), last.ground(w));
+        for pair in points.windows(2) {
+            self.valid_segment(w, land, pair[0], pair[1])?;
+            let (a, b) = (pair[0].ground(w), pair[1].ground(w));
+            if self.layout.facilities.iter().any(|f| {
+                f.point != first
+                    && f.point != last
+                    && segment_distance(f.point.ground(w), a, b) < 0.28
+            }) {
+                return Err("Route crosses another facility. Add a point around it.".into());
+            }
+            if land.districts.iter().flat_map(|d| &d.lots).any(|lot| {
+                !lot.park
+                    && lot.at.distance(start) > 0.30
+                    && lot.at.distance(end) > 0.30
+                    && segment_distance(lot.at, a, b) < 0.095
+            }) {
+                return Err(
+                    "Route crosses a town building. Add points through open ground.".into(),
+                );
+            }
+        }
+        Ok(())
+    }
     pub fn move_selected(&mut self, w: &World) -> Result<(), String> {
         let Some(Selection::Facility(id)) = self.selection else {
             return Err("Select a facility".into());
@@ -386,6 +624,26 @@ impl Construction {
         let f = self.layout.facility(id).ok_or("Facility is unavailable")?;
         if f.ready_day > w.day {
             return Err("Finish construction before moving this facility".into());
+        }
+        if f.build.industry().is_some() {
+            let terminal = self.layout.terminal(f);
+            if w.plant_freight
+                .routes
+                .iter()
+                .any(|r| r.a == terminal || r.b == terminal)
+            {
+                return Err(
+                    "A connected freight terminal cannot be moved while its route is in use".into(),
+                );
+            }
+        }
+        if f.build == Build::Port
+            && w.plant_freight
+                .routes
+                .iter()
+                .any(|r| r.a == self.layout.terminal(f) || r.b == self.layout.terminal(f))
+        {
+            return Err("A connected port terminal cannot be moved".into());
         }
         self.tool = Some(Tool::Facility(f.build));
         self.moving = Some(id);
@@ -396,14 +654,65 @@ impl Construction {
         Ok(())
     }
 }
+pub fn restore_routes(layout: &mut Layout, w: &World) {
+    for r in &w.plant_freight.routes {
+        let points: Vec<_> = r.points.iter().map(|p| Point { x: p.x, z: p.z }).collect();
+        if !layout.routes.iter().any(|r| r.points == points) {
+            let id = layout.id();
+            layout.routes.push(RoutePlan {
+                id,
+                actor: r.owner,
+                kind: if r.mode == statecraft_sim::plant_freight::Mode::Rail {
+                    RouteKind::Rail
+                } else {
+                    RouteKind::Road
+                },
+                points,
+            });
+        }
+        for (terminal, point) in [
+            (r.a, r.points[0]),
+            (r.b, *r.points.last().expect("validated route")),
+        ] {
+            let build = if terminal.workshop {
+                Build::MachineToolWorkshop
+            } else {
+                terminal.industry.map_or(Build::Port, Build::Industry)
+            };
+            let at = Point {
+                x: point.x,
+                z: point.z,
+            };
+            let id = layout
+                .facilities
+                .iter()
+                .filter(|f| f.province == terminal.province && f.build == build)
+                .filter(|f| layout.terminal(f) == terminal)
+                .map(|f| f.id)
+                .next();
+            if let Some(id) = id
+                && let Some(f) = layout.facilities.iter_mut().find(|f| f.id == id)
+            {
+                f.point = at;
+            }
+        }
+    }
+}
 pub fn setup(mut commands: Commands, game: Res<Game>, options: Res<Options>) {
+    let mut layout = Layout::load(&options.save, &game.sim.world);
+    restore_routes(&mut layout, &game.sim.world);
     commands.insert_resource(Construction {
-        layout: Layout::load(&options.save, &game.sim.world),
+        layout,
         ..default()
     });
 }
 #[allow(clippy::too_many_arguments)]
-pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Construction>) {
+pub fn reconcile(
+    game: Res<Game>,
+    land: Res<Land>,
+    options: Res<Options>,
+    mut state: ResMut<Construction>,
+) {
     let w = &game.sim.world;
     // Layout reconciliation uses the player's national coordinate frame.
     // Inspecting a foreign country must never relocate the player's facilities.
@@ -424,6 +733,7 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
                     u32::from(p.ports),
                     u32::from(p.industrial_parks),
                     u32::from(p.road_access),
+                    u32::from(p.machine_tool_workshops),
                     p.generation[0],
                     p.generation[1],
                     p.generation[2],
@@ -440,6 +750,7 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
     {
         return;
     }
+    restore_routes(&mut state.layout, w);
     // Reconcile legacy aggregate capacities without changing any simulated account or stock.
     let sites = crate::ground::facility_sites(w, &land);
     // Older layouts could put works on a town's blocks; move them to open ground.
@@ -451,12 +762,21 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
         .filter(|f| w.provinces[f.province.0 as usize].owner == w.player())
     {
         let at = f.point.ground(w);
-        if crate::towns::built(&land, at) {
+        let connected = w.plant_freight.routes.iter().any(|r| {
+            r.points
+                .first()
+                .is_some_and(|p| p.x == f.point.x && p.z == f.point.z)
+                || r.points
+                    .last()
+                    .is_some_and(|p| p.x == f.point.x && p.z == f.point.z)
+        });
+        if !connected && crate::towns::built(&land, at) {
             f.point = Point::from_ground(w, land.nearest_open(at, f.province, 0.21));
         }
     }
     for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
         for build in Industry::ALL.into_iter().map(Build::Industry).chain([
+            Build::MachineToolWorkshop,
             Build::Grid,
             Build::School,
             Build::University,
@@ -470,6 +790,7 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
         ]) {
             let target = match build {
                 Build::Industry(i) => usize::from(p.industries[i.index()]),
+                Build::MachineToolWorkshop => usize::from(p.machine_tool_workshops),
                 Build::Grid => usize::from(p.grid_level)
                     .saturating_sub((p.generation.iter().sum::<u32>() / 24) as usize),
                 Build::PowerPlant(k) => (p.generation[k.index()] / 24) as usize,
@@ -496,6 +817,9 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
                     .nth(existing)
                     .map(|s| s.2)
                     .unwrap_or_else(|| land.anchor(p.id));
+                let Some(candidate) = state.free_site(w, &land, candidate, p.id, build) else {
+                    break;
+                };
                 let id = state.layout.id();
                 state.layout.facilities.push(Facility {
                     id,
@@ -515,7 +839,10 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
                 .iter()
                 .any(|f| f.province == p.id && f.ready_day > w.day)
         {
-            let at = land.nearest_open(land.anchor(p.id) + Vec2::new(0.8, 1.8), p.id, 0.23);
+            let desired = land.nearest_open(land.anchor(p.id) + Vec2::new(0.8, 1.8), p.id, 0.23);
+            let Some(at) = state.free_site(w, &land, desired, p.id, project.build) else {
+                continue;
+            };
             let id = state.layout.id();
             state.layout.facilities.push(Facility {
                 id,
@@ -526,6 +853,41 @@ pub fn reconcile(game: Res<Game>, land: Res<Land>, mut state: ResMut<Constructio
                 ready_day: w.day + u64::from(project.days_left),
             });
         }
+    }
+    restore_routes(&mut state.layout, w);
+    let capture_build = match options.capture_screen.as_deref() {
+        Some("plant") => Some(Build::Industry(Industry(statecraft_sim::Good::Cars))),
+        Some("inspect-port") => Some(Build::Port),
+        Some("inspect-school") => Some(Build::School),
+        Some("inspect-university") => Some(Build::University),
+        Some("inspect-grid") => Some(Build::Grid),
+        Some("inspect-generator") => Some(Build::PowerPlant(statecraft_sim::PowerKind::Coal)),
+        Some("inspect-park") => Some(Build::IndustrialPark),
+        Some("inspect-access") => Some(Build::RoadAccess),
+        _ => None,
+    };
+    if state.selection.is_none()
+        && let Some(build) = capture_build
+        && let Some(f) = state
+            .layout
+            .facilities
+            .iter()
+            .find(|f| f.build == build && f.ready_day <= w.day)
+    {
+        state.selection = Some(Selection::Facility(f.id));
+    }
+    if options.capture_screen.as_deref() == Some("inspect-road")
+        && state.selection.is_none()
+        && let Some(r) = state
+            .layout
+            .routes
+            .iter()
+            .find(|r| r.kind == RouteKind::Road)
+    {
+        state.selection = Some(Selection::Route(r.id));
+    }
+    if options.still() && std::env::var("STATECRAFT_UI_REVIEW_ROUTE").as_deref() == Ok("rail") {
+        state.tool = Some(Tool::Route(RouteKind::Rail));
     }
     state.signature = signature;
     state.owner = Some(w.player());
@@ -593,20 +955,25 @@ pub fn pointer(
                 }
             }
             Tool::Route(_) => {
-                if pointer.double && state.route.len() >= 2 {
-                    if let Err(error) = state.finish_route(&game.sim.world, &land) {
-                        state.reason = error;
-                    }
-                } else if state.route.len() >= 128 {
+                if state.route.len() >= 128 {
                     state.reason = "A route can contain at most 128 points".into();
                 } else if let Some(province) = land.province(at) {
                     if game.sim.world.provinces[province.0 as usize].owner
                         == game.sim.world.player()
                     {
-                        let point = Point::from_ground(&game.sim.world, at);
-                        let result = state.route.last().map_or(Ok(()), |last| {
-                            state.valid_segment(&game.sim.world, &land, *last, point)
-                        });
+                        let raw = Point::from_ground(&game.sim.world, at);
+                        let point = state
+                            .terminal_at(&game.sim.world, &land, raw)
+                            .map_or(raw, |(_, point)| point);
+                        let result = if state.route.is_empty()
+                            && !matches!(state.tool, Some(Tool::Route(RouteKind::Power)))
+                        {
+                            state.terminal_at(&game.sim.world, &land, raw).map(|_| ())
+                        } else {
+                            let mut draft = state.route.clone();
+                            draft.push(point);
+                            state.valid_corridor(&game.sim.world, &land, &draft)
+                        };
                         match result {
                             Ok(()) => {
                                 if state.route.last() != Some(&point) {
@@ -698,6 +1065,8 @@ pub(crate) struct VisualCache {
     draft: Vec<Point>,
     draft_kind: Option<Tool>,
     tip: Option<Vec2>,
+    terminals: Vec<Point>,
+    closed: Vec<u64>,
 }
 pub fn setup_visuals(
     mut commands: Commands,
@@ -731,7 +1100,7 @@ pub fn setup_visuals(
             ..default()
         }),
         scaffold: materials.add(StandardMaterial {
-            base_color: Color::srgb_u8(221, 166, 63),
+            base_color: Color::srgb_u8(163, 140, 95),
             unlit: true,
             ..default()
         }),
@@ -771,15 +1140,15 @@ fn scaffold(parent: &mut ChildSpawnerCommands, geo: &Geometry, at: Vec2, y: f32)
             parent,
             geo,
             Vec3::new(a.x, y + 0.01, a.y),
-            Vec3::new(a.x, y + 0.40, a.y),
-            0.012,
+            Vec3::new(a.x, y + 0.08, a.y),
+            0.006,
         );
         bar(
             parent,
             geo,
-            Vec3::new(a.x, y + 0.40, a.y),
-            Vec3::new(b.x, y + 0.40, b.y),
-            0.012,
+            Vec3::new(a.x, y + 0.08, a.y),
+            Vec3::new(b.x, y + 0.08, b.y),
+            0.006,
         );
     }
 }
@@ -797,12 +1166,54 @@ fn ring(batch: &mut crate::ground::Batch, land: &Land, at: Vec2, radius: f32, co
         );
     }
 }
+fn asset_rails(
+    root: &mut ChildSpawnerCommands,
+    kit: &crate::kit::Kit,
+    land: &Land,
+    points: &[Vec2],
+    budget: &mut usize,
+) -> bool {
+    let count: usize = points
+        .windows(2)
+        .map(|p| (p[0].distance(p[1]) / 0.16).ceil().max(1.) as usize)
+        .sum();
+    if count > *budget {
+        return false;
+    }
+    *budget -= count;
+    for pair in points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let direction = b - a;
+        let length = direction.length();
+        let count = (length / 0.16).ceil().max(1.) as usize;
+        let span = length / count as f32;
+        for i in 0..count {
+            let p = a.lerp(b, i as f32 / count as f32);
+            let q = a.lerp(b, (i + 1) as f32 / count as f32);
+            let start = Vec3::new(p.x, land.height(p), p.y);
+            let end = Vec3::new(q.x, land.height(q), q.y);
+            let pitch = -(end.y - start.y).atan2(span.max(0.00001));
+            let rotation = Quat::from_rotation_y(direction.x.atan2(direction.y))
+                * Quat::from_rotation_x(pitch);
+            // The original CC0 model's node is translated -1 on Y. Preserve the
+            // source transform and lift its scaled origin back above the ballast.
+            kit.get("train/railroad-rail-straight").spawn(
+                root,
+                Transform::from_translation(start + rotation * Vec3::Y * 0.034)
+                    .with_rotation(rotation)
+                    .with_scale(Vec3::new(0.0375, 0.03, start.distance(end) / 4.)),
+            );
+        }
+    }
+    true
+}
 fn route_mesh(
     batch: &mut crate::ground::Batch,
     land: &Land,
     kind: RouteKind,
     points: &[Vec2],
     selected: bool,
+    asset_rail: bool,
 ) {
     let sun = Color::srgb_u8(221, 166, 63);
     for pair in points.windows(2) {
@@ -816,7 +1227,7 @@ fn route_mesh(
                     a,
                     b,
                     if selected { 0.13 } else { 0.11 },
-                    0.192,
+                    0.012,
                     if selected {
                         sun
                     } else {
@@ -834,39 +1245,30 @@ fn route_mesh(
                 }
             }
             RouteKind::Rail => {
-                batch.line_on(
-                    land,
-                    a,
-                    b,
-                    0.10,
-                    0.012,
-                    if selected {
-                        sun
-                    } else {
-                        Color::srgb_u8(54, 54, 47)
-                    },
-                );
+                batch.line_on(land, a, b, 0.05, 0.002, Color::srgb_u8(72, 68, 57));
                 let n = (a.distance(b) / 0.08).ceil().max(1.) as usize;
                 for i in 0..=n {
                     let p = a.lerp(b, i as f32 / n as f32);
                     batch.line_on(
                         land,
-                        p - side * 0.045,
-                        p + side * 0.045,
-                        0.014,
-                        0.015,
-                        Color::srgb_u8(153, 143, 114),
+                        p - side * 0.0225,
+                        p + side * 0.0225,
+                        0.007,
+                        0.003,
+                        Color::srgb_u8(104, 86, 62),
                     );
                 }
-                for sign in [-1., 1.] {
-                    batch.line_on(
-                        land,
-                        a + side * 0.027 * sign,
-                        b + side * 0.027 * sign,
-                        0.01,
-                        0.018,
-                        Color::srgb_u8(192, 193, 170),
-                    );
+                if !asset_rail {
+                    for sign in [-1., 1.] {
+                        batch.line_on(
+                            land,
+                            a + side * 0.0135 * sign,
+                            b + side * 0.0135 * sign,
+                            0.0045,
+                            0.010,
+                            Color::srgb_u8(136, 139, 135),
+                        );
+                    }
                 }
             }
             RouteKind::Power => batch.line_on(
@@ -898,9 +1300,21 @@ pub fn visuals(
     mut cache: Local<VisualCache>,
 ) {
     let w = &game.sim.world;
-    if cache.layout.as_ref() != Some(&state.layout)
+    let closed: Vec<_> = state
+        .layout
+        .facilities
+        .iter()
+        .filter(|f| state.layout.closed(w, f))
+        .map(|f| f.id)
+        .collect();
+    if cache.closed != closed
+        || cache.layout.as_ref() != Some(&state.layout)
         || cache.owner != Some(w.player())
-        || cache.day != w.day
+        || state
+            .layout
+            .facilities
+            .iter()
+            .any(|f| (f.ready_day > cache.day) != (f.ready_day > w.day))
         || cache.selection != state.selection
     {
         for (entity, kind, _) in &mut roots {
@@ -919,6 +1333,10 @@ pub fn visuals(
                     .filter(|f| w.provinces[f.province.0 as usize].owner == w.player())
                 {
                     let at = f.point.ground(w);
+                    if closed.contains(&f.id) {
+                        ring(&mut lines, &land, at, 0.12, Color::srgb_u8(120, 115, 106));
+                        continue;
+                    }
                     if f.ready_day > w.day {
                         scaffold(root, &geo, at, land.height(at));
                     } else if f.build == Build::Industry(Industry::Farm) {
@@ -939,8 +1357,13 @@ pub fn visuals(
                                 );
                             }
                         }
-                    } else if let (Some(kit), Build::Industry(industry)) = (kit.as_deref(), f.build)
+                    } else if let (Some(kit), Some(industry)) = (kit.as_deref(), f.build.industry())
                     {
+                        let industry = if f.build == Build::MachineToolWorkshop {
+                            Industry::ToolWorks
+                        } else {
+                            industry
+                        };
                         let yaw = f32::from(f.rotation) * std::f32::consts::FRAC_PI_2;
                         plant(root, kit, &models, &land, at, yaw, industry);
                     } else if let Some(kit) = kit
@@ -963,14 +1386,20 @@ pub fn visuals(
                         ring(&mut lines, &land, at, 0.34, Color::srgb_u8(221, 166, 63));
                     }
                 }
+                let mut rail_budget = 2048;
                 for route in state.layout.routes.iter().filter(|r| r.actor == w.player()) {
                     let points: Vec<_> = route.points.iter().map(|p| p.ground(w)).collect();
+                    let detailed = route.kind == RouteKind::Rail
+                        && kit.as_deref().is_some_and(|kit| {
+                            asset_rails(root, kit, &land, &points, &mut rail_budget)
+                        });
                     route_mesh(
                         &mut lines,
                         &land,
                         route.kind,
                         &points,
                         state.selection == Some(Selection::Route(route.id)),
+                        detailed,
                     );
                     if route.kind == RouteKind::Power {
                         for pair in points.windows(2) {
@@ -1008,6 +1437,7 @@ pub fn visuals(
                     MeshMaterial3d(geo.solid.clone()),
                 ));
             });
+        cache.closed = closed;
         cache.layout = Some(state.layout.clone());
         cache.owner = Some(w.player());
         cache.day = w.day;
@@ -1101,7 +1531,20 @@ pub fn visuals(
         }
         cache.ghost = ghost;
     }
-    if cache.draft != state.route || cache.tip != state.pointer || cache.draft_kind != state.tool {
+    let terminals: Vec<_> = if matches!(state.tool, Some(Tool::Route(_))) {
+        state
+            .connection_points(w, &land)
+            .into_iter()
+            .map(|(_, p)| p)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if cache.draft != state.route
+        || cache.tip != state.pointer
+        || cache.draft_kind != state.tool
+        || cache.terminals != terminals
+    {
         for (entity, kind, _) in &mut roots {
             if *kind == Visual::Draft {
                 commands.entity(entity).despawn();
@@ -1110,13 +1553,43 @@ pub fn visuals(
         if let Some(Tool::Route(kind)) = state.tool {
             let mut points: Vec<_> = state.route.iter().map(|p| p.ground(w)).collect();
             if let Some(at) = state.pointer {
-                points.push(at);
+                points.push(
+                    state
+                        .terminal_at(w, &land, Point::from_ground(w, at))
+                        .map_or(at, |(_, p)| p.ground(w)),
+                );
             }
             commands
                 .spawn((Transform::default(), Visibility::default(), Visual::Draft))
                 .with_children(|root| {
                     let mut batch = crate::ground::Batch::default();
-                    route_mesh(&mut batch, &land, kind, &points, true);
+                    route_mesh(&mut batch, &land, kind, &points, true, false);
+                    if kind != RouteKind::Power {
+                        for (_, point) in state.connection_points(w, &land) {
+                            let at = point.ground(w);
+                            let blue = Color::srgb_u8(55, 175, 255);
+                            let corners: Vec<_> = (0..24)
+                                .map(|i| {
+                                    let angle = i as f32 * std::f32::consts::TAU / 24.;
+                                    at + Vec2::new(angle.cos(), angle.sin()) * 0.025
+                                })
+                                .collect();
+                            batch.polygon(&corners, land.height(at) + 0.012, blue);
+                            // Ground-anchored halo remains visible around the loading yard.
+                            for i in 0..32 {
+                                let a = i as f32 * std::f32::consts::TAU / 32.;
+                                let b = (i + 1) as f32 * std::f32::consts::TAU / 32.;
+                                batch.line_on(
+                                    &land,
+                                    at + Vec2::new(a.cos(), a.sin()) * 0.09,
+                                    at + Vec2::new(b.cos(), b.sin()) * 0.09,
+                                    0.006,
+                                    0.014,
+                                    blue,
+                                );
+                            }
+                        }
+                    }
                     for p in &points {
                         ring(&mut batch, &land, *p, 0.045, Color::srgb_u8(221, 166, 63));
                     }
@@ -1126,6 +1599,7 @@ pub fn visuals(
                     ));
                 });
         }
+        cache.terminals = terminals;
         cache.draft = state.route.clone();
         cache.tip = state.pointer;
         cache.draft_kind = state.tool;
@@ -1219,6 +1693,24 @@ fn block(
     ));
 }
 
+pub fn port_quay(land: &Land, at: Vec2) -> Option<(Vec2, Vec2, Vec2)> {
+    land.shores_near(at, 0.9)
+        .into_iter()
+        .filter_map(|(shore, along)| {
+            let n = along.perp();
+            let inland = if land.land_at(shore + n * 0.06).is_some() {
+                n
+            } else {
+                -n
+            };
+            [0.08, 0.2, 0.35]
+                .into_iter()
+                .all(|d| land.open_sea(shore - inland * d))
+                .then_some((shore, along, inland))
+        })
+        .next()
+}
+
 /// Schools and ports drawn as places, using the same CC0 Kenney pieces and scales
 /// as town lots and the decorative harbours (`props`). Purely visual.
 fn compound(
@@ -1289,24 +1781,8 @@ fn compound(
         }
         return;
     }
-    // Port: a quay on the nearest real sea coast, like the decorative harbours.
-    let quayside = land
-        .shores_near(at, 0.9)
-        .into_iter()
-        .filter_map(|(shore, along)| {
-            let n = along.perp();
-            let inland = if land.land_at(shore + n * 0.06).is_some() {
-                n
-            } else {
-                -n
-            };
-            [0.08, 0.2, 0.35]
-                .into_iter()
-                .all(|d| land.open_sea(shore - inland * d))
-                .then_some((shore, along, inland))
-        })
-        .next();
-    let Some((shore, along, inland)) = quayside else {
+    // The saved inland loading point is linked to this real coastal quay.
+    let Some((shore, along, inland)) = port_quay(land, at) else {
         // No open sea in reach: a small cargo depot only.
         for (k, key) in [
             "industrial/shipping-container-a",
@@ -1425,7 +1901,23 @@ fn compound(
             }
         }
     }
-    let shed = yard + inland * 0.11;
+    root.spawn((
+        Mesh3d(geo.cube.clone()),
+        MeshMaterial3d(geo.fender.clone()),
+        Transform::from_xyz(at.x, land.height(at) + 0.003, at.y)
+            .with_scale(Vec3::new(0.18, 0.006, 0.16)),
+    ));
+    // The dock apron is a small flat strip; root cubes share the existing geometry.
+    let d = yard - at;
+    let middle = (yard + at) * 0.5;
+    root.spawn((
+        Mesh3d(geo.cube.clone()),
+        MeshMaterial3d(geo.fender.clone()),
+        Transform::from_xyz(middle.x, land.height(middle) + 0.003, middle.y)
+            .with_rotation(Quat::from_rotation_y(-d.y.atan2(d.x)))
+            .with_scale(Vec3::new(d.length().max(0.01), 0.006, 0.10)),
+    ));
+    let shed = at;
     if !land.wet(shed) {
         put(root, "industrial/building-o", shed, face, 0.06, 0.);
     }
@@ -1450,6 +1942,51 @@ fn compound(
 mod tests {
     use super::*;
     #[test]
+    fn workshops_keep_separate_terminal_ordinals_and_restore_route_positions() {
+        use statecraft_sim::{
+            Good,
+            plant_freight::{Mode, Route},
+        };
+        let mut w = statecraft_sim::small_world();
+        let mut layout = Layout::default();
+        for build in [
+            Build::MachineToolWorkshop,
+            Build::Industry(Industry(Good::MachineTools)),
+            Build::MachineToolWorkshop,
+        ] {
+            let id = layout.id();
+            layout.facilities.push(Facility {
+                id,
+                province: ProvinceId(0),
+                build,
+                point: Point { x: 0, z: 0 },
+                rotation: 0,
+                ready_day: 0,
+            });
+        }
+        let first = layout.terminal(&layout.facilities[0]);
+        let advanced = layout.terminal(&layout.facilities[1]);
+        let second = layout.terminal(&layout.facilities[2]);
+        assert!(first.workshop && second.workshop && !advanced.workshop);
+        assert_eq!((first.unit, advanced.unit, second.unit), (0, 0, 1));
+        let a = statecraft_sim::plant_freight::Point { x: 1000, z: 0 };
+        let b = statecraft_sim::plant_freight::Point { x: 2000, z: 0 };
+        w.plant_freight.routes.push(Route {
+            days: 1,
+            owner: w.player(),
+            a: first,
+            b: advanced,
+            mode: Mode::Road,
+            points: vec![a, b],
+            used: 0,
+        });
+        restore_routes(&mut layout, &w);
+        assert_eq!(layout.facilities[0].point, Point { x: a.x, z: a.z });
+        assert_eq!(layout.facilities[1].point, Point { x: b.x, z: b.z });
+        assert_eq!(layout.facilities[2].point, Point { x: 0, z: 0 });
+    }
+
+    #[test]
     fn layout_sidecar_round_trips_and_is_bound_to_the_world() {
         let w = statecraft_sim::earth_world();
         let dir = std::env::temp_dir().join(format!("statecraft-layout-{}", std::process::id()));
@@ -1471,6 +2008,396 @@ mod tests {
         assert_eq!(Layout::load(&path, &other), Layout::default());
         let _ = fs::remove_dir_all(dir);
     }
+    #[test]
+    fn paid_road_connects_real_plant_cargo_and_rebuilds_without_a_sidecar() {
+        use statecraft_sim::{Good, Simulation, calibration::tonnes};
+        let mut w = statecraft_sim::earth_world();
+        let actor = w.player();
+        let province = ProvinceId(0);
+        w.choose_nation(actor).unwrap();
+        w.provinces[0].industries[Good::Cars.index()] = 1;
+        w.provinces[0].ports = 1;
+        w.provinces[0].schools = 1;
+        w.provinces[0].universities = 1;
+        w.provinces[0].industrial_parks = 1;
+        w.provinces[0].generation[0] += 24;
+        w.provinces[0].energy += 24;
+        w.provinces[0].energy += 24;
+        w.provinces[0].grid_level = (w.provinces[0].generation.iter().sum::<u32>() / 24) as u16 + 1;
+        let mut stock = w.province_stock(province);
+        for &(g, _) in Industry(Good::Cars).recipe_on(w.map).inputs {
+            stock[g] = 100;
+        }
+        stock[Good::Concrete] = 4;
+        stock[Good::Tools] = 8;
+        stock[Good::Steel] = 100;
+        let mut value = serde_json::to_value(w).unwrap();
+        value["local_freight"]["warehouses"][0]["stock"] = serde_json::to_value(stock).unwrap();
+        w = serde_json::from_value(value).unwrap();
+        let mut game = Game {
+            sim: Simulation::new(w),
+            selected: province,
+            province_picked: true,
+            ground_country: actor,
+            selected_deposit: None,
+            detail: true,
+            notice: String::new(),
+            revision: 0,
+            scene_revision: 0,
+        };
+        game.sim.step();
+        let w = &game.sim.world;
+        let land = Land::from_world(w);
+        let a = land.nearest_open(land.anchor(province), province, 0.21);
+        let mut state = Construction::default();
+        let a = Point::from_ground(w, a);
+        let b = [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y]
+            .into_iter()
+            .find_map(|d| {
+                let b =
+                    Point::from_ground(w, land.nearest_open(a.ground(w) + d * 1.1, province, 0.21));
+                (a.ground(w).distance(b.ground(w)) > 0.5
+                    && state.valid_segment(w, &land, a, b).is_ok())
+                .then_some(b)
+            })
+            .expect("a dry local road near the town");
+        state.layout = Layout {
+            next_id: 3,
+            facilities: vec![
+                Facility {
+                    id: 1,
+                    province,
+                    build: Build::Port,
+                    point: a,
+                    rotation: 0,
+                    ready_day: 0,
+                },
+                Facility {
+                    id: 2,
+                    province,
+                    build: Build::Industry(Industry(Good::Cars)),
+                    point: b,
+                    rotation: 0,
+                    ready_day: 0,
+                },
+            ],
+            routes: vec![],
+        };
+        state.tool = Some(Tool::Route(RouteKind::Road));
+        state.route = vec![a, b];
+        let goods = w.total_goods();
+        let money = w.total_money();
+        let ledger = w.ledger.clone();
+        // An unrelated facility blocks the route without spending or moving it.
+        let middle = Point::from_ground(w, a.ground(w).lerp(b.ground(w), 0.5));
+        state.layout.facilities.push(Facility {
+            id: 3,
+            province,
+            build: Build::School,
+            point: middle,
+            rotation: 0,
+            ready_day: 0,
+        });
+        state.layout.next_id = 4;
+        let before = game.sim.world.clone();
+        assert!(
+            state
+                .finish_route(&mut game, &land)
+                .unwrap_err()
+                .contains("another facility")
+        );
+        assert_eq!(game.sim.world, before);
+        assert_eq!(state.route, vec![a, b]);
+        state.layout.facilities.pop();
+        state.finish_route(&mut game, &land).unwrap();
+        assert_eq!(game.sim.world.total_money(), money);
+        for _ in 0..5 {
+            game.sim.step();
+        }
+        let w = &game.sim.world;
+        statecraft_sim::persistence::validate(w).unwrap();
+        assert!(w.plant_freight.cargo.iter().any(|c| !c.path.is_empty()));
+        for g in Good::ALL {
+            assert_eq!(
+                goods[g] + w.ledger.produced[g] - ledger.produced[g],
+                w.total_goods()[g] + w.ledger.recipe_inputs[g] - ledger.recipe_inputs[g]
+                    + w.ledger.consumed[g]
+                    - ledger.consumed[g]
+                    + w.ledger.construction[g]
+                    - ledger.construction[g]
+                    + w.ledger.spoiled[g]
+                    - ledger.spoiled[g],
+                "{}",
+                g.name()
+            );
+        }
+        let mut restored = Layout::default();
+        restore_routes(&mut restored, w);
+        assert_eq!(restored.routes[0].points, vec![a, b]);
+        let dir =
+            std::env::temp_dir().join(format!("statecraft-freight-preview-{}", std::process::id()));
+        let path = dir.join("checkpoint.json");
+        statecraft_sim::persistence::save_atomic(&path, w).unwrap();
+        state.layout.save(&path, w).unwrap();
+        assert_eq!(Layout::load(&path, w), state.layout);
+        println!(
+            "Native freight fixture: {} · {} in transit",
+            dir.display(),
+            tonnes(
+                w.plant_freight
+                    .cargo
+                    .iter()
+                    .map(|c| u64::from(c.amount))
+                    .sum()
+            )
+        );
+    }
+    #[test]
+    fn a_closed_works_has_no_terminal_and_explains_why_it_cannot_connect() {
+        let mut w = statecraft_sim::earth_world();
+        let land = Land::from_world(&w);
+        let mut state = Construction::default();
+        let f = Facility {
+            id: 1,
+            province: ProvinceId(0),
+            build: Build::Industry(Industry(statecraft_sim::Good::Limestone)),
+            point: Point::from_ground(&w, land.anchor(ProvinceId(0))),
+            rotation: 0,
+            ready_day: 0,
+        };
+        state.layout.facilities.push(f.clone());
+        w.provinces[0].industries[statecraft_sim::Good::Limestone] = 1;
+        assert!(!state.layout.closed(&w, &f));
+        assert!(state.terminal_at(&w, &land, f.point).is_ok());
+        w.provinces[0].industries[statecraft_sim::Good::Limestone] = 0;
+        assert!(state.layout.closed(&w, &f));
+        assert!(
+            state
+                .terminal_at(&w, &land, f.point)
+                .unwrap_err()
+                .contains("closed")
+        );
+        assert!(
+            !state
+                .connection_points(&w, &land)
+                .iter()
+                .any(|(_, p)| *p == f.point)
+        );
+    }
+
+    #[test]
+    fn starting_harbour_stays_on_the_capital_island() {
+        let w = statecraft_sim::earth_world();
+        let land = Land::from_world(&w);
+        let state = Construction::default();
+        let province = ProvinceId(0);
+        assert_eq!(w.provinces[0].ports, 1);
+        let town = land
+            .towns
+            .iter()
+            .filter(|t| t.province == province && !t.village)
+            .max_by_key(|t| t.people)
+            .unwrap();
+        let island = land
+            .islands
+            .iter()
+            .find(|i| i.province == province && crate::ground::inside(town.centre, &i.ring))
+            .unwrap();
+        let port = state
+            .free_site(&w, &land, land.anchor(province), province, Build::Port)
+            .unwrap();
+        assert!(crate::ground::inside(port, &island.ring));
+        assert!(port_quay(&land, port).is_some());
+    }
+
+    #[test]
+    fn paid_rail_has_clear_endpoints_and_actual_saved_cargo() {
+        use statecraft_sim::{Good, Simulation};
+        let mut w = statecraft_sim::earth_world();
+        let actor = w.player();
+        let province = ProvinceId(0);
+        w.choose_nation(actor).unwrap();
+        for c in &mut w.countries {
+            c.ai = false;
+        }
+        let p = &mut w.provinces[0];
+        p.industries.fill(0);
+        p.machine_tool_workshops = 1;
+        p.ports = 1;
+        p.road_access = 0;
+        p.energy = 128;
+        p.grid_level = 4;
+        p.generation = [0, 0, 96, 0];
+        w.countries[actor.0 as usize].society.skills = 600_000;
+        w.countries[actor.0 as usize].trade_open = false;
+        w.market.prices[Good::MachineTools] *= 4;
+        let mut stock = w.province_stock(province);
+        for g in [Good::Steel, Good::Tools, Good::RailwayTracks, Good::Cement] {
+            stock[g] = 100;
+        }
+        let mut value = serde_json::to_value(&w).unwrap();
+        value["local_freight"]["warehouses"][0]["stock"] = serde_json::to_value(stock).unwrap();
+        w = serde_json::from_value(value).unwrap();
+        let goods = w.total_goods();
+        let money = w.total_money();
+        let mut game = Game {
+            sim: Simulation::new(w),
+            selected: province,
+            province_picked: true,
+            ground_country: actor,
+            selected_deposit: None,
+            detail: true,
+            notice: String::new(),
+            revision: 0,
+            scene_revision: 0,
+        };
+        game.sim.step();
+        let w = &game.sim.world;
+        let land = Land::from_world(w);
+        let mut state = Construction::default();
+        let mut chosen = None;
+        'site: for island in land.islands.iter().filter(|i| i.province == province) {
+            let (lo, hi) = island.bounds();
+            for x in 1..20 {
+                for y in 1..20 {
+                    let a = lo + (hi - lo) * Vec2::new(x as f32 / 20., y as f32 / 20.);
+                    if land.shore(a) > 0.55 || state.quote(w, &land, Build::Port, a, 0).is_err() {
+                        continue;
+                    }
+                    let port = Point::from_ground(w, a);
+                    state.layout.facilities = vec![Facility {
+                        id: 1,
+                        province,
+                        build: Build::Port,
+                        point: port,
+                        rotation: 0,
+                        ready_day: 0,
+                    }];
+                    for k in 0..16 {
+                        let b = a + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.) * 1.6;
+                        if state
+                            .quote(w, &land, Build::MachineToolWorkshop, b, 0)
+                            .is_err()
+                        {
+                            continue;
+                        }
+                        let plant = Point::from_ground(w, b);
+                        if state.valid_corridor(w, &land, &[port, plant]).is_ok() {
+                            chosen = Some((port, plant));
+                            break 'site;
+                        }
+                    }
+                }
+            }
+        }
+        let (a, b) = chosen.expect("spaced dry terminals with a clear visible rail corridor");
+        state.layout.facilities.push(Facility {
+            id: 2,
+            province,
+            build: Build::MachineToolWorkshop,
+            point: b,
+            rotation: 0,
+            ready_day: 0,
+        });
+        state.layout.next_id = 3;
+        // Every visible connection marker must resolve to that same economic endpoint.
+        for (terminal, point) in state.connection_points(&game.sim.world, &land) {
+            assert_eq!(
+                state.terminal_at(&game.sim.world, &land, point).unwrap(),
+                (terminal, point)
+            );
+        }
+        let mut unfinished = state.layout.facilities[1].clone();
+        unfinished.id = 99;
+        unfinished.ready_day = game.sim.world.day + 10;
+        unfinished.point = Point {
+            x: b.x + 1000,
+            z: b.z,
+        };
+        state.layout.facilities.push(unfinished.clone());
+        assert!(
+            !state
+                .connection_points(&game.sim.world, &land)
+                .iter()
+                .any(|(_, p)| *p == unfinished.point)
+        );
+        state.layout.facilities.pop();
+        state.tool = Some(Tool::Route(RouteKind::Rail));
+        state.route = vec![a, b];
+        state.finish_route(&mut game, &land).unwrap();
+        assert_eq!(game.sim.world.ledger.construction[Good::RailwayTracks], 0);
+        for _ in 0..8 {
+            game.sim.step();
+        }
+        assert!(
+            game.sim
+                .world
+                .plant_freight
+                .cargo
+                .iter()
+                .any(|c| !c.path.is_empty())
+        );
+        assert_eq!(game.sim.world.total_money(), money);
+        for g in Good::ALL {
+            let w = &game.sim.world;
+            assert_eq!(
+                goods[g] + w.ledger.produced[g],
+                w.total_goods()[g]
+                    + w.ledger.recipe_inputs[g]
+                    + w.ledger.consumed[g]
+                    + w.ledger.construction[g]
+                    + w.ledger.spoiled[g]
+            );
+        }
+        // A connected workshop cannot be moved away from its saved freight terminal.
+        state.selection = Some(Selection::Facility(2));
+        assert!(state.move_selected(&game.sim.world).is_err());
+        let dir = std::env::temp_dir().join(format!(
+            "statecraft-rail-layout-review-{}",
+            std::process::id()
+        ));
+        let path = dir.join("checkpoint.json");
+        statecraft_sim::persistence::save_atomic(&path, &game.sim.world).unwrap();
+        state.layout.save(&path, &game.sim.world).unwrap();
+        let centre = a
+            .ground(&game.sim.world)
+            .lerp(b.ground(&game.sim.world), 0.5);
+        println!(
+            "RAIL_REVIEW={} CAMERA={},{}",
+            dir.display(),
+            centre.x,
+            centre.y
+        );
+    }
+
+    #[test]
+    fn identical_buildings_have_distinct_stable_economic_terminals() {
+        for build in [
+            Build::Industry(Industry(statecraft_sim::Good::Cars)),
+            Build::Port,
+            Build::MachineToolWorkshop,
+        ] {
+            let mut layout = Layout::default();
+            for id in [20, 10] {
+                layout.facilities.push(Facility {
+                    id,
+                    province: ProvinceId(0),
+                    build,
+                    point: Point { x: id as i32, z: 0 },
+                    rotation: 0,
+                    ready_day: 0,
+                });
+            }
+            let first = layout.terminal(layout.facility(10).unwrap());
+            let second = layout.terminal(layout.facility(20).unwrap());
+            assert_eq!(first.unit, 0);
+            assert_eq!(second.unit, 1);
+            layout.facilities.reverse();
+            assert_eq!(first, layout.terminal(layout.facility(10).unwrap()));
+            assert_eq!(second, layout.terminal(layout.facility(20).unwrap()));
+        }
+    }
+
     #[test]
     fn route_tools_cancel_in_order_without_touching_the_world() {
         let mut state = Construction::default();
