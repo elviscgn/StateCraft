@@ -32,6 +32,7 @@ pub fn small_world() -> World {
         purchase_plans: PerGood::splat(0),
         public_project: None,
         progress: Default::default(),
+        defaulted: None,
     })
     .collect();
     // Adjacent polygons share exact border coordinates. Coastline leaves wide ocean margins.
@@ -262,6 +263,7 @@ pub fn small_world() -> World {
         ledger: Ledger::default(),
         nation_chosen: false,
         companies: vec![],
+        bonds: vec![],
         relations: vec![],
         wars: vec![],
         truces: vec![],

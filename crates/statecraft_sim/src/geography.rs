@@ -134,6 +134,7 @@ pub fn earth_world() -> World {
             purchase_plans: PerGood::splat(0),
             public_project: None,
             progress: Default::default(),
+            defaulted: None,
         })
         .collect();
     w.provinces = catalog

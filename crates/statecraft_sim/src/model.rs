@@ -389,6 +389,10 @@ pub struct Country {
     /// National experience and skill allocation.
     #[serde(default)]
     pub progress: crate::progress::Progress,
+    /// The day this government last defaulted on its bonds ([`crate::debt`]).
+    /// Left out of saves while it never has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaulted: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -632,6 +636,10 @@ pub struct World {
     /// Privately owned installed levels. Levels not covered here are state-owned.
     #[serde(default)]
     pub companies: Vec<crate::Company>,
+    /// Government bonds outstanding ([`crate::debt`]). Claims, not money. Left
+    /// out of saves while empty, so older checkpoints keep their checksum.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bonds: Vec<crate::debt::Bond>,
     /// Symmetric relations, -100 to 100, `relations[a * n + b]`. Empty in legacy saves.
     #[serde(default)]
     pub relations: Vec<i8>,
@@ -1330,6 +1338,16 @@ pub enum Command {
         tariff: u16,
         foreign_investment: bool,
         priority: Option<Industry>,
+    },
+    /// Sell government bonds to the country's own households ([`crate::debt`]).
+    IssueBonds {
+        actor: CountryId,
+        amount: Money,
+    },
+    /// Buy back the country's bonds from the treasury, soonest due first.
+    RepayBonds {
+        actor: CountryId,
+        amount: Money,
     },
     /// Open a paid shipping lane to a country without one, or expand an existing lane.
     OpenLane {

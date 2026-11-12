@@ -517,6 +517,8 @@ pub enum Action {
     /// Move a policy lever: `0` tax, `1` spending pace, `2` tariff (by permille or
     /// days), `4` cycles the priority industry.
     Policy(u8, i16),
+    /// Sell (true) or buy back (false) a month of national income in bonds.
+    Bonds(bool),
     Diplomacy(u16, statecraft_sim::Act),
     OpenLane(u16),
     ExpandLane(u16),
@@ -1307,6 +1309,31 @@ pub fn apply_intents(
                         shares[0] / 10,
                         shares[1] / 10,
                         shares[2] / 10
+                    ),
+                    Err(e) => e,
+                };
+            }
+            Action::Bonds(borrow) => {
+                use statecraft_sim::debt;
+                let w = &game.sim.world;
+                let actor = w.player();
+                let step = (debt::national_income(w, actor) / 12).max(100);
+                let amount = if borrow {
+                    step.min(debt::lendable(w, actor))
+                } else {
+                    step.min(debt::debt(w, actor))
+                        .min(w.countries[actor.0 as usize].treasury)
+                };
+                let command = if borrow {
+                    Command::IssueBonds { actor, amount }
+                } else {
+                    Command::RepayBonds { actor, amount }
+                };
+                game.notice = match game.sim.command(command) {
+                    Ok(()) => format!(
+                        "{} {} in bonds.",
+                        if borrow { "Borrowed" } else { "Repaid" },
+                        crate::ui::money(amount)
                     ),
                     Err(e) => e,
                 };

@@ -44,6 +44,7 @@ pub use society::Society;
 pub mod policy;
 pub use policy::{Policy, may_trade};
 
+pub mod debt;
 pub mod enterprise;
 pub use enterprise::Company;
 

@@ -276,6 +276,18 @@ impl Simulation {
                 policy.validate(n)?;
                 c.policy = policy;
             }
+            Command::IssueBonds { actor, amount } => {
+                if !self.bonds_open() {
+                    return Err("Government bonds are traded only in the Earth campaign".into());
+                }
+                crate::debt::issue(&mut self.world, actor, amount)?;
+            }
+            Command::RepayBonds { actor, amount } => {
+                if !self.bonds_open() {
+                    return Err("Government bonds are traded only in the Earth campaign".into());
+                }
+                crate::debt::repay(&mut self.world, actor, amount)?;
+            }
             Command::OpenLane { actor, partner } => self.open_lane(actor, partner)?,
             Command::Purchase {
                 actor,
@@ -677,6 +689,43 @@ impl Simulation {
         self.world.ledger.issued += issued;
     }
 
+    /// Whether bonds can be sold and are serviced: the Earth campaign.
+    fn bonds_open(&self) -> bool {
+        self.world.map == MapKind::Earth && self.world.provincial_campaign()
+    }
+
+    /// Monthly bond service and AI borrowing ([`crate::debt::month`]), with each
+    /// country's war status and the share of its installed levels idle for want
+    /// of buyers (permille).
+    fn debt_month(&mut self) {
+        let n = self.world.countries.len();
+        let at_war: Vec<bool> = (0..n)
+            .map(|ci| {
+                let id = CountryId(ci as u16);
+                self.world
+                    .wars
+                    .iter()
+                    .any(|x| x.attacker == id || x.defender == id)
+            })
+            .collect();
+        let mut levels = vec![(0_u64, 0_u64); n];
+        for p in &self.world.provinces {
+            let slot = &mut levels[p.owner.0 as usize];
+            for i in Industry::ALL {
+                let level = u64::from(p.industries[i.index()]);
+                slot.0 += level;
+                if p.status[i.index()] == Bottleneck::Demand {
+                    slot.1 += level;
+                }
+            }
+        }
+        let slack: Vec<u64> = levels
+            .iter()
+            .map(|&(all, idle)| (idle * 1_000).checked_div(all).unwrap_or(0))
+            .collect();
+        crate::debt::month(&mut self.world, &at_war, &slack);
+    }
+
     /// One economic day. No wall clock, rendering state or random iteration order enters rules.
     pub fn step(&mut self) {
         if self
@@ -779,6 +828,7 @@ impl Simulation {
             self.army_maintenance();
             if earth && self.world.provincial_campaign() {
                 self.issue_money();
+                self.debt_month();
             }
             self.relations_month();
             crate::history::snapshot(&mut self.world);
@@ -3213,6 +3263,10 @@ impl Simulation {
     }
 
     fn fiscal_budget(&mut self) {
+        // Bond service comes first: the budget pays out only cash above it.
+        let reserves: Vec<Money> = (0..self.world.countries.len())
+            .map(|ci| crate::debt::service_reserve(&self.world, CountryId(ci as u16)))
+            .collect();
         // Workers in steel and tool works today: on-the-job training.
         let mut industrial = vec![0_u32; self.world.countries.len()];
         // School-age residents in classrooms: seats, capped by each province's
@@ -3241,7 +3295,7 @@ impl Simulation {
                     );
             }
         }
-        for ((((c, residents), industrial), seated), enrolled) in self
+        for (((((c, residents), industrial), seated), enrolled), reserve) in self
             .world
             .countries
             .iter_mut()
@@ -3249,12 +3303,14 @@ impl Simulation {
             .zip(industrial)
             .zip(seated)
             .zip(enrolled)
+            .zip(reserves)
         {
             // A transparent sixty-day disbursement budget recirculates tax receipts.
             // Part pays for education, healthcare and governance (public-sector pay);
             // the rest is household transfers. All of it reaches households: services
             // build skills, health and institutions, not manufactured GDP or money.
-            let disbursement = c.treasury / Money::from(c.policy.spending_days.max(1));
+            let disbursement =
+                (c.treasury - reserve).max(0) / Money::from(c.policy.spending_days.max(1));
             use crate::progress::NationalSkill as N;
             let (teaching, clean) = (
                 c.progress.bonus(N::Education),

@@ -712,3 +712,15 @@ was $122.1T a year against $120.0T (year five: $123.9T against $121.2T). Money
 was conserved, and goods at the floor fell from 56.4 to 55.2. The gain is much
 smaller than the jump in spending, because much of the extra spending cleared
 existing gluts at floor prices rather than calling for new output.
+
+## Government bonds (12 November, night)
+
+Domestic government bonds landed as a mechanic (`debt.rs`; see
+`docs/architecture.md`, "Government bonds"). On their own they do not raise
+output. Over five years the world averaged $121.6T a year against $122.1T, and
+an AI that borrowed against idle industry did worse ($118.8T). Borrowed money is
+paid out as transfers, which only returns households' savings to them.
+Borrowing would raise output only if the state bought goods with it: public
+works or procurement that calls on idle plants. That needs a rule for what a
+government buys and is the natural next step, before business loans and
+international lending.

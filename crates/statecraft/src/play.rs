@@ -150,6 +150,60 @@ pub fn policy(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::
         format!("{} / day", money(r.military)),
         INK,
     );
+    debt(parent, w, c);
+}
+
+/// Government bonds: what the treasury owes its households, at what rate, and
+/// what they would lend it now.
+fn debt(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::Country) {
+    use statecraft_sim::debt;
+    let mine = c.id == w.player();
+    let owed = debt::debt(w, c.id);
+    let rate = debt::rate(w, c.id);
+    section(
+        parent,
+        "Government debt",
+        Some(format!("new bonds pay {}.{}% a year", rate / 10, rate % 10)),
+    );
+    let ratio = debt::debt_ratio(w, c.id).min(100_000);
+    ledger(
+        parent,
+        "Bonds outstanding",
+        format!("{} ({}% of income)", money(owed), ratio / 10),
+        if ratio > 600 { WARM } else { INK },
+    );
+    ledger(
+        parent,
+        "Interest",
+        format!("{} / month", money(debt::monthly_interest(w, c.id))),
+        INK,
+    );
+    let lendable = debt::lendable(w, c.id);
+    ledger(parent, "Households would lend", money(lendable), INK);
+    if let Some(day) = c.defaulted.filter(|_| debt::excluded(w, c.id)) {
+        label(
+            parent,
+            format!(
+                "Defaulted on day {day}: lenders refuse new bonds until day {}.",
+                day + debt::EXCLUSION_DAYS
+            ),
+            12.,
+            WARM,
+        );
+    }
+    label(
+        parent,
+        "Bonds borrow households' spare savings for five years. Coupons are paid monthly before the budget; a treasury that cannot pay or refinance defaults, halving what it owes and losing lenders for two years.",
+        11.,
+        MUTED,
+    );
+    if mine {
+        row(parent, |r| {
+            grow(r, |_| {});
+            button(r, "Borrow", Action::Bonds(true), px(80), None);
+            button(r, "Repay", Action::Bonds(false), px(80), None);
+        });
+    }
 }
 
 /// Economy › Companies: who owns what, here and abroad.

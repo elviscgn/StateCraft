@@ -762,6 +762,42 @@ day-16,778 save, real value added averaged $122.1T a year against $120.0T, with
 money unchanged. Much of the extra spending cleared existing gluts at floor
 prices rather than calling for new output. One run on one save.
 
+### Government bonds (12 November)
+
+Treasuries can borrow their own households' spare savings (`debt.rs`). A bond
+is a claim, not money. Selling one moves Crowns from households to the treasury,
+and coupons and repayment move them back, so `total_money` never changes. Saves
+carry `World::bonds` and `Country::defaulted` only when they are used, so older
+checkpoints keep their checksum.
+
+- **Lenders.** Households lend at most half their savings above the cushion
+  they already keep (30 days of income) and their purchase plans.
+- **Rate.** 3% a year, plus 1 point for every 10% of debt to national income
+  (households' usual income × 360), plus 5 points for five years after a
+  default, up to 25%. Each bond keeps the rate it was sold at, over a five-year
+  term.
+- **Service.** Each month the treasury pays coupons and repays matured bonds.
+  The daily budget pays out only cash above next month's service, so debt
+  service comes first. What the treasury cannot pay it borrows again. A
+  government households will not lend to defaults. Every claim on it is
+  halved and pushed back a term, and households will not lend to it for two
+  years. No money moves in a default.
+- **Player.** `Command::IssueBonds` and `Command::RepayBonds` work in steps of
+  a month of national income, from Country › Budget.
+- **AI.** Governments borrow only at war, up to 100% of national income and
+  at most 8% a year, and repay once at peace with little idle industry. An AI
+  that also borrowed whenever 30% of its levels were idle for want of buyers
+  cut five-year real output by 2.7%. It spent the borrowed money as transfers,
+  which only handed households back their own savings. Early versions that
+  defaulted when a coupon could not be paid from cash saw ten defaults at debts
+  of 3–10% of income.
+
+On the day-16,778 save over five years, real value added averaged $121.6T a
+year against $122.1T without bonds, which is within run-to-run variation. The
+world's debt was $1.2T, mostly Eastasia borrowing in its war, with one default
+(Angola, at 3% of income). Money was conserved. Lending abroad, business loans
+and spending borrowed money on goods are not modelled yet. One run on one save.
+
 ### Arms reach the market (12 November)
 
 Arms were made by almost nobody because nobody visibly wanted them. Governments
