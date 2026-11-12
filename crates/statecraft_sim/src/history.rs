@@ -47,8 +47,10 @@ pub struct Snapshot {
     /// People in owned settlements when the month closed. Empty in older saves.
     #[serde(default)]
     pub population: Vec<u64>,
-    /// Government treasury when the month closed. Empty in older saves.
-    #[serde(default)]
+    /// Government treasury when the month closed. Empty in older saves, and
+    /// then left out, so an older checkpoint keeps its checksum (the ground
+    /// layout sidecar is bound to it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub treasury: Vec<Money>,
 }
 
@@ -241,4 +243,29 @@ pub fn yearly_heavy_industry(w: &World, c: CountryId) -> Money {
         }
     }
     total * 12 / months.len() as Money
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// A snapshot recorded before treasuries were kept must serialize exactly as
+    /// it did, or the checkpoint's checksum changes and its ground layout is lost.
+    #[test]
+    fn an_older_snapshot_serializes_unchanged() {
+        let snap = Snapshot {
+            day: 30,
+            prices: PerGood::splat(1),
+            produced: vec![],
+            exported: vec![],
+            output: vec![],
+            value_added: vec![],
+            real_value_added: vec![],
+            population: vec![],
+            treasury: vec![],
+        };
+        let text = serde_json::to_string(&snap).unwrap();
+        assert!(!text.contains("treasury"));
+        let back: Snapshot = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, snap);
+    }
 }
