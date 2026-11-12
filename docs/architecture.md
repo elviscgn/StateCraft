@@ -162,7 +162,7 @@ arcs are presentation, not a simulated geometry route. Settlement view now enter
 it is not a second economic simulation. The visual map milestone in
 `map-milestone.md` supersedes the original flat-board renderer description. UI economic
 text publishes up to 4 Hz and changes only when values differ. Camera movement
-uses a 60 Hz update timer with VSync; watching a running world uses 30 Hz. After
+uses a 60 Hz update timer with VSync; watching a running world also uses 60 Hz. After
 camera motion settles, paused Ground, paused World and menus use a one-second
 idle timer. Window events still wake input immediately; these timers are targets,
 not hard frame-rate caps. Unrelated raw device events do not request updates.

@@ -73,8 +73,8 @@ day-365 save and rendered Ground with the Country inspector successfully.
 - Paused Ground joins paused World on a one-second idle timer, replacing its
   former 30 Hz timer. Menus also use the one-second timer, including after an
   uncapped session. Input/window events still wake updates immediately.
-- Focused pacing ignores unrelated raw device events. Running views retain a
-  30 Hz timer and camera movement a 60 Hz timer with VSync. Events may trigger
+- Focused pacing ignores unrelated raw device events. Running views retained a
+  30 Hz timer (raised to 60 Hz on 12 November, below) and camera movement a 60 Hz timer with VSync. Events may trigger
   extra redraws; these are scheduling targets, not hard FPS caps.
 - The presentation clock stops water and cloud animation on pause, menus and
   focus loss. Resuming uses a bounded frame delta and never catches up time away.
@@ -120,3 +120,50 @@ available. No interactive smoke window interrupted the existing game session.
 Local, ignored evidence is under `artifacts/local/performance-2026-11-08/`:
 before/after benchmark logs, the CPU sample, regression logs and the identical
 final checkpoint. Measurements exclude native rendering and GPU presentation.
+
+## Running cadence raised to 60 Hz (12 November)
+
+A player reported 16 FPS in Ground while running at 1×. The scripted `--measure`
+run on a copy of that day-11,882 save, debug bundle, 2560×1536 at scale 2, gave:
+
+| Phase | 60 Hz cap: FPS, p50, p99 | 30 Hz cap: FPS, p50, p99 |
+| --- | --- | --- |
+| World pan | 33.1, 16.7 ms, 241 ms | 14.5, 33.3 ms, 280 ms |
+| Regional hold | 50.2, 16.7 ms, 175 ms | 25.5, 33.3 ms, 206 ms |
+| Ground | 47.9, 16.7 ms, 182 ms | 25.4, 33.4 ms, 202 ms |
+
+Frames fit 16.7 ms, so the 30 Hz running cap halved smoothness without saving
+render work that was needed. Running views now use the 60 Hz timer. The 30 Hz run
+is reproducible with `STATECRAFT_MEASURE_CADENCE=30 statecraft --measure`.
+
+Not fixed: 175–280 ms p99 hitches remain while running, most likely simulation
+days on the main thread. These are short single-machine runs, not sustained,
+thermal or energy measurements; the higher cadence uses more power while running.
+
+## Economic days off the frame (12 November)
+
+On the same day-11,882 save, a simulated day took a median of about 190–210 ms
+(p90 about 260 ms), all on the frame. Plant freight dispatch was about 87% of it.
+Three changes cut a day to about 85 ms with byte-identical results (30-day world
+checksum unchanged): the plant top-up pass skips goods whose stock already meets
+the target before scanning cargo in transit; dispatch keeps a per-depot in-transit
+table instead of rescanning every shipment; labour ranking caches its sort keys;
+public-project procurement skips goods the project does not use.
+
+Days now run on a worker. The live `Simulation` moves there with its warm caches
+and the frame shows `Simulation::snapshot()`, a copy that keeps the fixed province
+adjacency. Finished days replace the copy unless a command changed it, in which
+case they are run again from the changed world (a snapshot continues exactly like
+its original; see `tests/snapshot.rs`). Scripted smoke and capture runs still step
+on the frame. The frame now pays a world copy and comparison, about 10–15 ms a day.
+
+`--measure` on that save, 60 Hz cap:
+
+| Phase | Before: FPS, p99 | After: FPS, p99 |
+| --- | --- | --- |
+| World pan | 33.1, 241 ms | 42.1, 35 ms |
+| Regional hold | 50.2, 175 ms | 59.5, 33 ms |
+| Ground | 47.9, 182 ms | 57.0, 38 ms |
+
+Single frames of 100–250 ms still occur about once per phase from other causes.
+These are short runs on one busy machine, not sustained or energy measurements.

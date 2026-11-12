@@ -65,6 +65,9 @@ fn rankings_order_measured_values_and_leave_the_world_unchanged() {
         Measure::Resources,
         Measure::Exports,
         Measure::Population,
+        Measure::Power,
+        Measure::Military,
+        Measure::Industry,
     ] {
         let list = ranked(&sim.world, measure);
         let value = |s: &statecraft_sim::rankings::Standing| s.value(measure);
@@ -139,5 +142,27 @@ fn development_and_chart_series_read_the_monthly_record() {
                 assert!(a.income >= b.income);
             }
         }
+    }
+}
+
+#[test]
+fn power_military_and_industry_read_owned_provinces_and_armies() {
+    let w = earth_world();
+    for s in statecraft_sim::rankings::standings(&w) {
+        let owned = || w.provinces.iter().filter(|p| p.owner == s.country);
+        assert_eq!(s.power_mw, owned().map(|p| p.energy).sum::<u32>());
+        assert_eq!(
+            s.factory_levels,
+            owned()
+                .map(|p| {
+                    p.industries.iter().map(|l| u32::from(*l)).sum::<u32>()
+                        + u32::from(p.machine_tool_workshops)
+                })
+                .sum::<u32>()
+        );
+        assert_eq!(
+            s.military,
+            statecraft_sim::geopolitics::strength(&w, s.country)
+        );
     }
 }

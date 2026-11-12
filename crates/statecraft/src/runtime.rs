@@ -143,7 +143,10 @@ impl Options {
                             "rankings-untracked",
                             "rankings-gdp",
                             "rankings-graphs",
-                            "rankings-education"
+                            "rankings-education",
+                            "rankings-power",
+                            "rankings-military",
+                            "rankings-industry"
                         ]
                         .contains(&screen.as_str()),
                         "unknown capture screen"
@@ -1723,15 +1726,48 @@ pub fn apply_intents(
     }
 }
 
+/// Economic days computed off the frame. The live [`Simulation`] moves to a
+/// worker with its warm caches; the frame keeps a copy of the same world. When
+/// the days finish they replace the copy, unless a command changed the copy in
+/// the meantime: then the result is dropped and the days are run again from the
+/// changed world. Loading a world continues exactly as the original would, so
+/// either way the outcome equals stepping in place.
+pub struct PendingDays {
+    task: bevy::tasks::Task<Simulation>,
+    base: statecraft_sim::World,
+    days: u32,
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn drive_simulation(
     time: Res<Time<Real>>,
+    options: Res<Options>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut game: ResMut<Game>,
     mut clock: ResMut<GameClock>,
     mut telemetry: ResMut<Telemetry>,
+    mut pending: Local<Option<PendingDays>>,
 ) {
+    use bevy::tasks::{AsyncComputeTaskPool, block_on, poll_once};
     let elapsed = time.delta_secs_f64();
     telemetry.updates += 1;
+    let player = game.sim.world.player();
+    // Finish days already under way, even if the game was paused meanwhile.
+    let mut finished = 0;
+    if let Some(job) = pending.as_mut()
+        && let Some(stepped) = block_on(poll_once(&mut job.task))
+    {
+        let job = pending.take().expect("polled");
+        if game.sim.world == job.base {
+            telemetry.last_tick = stepped.timings.total;
+            telemetry.max_tick = telemetry.max_tick.max(telemetry.last_tick);
+            game.sim = stepped;
+            finished = job.days;
+        } else if !clock.paused {
+            // A command changed the world: run those days again from it.
+            clock.accumulator = (clock.accumulator + f64::from(job.days)).min(8.0);
+        }
+    }
     // Sleeping, minimising and unfocusing never schedule hours of surprise catch-up.
     if clock.paused
         || !window.focused
@@ -1739,10 +1775,10 @@ pub fn drive_simulation(
         || window.physical_height() == 0
     {
         clock.accumulator = 0.0;
+        after_days(&mut game, &mut clock, player, finished);
         return;
     }
     // Time crawls while the player's own battles are being fought.
-    let player = game.sim.world.player();
     let at_the_front = game
         .sim
         .world
@@ -1756,26 +1792,61 @@ pub fn drive_simulation(
         BASE_DAYS_PER_SECOND * f64::from(clock.speed)
     };
     clock.accumulator = (clock.accumulator + elapsed.min(0.25) * days_per_second).min(8.0);
-    let budget = Instant::now();
-    let mut steps = 0;
-    while clock.accumulator >= 1.0 && steps < 8 && budget.elapsed() < Duration::from_millis(3) {
-        game.sim.step();
-        clock.accumulator -= 1.0;
-        steps += 1;
-        telemetry.last_tick = game.sim.timings.total;
-        telemetry.max_tick = telemetry.max_tick.max(telemetry.last_tick);
-    }
-    if steps > 0 {
-        game.change();
-        let world = &game.sim.world;
-        if !world.provinces.iter().any(|p| p.owner == player) {
-            clock.paused = true;
-            let name = world.countries[player.0 as usize].name.clone();
-            game.notice = format!("{name} has fallen. Load a save or start a new game.");
+    // Scripted checks step on the frame so their sequencing stays exact.
+    let background = !(options.smoke
+        || options.earth_economy_smoke
+        || options.provincial_slice
+        || options.capture.is_some());
+    if background {
+        if pending.is_none() && clock.accumulator >= 1.0 {
+            let days = (clock.accumulator.floor() as u32).min(8);
+            clock.accumulator -= f64::from(days);
+            let base = game.sim.world.clone();
+            let shown = game.sim.snapshot();
+            let mut sim = std::mem::replace(&mut game.sim, shown);
+            let task = AsyncComputeTaskPool::get().spawn(async move {
+                for _ in 0..days {
+                    sim.step();
+                }
+                sim
+            });
+            *pending = Some(PendingDays { task, base, days });
+        }
+    } else {
+        let budget = Instant::now();
+        while clock.accumulator >= 1.0
+            && finished < 8
+            && budget.elapsed() < Duration::from_millis(3)
+        {
+            game.sim.step();
+            clock.accumulator -= 1.0;
+            finished += 1;
+            telemetry.last_tick = game.sim.timings.total;
+            telemetry.max_tick = telemetry.max_tick.max(telemetry.last_tick);
         }
     }
+    after_days(&mut game, &mut clock, player, finished);
     if clock.accumulator >= 1.0 {
         clock.slow_frames += 1;
+    }
+}
+
+/// What follows completed days: redraw, and a game over once the player holds nothing.
+fn after_days(
+    game: &mut Game,
+    clock: &mut GameClock,
+    player: statecraft_sim::CountryId,
+    days: u32,
+) {
+    if days == 0 {
+        return;
+    }
+    game.change();
+    let world = &game.sim.world;
+    if !world.provinces.iter().any(|p| p.owner == player) {
+        clock.paused = true;
+        let name = world.countries[player.0 as usize].name.clone();
+        game.notice = format!("{name} has fallen. Load a save or start a new game.");
     }
 }
 

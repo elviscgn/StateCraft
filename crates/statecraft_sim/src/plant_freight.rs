@@ -617,12 +617,40 @@ pub fn target(w: &World, terminal: Terminal) -> Inventory {
 
 /// Supply and collection are standing orders, paid imports still settle in ordinary trade.
 /// Existing access provides a three-day service; authored links take one day per leg.
+/// Plant cargo in transit to each depot during one dispatch pass, by good and in
+/// total. [`move_goods`] only appends cargo, so adding each new load keeps this
+/// equal to [`PlantFreight::incoming`] and the cargo part of
+/// [`PlantFreight::occupied`] without rescanning every shipment.
+struct InTransit {
+    goods: Vec<PerGood<u32>>,
+    total: Vec<u64>,
+}
+impl InTransit {
+    fn new(f: &PlantFreight) -> Self {
+        let mut out = Self {
+            goods: vec![PerGood::splat(0); f.depots.len()],
+            total: vec![0; f.depots.len()],
+        };
+        for c in &f.cargo {
+            if let Some(d) = f.depot_index(c.to) {
+                out.add(d, c.good, c.amount);
+            }
+        }
+        out
+    }
+    fn add(&mut self, depot: usize, good: Good, amount: u32) {
+        self.goods[depot][good] = self.goods[depot][good].saturating_add(amount);
+        self.total[depot] += u64::from(amount);
+    }
+}
+
 pub(crate) fn dispatch(w: &mut World) {
     let count = w.plant_freight.depots.len();
     if count == 0 {
         return;
     }
     let mut fallback_used = vec![0_u32; count];
+    let mut transit = InTransit::new(&w.plant_freight);
     for offset in 0..count {
         let index = (offset + w.day as usize) % count;
         let terminal = w.plant_freight.depots[index].terminal;
@@ -639,7 +667,7 @@ pub(crate) fn dispatch(w: &mut World) {
             if needs[good] <= w.plant_freight.depots[index].stock[good] {
                 continue;
             }
-            let incoming = w.plant_freight.incoming(terminal, good);
+            let incoming = transit.goods[index][good];
             let need =
                 needs[good].saturating_sub(w.plant_freight.depots[index].stock[good] + incoming);
             if need > 0 {
@@ -660,8 +688,7 @@ pub(crate) fn dispatch(w: &mut World) {
                 for from in suppliers {
                     if w.plant_freight.path(from, terminal, owner).is_some() {
                         let left = needs[good].saturating_sub(
-                            w.plant_freight.depots[index].stock[good]
-                                + w.plant_freight.incoming(terminal, good),
+                            w.plant_freight.depots[index].stock[good] + transit.goods[index][good],
                         );
                         move_goods(
                             w,
@@ -671,6 +698,7 @@ pub(crate) fn dispatch(w: &mut World) {
                             left,
                             index,
                             &mut fallback_used,
+                            &mut transit,
                             owner,
                         );
                     }
@@ -678,8 +706,7 @@ pub(crate) fn dispatch(w: &mut World) {
                 // The transit allowance waits until output has been collected.
                 let held = (daily_inputs(w, terminal)[good] * BUFFER_DAYS).min(CAPACITY);
                 let left = held.saturating_sub(
-                    w.plant_freight.depots[index].stock[good]
-                        + w.plant_freight.incoming(terminal, good),
+                    w.plant_freight.depots[index].stock[good] + transit.goods[index][good],
                 );
                 move_goods(
                     w,
@@ -689,6 +716,7 @@ pub(crate) fn dispatch(w: &mut World) {
                     left,
                     index,
                     &mut fallback_used,
+                    &mut transit,
                     owner,
                 );
             }
@@ -720,6 +748,7 @@ pub(crate) fn dispatch(w: &mut World) {
                     amount,
                     index,
                     &mut fallback_used,
+                    &mut transit,
                     owner,
                 );
             }
@@ -738,9 +767,13 @@ pub(crate) fn dispatch(w: &mut World) {
         let needs = target(w, terminal);
         for go in 0..crate::GOOD_COUNT {
             let good = Good::ALL[(go + w.day as usize) % crate::GOOD_COUNT];
+            // Stock alone covers the target: nothing can be short, so skip the
+            // scan of every shipment in transit (the result would be zero).
+            if needs[good] <= w.plant_freight.depots[index].stock[good] {
+                continue;
+            }
             let left = needs[good].saturating_sub(
-                w.plant_freight.depots[index].stock[good]
-                    + w.plant_freight.incoming(terminal, good),
+                w.plant_freight.depots[index].stock[good] + transit.goods[index][good],
             );
             if left > 0 {
                 move_goods(
@@ -751,6 +784,7 @@ pub(crate) fn dispatch(w: &mut World) {
                     left,
                     index,
                     &mut fallback_used,
+                    &mut transit,
                     owner,
                 );
             }
@@ -767,6 +801,7 @@ fn move_goods(
     want: u32,
     index: usize,
     fallback_used: &mut [u32],
+    transit: &mut InTransit,
     owner: CountryId,
 ) {
     if w.plant_freight.cargo.len() >= 32768 {
@@ -812,10 +847,13 @@ fn move_goods(
     } else {
         w.province_stock(from.province)[good]
     };
-    let (held, incoming, limit) = if to.industry.is_some() {
+    let to_depot = to
+        .industry
+        .map(|_| w.plant_freight.depot_index(to).expect("plant"));
+    let (held, incoming, limit) = if let Some(d) = to_depot {
         (
-            w.plant_freight.depots[w.plant_freight.depot_index(to).expect("plant")].stock[good],
-            w.plant_freight.incoming(to, good),
+            w.plant_freight.depots[d].stock[good],
+            transit.goods[d][good],
             CAPACITY,
         )
     } else {
@@ -831,9 +869,14 @@ fn move_goods(
     // Inputs and output share finite physical storage, including every reserved
     // incoming good. Old complex stores can drain an overfull inherited balance;
     // they cannot accept another load until back below the factory limit.
-    let receiving_free = if to.industry.is_some() {
+    let receiving_free = if let Some(d) = to_depot {
+        let stored: u64 = w.plant_freight.depots[d]
+            .stock
+            .iter()
+            .map(|q| u64::from(*q))
+            .sum();
         u64::from(CAPACITY)
-            .saturating_sub(w.plant_freight.occupied(to))
+            .saturating_sub(stored + transit.total[d])
             .min(u64::from(u32::MAX)) as u32
     } else {
         u32::MAX
@@ -862,6 +905,9 @@ fn move_goods(
     }
     if path.is_empty() {
         fallback_used[index] += amount;
+    }
+    if let Some(d) = to_depot {
+        transit.add(d, good, amount);
     }
     w.plant_freight.cargo.push(Cargo {
         from,
