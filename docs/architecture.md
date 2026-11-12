@@ -662,6 +662,34 @@ a 20-ship fleet and may put half its treasury toward its first warship. A defend
 that holds all its land and is 1.5 times stronger counter-invades, and once an
 enemy's Last Stand expires its foes fight the final battle whatever the odds.
 
+### Arms reach the market (12 November)
+
+Arms were made by almost nobody because nobody visibly wanted them. Governments
+bought equipment only as one-off purchases of stock that already existed; when
+none existed the want vanished, so war goods sat at their price floor (a
+quarter of normal), every arms works but ammunition lost money on each batch
+(a tank sold for 543 and used a 689 sensor) and AI investment, which builds only
+profitable plants, never built any. Two changes, no new rule for production:
+
+- AI armies' equipment, rifles, ammunition and diesel that cannot be bought off
+  the shelf become standing import orders into the state stockpile
+  (`order_for_army`). What is owed counts as world demand, so prices rise until
+  works pay and the existing investment rules build them. Orders are capped at
+  the procurement budget and never stack: what is already owed or sailing counts.
+- The procurement budget buys the most strength per crown first. It was spent
+  down the equipment list in a fixed order, and military trucks, priced at about
+  4,100 (seven tanks), took all of it, so no tank was ever wanted.
+
+Measured on the day-17,620 save over a year: ammunition rose from 26 to about
+200–290 and its output from about 630 to over 1,500 a day; Eastasia went from
+12 tanks, 27 guns and 20% readiness to about 930 tanks, 930 guns, 930 armoured
+cars, 460 drones and 80% readiness, and its attack strength from 1.36M to 7.2M;
+the next armies stood at 1.8–2.9M. Goods almost nobody can make (warships,
+jets, missiles) climbed to their ceiling of ten times normal, which is the
+intended signal but not yet new supply: jet and missile works remain locked by
+industrial progression for most countries. Total money is unchanged. One run
+on one save.
+
 ### War and save state fixes (12 November)
 
 From two read-only audits of implicit state machines:

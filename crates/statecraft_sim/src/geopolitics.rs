@@ -1453,8 +1453,8 @@ impl Simulation {
         }
         out
     }
-    /// This month's equipment orders: what the army wants, in [`EQUIPMENT`]
-    /// order, as far as the procurement budget reaches. On Earth the budget is a
+    /// This month's equipment orders: what the army wants, most strength per
+    /// crown first, as far as the procurement budget reaches. On Earth the budget is a
     /// sixtieth of the treasury a month, about 1% of a rich state's income a year,
     /// like real equipment budgets: a large army re-arms over years instead of
     /// spending its treasury, and its country's money, on one month's imports.
@@ -1483,7 +1483,16 @@ impl Simulation {
         let first_warship = navy
             && (treasury / FIRST_WARSHIP_MONTHS >= w.market.prices[Good::Warships]
                 || (overseas_war(w, c) && treasury / 2 >= w.market.prices[Good::Warships]));
-        for (g, _, _) in EQUIPMENT {
+        // The budget goes first to what adds most strength per crown, so one
+        // overpriced type (trucks once cost seven tanks) cannot take it all.
+        let mut order = EQUIPMENT;
+        order.sort_by_key(|(g, _, weight)| {
+            (
+                std::cmp::Reverse(*weight * 1_000_000 / w.market.prices[*g].max(1) as u64),
+                g.index(),
+            )
+        });
+        for (g, _, _) in order {
             if g == Good::Warships && first_warship {
                 wanted[g] = 1;
                 continue;
@@ -1572,38 +1581,35 @@ impl Simulation {
                 .world
                 .province_incoming(port, good)
                 .min(u64::from(u32::MAX)) as u32;
-            let short = held.saturating_sub(incoming);
-            let price = self.world.market.prices[good].max(1);
-            // Large needs take several purchases, up to a standing order's
-            // daily limit, each paying only for what sellers could supply.
-            let mut short = short;
-            let mut placed = 0;
-            while short > 0 && placed < crate::lanes::IMPORT_DAILY {
-                let amount =
-                    short.min((budget / price).min(Money::from(crate::lanes::PURCHASE_MAX)) as u32);
-                if amount == 0 {
-                    break;
-                }
-                let before = self.world.province_incoming(port, good);
-                let ordered = self.command(Command::Purchase {
-                    actor: c,
-                    province: port,
-                    good,
-                    amount,
-                    stockpile: true,
-                });
-                let got = self
-                    .world
-                    .province_incoming(port, good)
-                    .saturating_sub(before);
-                let got = got.min(u64::from(amount)) as u32;
-                if ordered.is_err() || got == 0 {
-                    break;
-                }
-                budget -= Money::from(got) * price;
-                short -= got.min(short);
-                placed += got;
-            }
+            self.order_for_army(c, port, good, held.saturating_sub(incoming), &mut budget);
+        }
+    }
+    /// Buys what is spare abroad now and books the rest of `short` as a standing
+    /// import order into `port`'s state stockpile, so what nobody holds yet
+    /// counts as world demand and its price can rise until works make it. What
+    /// is already on order counts, so monthly reviews never stack orders, and
+    /// the whole order must fit in `budget`, which it uses up.
+    fn order_for_army(
+        &mut self,
+        c: CountryId,
+        port: ProvinceId,
+        good: Good,
+        short: u32,
+        budget: &mut Money,
+    ) {
+        let open: u32 = self
+            .world
+            .import_orders
+            .iter()
+            .filter(|o| o.actor == c && o.province == port && o.good == good && o.stockpile)
+            .map(|o| o.remaining)
+            .sum();
+        let price = self.world.market.prices[good].max(1);
+        let amount = short
+            .saturating_sub(open)
+            .min((*budget / price).clamp(0, Money::from(crate::lanes::IMPORT_ORDER_MAX)) as u32);
+        if amount > 0 && self.order_import(c, port, good, amount, true).is_ok() {
+            *budget -= Money::from(amount) * price;
         }
     }
     fn procure(&mut self, c: CountryId) {
@@ -1696,14 +1702,15 @@ impl Simulation {
         else {
             return;
         };
+        // `abroad` was already cut to the procurement budget; this month's
+        // review may order up to it, less what is already sailing or owed.
+        let mut budget = Money::MAX;
         for (good, amount) in abroad {
-            let _ = self.command(Command::Purchase {
-                actor: c,
-                province: port,
-                good,
-                amount: amount.min(crate::lanes::PURCHASE_MAX),
-                stockpile: true,
-            });
+            let incoming = self
+                .world
+                .province_incoming(port, good)
+                .min(u64::from(u32::MAX)) as u32;
+            self.order_for_army(c, port, good, amount.saturating_sub(incoming), &mut budget);
         }
     }
 

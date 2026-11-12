@@ -186,3 +186,76 @@ fn a_government_at_war_only_overseas_buys_a_warship_before_more_troops() {
         "no troops raised that could reach no one"
     );
 }
+
+#[test]
+fn a_procurement_budget_buys_the_most_strength_per_crown_first() {
+    let (mut w, _) = zanzibar_game();
+    let east = country(&w, "Eastasia");
+    w.countries[east.0 as usize].army.divisions = 1_000;
+    w.countries[east.0 as usize].army.equipment = PerGood::splat(0);
+    // Trucks are dear and add little; they once took the whole budget.
+    w.market.prices[Good::MilitaryTrucks] = 4_000;
+    w.market.prices[Good::Tanks] = 500;
+    w.market.prices[Good::Artillery] = 100;
+    let price = |g: Good, w: &World| w.market.prices[g];
+    w.countries[east.0 as usize].treasury = (price(Good::Tanks, &w) * 200
+        + price(Good::Artillery, &w) * 200)
+        * geopolitics::PROCUREMENT_MONTHS;
+    let order = Simulation::equipment_order(&w, east);
+    assert_eq!(order[Good::Artillery], 200, "the best value comes first");
+    assert_eq!(order[Good::Tanks], 200);
+    assert_eq!(
+        order[Good::MilitaryTrucks],
+        0,
+        "nothing left for the worst value"
+    );
+}
+
+#[test]
+fn equipment_nobody_holds_becomes_a_standing_order() {
+    let (mut w, _) = zanzibar_game();
+    // Nobody holds heavy equipment, so none can be bought off the shelf.
+    let heavy: Vec<Good> = geopolitics::EQUIPMENT.iter().map(|e| e.0).collect();
+    for country in &mut w.countries {
+        for g in &heavy {
+            country.stock[*g] = 0;
+        }
+    }
+    if let Some(f) = &mut w.local_freight {
+        let provinces: Vec<ProvinceId> = f.warehouses().iter().map(|h| h.province).collect();
+        for p in provinces {
+            let house = f.warehouse_mut(p).unwrap();
+            for g in &heavy {
+                house.stock[*g] = 0;
+                house.reserve[*g] = 0;
+            }
+        }
+    }
+    // And no seller abroad will sell, so what is missing cannot be filled.
+    let east = country(&w, "Eastasia");
+    for country in &mut w.countries {
+        if country.id != east {
+            country.trade_open = false;
+        }
+    }
+    let mut sim = Simulation::new(w);
+    sim.world.countries[east.0 as usize].army.divisions = 1_000;
+    sim.world.countries[east.0 as usize].treasury = 10_000_000;
+    for _ in 0..history::MONTH {
+        sim.step();
+    }
+    let owed: Vec<(Good, u32)> = sim
+        .world
+        .import_orders
+        .iter()
+        .filter(|o| o.actor == east && o.stockpile && heavy.contains(&o.good))
+        .map(|o| (o.good, o.remaining))
+        .collect();
+    assert!(!owed.is_empty(), "unfilled army wants stay on order");
+    for (g, _) in owed {
+        assert!(
+            sim.world.market.demand[g] > 0,
+            "{g:?} counts as world demand"
+        );
+    }
+}
