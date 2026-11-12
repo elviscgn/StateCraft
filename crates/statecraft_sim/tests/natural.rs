@@ -289,3 +289,71 @@ fn african_rare_earths_follow_published_geological_resources() {
     assert!((0.12..0.25).contains(&africa), "{africa}");
     assert!(share(&|n| n == "Eastasia") > 2. * share(&|n| n == "Zambezia"));
 }
+
+#[test]
+fn every_deposit_feeds_a_mine_of_an_existing_ore() {
+    let mined: Vec<ResourceType> = Industry::ALL
+        .into_iter()
+        .filter_map(|i| match i.recipe().source {
+            goods::Source::Deposit(kind) => Some(kind),
+            _ => None,
+        })
+        .collect();
+    let w = earth_world();
+    for d in &w.deposits {
+        let kind = d.resource_type.mined_as();
+        assert!(mined.contains(&kind), "{:?} has no mine", d.resource_type);
+        assert_eq!(kind.mined_as(), kind, "an ore is mined as itself");
+        assert_eq!(d.resource_type.borrowed(), kind != d.resource_type);
+    }
+    assert!(ResourceType::Gold.borrowed());
+    assert_eq!(ResourceType::Graphite.mined_as(), ResourceType::Coal);
+}
+
+#[test]
+fn an_older_save_works_its_borrowed_deposits_once_and_keeps_its_accounts() {
+    let mut w = earth_world();
+    // As saved before borrowed ores: no flag, no alloy tonnes in iron counts,
+    // and no mine on any deposit that had no item of its own.
+    w.borrowed_ores = false;
+    let mut alloy = vec![0_u64; w.provinces.len()];
+    let mut borrowed = vec![Vec::new(); w.provinces.len()];
+    for d in &w.deposits {
+        if d.resource_type.borrowed() {
+            borrowed[d.province.0 as usize].push(d.resource_type.mined_as());
+            if d.resource_type.mined_as() == ResourceType::IronOre {
+                alloy[d.province.0 as usize] += d.quantity;
+            }
+        }
+    }
+    for (i, p) in w.provinces.iter_mut().enumerate() {
+        p.iron_deposit = (u64::from(p.iron_deposit) - alloy[i]) as u32;
+        for i2 in Industry::ALL {
+            if let goods::Source::Deposit(kind) = i2.recipe().source
+                && borrowed[i].contains(&kind)
+            {
+                p.industries[i2.index()] = 0;
+            }
+        }
+    }
+    // Older saves passed older validation, so wrap this one in a current
+    // envelope by hand rather than through `encode`.
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&persistence::encode(&earth_world()).unwrap()).unwrap();
+    doc["world"] = serde_json::to_value(&w).unwrap();
+    let raw = doc.to_string();
+    let loaded = persistence::decode(&raw).unwrap();
+    assert!(loaded.borrowed_ores);
+    let seeded = loaded
+        .provinces
+        .iter()
+        .zip(&w.provinces)
+        .filter(|(a, b)| a.industries != b.industries)
+        .count();
+    assert!(seeded > 0, "countries gained their first mines on new ores");
+    assert_eq!(loaded.total_money(), w.total_money());
+    assert_eq!(loaded.total_goods(), w.total_goods());
+    // A second load changes nothing more.
+    let again = persistence::decode(&persistence::encode(&loaded).unwrap()).unwrap();
+    assert_eq!(again, loaded);
+}

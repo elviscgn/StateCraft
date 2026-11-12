@@ -39,6 +39,33 @@ pub enum ResourceType {
     Fluorspar,
     Potash,
 }
+impl ResourceType {
+    /// The ore a deposit is mined as. Twenty of the atlas's minerals have no
+    /// item of their own (2026-11-12); rather than lie idle they are worked as
+    /// the closest ore the economy uses. Steel-alloying metals count as iron
+    /// ore, base and precious metals from sulphide ores as copper ore, carbon
+    /// as coal, light metal as bauxite, specialty electronics metals as
+    /// rare-earth ore, fertiliser and chemical minerals as phosphate rock. The
+    /// deposit keeps its real name; only its output is the shared ore.
+    pub const fn mined_as(self) -> ResourceType {
+        use ResourceType::*;
+        match self {
+            Manganese | Chromium | Vanadium | Titanium | Tungsten | Niobium => IronOre,
+            Zinc | Lead | Silver | Gold | Tin | Platinum => Copper,
+            Graphite => Coal,
+            Magnesium => Bauxite,
+            Tantalum | Zirconium => RareEarths,
+            Thorium => Uranium,
+            Potash | Fluorspar => Phosphate,
+            Gemstones => Silica,
+            other => other,
+        }
+    }
+    /// Whether this mineral is worked as another ore (see [`Self::mined_as`]).
+    pub const fn borrowed(self) -> bool {
+        self as u8 != self.mined_as() as u8
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiscoveryState {
     Undiscovered,
@@ -101,7 +128,7 @@ pub fn reserve(
         .of(deposits, province)
         .iter()
         .map(|&i| &deposits[i as usize])
-        .filter(|d| d.resource_type == kind)
+        .filter(|d| d.resource_type.mined_as() == kind)
         .map(|d| d.quantity)
         .sum()
 }
@@ -117,7 +144,7 @@ pub(crate) fn consume(
     let positions: Vec<u32> = index.of(deposits, province).to_vec();
     for i in positions {
         let d = &mut deposits[i as usize];
-        if d.resource_type != kind {
+        if d.resource_type.mined_as() != kind {
             continue;
         }
         let take = d.quantity.min(remaining);
@@ -132,7 +159,7 @@ pub(crate) fn consume_iron(deposits: &mut [Deposit], province: ProvinceId, amoun
     let mut remaining = u64::from(amount);
     for d in deposits
         .iter_mut()
-        .filter(|d| d.province == province && d.resource_type == ResourceType::IronOre)
+        .filter(|d| d.province == province && d.resource_type.mined_as() == ResourceType::IronOre)
     {
         let take = d.quantity.min(remaining);
         d.quantity -= take;
@@ -155,4 +182,79 @@ pub fn resource_sites() -> Vec<Deposit> {
     serde_json::from_str::<Catalogue>(include_str!("../../../assets/world/resource-sites.json"))
         .expect("bundled resource catalogue")
         .deposits
+}
+
+/// A province's iron count: the tonnes of its deposits mined as iron ore,
+/// capped at what the count holds.
+pub(crate) fn iron_count(tonnes: u64) -> u32 {
+    tonnes.min(u64::from(u32::MAX)) as u32
+}
+
+/// Brings an Earth save from before [`ResourceType::mined_as`] up to date, once.
+/// A province's iron count grows by its alloy-metal deposits, and every country
+/// with deposits of a newly worked mineral but no mine on any of them gets one
+/// level of that ore's mine in the province holding the most. That level is
+/// granted, not built: without it the new ores would wait years for investment.
+pub(crate) fn adopt_borrowed_ores(w: &mut crate::World) {
+    use crate::{Industry, MapKind, goods::Source};
+    if w.borrowed_ores || w.map != MapKind::Earth || w.deposits.is_empty() {
+        return;
+    }
+    w.borrowed_ores = true;
+    let n = w.provinces.len();
+    let mut alloy = vec![0_u64; n];
+    // Per province, tonnes of borrowed deposits by the ore they are mined as.
+    let mut borrowed: Vec<Vec<(ResourceType, u64)>> = vec![Vec::new(); n];
+    for d in &w.deposits {
+        let i = d.province.0 as usize;
+        if i >= n {
+            continue;
+        }
+        let kind = d.resource_type.mined_as();
+        if d.resource_type.borrowed() && kind == ResourceType::IronOre {
+            alloy[i] += d.quantity;
+        }
+        if d.resource_type.borrowed() && d.quantity > 0 {
+            match borrowed[i].iter_mut().find(|(k, _)| *k == kind) {
+                Some((_, q)) => *q += d.quantity,
+                None => borrowed[i].push((kind, d.quantity)),
+            }
+        }
+    }
+    for (i, p) in w.provinces.iter_mut().enumerate() {
+        p.iron_deposit = iron_count(u64::from(p.iron_deposit) + alloy[i]);
+    }
+    let mines: Vec<(ResourceType, Industry)> = Industry::ALL
+        .into_iter()
+        .filter_map(|i| match i.recipe_on(w.map).source {
+            Source::Deposit(kind) => Some((kind, i)),
+            _ => None,
+        })
+        .collect();
+    for c in 0..w.countries.len() {
+        for &(kind, mine) in &mines {
+            let sites: Vec<(usize, u64)> = (0..n)
+                .filter(|&i| w.provinces[i].owner.0 as usize == c)
+                .filter_map(|i| {
+                    borrowed[i]
+                        .iter()
+                        .find(|(k, _)| *k == kind)
+                        .map(|(_, q)| (i, *q))
+                })
+                .collect();
+            if sites
+                .iter()
+                .any(|(i, _)| w.provinces[*i].industries[mine.index()] > 0)
+            {
+                continue;
+            }
+            // Richest first; the lower province id breaks a tie.
+            if let Some(&(i, _)) = sites
+                .iter()
+                .max_by_key(|(i, q)| (*q, std::cmp::Reverse(*i)))
+            {
+                w.provinces[i].industries[mine.index()] = 1;
+            }
+        }
+    }
 }

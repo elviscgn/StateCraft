@@ -253,17 +253,17 @@ pub fn validate(world: &World) -> Result<(), String> {
             return fail("deposit reference, position or estimates");
         }
     }
+    // Where the atlas records iron, the province's count is its iron and
+    // alloy-metal deposits together (see `ResourceType::mined_as`).
     for p in &world.provinces {
-        let iron: Vec<_> = world
-            .deposits
-            .iter()
-            .filter(|d| {
-                d.province == p.id && d.resource_type == crate::natural::ResourceType::IronOre
-            })
-            .collect();
-        if !iron.is_empty()
-            && iron.iter().map(|d| d.quantity).sum::<u64>() != u64::from(p.iron_deposit)
-        {
+        let (mut tonnes, mut recorded) = (0_u64, false);
+        for d in world.deposits.iter().filter(|d| d.province == p.id) {
+            recorded |= d.resource_type == crate::natural::ResourceType::IronOre;
+            if d.resource_type.mined_as() == crate::natural::ResourceType::IronOre {
+                tonnes += d.quantity;
+            }
+        }
+        if recorded && crate::natural::iron_count(tonnes) != p.iron_deposit {
             return fail("geological iron reserve reconciliation");
         }
     }
@@ -608,6 +608,7 @@ pub fn decode(raw: &str) -> Result<World, String> {
     for (r, v) in save.world.routes.iter_mut().zip(departed) {
         r.last_volume = v;
     }
+    crate::natural::adopt_borrowed_ores(&mut save.world);
     validate(&save.world)?;
     // Regional rasters and deposits name provinces by bundled catalogue ID. A
     // checkpoint from a different province catalogue would silently mismatch them.

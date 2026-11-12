@@ -220,16 +220,26 @@ pub fn earth_world() -> World {
     }
     w.people_per_resident = crate::development::PEOPLE_PER_RESIDENT;
     w.deposits = crate::natural::resource_sites();
+    w.borrowed_ores = true;
     for p in &mut w.provinces {
-        let iron: Vec<_> = w
-            .deposits
-            .iter()
-            .filter(|d| {
-                d.province == p.id && d.resource_type == crate::natural::ResourceType::IronOre
-            })
-            .collect();
-        if !iron.is_empty() {
-            p.iron_deposit = iron.iter().map(|d| d.quantity).sum::<u64>() as u32;
+        // Iron deposits set the province's count; alloy metals worked as iron
+        // ore (see `ResourceType::mined_as`) add to it, or to the catalogue's
+        // count where the atlas records no iron deposit.
+        let (mut real, mut alloy, mut recorded) = (0_u64, 0_u64, false);
+        for d in w.deposits.iter().filter(|d| d.province == p.id) {
+            if d.resource_type == crate::natural::ResourceType::IronOre {
+                real += d.quantity;
+                recorded = true;
+            } else if d.resource_type.mined_as() == crate::natural::ResourceType::IronOre {
+                alloy += d.quantity;
+            }
+        }
+        if recorded {
+            p.iron_deposit = crate::natural::iron_count(real + alloy);
+        } else if alloy > 0 {
+            p.iron_deposit = crate::natural::iron_count(u64::from(p.iron_deposit) + alloy);
+        }
+        if recorded || alloy > 0 {
             p.industries[Industry::Mine.index()] = 1;
         }
     }

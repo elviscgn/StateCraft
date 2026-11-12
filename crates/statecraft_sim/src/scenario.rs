@@ -207,6 +207,7 @@ pub fn small_world() -> World {
     })
     .collect();
     World {
+        borrowed_ores: false,
         land_borders: vec![],
         local_freight: None,
         people_per_resident: 1,

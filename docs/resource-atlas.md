@@ -120,6 +120,38 @@ Weld, Araxá, Tomtor, Kvanefjeld and Tanbreez) the same treatment would remove t
 asymmetry. All figures come from company releases as reported by trade press, not
 from the primary technical reports.
 
+## Minerals worked as another ore (12 November)
+
+Twenty atlas minerals have no item of their own. Rather than lie idle, each is
+mined as the closest ore the economy uses (`ResourceType::mined_as`); the deposit
+keeps its real name and the inspector shows "Gold, mined as copper".
+
+| Mined as | Minerals |
+| --- | --- |
+| Iron ore | manganese, chromium, vanadium, titanium, tungsten, niobium |
+| Copper ore | zinc, lead, silver, gold, tin, platinum |
+| Coal | graphite |
+| Bauxite | magnesium |
+| Rare-earth ore | tantalum, zirconium |
+| Uranium ore | thorium |
+| Phosphate rock | potash, fluorspar |
+| Quartz | gemstones |
+
+Alloy metals add their tonnes to a province's iron count. New worlds place
+mines on these deposits like any other. An older save is brought up to date once
+on load (`World::borrowed_ores`): iron counts grow by the alloy deposits, and
+each country with deposits of a newly worked mineral but no mine on any of them
+is granted one level of that ore's mine where it holds the most. The level is
+granted, not built or paid for. The day-16,811 save gained 166 mines.
+
+Limits: this is a stand-in, not a model of these metals' uses. Several target
+ores were already in surplus (iron ore at half its base price, bauxite, rare
+earths and phosphate below base), so their new mines mostly add supply nobody
+buys. Coal stayed at its price ceiling over 90 days, so graphite is the valuable
+one; copper stayed near its base price. A country that scraps its only mine on
+such deposits gets another on the next load of an older save only if that save
+predates the flag; current saves are never re-seeded.
+
 ## Limits
 
 - Quantities are gameplay units that compare only within one commodity. They follow

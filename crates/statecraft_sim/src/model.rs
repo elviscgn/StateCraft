@@ -588,6 +588,13 @@ pub enum MapKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct World {
+    /// Whether deposits without an item of their own are worked as their
+    /// [`crate::natural::ResourceType::mined_as`] ore. Set when an Earth world
+    /// is built, and once when an older save loads, which also gives each
+    /// country its first mine on them (see [`crate::natural::adopt_borrowed_ores`]).
+    /// Left out of saves while false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub borrowed_ores: bool,
     #[serde(
         default,
         skip_serializing_if = "crate::plant_freight::PlantFreight::is_empty"

@@ -438,8 +438,9 @@ pub(crate) fn establish(w: &mut World) {
     let mut present = vec![Vec::new(); w.provinces.len()];
     for d in &w.deposits {
         let kinds: &mut Vec<crate::natural::ResourceType> = &mut present[d.province.0 as usize];
-        if d.quantity > 0 && !kinds.contains(&d.resource_type) {
-            kinds.push(d.resource_type);
+        let kind = d.resource_type.mined_as();
+        if d.quantity > 0 && !kinds.contains(&kind) {
+            kinds.push(kind);
         }
     }
     for c in 0..w.countries.len() {
