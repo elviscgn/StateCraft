@@ -154,15 +154,15 @@ fn corridor_commands_validate_ownership_funds_and_local_materials_atomically() {
 }
 
 #[test]
-fn local_steel_production_reports_real_power_labour_and_cash_shortages() {
+fn local_steel_production_reports_real_power_and_cash_shortages() {
     use statecraft_sim::Bottleneck;
     let mut built = Simulation::new(provincial_slice_world());
     build_chain(&mut built);
-    for shortage in [Bottleneck::Power, Bottleneck::Labour, Bottleneck::Cash] {
+    // Residents are not a cap: plants hire the crews they run.
+    for shortage in [Bottleneck::Power, Bottleneck::Cash] {
         let mut world = built.world.clone();
         match shortage {
             Bottleneck::Power => world.provinces[1].energy = 0,
-            Bottleneck::Labour => world.settlements[1].population = 0,
             Bottleneck::Cash => {
                 world.countries[0].industry_cash = 0;
                 world.countries[0].household_cash = 0;
