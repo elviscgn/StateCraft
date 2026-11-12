@@ -135,6 +135,7 @@ pub fn earth_world() -> World {
             public_project: None,
             progress: Default::default(),
             defaulted: None,
+            unfed: 0,
         })
         .collect();
     w.provinces = catalog

@@ -393,6 +393,10 @@ pub struct Country {
     /// Left out of saves while it never has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defaulted: Option<u64>,
+    /// Bread need households could not buy this year, in food units
+    /// ([`crate::demography`]). Left out of saves while zero.
+    #[serde(default, skip_serializing_if = "crate::model::is_zero_u64")]
+    pub unfed: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -577,6 +581,10 @@ pub struct Ledger {
     /// older checkpoints keep their checksum.
     #[serde(default, skip_serializing_if = "crate::model::no_money")]
     pub issued: Money,
+}
+
+pub(crate) fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
 }
 
 pub(crate) fn no_money(m: &Money) -> bool {

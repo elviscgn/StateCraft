@@ -762,6 +762,40 @@ day-16,778 save, real value added averaged $122.1T a year against $120.0T, with
 money unchanged. Much of the extra spending cleared existing gluts at floor
 prices rather than calling for new output. One run on one save.
 
+### Births, deaths and state food sales (12 November)
+
+Population changes once a year (`demography.rs`). Each settlement grows by its
+country's births minus deaths, rounded to whole residents:
+
+- Births fall from about 33 to 10 per thousand as health rises from 0.30 to
+  0.88.
+- Deaths fall from about 19 to 7 per thousand over the same range.
+- Hunger adds deaths. Households can go without up to 10% of the year's food
+  need by eating less; each further point of shortfall adds about 0.11 deaths
+  per thousand.
+
+Nobody migrates, and no money or goods move. More residents need more
+necessities and staff more services.
+
+Measuring hunger found a deadlock in rich countries. Cascadia's state
+stockpile held 4,578 bread while its people bought none:
+
+- Households shop only from market stock, so they could not reach it.
+- Its bakeries counted the stockpile as bread on hand and stood idle.
+- Idle bakeries are counted as tomorrow's supply, so bread imports were cut.
+
+AI governments now sell food from their stockpile to households once the shops
+are empty, at the market price, with the money going to the treasury. Over 30
+days unbought food fell from 74% to 10% in Iberonne. Eastasia still misses
+about 10% because bread does not reach many of its provinces.
+
+On the day-16,778 save over five years, world population rose 0.4% in the
+first year, then slipped to 655,024 residents from 657,060, as hunger in
+Eastasia and a few others offset births. Real value added averaged $122.3T a
+year against $121.6T ($126.8T against $124.3T in year five). Money was
+conserved. Without the grace band, population fell 3% in five years and output
+to $119.3T. One run on one save.
+
 ### Government bonds (12 November)
 
 Treasuries can borrow their own households' spare savings (`debt.rs`). A bond

@@ -829,6 +829,9 @@ impl Simulation {
             if earth && self.world.provincial_campaign() {
                 self.issue_money();
                 self.debt_month();
+                if self.world.day.is_multiple_of(crate::demography::YEAR) {
+                    crate::demography::year(&mut self.world);
+                }
             }
             self.relations_month();
             crate::history::snapshot(&mut self.world);
@@ -1630,6 +1633,7 @@ impl Simulation {
                 let mut cumulative = 0_u64;
                 let mut allocated = 0_u64;
                 let mut bought = 0_u32;
+                let mut from_reserve = 0_u32;
                 // Rotating the start gives provinces a turn at indivisible demand
                 // and the shared, limited household balance. Demand is never moved
                 // to a province merely because it has stock.
@@ -1653,8 +1657,24 @@ impl Simulation {
                     warehouse.stock[g] -= amount;
                     country.household_cash -= Money::from(amount) * price;
                     bought += amount;
+                    // An AI government sells food from its stockpile to hungry
+                    // households once the shops are empty, for the treasury.
+                    // Cascadia's state held 4,578 bread while its people went
+                    // without: households could not reach it, and its bakeries
+                    // counted it as stock and stood idle.
+                    if country.ai && crate::households::is_food(good) {
+                        let more = (local_need - amount)
+                            .min(warehouse.reserve[g])
+                            .min((country.household_cash / price).min(i64::from(u32::MAX)) as u32);
+                        warehouse.reserve[g] -= more;
+                        country.household_cash -= Money::from(more) * price;
+                        country.treasury += Money::from(more) * price;
+                        from_reserve += more;
+                    }
                 }
-                let paid = Money::from(bought) * price;
+                let bought_from_shops = bought;
+                let bought = bought + from_reserve;
+                let paid = Money::from(bought_from_shops) * price;
                 let tax = country.policy.tax_on(paid);
                 country.industry_cash += paid - tax;
                 country.treasury += tax;
@@ -1673,6 +1693,7 @@ impl Simulation {
                 self.world.ledger.consumed[g] += u64::from(bought);
                 if good == Good::Bread {
                     country.report.unmet_food = need - bought;
+                    country.unfed += u64::from(need - bought);
                 } else if crate::households::is_food(good) {
                     short += basic[g].saturating_sub(bought);
                 }

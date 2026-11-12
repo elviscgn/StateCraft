@@ -33,6 +33,7 @@ pub fn small_world() -> World {
         public_project: None,
         progress: Default::default(),
         defaulted: None,
+        unfed: 0,
     })
     .collect();
     // Adjacent polygons share exact border coordinates. Coastline leaves wide ocean margins.
