@@ -524,9 +524,40 @@ pub struct War {
 /// holder: about 1.5 degrees, some 165 km. Fixed-point, so ownership stays exact.
 pub const SEA_REACH: i32 = 38;
 
+/// Whether `c` is at war with a country it shares no land border with.
+pub fn overseas_war(w: &World, c: CountryId) -> bool {
+    w.wars.iter().any(|x| {
+        let enemy = if x.attacker == c {
+            x.defender
+        } else if x.defender == c {
+            x.attacker
+        } else {
+            return false;
+        };
+        let pair = if c.0 < enemy.0 {
+            (c, enemy)
+        } else {
+            (enemy, c)
+        };
+        !w.land_borders.contains(&pair)
+    })
+}
 /// Whether `to` lies across a short sea crossing from `from`: both on the coast and
 /// their outlines no more than [`SEA_REACH`] apart.
 pub fn within_sea_reach(from: &Province, to: &Province) -> bool {
+    within_reach_of(from, to, SEA_REACH)
+}
+/// Warships that each add another [`SEA_REACH`] to a landing's crossing, and
+/// the most that count: twenty carry an invasion about 1,000 km.
+pub const WARSHIPS_PER_REACH: u32 = 4;
+pub const LANDING_FLEET: u32 = 20;
+/// How far a landing from a port can cross with `warships`: one short strait
+/// with a single ship, an ocean passage with a fleet.
+pub fn landing_reach(warships: u32) -> i32 {
+    SEA_REACH * (1 + (warships.min(LANDING_FLEET) / WARSHIPS_PER_REACH) as i32)
+}
+/// [`within_sea_reach`] across up to `reach` map units of open water.
+pub fn within_reach_of(from: &Province, to: &Province, reach: i32) -> bool {
     let bounds = |p: &Province| {
         p.polygon.iter().fold(
             ([i32::MAX, i32::MAX], [i32::MIN, i32::MIN]),
@@ -540,7 +571,7 @@ pub fn within_sea_reach(from: &Province, to: &Province) -> bool {
     };
     let ((alo, ahi), (blo, bhi)) = (bounds(from), bounds(to));
     let gap = |axis: usize| (blo[axis] - ahi[axis]).max(alo[axis] - bhi[axis]).max(0);
-    from.coastal && to.coastal && gap(0).max(gap(1)) <= SEA_REACH
+    from.coastal && to.coastal && gap(0).max(gap(1)) <= reach
 }
 
 impl World {
@@ -618,16 +649,15 @@ pub fn lane_capacity(w: &World, a: CountryId, b: CountryId) -> u32 {
     w.routes
         .iter()
         .filter(|r| r.enabled && ((r.a == a && r.b == b) || (r.a == b && r.b == a)))
-        .map(|r| r.capacity)
+        .map(|r| r.carries())
         .sum()
 }
-/// The army a country could field: its manpower, or for an arsenal the rifles
-/// its treasury could buy today, whichever is larger. At least one.
+/// The army a country could field: its manpower, or the rifles its treasury
+/// could buy today, whichever is larger. At least one.
 pub fn potential_army(w: &World, c: CountryId) -> u32 {
     let treasury = w.countries[c.0 as usize].treasury.max(0);
     let per_unit = w.market.prices[Good::InfantryWeapons].max(1) * Money::from(RIFLES_PER_UNIT);
     let bought = (treasury / per_unit).min(Money::from(u32::MAX)) as u32;
-    let bought = if uses_arsenal(w, c) { bought } else { 0 };
     manpower(w, c).max(bought).max(1)
 }
 pub fn manpower(w: &World, c: CountryId) -> u32 {
@@ -808,14 +838,16 @@ impl Simulation {
     /// Warships and a port across a short sea from a coast of `b`.
     fn sea_assault_ready(&self, a: CountryId, b: CountryId) -> bool {
         let w = &self.world;
-        w.countries[a.0 as usize].army.equipment[Good::Warships] > 0
+        let ships = w.countries[a.0 as usize].army.equipment[Good::Warships];
+        let reach = landing_reach(ships);
+        ships > 0
             && w.provinces
                 .iter()
                 .filter(|p| p.owner == a && p.ports > 0)
                 .any(|port| {
                     w.provinces
                         .iter()
-                        .any(|p| p.owner == b && within_sea_reach(port, p))
+                        .any(|p| p.owner == b && within_reach_of(port, p, reach))
                 })
     }
     /// Conquered provinces with no link back to their holder's original land: no
@@ -1189,13 +1221,11 @@ impl Simulation {
             army.trim_stationed();
             return Ok(());
         }
+        // One rule for every country: armies are raised with money, rifles and
+        // ammunition, not capped by head-count. The player's arsenal never was,
+        // so a population cap on AI governments alone left them unable to
+        // answer a rich player.
         let count = u32::from(divisions.unsigned_abs());
-        if w.countries[ci].army.divisions + count > manpower(w, actor) {
-            return Err(format!(
-                "Your people can support {} troops at most",
-                manpower(w, actor)
-            ));
-        }
         let cost = DIVISION_COST
             * Money::from(count)
             * Money::from(
@@ -1364,6 +1394,12 @@ impl Simulation {
                 .div_ceil(10)
                 .saturating_sub(army.equipment[g]);
         }
+        // At war with a country it shares no land border with, a coastal state
+        // wants a fleet that can carry a landing across open water.
+        if overseas_war(w, c) && w.provinces.iter().any(|p| p.owner == c && p.ports > 0) {
+            out[Good::Warships] = out[Good::Warships]
+                .max(LANDING_FLEET.saturating_sub(army.equipment[Good::Warships]));
+        }
         out
     }
     /// This month's equipment orders: what the army wants, in [`EQUIPMENT`]
@@ -1390,8 +1426,12 @@ impl Simulation {
         let navy = wanted[Good::Warships] > 0
             && w.countries[c.0 as usize].army.equipment[Good::Warships] == 0
             && w.provinces.iter().any(|p| p.owner == c && p.ports > 0);
-        let first_warship =
-            navy && treasury / FIRST_WARSHIP_MONTHS >= w.market.prices[Good::Warships];
+        // At war overseas it puts up to half its treasury toward that ship: a
+        // poor state otherwise never reached its enemy's island, and a Last
+        // Stand's final battle never came.
+        let first_warship = navy
+            && (treasury / FIRST_WARSHIP_MONTHS >= w.market.prices[Good::Warships]
+                || (overseas_war(w, c) && treasury / 2 >= w.market.prices[Good::Warships]));
         for (g, _, _) in EQUIPMENT {
             if g == Good::Warships && first_warship {
                 wanted[g] = 1;
@@ -1404,12 +1444,124 @@ impl Simulation {
         }
         wanted
     }
+    /// Puts `c`'s first warship to sea: one waiting in its stockpile joins the
+    /// navy, otherwise one is bought abroad into a port as soon as the treasury
+    /// pays for it. False when it has no port, so troops are all it can raise.
+    fn launch_fleet(&mut self, c: CountryId) -> bool {
+        let g = Good::Warships;
+        let w = &mut self.world;
+        let ports: Vec<ProvinceId> = w
+            .provinces
+            .iter()
+            .filter(|p| p.owner == c && p.ports > 0 && !w.besieged(p.id))
+            .map(|p| p.id)
+            .collect();
+        if ports.is_empty() || !w.provincial_campaign() {
+            return false;
+        }
+        if let Some(f) = &mut w.local_freight {
+            for p in &ports {
+                if let Some(house) = f.warehouse_mut(*p)
+                    && house.owner == c
+                    && house.reserve[g] > 0
+                {
+                    house.reserve[g] -= 1;
+                    w.countries[c.0 as usize].army.equipment[g] += 1;
+                    w.ledger.consumed[g] += 1;
+                    return true;
+                }
+            }
+        }
+        let sailing = ports.iter().any(|p| w.province_incoming(*p, g) > 0);
+        if !sailing && w.countries[c.0 as usize].treasury >= w.market.prices[g] {
+            let port = ports[0];
+            let _ = self.command(Command::Purchase {
+                actor: c,
+                province: port,
+                good: g,
+                amount: 1,
+                stockpile: true,
+            });
+        }
+        true
+    }
+    /// Orders abroad the rifles and ammunition `divisions` more divisions need,
+    /// beyond what its warehouses hold, as far as half its treasury pays.
+    fn arm_abroad(&mut self, c: CountryId, divisions: u32) {
+        if !self.world.provincial_campaign() || divisions == 0 {
+            return;
+        }
+        let need = division_materials_for(self.world.map == MapKind::Earth).map(|q| q * divisions);
+        let Some(port) = self
+            .world
+            .provinces
+            .iter()
+            .filter(|p| p.owner == c && !self.world.besieged(p.id))
+            .max_by_key(|p| (p.ports, std::cmp::Reverse(p.id.0)))
+            .map(|p| p.id)
+        else {
+            return;
+        };
+        let mut budget = self.world.countries[c.0 as usize].treasury.max(0) / 2;
+        for good in Good::ALL {
+            let incoming = self
+                .world
+                .province_incoming(port, good)
+                .min(u64::from(u32::MAX)) as u32;
+            let short = need[good]
+                .saturating_sub(army_available(&self.world, c, good))
+                .saturating_sub(incoming);
+            let price = self.world.market.prices[good].max(1);
+            let amount =
+                short.min((budget / price).min(Money::from(crate::lanes::PURCHASE_MAX)) as u32);
+            if amount == 0 {
+                continue;
+            }
+            if self
+                .command(Command::Purchase {
+                    actor: c,
+                    province: port,
+                    good,
+                    amount,
+                    stockpile: true,
+                })
+                .is_ok()
+            {
+                budget -= Money::from(amount) * price;
+            }
+        }
+    }
     fn procure(&mut self, c: CountryId) {
         let wanted = Self::equipment_order(&self.world, c);
+        let mut abroad: Vec<(Good, u32)> = Vec::new();
         let w = &mut self.world;
         let ci = c.0 as usize;
         for g in Good::ALL {
             let mut want = wanted[g];
+            if want == 0 {
+                continue;
+            }
+            // Equipment the state already bought abroad waits in its own
+            // stockpile, paid for: it joins the army first, at no further cost.
+            if let Some(f) = &mut w.local_freight {
+                let houses: Vec<ProvinceId> = f
+                    .warehouses()
+                    .iter()
+                    .filter(|h| h.owner == c && h.reserve[g] > 0)
+                    .map(|h| h.province)
+                    .collect();
+                for p in houses {
+                    let house = f.warehouse_mut(p).expect("listed");
+                    let take = house.reserve[g].min(want);
+                    house.reserve[g] -= take;
+                    w.countries[ci].army.equipment[g] += take;
+                    w.ledger.consumed[g] += u64::from(take);
+                    want -= take;
+                    if want == 0 {
+                        break;
+                    }
+                }
+            }
             if want == 0 {
                 continue;
             }
@@ -1439,6 +1591,9 @@ impl Simulation {
                 w.countries[ci].stock[g] -= take;
                 bought = take;
             }
+            if want > bought {
+                abroad.push((g, want - bought));
+            }
             if bought == 0 {
                 continue;
             }
@@ -1449,6 +1604,31 @@ impl Simulation {
             country.report.military += paid;
             country.army.equipment[g] += bought;
             w.ledger.consumed[g] += u64::from(bought);
+        }
+        // What its own firms do not hold, the state buys abroad at world prices,
+        // into its stockpile at a port, for the next month's procurement to take.
+        // A country without shipyards could otherwise never field a warship.
+        if !self.world.provincial_campaign() || abroad.is_empty() {
+            return;
+        }
+        let Some(port) = self
+            .world
+            .provinces
+            .iter()
+            .filter(|p| p.owner == c && !self.world.besieged(p.id))
+            .max_by_key(|p| (p.ports, std::cmp::Reverse(p.id.0)))
+            .map(|p| p.id)
+        else {
+            return;
+        };
+        for (good, amount) in abroad {
+            let _ = self.command(Command::Purchase {
+                actor: c,
+                province: port,
+                good,
+                amount: amount.min(crate::lanes::PURCHASE_MAX),
+                stockpile: true,
+            });
         }
     }
 
@@ -1520,11 +1700,14 @@ impl Simulation {
         let land = self.adjacency()[province.0 as usize]
             .iter()
             .any(|q| w.provinces[q.0 as usize].owner == actor);
-        // A landing crosses only a short stretch of sea from one of your ports.
-        land || (w.countries[actor.0 as usize].army.equipment[Good::Warships] > 0
+        // A landing crosses from one of your ports: a short strait with one
+        // warship, further with a fleet (see [`landing_reach`]).
+        let ships = w.countries[actor.0 as usize].army.equipment[Good::Warships];
+        let reach = landing_reach(ships);
+        land || (ships > 0
             && w.provinces
                 .iter()
-                .any(|q| q.owner == actor && q.ports > 0 && within_sea_reach(q, p)))
+                .any(|q| q.owner == actor && q.ports > 0 && within_reach_of(q, p, reach)))
     }
     /// Whether an attack on `province` would have to come ashore from the sea.
     pub fn is_landing(&self, actor: CountryId, province: ProvinceId) -> bool {
@@ -1976,8 +2159,24 @@ impl Simulation {
                 .into_iter()
                 .filter(|p| self.world.provinces[p.0 as usize].owner == enemy)
                 .collect();
-            if me == d {
-                targets.retain(|p| retakes.contains(p));
+            // A Last Stand ends in its final battle: once the enemy's has run
+            // out, this side fights it whatever the odds. Swahilia otherwise
+            // waited out a year-long Last Stand and then stayed home once the
+            // player had armed.
+            let final_battle = war
+                .last_stands
+                .iter()
+                .any(|(c, until)| *c == enemy && *until <= self.world.day);
+            if final_battle {
+                // Every reachable province of the enemy is the front.
+            } else if me == d {
+                // A defender retakes its own land first. Once it holds it all,
+                // one that clearly outguns the aggressor carries the war to it,
+                // across the sea too, instead of waiting forever.
+                let counter = self.front_strength(me, enemy) * 10 > self.defence(enemy, me) * 15;
+                if !counter || targets.iter().any(|p| retakes.contains(p)) {
+                    targets.retain(|p| retakes.contains(p));
+                }
             } else if self.front_strength(me, enemy) * 10 <= self.defence(enemy, me) * 9 {
                 continue;
             }
@@ -2345,7 +2544,7 @@ impl Simulation {
                     .unwrap_or(0);
                 target = target.max(strongest * 6 / 5);
             }
-            let wanted = target.min(manpower(&self.world, me));
+            let wanted = target;
             self.world.countries[ci].army.target = wanted;
             let c = &self.world.countries[ci];
             let pay = Money::from(c.army.divisions + 1) * DIVISION_PAY;
@@ -2353,7 +2552,31 @@ impl Simulation {
             // savings spread over [`WEALTH_RESERVE_DAYS`].
             let afford = c.report.tax.max(1) * 2 / 5 + treasury / WEALTH_RESERVE_DAYS;
             let menaced = threatened > c.army.divisions;
-            if c.army.divisions < wanted
+            // At war with only enemies across the sea and no warship to land
+            // with, more troops reach no one: the treasury goes to a ship first.
+            // Swahilia otherwise spent every Crown on divisions and never sailed
+            // for Zanzibar when its Last Stand ran out.
+            let stranded = !wars.is_empty()
+                && c.army.equipment[Good::Warships] == 0
+                && wars.iter().all(|i| {
+                    let x = &self.world.wars[*i];
+                    let enemy = if x.attacker == me {
+                        x.defender
+                    } else {
+                        x.attacker
+                    };
+                    let pair = if me.0 < enemy.0 {
+                        (me, enemy)
+                    } else {
+                        (enemy, me)
+                    };
+                    !self.world.land_borders.contains(&pair)
+                });
+            let waiting = stranded && self.launch_fleet(me);
+            let c = &self.world.countries[ci];
+            if waiting {
+                // Its first warship comes before more troops.
+            } else if c.army.divisions < wanted
                 && c.treasury > 2_500
                 && (pay <= afford || !wars.is_empty())
             {
@@ -2376,6 +2599,11 @@ impl Simulation {
                 } else {
                     (gap / 8).clamp(2, MAX_WAR_BATCH)
                 };
+                // At war, rifles and ammunition its own firms do not hold for
+                // the next batches are bought abroad into its stockpile.
+                if !wars.is_empty() {
+                    self.arm_abroad(me, gap.min(MAX_WAR_BATCH * 4));
+                }
                 while batch > 0 && self.recruit(me, batch as i16).is_err() {
                     batch /= 2;
                 }

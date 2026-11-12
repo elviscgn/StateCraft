@@ -370,7 +370,10 @@ fn ai_invades_a_rich_undefended_player_only_after_the_grace_period() {
     let mut warned = None;
     for _ in 0..2_500 {
         let rich = &mut sim.world.countries[zanzibar.0 as usize].treasury;
-        *rich = (*rich).max(geopolitics::WEALTH_TARGET_TREASURY * 4);
+        // Rich enough that its possible army stays above a quarter of an AI
+        // army no longer capped by head-count (about 750 divisions in peace),
+        // so governments still take an interest in it.
+        *rich = (*rich).max(geopolitics::WEALTH_TARGET_TREASURY * 20);
         sim.step();
         if warned.is_none() && sim.world.invasion_warning.is_some() {
             warned = Some(sim.world.day);
@@ -989,6 +992,10 @@ fn a_won_battle_is_not_held_open_by_freight_crossing_the_province() {
         .unwrap();
     let mut won = None;
     for _ in 0..400 {
+        // The test is about freight, not recruitment: AI armies are held at the
+        // sizes above, or a defender rebuilding during the siege can hold it off.
+        sim.world.countries[a.0 as usize].army.divisions = 300;
+        sim.world.countries[b.0 as usize].army.divisions = 10;
         sim.step();
         if won.is_none() && sim.world.besieged(province) {
             won = Some(sim.world.day);

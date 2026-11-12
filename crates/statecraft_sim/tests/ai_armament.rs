@@ -67,11 +67,11 @@ fn a_strong_army_in_reach_raises_its_neighbours_targets() {
     }
     let threat = geopolitics::strength(&sim.world, zanzibar);
     let target = sim.world.countries[swahilia.0 as usize].army.target;
-    let manpower = geopolitics::manpower(&sim.world, swahilia);
     assert!(threat > 0);
+    // Armies are no longer capped by head-count, so the target covers the
+    // whole threatened share.
     assert!(
-        u64::from(target)
-            >= (threat * geopolitics::THREAT_SHARE / 100 / 1_000).min(manpower.into()),
+        u64::from(target) >= threat * geopolitics::THREAT_SHARE / 100 / 1_000,
         "target {target} against a threat of {threat}"
     );
 }
@@ -143,4 +143,46 @@ fn a_conqueror_faces_a_coalition_that_joins_its_wars() {
         .collect();
     assert!(!joined.is_empty(), "no ally joined the war");
     assert!(joined.iter().all(|c| allies.contains(c)));
+}
+
+#[test]
+fn a_government_at_war_only_overseas_buys_a_warship_before_more_troops() {
+    let (mut w, zanzibar) = zanzibar_game();
+    let swahilia = country(&w, "Swahilia");
+    let army = &mut w.countries[swahilia.0 as usize].army;
+    army.equipment[Good::Warships] = 0;
+    let divisions = army.divisions;
+    // Zanzibar's Last Stand has run out: Swahilia must reach the island.
+    w.wars.push(geopolitics::War {
+        attacker: zanzibar,
+        defender: swahilia,
+        started: w.day,
+        taken: vec![],
+        attacker_losses: 0,
+        defender_losses: 0,
+        siege: None,
+        battles: vec![],
+        cooldowns: vec![],
+        last_stands: vec![(zanzibar, w.day)],
+    });
+    let goods = w.total_goods();
+    let money = w.total_money();
+    let mut sim = Simulation::new(w);
+    let mut shipless_growth = 0;
+    for _ in 0..120 {
+        sim.step();
+        let army = &sim.world.countries[swahilia.0 as usize].army;
+        if army.equipment[Good::Warships] == 0 {
+            shipless_growth = shipless_growth.max(army.divisions.saturating_sub(divisions));
+        }
+    }
+    reconcile(&sim.world, goods, money);
+    assert!(
+        sim.world.countries[swahilia.0 as usize].army.equipment[Good::Warships] > 0,
+        "it bought a warship abroad"
+    );
+    assert_eq!(
+        shipless_growth, 0,
+        "no troops raised that could reach no one"
+    );
 }

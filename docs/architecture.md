@@ -639,3 +639,25 @@ that day earns ground, in proportion to the gap and the size of the armies. Supp
 equipment wear and casualties remain ten-day steps drawn from real stock, so goods and
 money stay conserved. Divisions are a national reserve unless stationed at a base; see
 [war and economy design](war-economy-design.md) for what this test omits.
+
+### Fair armies and overseas wars (12 November)
+
+Armies are no longer capped by head-count, for AI governments or the player: an
+army is raised with money, rifles and ammunition, and divisions the treasury
+cannot pay still go home. `potential_army` (manpower or the rifles a treasury
+could buy, whichever is larger) now applies to every country. AI governments at
+war also order the rifles and ammunition their next batches need abroad, up to
+half their treasury, into their state stockpile at a port (`arm_abroad`); the
+monthly procurement takes paid-for equipment from that stockpile first. Measured
+on a day-16,773 save over a year, peaceful AI armies settled near the threatened
+share of the strongest army in reach (about 700 divisions each, every one paid
+from taxes) and world divisions rose from 20,400 to 28,800 and levelled off. A war
+drained Swahilia's and Zambezia's treasuries to near zero, recovering after peace.
+Two AIs at war each aim for 1.2 times the other, so only money and desertion bound
+that race; one year is not a long-session measurement.
+
+A landing's crossing grows with warships (`landing_reach`: one strait per four
+ships, up to 20). An AI at war with a country it shares no land border with wants
+a 20-ship fleet and may put half its treasury toward its first warship. A defender
+that holds all its land and is 1.5 times stronger counter-invades, and once an
+enemy's Last Stand expires its foes fight the final battle whatever the odds.

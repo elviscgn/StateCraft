@@ -103,7 +103,8 @@ expand their busiest full lane or open one to the best-matched partner.
   - A trade pact needs +10 from an AI partner, and an alliance needs +50.
   - Sanctions stop trade and investment.
   - Aid moves treasury Crowns and adds up to +25.
-- **Armies** are divisions, capped at one per 20 residents:
+- **Armies** are divisions, limited by money, rifles and ammunition rather than
+  head-count:
   - Raising one costs 250 Crowns, 3 t steel and 2 t tools.
   - Each division is paid 3 Crowns a day, and divisions the treasury cannot pay go
     home.
