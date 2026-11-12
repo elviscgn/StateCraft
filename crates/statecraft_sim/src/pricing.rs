@@ -3,6 +3,11 @@ use crate::{Good, Market};
 pub const SCALE: i64 = 1_000_000;
 /// The highest a price can go, as a multiple of its normal price.
 pub const CEILING: i64 = 10;
+/// A quote moves at most about 3% of itself a day. Tried on a day-15,000 Earth
+/// save: 0.5% left every blast furnace idle for years; 10% made car and crude
+/// iron quotes swing two- to three-fold every few weeks; 3% cleared the crude
+/// iron shortage in about a month and kept quotes steady.
+pub const DAILY_DIVISOR: i64 = 33;
 pub(crate) fn is_zero(values: &crate::PerGood<i64>) -> bool {
     values.iter().all(|q| *q == 0)
 }
@@ -23,10 +28,13 @@ pub(crate) fn discover(market: &mut Market, good: Good) {
         market.quote_remainder[good] = 0;
         return;
     }
-    // At most 0.5% of the quote per economic day under sustained one-sided orders.
-    // Opposite orders must reverse filtered pressure before moving the quote.
+    // Up to about 3% of the quote per economic day, in proportion to how one-sided
+    // the (eight-day filtered) orders are. At the old 0.5% a market with almost
+    // no sellers took months to make idle works profitable again. The filter
+    // keeps one odd day from moving it, and opposite orders must reverse the
+    // filtered pressure before the quote moves back.
     let adjustment = if filtered.signum() == pressure.signum() {
-        market.prices[good] * filtered / 200
+        market.prices[good] * filtered / DAILY_DIVISOR
     } else {
         0
     };
@@ -52,14 +60,13 @@ mod tests {
         m.prices[g] = 2;
         m.demand[g] = 100;
         m.supply[g] = 0;
+        // One day of orders moves the filtered pressure only an eighth of the way.
+        discover(&mut m, g);
+        assert_eq!(m.prices[g], 2);
         for _ in 0..30 {
             discover(&mut m, g);
         }
-        assert_eq!(m.prices[g], 2);
-        for _ in 0..120 {
-            discover(&mut m, g);
-        }
-        assert!(m.prices[g] > 2, "sustained scarcity still moves the quote");
+        assert!(m.prices[g] > 2, "sustained scarcity moves the quote");
     }
     #[test]
     fn scarce_goods_can_reach_ten_times_normal_and_no_further() {
@@ -91,5 +98,22 @@ mod tests {
         }
         assert_eq!(m.prices[g], price);
         assert_eq!(m.quote_remainder[g], 0);
+    }
+    #[test]
+    fn a_shortage_clears_in_weeks_not_months_and_moves_at_most_3_percent_a_day() {
+        let mut m = small_world().market;
+        let g = Good::CrudeIron;
+        let start = m.prices[g];
+        m.demand[g] = 100_000;
+        m.supply[g] = 0;
+        let mut last = start;
+        for _ in 0..45 {
+            discover(&mut m, g);
+            // 3% of the quote, plus the whole Crown its saved remainder can add.
+            assert!(m.prices[g] <= last + last * 3 / 100 + 1);
+            last = m.prices[g];
+        }
+        // Six weeks of almost no sellers at least doubles the quote.
+        assert!(m.prices[g] >= start * 2, "{} from {start}", m.prices[g]);
     }
 }

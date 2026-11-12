@@ -87,7 +87,10 @@ The dedicated visual inspectors and chart presentation are documented in
 Earth formerly forced at least one Crown of daily movement. That could move a
 cheap good by 50–100% in one economic day; fast play compounded it. Earth now keeps
 saved fractional adjustment and an eight-day filtered order-pressure signal. Quotes
-move at up to 0.5%/day before whole-Crown rounding under sustained one-sided orders.
+move at up to 3%/day before whole-Crown rounding under sustained one-sided orders
+(0.5% until 2026-11-12: a market with no sellers took months to make idle works
+profitable again; every blast furnace in the world stood idle at a crude iron price of 3.
+10% cleared it faster but made car and crude iron quotes swing two- to three-fold).
 Changes accumulate until a whole Crown is earned; opposite pressure cancels them.
 Balanced orders within 5%, or no orders, clear the remainder and do not move quotes.
 Base-price bounds remain one-quarter/four-times. Prototype pricing is unchanged.

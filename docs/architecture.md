@@ -128,8 +128,8 @@ for reservations, rollout, commissioning costs and the remaining abstractions.
 
 The price board is one global spot quote per good. Submitted orders are bounded by
 cash; matching rechecks shared money, stock and route capacity. Earth filters order
-pressure over eight days and accumulates fractional quote changes, at up to 0.5%
-per day before whole-Crown rounding, rather than forcing a minimum daily Crown.
+pressure over eight days and accumulates fractional quote changes, at up to 3%
+per day (in proportion to the filtered pressure) before whole-Crown rounding, rather than forcing a minimum daily Crown.
 The prototype retains its earlier pricing. Bounds remain one-quarter/four-times
 base prices. Cheap goods still have coarse whole-Crown quotes; there are no local
 prices, negotiated limit orders or guaranteed margins. All fees, tariffs and credit
