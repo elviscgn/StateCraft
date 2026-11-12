@@ -1395,15 +1395,35 @@ impl Simulation {
             } else {
                 PerGood::with(&[(Good::Tools, divisions.div_ceil(4))])
             };
-            let ok = supply(&mut self.world, id, need) == need;
+            let issued = supply(&mut self.world, id, need);
+            // Full supplies raise readiness a tenth a month and none lowers it a
+            // tenth; a partial delivery moves it part way, half holding it steady.
+            let total = |q: &Inventory| Good::ALL.iter().map(|g| u64::from(q[*g])).sum::<u64>();
+            let share = total(&issued) * 200_000 / total(&need).max(1);
             let army = &mut self.world.countries[ci].army;
-            army.readiness = if ok {
-                (army.readiness + 100_000).min(PPM)
-            } else {
-                army.readiness.saturating_sub(100_000).max(200_000)
-            };
+            army.readiness = (i64::from(army.readiness) + share as i64 - 100_000)
+                .clamp(200_000, i64::from(PPM)) as u32;
             if earth {
                 self.procure(id);
+            }
+            // An AI government keeps next month's upkeep, and at war three war
+            // ticks of supplies, on hand: what its own firms do not hold it
+            // imports into its stockpile, as it does heavy equipment.
+            if earth && self.world.countries[ci].ai {
+                let mut upkeep = need;
+                if self
+                    .world
+                    .wars
+                    .iter()
+                    .any(|x| x.attacker == id || x.defender == id)
+                {
+                    let ticks = (30 / WAR_TICK.max(1)) as u32;
+                    let war = war_supplies(divisions);
+                    for g in Good::ALL {
+                        upkeep[g] += war[g] * ticks;
+                    }
+                }
+                self.stock_abroad(id, upkeep);
             }
         }
     }
@@ -1513,10 +1533,19 @@ impl Simulation {
     /// Orders abroad the rifles and ammunition `divisions` more divisions need,
     /// beyond what its warehouses hold, as far as half its treasury pays.
     fn arm_abroad(&mut self, c: CountryId, divisions: u32) {
-        if !self.world.provincial_campaign() || divisions == 0 {
+        if divisions == 0 {
             return;
         }
         let need = division_materials_for(self.world.map == MapKind::Earth).map(|q| q * divisions);
+        self.stock_abroad(c, need);
+    }
+    /// Orders abroad, into its main port's state stockpile, what `need` asks
+    /// beyond what its warehouses hold and what is already sailing, as far as
+    /// half its treasury pays. Sellers are paid the world price like any export.
+    fn stock_abroad(&mut self, c: CountryId, need: Inventory) {
+        if !self.world.provincial_campaign() {
+            return;
+        }
         let Some(port) = self
             .world
             .provinces
@@ -1537,22 +1566,35 @@ impl Simulation {
                 .saturating_sub(army_available(&self.world, c, good))
                 .saturating_sub(incoming);
             let price = self.world.market.prices[good].max(1);
-            let amount =
-                short.min((budget / price).min(Money::from(crate::lanes::PURCHASE_MAX)) as u32);
-            if amount == 0 {
-                continue;
-            }
-            if self
-                .command(Command::Purchase {
+            // Large needs take several purchases, up to a standing order's
+            // daily limit, each paying only for what sellers could supply.
+            let mut short = short;
+            let mut placed = 0;
+            while short > 0 && placed < crate::lanes::IMPORT_DAILY {
+                let amount =
+                    short.min((budget / price).min(Money::from(crate::lanes::PURCHASE_MAX)) as u32);
+                if amount == 0 {
+                    break;
+                }
+                let before = self.world.province_incoming(port, good);
+                let ordered = self.command(Command::Purchase {
                     actor: c,
                     province: port,
                     good,
                     amount,
                     stockpile: true,
-                })
-                .is_ok()
-            {
-                budget -= Money::from(amount) * price;
+                });
+                let got = self
+                    .world
+                    .province_incoming(port, good)
+                    .saturating_sub(before);
+                let got = got.min(u64::from(amount)) as u32;
+                if ordered.is_err() || got == 0 {
+                    break;
+                }
+                budget -= Money::from(got) * price;
+                short -= got.min(short);
+                placed += got;
             }
         }
     }
@@ -2290,7 +2332,11 @@ impl Simulation {
             let issued = supply(&mut self.world, side, need);
             let army = &mut self.world.countries[side.0 as usize].army;
             if issued != need {
-                army.readiness = army.readiness.saturating_sub(50_000).max(200_000);
+                // Readiness falls by up to a twentieth, in proportion to the shortfall.
+                let total = |q: &Inventory| Good::ALL.iter().map(|g| u64::from(q[*g])).sum::<u64>();
+                let missing = total(&need).saturating_sub(total(&issued));
+                let fall = 50_000 * missing / total(&need).max(1);
+                army.readiness = army.readiness.saturating_sub(fall as u32).max(200_000);
             }
             // Fractions of a unit are lost on a stable draw, so small fleets
             // wear out at the same expected rate as large ones.

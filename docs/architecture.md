@@ -661,3 +661,31 @@ ships, up to 20). An AI at war with a country it shares no land border with want
 a 20-ship fleet and may put half its treasury toward its first warship. A defender
 that holds all its land and is 1.5 times stronger counter-invades, and once an
 enemy's Last Stand expires its foes fight the final battle whatever the odds.
+
+### Surrender and supplied AI armies (12 November)
+
+An AI government whose capital an enemy at war with it has held for
+`SURRENDER_DAYS` (30) surrenders: every province it still holds passes to that
+enemy and its wars end. Its provinces count as besieged meanwhile, so cargo under
+way lands and provinces with freight change hands over the next days rather than
+being forced. Retaking the capital within the 30 days cancels it. The player never
+surrenders; a fallen capital still halves their damage and they keep the Last
+Stand. Before this, a 33-province country needed one battle of at least 80 days
+per province, and after 90 days a new capital ended the penalty.
+
+AI armies had sat at the 20% readiness floor: nothing bought the ammunition and
+diesel for their monthly upkeep, so `supply` came up short and readiness fell.
+An AI government now orders next month's upkeep, plus three war ticks of supplies
+while at war, into its stockpile abroad (`stock_abroad`, several purchases up to
+the daily import limit, paying only for what sellers supply). A partial delivery
+moves readiness part of the way (half holds it steady), and a war tick's shortfall
+lowers readiness in proportion instead of a fixed twentieth. AI governments also
+spend their earned skill points on attack, defence, mobilisation and intelligence,
+the least developed first, and never withdraw them; civil skills are left to the
+player, so AI economies are unchanged. On the day-17,620 save over 90 days, peaceful
+AIs such as Arabia and Anatolia doubled their readiness (they climb a tenth a month)
+and every AI gained three or four levels in each military skill; Eastasia's attack
+strength rose from 1.36M to 1.63M. Large armies at war stay short: Eastasia and
+Hindustan at war ask about 850 t of ammunition a day against world output near
+740 t, so their readiness stays low until ammunition industry grows. Heavy
+equipment is limited the same way (36 tanks were made worldwide in 30 days).

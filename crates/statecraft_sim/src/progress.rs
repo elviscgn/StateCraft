@@ -180,6 +180,20 @@ impl Progress {
         self.respec
             .is_none_or(|opened| day == opened || day >= opened + RESPEC_DAYS)
     }
+    /// How an AI government spends its points: on the army, the least developed
+    /// of attack, defence, mobilisation and intelligence first. It never
+    /// withdraws them. The player chooses for themselves.
+    pub(crate) fn spend_on_the_army(&mut self) {
+        use NationalSkill::*;
+        while let Some(skill) = [Attack, Defence, Mobilisation, Intelligence]
+            .into_iter()
+            .filter(|s| self.of(*s) < u32::from(MAX_SKILL))
+            .min_by_key(|s| self.of(*s))
+            && self.available() > self.of(skill)
+        {
+            self.skills[skill.index()] += 1;
+        }
+    }
     fn award(&mut self, key: u32, xp: u64) -> bool {
         if self.achieved.insert(key) {
             self.xp += xp;
@@ -308,6 +322,9 @@ impl Simulation {
                 if grid[ci] >= mark && p.award(5_000 + k as u32, 25) {
                     gained.push(format!("{mark} grid levels"));
                 }
+            }
+            if c.ai {
+                p.spend_on_the_army();
             }
             if !gained.is_empty() && id == w.player() {
                 let more = gained.len().saturating_sub(3);
