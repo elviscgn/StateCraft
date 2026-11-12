@@ -482,6 +482,15 @@ fn validate_statecraft(w: &World) -> Result<(), String> {
     {
         return Err("state exports".into());
     }
+    if w.import_orders.len() > w.countries.len() * crate::lanes::IMPORT_ORDERS
+        || w.import_orders.iter().any(|o| {
+            o.actor.0 as usize >= w.countries.len()
+                || o.province.0 as usize >= w.provinces.len()
+                || o.remaining == 0
+        })
+    {
+        return Err("import orders".into());
+    }
     if w.cut_off.iter().any(|p| p.0 as usize >= w.provinces.len()) {
         return Err("cut-off provinces".into());
     }

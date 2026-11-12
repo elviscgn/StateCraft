@@ -128,7 +128,9 @@ impl Simulation {
         }
         let ci = p.owner.0 as usize;
         let home = self.scratch.targets[ci][g].saturating_sub(w.country_stock(p.owner)[g] as u32);
-        let world = w.market.demand[g].saturating_sub(w.market.traded[g]) / 8;
+        // Standing import orders abroad are demand investors can see.
+        let backlog = self.import_backlog(p.owner)[g].min(u64::from(u32::MAX)) as u32;
+        let world = (w.market.demand[g].saturating_sub(w.market.traded[g]) + backlog) / 8;
         let demand = (home + world + 1).min(r.output_amount * 4);
         // Investors want their money back within [`PAYBACK_DAYS`] at today's
         // margin, counting only the batches demand would take. Corruption is

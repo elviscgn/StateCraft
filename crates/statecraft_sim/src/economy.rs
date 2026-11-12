@@ -152,6 +152,18 @@ impl Simulation {
     /// Commands apply between days. Player and AI call this same validated boundary.
     pub fn command(&mut self, command: Command) -> Result<(), String> {
         match command {
+            Command::OrderImport {
+                actor,
+                province,
+                good,
+                amount,
+                stockpile,
+            } => self.order_import(actor, province, good, amount, stockpile)?,
+            Command::CancelImport {
+                actor,
+                province,
+                good,
+            } => self.cancel_import(actor, province, good)?,
             Command::SetAutoFreight { actor, enabled } => {
                 self.world
                     .local_freight
@@ -664,6 +676,7 @@ impl Simulation {
                 self.replenish_provinces::<true>();
             }
             self.trade();
+            self.fill_import_orders();
         }
         self.timings.market = market.elapsed();
         if self.world.map == MapKind::Earth {
@@ -1769,6 +1782,22 @@ impl Simulation {
                 let shortfall = u64::from(market.demand[g].saturating_sub(market.supply[g]));
                 if world_levels[g] > 0 {
                     *open += (shortfall * levels[ci][g]).div_ceil(world_levels[g]);
+                }
+            }
+        }
+        // Standing import orders are shared the same way among the producers
+        // that could sell to the buyer (every country but the buyer itself).
+        for o in &self.world.import_orders {
+            let (buyer, g) = (o.actor.0 as usize, o.good.index());
+            let others = world_levels[g] - levels[buyer][g];
+            if others == 0 {
+                continue;
+            }
+            // At most what the order can buy in a day; more would sit unsold.
+            let owed = u64::from(o.remaining.min(crate::lanes::IMPORT_DAILY));
+            for (ci, orders) in self.scratch.orders.iter_mut().enumerate() {
+                if ci != buyer && levels[ci][g] > 0 {
+                    orders[g] += (owed * levels[ci][g]).div_ceil(others);
                 }
             }
         }

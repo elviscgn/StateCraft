@@ -194,6 +194,12 @@ impl Simulation {
 
 /// Most a state may order in one purchase.
 pub const PURCHASE_MAX: u32 = 2_000;
+/// Most one standing import order may still be owed.
+pub const IMPORT_ORDER_MAX: u32 = 1_000_000;
+/// Most standing import orders one country may hold.
+pub const IMPORT_ORDERS: usize = 64;
+/// Most one standing order buys a day: ten full purchases.
+pub const IMPORT_DAILY: u32 = PURCHASE_MAX * 10;
 /// Share of each lane's daily capacity, in thousandths, that ordinary trade may
 /// fill. The rest stays free for state orders, so a government can still ship
 /// what it buys on a day its firms import heavily.
@@ -677,5 +683,147 @@ impl Simulation {
         house.reserve[g] -= take;
         house.stock[g] += take;
         Ok(())
+    }
+}
+
+impl Simulation {
+    /// Buys what is spare abroad now and books the rest as a standing order.
+    pub fn order_import(
+        &mut self,
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+        amount: u32,
+        stockpile: bool,
+    ) -> Result<(), String> {
+        let p = self
+            .world
+            .provinces
+            .get(province.0 as usize)
+            .ok_or("Unknown province")?;
+        if p.owner != actor {
+            return Err("Select one of your own provinces for delivery.".into());
+        }
+        if !self.world.provincial_campaign() {
+            return Err("Purchases need the provincial campaign.".into());
+        }
+        if amount == 0 || amount > IMPORT_ORDER_MAX {
+            return Err(format!("Order between 1 and {IMPORT_ORDER_MAX} items."));
+        }
+        let open = |o: &ImportOrder| {
+            o.actor == actor && o.province == province && o.good == good && o.stockpile == stockpile
+        };
+        if !self.world.import_orders.iter().any(open)
+            && self
+                .world
+                .import_orders
+                .iter()
+                .filter(|o| o.actor == actor)
+                .count()
+                >= IMPORT_ORDERS
+        {
+            return Err(format!("At most {IMPORT_ORDERS} standing import orders."));
+        }
+        let bought = self.buy_spare(actor, province, good, amount.min(PURCHASE_MAX), stockpile);
+        let rest = amount - bought;
+        if rest > 0 {
+            match self.world.import_orders.iter_mut().find(|o| open(o)) {
+                Some(o) => o.remaining = (o.remaining + rest).min(IMPORT_ORDER_MAX),
+                None => self.world.import_orders.push(ImportOrder {
+                    actor,
+                    province,
+                    good,
+                    remaining: rest,
+                    stockpile,
+                }),
+            }
+        }
+        Ok(())
+    }
+
+    pub fn cancel_import(
+        &mut self,
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+    ) -> Result<(), String> {
+        let before = self.world.import_orders.len();
+        self.world
+            .import_orders
+            .retain(|o| !(o.actor == actor && o.province == province && o.good == good));
+        if self.world.import_orders.len() == before {
+            return Err("No standing order for that item here.".into());
+        }
+        Ok(())
+    }
+
+    /// Buys up to `amount` of other countries' spare stock at the world price
+    /// (never the priority premium) and returns how much was bought.
+    fn buy_spare(
+        &mut self,
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+        amount: u32,
+        stockpile: bool,
+    ) -> u32 {
+        let Ok(quote) = self.world.purchase_quote(actor, province, good, amount) else {
+            return 0;
+        };
+        let spare = quote.amount - quote.premium_amount;
+        if spare == 0
+            || self
+                .purchase(actor, province, good, spare, stockpile)
+                .is_err()
+        {
+            return 0;
+        }
+        spare
+    }
+
+    /// Each day every standing order buys what is spare abroad, in order of
+    /// placement. Orders whose province changed hands lapse.
+    pub(crate) fn fill_import_orders(&mut self) {
+        if self.world.import_orders.is_empty() {
+            return;
+        }
+        let orders = std::mem::take(&mut self.world.import_orders);
+        let mut kept = Vec::with_capacity(orders.len());
+        for mut o in orders {
+            if self.world.provinces[o.province.0 as usize].owner != o.actor {
+                continue;
+            }
+            let mut budget = o.remaining.min(IMPORT_DAILY);
+            while budget > 0 {
+                let chunk = budget.min(PURCHASE_MAX);
+                let bought = self.buy_spare(o.actor, o.province, o.good, chunk, o.stockpile);
+                o.remaining -= bought;
+                budget -= chunk;
+                if bought < chunk {
+                    break;
+                }
+            }
+            if o.remaining > 0 {
+                kept.push(o);
+            }
+        }
+        // Orders placed while filling (none today) would follow the kept ones.
+        kept.append(&mut self.world.import_orders);
+        self.world.import_orders = kept;
+    }
+
+    /// Owed units of each good on other countries' standing orders, as seen by
+    /// producers in `country`.
+    pub(crate) fn import_backlog(&self, country: CountryId) -> PerGood<u64> {
+        let mut owed = PerGood::splat(0_u64);
+        for o in self
+            .world
+            .import_orders
+            .iter()
+            .filter(|o| o.actor != country)
+        {
+            owed[o.good] += u64::from(o.remaining);
+        }
+        owed
     }
 }

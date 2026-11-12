@@ -443,6 +443,10 @@ pub enum Action {
     BuildPage(bool),
     /// Rankings › Graphs metric.
     ChartMetric(u8),
+    /// Buy what is spare now and keep the rest of the amount on standing order.
+    OrderImport(statecraft_sim::Good, u32),
+    /// Cancel the standing import order for a good into a province.
+    CancelImport(statecraft_sim::Good, statecraft_sim::ProvinceId),
     /// Item graphs: step to the next (`true`) or previous item.
     ChartGood(bool),
     /// Add or remove one chart line.
@@ -1366,6 +1370,54 @@ pub fn apply_intents(
                 let actor = game.sim.world.player();
                 game.notice = match game.sim.command(Command::ExpandLane { actor, route }) {
                     Ok(()) => "Lane expanded.".into(),
+                    Err(e) => e,
+                };
+            }
+            Action::OrderImport(good, amount) => {
+                let actor = game.sim.world.player();
+                let province = crate::market_ui::delivery(&game.sim.world, &game);
+                let before = game.sim.world.countries[actor.0 as usize].report.imported[good];
+                let treasury = game.sim.world.countries[actor.0 as usize].treasury;
+                game.notice = match game.sim.command(Command::OrderImport {
+                    actor,
+                    province,
+                    good,
+                    amount,
+                    stockpile: !navigation.order_for_plants,
+                }) {
+                    Ok(()) => {
+                        let w = &game.sim.world;
+                        let now = w.countries[actor.0 as usize].report.imported[good] - before;
+                        let owed: u64 = w
+                            .import_orders
+                            .iter()
+                            .filter(|o| {
+                                o.actor == actor && o.province == province && o.good == good
+                            })
+                            .map(|o| u64::from(o.remaining))
+                            .sum();
+                        format!(
+                            "Bought {} {} now for {} · {} on standing order. Foreign works now make it for you; it ships as it is made.",
+                            statecraft_sim::calibration::item_count(u64::from(now)),
+                            good.name().to_lowercase(),
+                            crate::ui::money(treasury - w.countries[actor.0 as usize].treasury),
+                            statecraft_sim::calibration::item_count(owed),
+                        )
+                    }
+                    Err(e) => e,
+                };
+            }
+            Action::CancelImport(good, province) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::CancelImport {
+                    actor,
+                    province,
+                    good,
+                }) {
+                    Ok(()) => format!(
+                        "Standing order for {} cancelled.",
+                        good.name().to_lowercase()
+                    ),
                     Err(e) => e,
                 };
             }

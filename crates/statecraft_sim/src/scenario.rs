@@ -265,6 +265,7 @@ pub fn small_world() -> World {
         wars: vec![],
         truces: vec![],
         state_exports: vec![],
+        import_orders: vec![],
         cut_off: vec![],
         invasion_warning: None,
         history: vec![],

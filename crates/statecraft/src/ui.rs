@@ -5920,6 +5920,8 @@ mod label_stability {
                         Action::Trade
                             | Action::Build(_)
                             | Action::Purchase(..)
+                            | Action::OrderImport(..)
+                            | Action::CancelImport(..)
                             | Action::LocalDispatch(..)
                             | Action::LocalLink(..)
                             | Action::ExpandLink(_)

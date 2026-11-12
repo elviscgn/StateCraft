@@ -481,6 +481,18 @@ pub struct TradeRoute {
     pub sea: bool,
 }
 
+/// An import the treasury keeps buying, a day at a time, until it is filled or
+/// cancelled. What is still owed counts as world demand, so foreign works make it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportOrder {
+    pub actor: CountryId,
+    pub province: ProvinceId,
+    pub good: Good,
+    pub remaining: u32,
+    /// Deliver into the state stockpile rather than market stock.
+    pub stockpile: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shipment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -603,6 +615,9 @@ pub struct World {
     /// stockpile is empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub state_exports: Vec<(CountryId, ProvinceId, Good)>,
+    /// Standing import orders, filled at world prices as stock appears abroad.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub import_orders: Vec<ImportOrder>,
     /// Conquests cut off from their holder, returning to their original owner.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cut_off: Vec<ProvinceId>,
@@ -1212,6 +1227,21 @@ pub enum Command {
     SetAutoFreight {
         actor: CountryId,
         enabled: bool,
+    },
+    /// Buys what the world has spare now, like [`Command::Purchase`], and keeps
+    /// the rest on order. Each day the order buys what has been made since.
+    OrderImport {
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
+        amount: u32,
+        stockpile: bool,
+    },
+    /// Cancels the standing import orders for a good into a province.
+    CancelImport {
+        actor: CountryId,
+        province: ProvinceId,
+        good: Good,
     },
     SetLocalLink {
         actor: CountryId,

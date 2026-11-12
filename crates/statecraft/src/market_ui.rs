@@ -295,6 +295,87 @@ pub(crate) fn delivery(w: &World, game: &Game) -> statecraft_sim::ProvinceId {
         .unwrap_or(game.selected)
 }
 
+/// Large orders: buy what is spare now, and foreign works make the rest.
+fn standing_orders(
+    parent: &mut ChildSpawnerCommands,
+    w: &World,
+    to: statecraft_sim::ProvinceId,
+    good: Good,
+) {
+    section(parent, "Standing order", None);
+    label(
+        parent,
+        format!(
+            "Delivered to {}. Buys what is spare abroad now and keeps the rest on order. Foreign works see the order as demand and make it; each day the order buys what they made, at the world price.",
+            w.provinces[to.0 as usize].name
+        ),
+        11.,
+        MUTED,
+    );
+    parent
+        .spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            column_gap: px(4),
+            row_gap: px(4),
+            ..default()
+        })
+        .with_children(|row| {
+            for quantity in [5_000, 20_000, 100_000, 500_000] {
+                control(
+                    row,
+                    &format!(
+                        "Order {}",
+                        statecraft_sim::calibration::item_count(u64::from(quantity))
+                    ),
+                    Action::OrderImport(good, quantity),
+                    Val::Auto,
+                    Style::Segment,
+                    None,
+                    None,
+                );
+            }
+        });
+    let me = w.player();
+    for o in w
+        .import_orders
+        .iter()
+        .filter(|o| o.actor == me && o.good == good)
+    {
+        parent
+            .spawn(Node {
+                column_gap: px(8),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|r| {
+                label(
+                    r,
+                    format!(
+                        "{} still owed to {} ({})",
+                        statecraft_sim::calibration::item_count(u64::from(o.remaining)),
+                        w.provinces[o.province.0 as usize].name,
+                        if o.stockpile {
+                            "stockpile"
+                        } else {
+                            "market stock"
+                        }
+                    ),
+                    12.,
+                    INK2,
+                );
+                control(
+                    r,
+                    "Cancel",
+                    Action::CancelImport(good, o.province),
+                    Val::Auto,
+                    Style::Segment,
+                    None,
+                    None,
+                );
+            });
+    }
+}
+
 pub(crate) fn buy(
     parent: &mut ChildSpawnerCommands,
     w: &World,
@@ -489,6 +570,7 @@ pub(crate) fn buy(
             WARM,
         );
     }
+    standing_orders(parent, w, to, good);
     receipt(parent, w, feedback, Some(good));
     supplier_access(parent, w, good);
 
