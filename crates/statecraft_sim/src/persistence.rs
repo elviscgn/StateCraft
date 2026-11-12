@@ -710,7 +710,7 @@ pub fn compatible_layout_checksum(path: &Path, world: &World, checksum: u64) -> 
             let Ok(old) = serde_json::from_str::<Checkpoint>(&raw) else {
                 return false;
             };
-            old.ruleset == RULESET
+            old.ruleset == EARTH_RULESET
                 && old.world.map == MapKind::Earth
                 && old.world.checksum() == checksum
                 && decode(&raw).is_ok_and(|migrated| migrated == *world)

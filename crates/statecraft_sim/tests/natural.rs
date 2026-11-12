@@ -356,4 +356,22 @@ fn an_older_save_works_its_borrowed_deposits_once_and_keeps_its_accounts() {
     // A second load changes nothing more.
     let again = persistence::decode(&persistence::encode(&loaded).unwrap()).unwrap();
     assert_eq!(again, loaded);
+    // The ground layout saved beside the old checkpoint still belongs to it:
+    // the layout sidecar keeps the old world's checksum across the migration.
+    let dir = std::env::temp_dir().join(format!("statecraft-borrowed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("earth-checkpoint.json");
+    std::fs::write(&path, &raw).unwrap();
+    assert_ne!(loaded.checksum(), w.checksum());
+    assert!(persistence::compatible_layout_checksum(
+        &path,
+        &loaded,
+        w.checksum()
+    ));
+    assert!(!persistence::compatible_layout_checksum(
+        &path,
+        &loaded,
+        loaded.checksum() ^ 1
+    ));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
