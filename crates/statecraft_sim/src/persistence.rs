@@ -390,7 +390,7 @@ pub fn validate(world: &World) -> Result<(), String> {
     }
     for g in Good::ALL {
         let gi = g.index();
-        if !(1..=g.base_price() * crate::pricing::CEILING).contains(&world.market.prices[gi])
+        if !(1..=g.base_price() * crate::pricing::SAVED_CEILING).contains(&world.market.prices[gi])
             || world.market.quote_remainder[gi].unsigned_abs() >= crate::pricing::SCALE as u64
             || world.market.quote_pressure[gi].unsigned_abs() > crate::pricing::SCALE as u64
             || [

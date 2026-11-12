@@ -18,7 +18,8 @@ pub struct Tally {
     /// Value of production at the day's world prices, in Crowns.
     pub output: Money,
     /// Output value less the recipe inputs it used, at the same prices: GDP from
-    /// goods production (services and construction are not counted).
+    /// goods production plus household services (`services.rs`); construction
+    /// is not counted.
     #[serde(default)]
     pub value_added: Money,
     /// The same value added at constant base prices ([`Good::base_price`]): real

@@ -1,8 +1,13 @@
 //! Integer quotes with saved fractional changes: small orders cannot force a Crown jump.
 use crate::{Good, Market, Money, PerGood};
 pub const SCALE: i64 = 1_000_000;
-/// The highest a price can go, as a multiple of its normal price.
-pub const CEILING: i64 = 10;
+/// The highest a price can go, as a multiple of its normal price. Ten times
+/// let coal, crude oil and gas sit at the ceiling for years while steel works
+/// lost money on their fuel; four times still pays any works in a shortage.
+pub const CEILING: i64 = 4;
+/// Saves from before the ceiling came down hold quotes up to ten times
+/// normal; they load, and the first day's discovery brings them under it.
+pub const SAVED_CEILING: i64 = 10;
 /// A quote moves at most about 3% of itself a day. Tried on a day-15,000 Earth
 /// save: 0.5% left every blast furnace idle for years; 10% made car and crude
 /// iron quotes swing two- to three-fold every few weeks; 3% cleared the crude
@@ -213,7 +218,7 @@ mod tests {
         assert!(unit_costs(&prices, crate::MapKind::Earth, 40_000)[g] > after);
     }
     #[test]
-    fn scarce_goods_can_reach_ten_times_normal_and_no_further() {
+    fn scarce_goods_can_reach_the_ceiling_and_no_further() {
         let mut m = small_world().market;
         let g = Good::Steel;
         m.demand[g] = 100;

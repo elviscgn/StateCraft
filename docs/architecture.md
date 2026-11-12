@@ -435,7 +435,8 @@ Legacy saves default to no parks or site access and keep their existing factorie
 
 ## Price limits and gluts
 
-Prices run from a quarter of normal up to ten times normal. Household orders do not
+Prices run from a quarter of normal up to four times normal (ten times before 12
+November; older saves load and come under the new ceiling on the first day). Household orders do not
 expire, so a backlog holds a scarce good's price up while makers fill it. The world's
 unfilled orders are shared among producers by installed capacity; showing each producer
 all of them made every one fill it alone. While steel is below three quarters of normal,
@@ -761,6 +762,19 @@ beyond basic needs rose from $8.8T to $19.1T a year. Over five years on the
 day-16,778 save, real value added averaged $122.1T a year against $120.0T, with
 money unchanged. Much of the extra spending cleared existing gluts at floor
 prices rather than calling for new output. One run on one save.
+
+### A lower price ceiling (12 November)
+
+Quotes now stop at four times normal instead of ten (`pricing::CEILING`).
+Coal, crude oil and gas had sat at ten times normal for years, so steel and
+crude-iron works lost money on their fuel. Four times still pays any works in a
+shortage. Saves keep the old bound (`SAVED_CEILING`), so older checkpoints still
+load.
+
+On the day-16,778 save over five years, real value added averaged $129.3T a
+year against $122.3T ($131.6T against $126.8T in year five). Money was
+conserved. More goods now touch the ceiling, 11.7 on average against 7.0,
+because it is lower. One run on one save.
 
 ### Births, deaths and state food sales (12 November)
 
