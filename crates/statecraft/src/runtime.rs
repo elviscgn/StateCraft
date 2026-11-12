@@ -387,6 +387,15 @@ pub struct GameClock {
     pub speed: u8,
     pub accumulator: f64,
     pub slow_frames: u64,
+    /// Days stepping on a worker whose result is not shown yet. Moving things are
+    /// drawn that far past the shown day, so they never jump back while it runs.
+    pub in_flight: u32,
+}
+impl GameClock {
+    /// How far past the shown day the world has advanced, in days.
+    pub fn progress(&self) -> f64 {
+        f64::from(self.in_flight) + self.accumulator
+    }
 }
 impl Default for GameClock {
     fn default() -> Self {
@@ -395,6 +404,7 @@ impl Default for GameClock {
             speed: 1,
             accumulator: 0.0,
             slow_frames: 0,
+            in_flight: 0,
         }
     }
 }
@@ -1758,6 +1768,7 @@ pub fn drive_simulation(
         && let Some(stepped) = block_on(poll_once(&mut job.task))
     {
         let job = pending.take().expect("polled");
+        clock.in_flight = 0;
         if game.sim.world == job.base {
             telemetry.last_tick = stepped.timings.total;
             telemetry.max_tick = telemetry.max_tick.max(telemetry.last_tick);
@@ -1810,6 +1821,7 @@ pub fn drive_simulation(
                 }
                 sim
             });
+            clock.in_flight = days;
             *pending = Some(PendingDays { task, base, days });
         }
     } else {

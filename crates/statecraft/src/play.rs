@@ -654,20 +654,23 @@ const CONTINENTS: [&str; 6] = [
     "South America",
     "Oceania",
 ];
-const METRICS: [&str; 8] = [
+const METRICS: [&str; 9] = [
     "Real GDP",
     "GDP / person",
     "Nominal GDP",
     "Population",
+    "Treasury",
     "GDP growth %",
     "Item price",
     "Item output",
     "Item exports",
 ];
 /// First item metric in [`METRICS`].
-const ITEM_METRICS: usize = 5;
+const ITEM_METRICS: usize = 6;
 /// Index of "GDP growth %" in [`METRICS`].
-const GROWTH_METRIC: usize = 4;
+const GROWTH_METRIC: usize = 5;
+/// Index of "Treasury" in [`METRICS`].
+const TREASURY_METRIC: usize = 4;
 
 /// Real GDP growth in percent a year at month `i` of a monthly real GDP series:
 /// the latest three months against the same three a year earlier.
@@ -904,6 +907,7 @@ fn graph_value(p: history::Point, metric: usize) -> Option<f64> {
         1 if p.people > 0 => Some(p.real as f64 * usd / p.people as f64),
         2 => Some(p.nominal as f64 * usd),
         3 if p.people > 0 => Some(p.people as f64),
+        TREASURY_METRIC => p.treasury.map(|t| t as f64 * usd),
         _ => None,
     }
 }
@@ -919,11 +923,12 @@ pub fn graphs(
     let metric_index = (nav.chart_metric as usize).min(METRICS.len() - 1);
     let good = chart_good(nav);
     let item = metric_index >= ITEM_METRICS;
-    let monetary = metric_index <= 2;
+    let monetary = metric_index <= 2 || metric_index == TREASURY_METRIC;
     let units = match metric_index {
         0 | 2 => "US dollars / year",
         1 => "US dollars / person / year",
         3 => "People",
+        TREASURY_METRIC => "US dollars held by the government",
         GROWTH_METRIC => "Year-on-year change (%)",
         ITEM_METRICS => "US dollars / item",
         _ => "Items / month",
@@ -4219,12 +4224,24 @@ mod clarity_tests {
             real: 100_000,
             nominal: 200_000,
             people: 2_000_000,
+            treasury: Some(50_000),
         };
         assert_eq!(graph_value(p, 0), Some(5_000_000_000.));
         assert_eq!(graph_value(p, 1), Some(2_500.));
         assert_eq!(graph_value(p, 2), Some(10_000_000_000.));
         assert_eq!(graph_value(p, 3), Some(2_000_000.));
         assert_eq!(graph_value(history::Point { people: 0, ..p }, 1), None);
+        assert_eq!(graph_value(p, TREASURY_METRIC), Some(2_500_000_000.));
+        assert_eq!(
+            graph_value(
+                history::Point {
+                    treasury: None,
+                    ..p
+                },
+                TREASURY_METRIC
+            ),
+            None
+        );
     }
     #[test]
     fn capita_uses_real_people_and_retains_small_values() {

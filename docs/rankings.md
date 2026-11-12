@@ -20,6 +20,10 @@ The Power, Military and Industry tabs share their own columns (Power, Military,
 Factory levels and Treasury); the first four tabs keep theirs. GDP, Graphs and
 Education are separate tabs built on monthly history.
 
+Graphs › Treasury draws each government's treasury at every month's close
+(`Snapshot.treasury`). Months recorded before that field existed have no value, so
+the line starts from the first month closed on a build that records it.
+
 Each row also shows the province count and the number of resources for which the
 nation holds the largest deposits. Ties keep country order. A province that changes
 hands takes its deposits and people with it.

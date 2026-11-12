@@ -147,7 +147,7 @@ pub fn animate(
     let visible = game.detail
         && game.ground_country == w.player()
         && land.viewed == Some(game.ground_country);
-    let fraction = clock.accumulator.clamp(0., 0.999);
+    let fraction = clock.progress().clamp(0., 0.999);
     let key = AnimationKey {
         revision: game.revision,
         scene: game.scene_revision,

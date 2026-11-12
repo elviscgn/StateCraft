@@ -47,6 +47,9 @@ pub struct Snapshot {
     /// People in owned settlements when the month closed. Empty in older saves.
     #[serde(default)]
     pub population: Vec<u64>,
+    /// Government treasury when the month closed. Empty in older saves.
+    #[serde(default)]
+    pub treasury: Vec<Money>,
 }
 
 #[allow(clippy::needless_range_loop)] // four arrays share the good index
@@ -108,6 +111,7 @@ pub(crate) fn snapshot(w: &mut World) {
         population: (0..w.countries.len())
             .map(|i| w.people(CountryId(i as u16)))
             .collect(),
+        treasury: w.countries.iter().map(|c| c.treasury).collect(),
     };
     for c in &mut w.countries {
         c.month = Tally {
@@ -168,6 +172,8 @@ pub struct Point {
     pub nominal: Money,
     /// People when the month closed; zero when the save predates the record.
     pub people: u64,
+    /// Government treasury when the month closed; `None` before it was recorded.
+    pub treasury: Option<Money>,
 }
 
 /// Rolling annual GDP for the summed members, one point per recorded month.
@@ -197,6 +203,12 @@ pub fn series(w: &World, members: &[CountryId]) -> Vec<Point> {
                     .iter()
                     .map(|c| m.population.get(c.0 as usize).copied().unwrap_or(0))
                     .sum(),
+                treasury: (!m.treasury.is_empty()).then(|| {
+                    members
+                        .iter()
+                        .map(|c| m.treasury.get(c.0 as usize).copied().unwrap_or(0))
+                        .sum()
+                }),
             }
         })
         .collect()

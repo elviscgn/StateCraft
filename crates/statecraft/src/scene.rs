@@ -350,7 +350,7 @@ pub fn animate_cargo(
         };
         let duration = (shipment.arrives - shipment.departed) as f64;
         let progress = ((game.sim.world.day - shipment.departed) as f64
-            + clock.accumulator.min(1.0))
+            + clock.progress().min(1.0))
             / duration;
         let mut next = *transform;
         next.translation = arc(a, b, progress.clamp(0.0, 1.0) as f32);
