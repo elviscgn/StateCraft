@@ -3288,6 +3288,23 @@ fn war_details(
             );
         }
     }
+    for side in [war.attacker, war.defender] {
+        if let Some(day) = statecraft_sim::geopolitics::surrender_day(w, side) {
+            let text = if day > w.day {
+                format!(
+                    "{} has lost its capital  ·  surrenders in {} days unless it retakes it",
+                    name(w, side),
+                    day - w.day
+                )
+            } else {
+                format!(
+                    "{} is surrendering  ·  its regions are changing hands",
+                    name(w, side)
+                )
+            };
+            bold(item, text, 12., WARM);
+        }
+    }
     if war.battles.is_empty() {
         label(item, "No battle under way right now.", 12., MUTED);
     }

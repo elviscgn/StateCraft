@@ -287,6 +287,58 @@ fn losing_the_capital_makes_damage_collapse() {
 }
 
 #[test]
+fn an_ai_government_surrenders_everything_once_its_capital_is_held() {
+    let (mut sim, zanzibar) = zanzibar_game();
+    let (a, b, front) = battle(&mut sim, 200, 100);
+    let (theirs, ours) = (holdings(&sim, b), holdings(&sim, a));
+    // The province under attack is the seat of government, and the attacker has
+    // just won it; it changes hands once the cargo under way has landed.
+    sim.world.countries[b.0 as usize].army.capital = Some(front);
+    for battle in sim.world.wars.iter_mut().flat_map(|w| w.battles.iter_mut()) {
+        battle.attacker_ground = GROUND_GOAL;
+    }
+    for _ in 0..60 {
+        sim.step();
+        if sim.world.provinces[front.0 as usize].owner == a {
+            break;
+        }
+    }
+    assert_eq!(sim.world.provinces[front.0 as usize].owner, a);
+    sim.step();
+    let fell = sim.world.countries[b.0 as usize].army.capital_fell.unwrap();
+    assert_eq!(
+        geopolitics::surrender_day(&sim.world, b),
+        Some(fell + geopolitics::SURRENDER_DAYS)
+    );
+    while sim.world.day + 1 < fell + geopolitics::SURRENDER_DAYS {
+        sim.step();
+    }
+    assert!(holdings(&sim, b) > 0, "holds out until the surrender day");
+    for _ in 0..60 {
+        if holdings(&sim, b) == 0 {
+            break;
+        }
+        sim.step();
+    }
+    assert_eq!(holdings(&sim, b), 0);
+    assert_eq!(holdings(&sim, a), ours + theirs);
+    assert!(
+        !sim.world
+            .wars
+            .iter()
+            .any(|w| w.attacker == b || w.defender == b)
+    );
+    let surrendered = format!(
+        "{} surrenders to {}",
+        sim.world.countries[b.0 as usize].name, sim.world.countries[a.0 as usize].name
+    );
+    assert!(sim.world.news.iter().any(|e| e.text == surrendered));
+    // The player never surrenders: a fallen capital only weakens its army.
+    sim.world.countries[zanzibar.0 as usize].army.capital_fell = Some(0);
+    assert_eq!(geopolitics::surrender_day(&sim.world, zanzibar), None);
+}
+
+#[test]
 fn last_province_gets_a_last_stand_then_losing_it_ends_the_country() {
     let (mut sim, zanzibar) = zanzibar_game();
     let home = sim

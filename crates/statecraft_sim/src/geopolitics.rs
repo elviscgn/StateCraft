@@ -166,6 +166,9 @@ pub const REPEL_COOLDOWN_DAYS: u64 = 60;
 pub const LAST_STAND_DAYS: u64 = 360;
 /// Days until a country that lost its capital can establish a new one.
 pub const CAPITAL_MOVE_DAYS: u64 = 90;
+/// Days an AI government holds out after an enemy takes its capital before it
+/// surrenders everything it still holds to that enemy.
+pub const SURRENDER_DAYS: u64 = 30;
 /// Days before an AI government may invade the player.
 pub const INVASION_GRACE_DAYS: u64 = 1_080;
 /// Permille damage for an attacker fighting away from any of its bases.
@@ -174,6 +177,15 @@ pub const OFF_BASE_SUPPLY: u64 = 700;
 pub const CAPITAL_LOST_DAMAGE: u64 = 500;
 /// Equipment each side wears out per war tick, in ppm of each type in service.
 pub const COMBAT_WEAR: u32 = 40_000;
+/// The day an AI government surrenders: [`SURRENDER_DAYS`] after its capital
+/// fell, unless it retakes it first. The player never surrenders.
+pub fn surrender_day(w: &World, c: CountryId) -> Option<u64> {
+    let country = w.countries.get(c.0 as usize)?;
+    if !country.ai {
+        return None;
+    }
+    country.army.capital_fell.map(|fell| fell + SURRENDER_DAYS)
+}
 /// Stable integer mix for deterministic AI decisions (splitmix64 finaliser).
 pub(crate) fn mix(a: u64, b: u64, c: u64) -> u64 {
     let mut z = a
@@ -575,12 +587,25 @@ pub fn within_reach_of(from: &Province, to: &Province, reach: i32) -> bool {
 }
 
 impl World {
-    /// A province is under siege once an attacker has won its battle, or while it
-    /// is cut off and returning to its original owner: it starts no new trade, so
-    /// the cargo already under way can arrive and ownership can pass. Every won
-    /// battle counts, not only the last one a war recorded in `siege`.
+    /// The enemy an AI government is surrendering to: the one at war with it that
+    /// has held its capital since its [`surrender_day`].
+    pub fn surrendering(&self, c: CountryId) -> Option<CountryId> {
+        let day = surrender_day(self, c)?;
+        let capital = self.countries[c.0 as usize].army.capital?;
+        let holder = self.provinces.get(capital.0 as usize)?.owner;
+        (self.day >= day && holder != c && at_war(self, c, holder)).then_some(holder)
+    }
+    /// A province is under siege once an attacker has won its battle, while it
+    /// is cut off and returning to its original owner, or while its government
+    /// is surrendering: it starts no new trade, so the cargo already under way
+    /// can arrive and ownership can pass. Every won battle counts, not only the
+    /// last one a war recorded in `siege`.
     pub fn besieged(&self, province: ProvinceId) -> bool {
         self.cut_off.contains(&province)
+            || self
+                .provinces
+                .get(province.0 as usize)
+                .is_some_and(|p| self.surrendering(p.owner).is_some())
             || self.wars.iter().any(|w| {
                 w.siege == Some(province)
                     || w.battles
@@ -2129,6 +2154,55 @@ impl Simulation {
             }
         }
     }
+    /// An AI government whose capital this war's enemy has held for
+    /// [`SURRENDER_DAYS`] hands over every province it still holds. Its provinces
+    /// are besieged meanwhile, so cargo still under way lands and they change
+    /// hands over the following days. Returns true once the loser is gone and its
+    /// wars have ended.
+    fn surrender(&mut self, index: usize, loser: CountryId) -> bool {
+        let w = &self.world;
+        let Some(holder) = w.surrendering(loser) else {
+            return false;
+        };
+        let war = &w.wars[index];
+        if !((war.attacker, war.defender) == (loser, holder)
+            || (war.attacker, war.defender) == (holder, loser))
+        {
+            return false;
+        }
+        let provinces: Vec<ProvinceId> = w
+            .provinces
+            .iter()
+            .filter(|p| p.owner == loser)
+            .map(|p| p.id)
+            .collect();
+        let mut kept = 0;
+        for province in &provinces {
+            if self.world.assign_owner(*province, holder).is_err() {
+                kept += 1;
+                continue;
+            }
+            self.award_capture(holder, *province);
+            let w = &mut self.world;
+            w.countries[loser.0 as usize]
+                .army
+                .stationed
+                .retain(|(p, _)| p != province);
+            w.wars[index].taken.push((*province, loser));
+        }
+        if kept > 0 {
+            return false;
+        }
+        let w = &mut self.world;
+        let text = format!(
+            "{} surrenders to {}",
+            w.countries[loser.0 as usize].name, w.countries[holder.0 as usize].name
+        );
+        news(w, text);
+        w.wars
+            .retain(|x| x.attacker != loser && x.defender != loser);
+        true
+    }
     /// AI generals open battles every few days, as their armies allow.
     fn ai_orders(&mut self, index: usize) {
         if !self.world.day.is_multiple_of(5) {
@@ -2313,6 +2387,9 @@ impl Simulation {
             );
             self.update_capitals(a);
             self.update_capitals(d);
+            if self.surrender(index, a) || self.surrender(index, d) {
+                continue;
+            }
             let day = self.world.day;
             self.world.wars[index]
                 .cooldowns
