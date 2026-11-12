@@ -691,10 +691,15 @@ impl Construction {
         for pair in points.windows(2) {
             self.valid_segment(w, land, pair[0], pair[1])?;
             let (a, b) = (pair[0].ground(w), pair[1].ground(w));
+            // Works packed beside a terminal share its yard: a line has to leave
+            // past its neighbours, so only buildings clear of both ends block it.
             if self.layout.facilities.iter().any(|f| {
+                let at = f.point.ground(w);
                 f.point != first
                     && f.point != last
-                    && segment_distance(f.point.ground(w), a, b) < 0.28
+                    && at.distance(start) > 0.30
+                    && at.distance(end) > 0.30
+                    && segment_distance(at, a, b) < 0.28
             }) {
                 return Err("Route crosses another facility. Add a point around it.".into());
             }
@@ -1130,7 +1135,9 @@ pub fn length(w: &World, points: &[Point]) -> String {
             let dz = (p[1].z - p[0].z) as f64 / 1_000_000.;
             dx.hypot(dz)
         })
-        .sum();
+        .sum::<f64>()
+        // An empty sum is -0.0, shown as "-0.0 km".
+        + 0.0;
     if crate::earth::enabled(w) {
         format!("{:.1} km", map_units * 4. * 111.32)
     } else {

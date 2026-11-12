@@ -112,12 +112,8 @@ impl Simulation {
         if margin <= 0 {
             return 0;
         }
-        let labour = w.countries[p.owner.0 as usize].labour();
-        let crew = crate::society::workers_per_batch(r.workers, labour);
-        let free = self.scratch.workers[p.id.0 as usize].saturating_sub(p.workers_used);
-        if free < crew * 4
-            || p.energy_used + r.energy * 4 > if w.day == 0 { p.energy } else { p.power_output }
-        {
+        // Workers are not a limit: a plant hires the crews it runs (see `produce`).
+        if p.energy_used + r.energy * 4 > if w.day == 0 { p.energy } else { p.power_output } {
             return 0;
         }
         let stock = w.province_stock(p.id);

@@ -1240,71 +1240,6 @@ impl Simulation {
                 plans[job] = batches;
                 causes[job] = cause;
             }
-            // Inactive, input-starved or fully stocked industries do not reserve
-            // fictitious vacancies and power at the expense of viable employers.
-            // A plant with an empty store cannot use workers today, so only what
-            // it could actually make claims them.
-            let could: Vec<u32> = work
-                .iter()
-                .enumerate()
-                .map(|(job, &(_, depot, _, r, _))| {
-                    r.inputs
-                        .iter()
-                        .fold(plans[job], |most, &(good, input)| match depot {
-                            Some(d) => {
-                                most.min(self.world.plant_freight.depots[d].stock[good] / input)
-                            }
-                            None => most,
-                        })
-                })
-                .collect();
-            let labour_demand: u32 = work
-                .iter()
-                .enumerate()
-                .map(|(job, (_, _, _, r, _))| could[job] * crew(*r))
-                .sum();
-            // Everyone gets a fair share, rounded down. The workers that rounding
-            // left idle then go batch by batch to the best-paying plants.
-            let workers_here = self.scratch.workers[index];
-            let mut allowed: Vec<u32> = could
-                .iter()
-                .map(|&n| {
-                    (u64::from(n) * u64::from(workers_here) / u64::from(labour_demand.max(1)))
-                        .min(u64::from(n)) as u32
-                })
-                .collect();
-            let hired: u32 = work
-                .iter()
-                .enumerate()
-                .map(|(job, (_, _, _, r, _))| allowed[job] * crew(*r))
-                .sum();
-            let mut spare = workers_here.saturating_sub(hired);
-            let mut best_paying: Vec<usize> = (0..work.len()).collect();
-            // Each key prices a recipe; compute it once per job, not per comparison.
-            // Keys end in the unique job index, so the order is the same.
-            best_paying.sort_by_cached_key(|&job| {
-                let r = work[job].3;
-                let prices = &self.world.market.prices;
-                let inputs: Money = r
-                    .inputs
-                    .iter()
-                    .map(|&(g, q)| Money::from(q) * prices[g])
-                    .sum();
-                let margin = Money::from(r.output_amount) * prices[r.output] - inputs;
-                (std::cmp::Reverse(margin / Money::from(crew(r).max(1))), job)
-            });
-            let mut hiring = true;
-            while hiring {
-                hiring = false;
-                for &job in &best_paying {
-                    let needed = crew(work[job].3);
-                    if allowed[job] < could[job] && needed <= spare {
-                        allowed[job] += 1;
-                        spare -= needed;
-                        hiring = true;
-                    }
-                }
-            }
             let energy_demand: u32 = work
                 .iter()
                 .enumerate()
@@ -1320,9 +1255,6 @@ impl Simulation {
                         cause = reason;
                     }
                 };
-                if allowed[job] < could[job] {
-                    limit(allowed[job], Bottleneck::Labour);
-                }
                 if r.energy > 0 {
                     limit(planned * power / energy_demand.max(1), Bottleneck::Power);
                 }
