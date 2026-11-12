@@ -421,11 +421,15 @@ fn ai_invades_a_rich_undefended_player_only_after_the_grace_period() {
     let mut day_of_invasion = None;
     let mut warned = None;
     for _ in 0..2_500 {
+        // Rich enough to arm about 2,000 divisions at today's rifle price, so its
+        // possible army stays above a quarter of AI armies that now grow with
+        // their economies (Swahilia passed 1,800 divisions within three years),
+        // and governments still take an interest in it.
+        let rifles = sim.world.market.prices[Good::InfantryWeapons];
         let rich = &mut sim.world.countries[zanzibar.0 as usize].treasury;
-        // Rich enough that its possible army stays above a quarter of an AI
-        // army no longer capped by head-count (about 750 divisions in peace),
-        // so governments still take an interest in it.
-        *rich = (*rich).max(geopolitics::WEALTH_TARGET_TREASURY * 20);
+        *rich = (*rich)
+            .max(geopolitics::WEALTH_TARGET_TREASURY * 20)
+            .max(rifles * 3 * 2_000);
         sim.step();
         if warned.is_none() && sim.world.invasion_warning.is_some() {
             warned = Some(sim.world.day);
