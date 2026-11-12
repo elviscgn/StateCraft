@@ -55,6 +55,8 @@ pub fn mask() -> &'static [Option<ProvinceId>] {
 }
 
 /// Fixed-point longitude/latitude in millionths of a degree.
+/// One land-mask cell, in millionths of a degree (128 cells a degree).
+pub const CELL: i64 = 1_000_000 / 128;
 pub fn province_at(lon: i64, lat: i64) -> Option<ProvinceId> {
     let x = ((lon - 36_000_000) * 128).div_euclid(1_000_000);
     let y = ((-3_000_000 - lat) * 128).div_euclid(1_000_000);
@@ -99,7 +101,20 @@ mod tests {
                     assert!(crate::plant_freight::PlantFreight::check_ground(p, &points).is_ok());
                     checked_dry = true;
                 }
-                if owner.is_none() && old && !checked_water {
+                // Route checks forgive one cell of shore, so the water tested
+                // has no cell of this province beside it.
+                let open_water = (-1i64..=1).all(|dy| {
+                    (-1i64..=1).all(|dx| {
+                        let (x, y) = ((i % W) as i64 + dx, (i / W) as i64 + dy);
+                        x < 0
+                            || y < 0
+                            || x >= W as i64
+                            || mask()
+                                .get((y * W as i64 + x) as usize)
+                                .is_none_or(|o| *o != Some(p.id))
+                    })
+                });
+                if owner.is_none() && old && open_water && !checked_water {
                     assert!(crate::plant_freight::PlantFreight::check_ground(p, &points).is_err());
                     checked_water = true;
                 }

@@ -299,14 +299,37 @@ impl PlantFreight {
                 let z = i64::from(pair[0].z)
                     + (i64::from(pair[1].z) - i64::from(pair[0].z)) * n / steps;
                 if !(if crate::coastline::covers(province) {
-                    crate::coastline::province_at(x * 4, -z * 4) == Some(province.id)
+                    // The land mask's cells are about 870 m across, coarser than
+                    // the drawn shore: a point on the visible beach can fall in a
+                    // sea cell. A cell beside the province counts too, so only
+                    // open water wider than about two cells blocks a route.
+                    let cell = crate::coastline::CELL;
+                    [
+                        (0, 0),
+                        (1, 0),
+                        (-1, 0),
+                        (0, 1),
+                        (0, -1),
+                        (1, 1),
+                        (1, -1),
+                        (-1, 1),
+                        (-1, -1),
+                    ]
+                    .iter()
+                    .any(|(dx, dz)| {
+                        crate::coastline::province_at(x * 4 + dx * cell, -z * 4 + dz * cell)
+                            == Some(province.id)
+                    })
                 } else {
                     province
                         .geometry
                         .iter()
                         .any(|poly| poly.contains([(x * 4) as i32, (-z * 4) as i32]))
                 }) {
-                    return Err("Route must stay on land in the same province".into());
+                    return Err(
+                        "This stretch crosses water or leaves the province. Click a point on land to go around it."
+                            .into(),
+                    );
                 }
             }
         }
