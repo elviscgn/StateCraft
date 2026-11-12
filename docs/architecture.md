@@ -698,6 +698,35 @@ and supply now nearly balance (5,811 against 5,673 t), inside the ±5% deadband 
 which `pricing::discover` leaves a quote where it is. Moving quotes toward cost
 inside that band is fix 1 of the economics review. One run on one save.
 
+### Quiet quotes settle toward cost (12 November)
+
+On Earth, a quote whose orders have balanced within the ±5% deadband over the
+eight-day filter, or that has no orders at all, now closes a thirtieth of its gap
+to the good's unit cost plus 10% each day. Before, it froze where trading
+stopped: coal sat at its ceiling once its orders balanced, and air-defence
+systems kept ten times their normal price with no buyers or sellers.
+
+The unit cost is worked out once a day from the opening quotes, before any quote
+moves. It is the recipe's inputs plus the crew's pay at the world's median unit
+labour cost, per unit of output, and leaves out power and capital. One-sided
+orders move quotes exactly as before, within the same quarter-to-ten-times
+bounds. Prototype maps are unchanged. No money moves.
+
+A floor at unit cost was also tried and rejected. It halved the goods pinned at
+the floor and made almost every works profitable, but it cut real output by
+13.6% over five years, because households with fixed budgets bought fewer of the
+goods it made dearer and gluts could not clear below cost.
+
+On the day-16,778 save over five years, against the investment and bid changes
+alone:
+- real goods value added averaged $103.6T a year at `USD_PER_CROWN`, against
+  $104.0T, within the year-to-year spread of a single run;
+- coal spent 306 days at its ceiling instead of 816;
+- goods at the floor were unchanged (67 on average);
+- total money was unchanged.
+
+See `docs/economics-review-2026-11-12.md`. One run on one save.
+
 ### Arms reach the market (12 November)
 
 Arms were made by almost nobody because nobody visibly wanted them. Governments

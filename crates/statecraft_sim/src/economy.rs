@@ -2565,6 +2565,14 @@ impl Simulation {
                     / 1_000
             });
         }
+        // Every good's unit cost from the day's opening quotes, before any moves.
+        let costs = (self.world.map == MapKind::Earth).then(|| {
+            crate::pricing::unit_costs(
+                &self.world.market.prices,
+                self.world.map,
+                self.median_unit_labour_cost(),
+            )
+        });
         // Rotate goods and countries. Capacity is shared across all contracts on each route.
         for go in 0..GOOD_COUNT {
             let gi = (go + self.world.day as usize % GOOD_COUNT) % GOOD_COUNT;
@@ -2725,7 +2733,11 @@ impl Simulation {
             let supply = i64::from(self.world.market.supply[gi]);
             let imbalance = demand - supply;
             if self.world.map == MapKind::Earth {
-                crate::pricing::discover(&mut self.world.market, Good::ALL[gi]);
+                crate::pricing::discover(
+                    &mut self.world.market,
+                    Good::ALL[gi],
+                    costs.as_ref().map(|c| c[gi]),
+                );
             } else if imbalance != 0 {
                 let delta = (price * imbalance / (demand + supply).max(1) / 20)
                     .abs()
@@ -2735,6 +2747,20 @@ impl Simulation {
                 self.world.market.prices[gi] = (price + delta).clamp((base / 4).max(1), base * 4);
             }
         }
+    }
+
+    /// The world's median unit labour cost: national wage level over labour
+    /// productivity, as a wage level (permille of base) for a neutral worker.
+    fn median_unit_labour_cost(&self) -> u32 {
+        let mut ulc: Vec<u64> = self
+            .world
+            .countries
+            .iter()
+            .map(|c| u64::from(c.wage) * 1_000 / u64::from(c.labour().max(1)))
+            .collect();
+        ulc.sort_unstable();
+        ulc.get(ulc.len() / 2)
+            .map_or(1_000, |m| (*m).min(u64::from(u32::MAX)) as u32)
     }
 
     /// Monthly wage adjustment, a twentieth or tenth at a time. Wages fall only
