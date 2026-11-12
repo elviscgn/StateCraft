@@ -429,6 +429,13 @@ pub struct AutoFight {
     /// Share of full daily damage, in thousandths.
     pub permille: u16,
 }
+impl AutoFight {
+    /// Whether the order still fights on `day` (its last day included). The
+    /// battle rules, the war-tick wear and the war room all use this one test.
+    pub fn active(&self, day: u64) -> bool {
+        self.until >= day
+    }
+}
 
 /// What sets one side's damage in one battle (see `Simulation::damage_factors`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -518,8 +525,8 @@ pub struct War {
     pub taken: Vec<(ProvinceId, CountryId)>,
     pub attacker_losses: u32,
     pub defender_losses: u32,
-    /// A province about to fall: no new cargo moves to or from it, so its
-    /// outstanding deliveries clear and it can change hands.
+    /// Retired: sieges are derived from open battles ([`World::besieged`]).
+    /// Read from older saves and cleared on load; never set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub siege: Option<ProvinceId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -598,8 +605,8 @@ impl World {
     /// A province is under siege once an attacker has won its battle, while it
     /// is cut off and returning to its original owner, or while its government
     /// is surrendering: it starts no new trade, so the cargo already under way
-    /// can arrive and ownership can pass. Every won battle counts, not only the
-    /// last one a war recorded in `siege`.
+    /// can arrive and ownership can pass. Every won battle counts, and only while
+    /// it is open: a battle called off lifts its siege.
     pub fn besieged(&self, province: ProvinceId) -> bool {
         self.cut_off.contains(&province)
             || self
@@ -607,10 +614,9 @@ impl World {
                 .get(province.0 as usize)
                 .is_some_and(|p| self.surrendering(p.owner).is_some())
             || self.wars.iter().any(|w| {
-                w.siege == Some(province)
-                    || w.battles
-                        .iter()
-                        .any(|b| b.province == province && b.attacker_ground >= GROUND_GOAL)
+                w.battles
+                    .iter()
+                    .any(|b| b.province == province && b.attacker_ground >= GROUND_GOAL)
             })
     }
 }
@@ -2043,7 +2049,7 @@ impl Simulation {
         let mut strikes = b.clicks.clone();
         let mut total: u64 = strikes.iter().map(|s| s.damage).sum();
         let auto = self.world.countries[side.0 as usize].army.auto_fight;
-        if let Some(auto) = auto.filter(|a| a.until >= day) {
+        if let Some(auto) = auto.filter(|a| a.active(day)) {
             let permille = u64::from(auto.permille);
             let need =
                 ((FULL_DAY_CLICKS / CLICKS_PER_AMMO as u64) * permille / 1_000).max(1) as u32;
@@ -2201,18 +2207,16 @@ impl Simulation {
     /// An AI government whose capital this war's enemy has held for
     /// [`SURRENDER_DAYS`] hands over every province it still holds. Its provinces
     /// are besieged meanwhile, so cargo still under way lands and they change
-    /// hands over the following days. Returns true once the loser is gone and its
-    /// wars have ended.
-    fn surrender(&mut self, index: usize, loser: CountryId) -> bool {
+    /// hands over the following days. Once the loser is gone and its wars have
+    /// ended, returns how many of them sat before `index` (see [`Self::end_wars`]).
+    fn surrender(&mut self, index: usize, loser: CountryId) -> Option<usize> {
         let w = &self.world;
-        let Some(holder) = w.surrendering(loser) else {
-            return false;
-        };
+        let holder = w.surrendering(loser)?;
         let war = &w.wars[index];
         if !((war.attacker, war.defender) == (loser, holder)
             || (war.attacker, war.defender) == (holder, loser))
         {
-            return false;
+            return None;
         }
         let provinces: Vec<ProvinceId> = w
             .provinces
@@ -2235,7 +2239,7 @@ impl Simulation {
             w.wars[index].taken.push((*province, loser));
         }
         if kept > 0 {
-            return false;
+            return None;
         }
         let w = &mut self.world;
         let text = format!(
@@ -2243,9 +2247,46 @@ impl Simulation {
             w.countries[loser.0 as usize].name, w.countries[holder.0 as usize].name
         );
         news(w, text);
-        w.wars
+        Some(self.end_wars(loser, index))
+    }
+    /// Ends every war `loser` is in and returns how many sat before `index`, so
+    /// the daily loop moves back by that much and skips no other war.
+    fn end_wars(&mut self, loser: CountryId, index: usize) -> usize {
+        let before = self.world.wars[..index]
+            .iter()
+            .filter(|x| x.attacker == loser || x.defender == loser)
+            .count();
+        self.world
+            .wars
             .retain(|x| x.attacker != loser && x.defender != loser);
-        true
+        before
+    }
+    /// Outside war a seat of government is never "fallen": a country at war with
+    /// nobody whose capital fell, or is no longer its own (lost or returned in
+    /// peace), has no capital until its next war fixes one from its largest town.
+    fn settle_capitals(&mut self) {
+        for ci in 0..self.world.countries.len() {
+            let c = CountryId(ci as u16);
+            let army = &self.world.countries[ci].army;
+            let stale = army.capital_fell.is_some()
+                || army.capital.is_some_and(|p| {
+                    self.world
+                        .provinces
+                        .get(p.0 as usize)
+                        .is_none_or(|q| q.owner != c)
+                });
+            if stale
+                && !self
+                    .world
+                    .wars
+                    .iter()
+                    .any(|x| x.attacker == c || x.defender == c)
+            {
+                let army = &mut self.world.countries[ci].army;
+                army.capital = None;
+                army.capital_fell = None;
+            }
+        }
     }
     /// AI generals open battles every few days, as their armies allow.
     fn ai_orders(&mut self, index: usize) {
@@ -2317,12 +2358,19 @@ impl Simulation {
         for side in [a, d] {
             let divisions = self.world.countries[side.0 as usize].army.divisions;
             let arsenal = uses_arsenal(&self.world, side);
-            // An arsenal is only used up by fighting: clicks, or auto-fight here.
+            // An arsenal is only used up by fighting: clicks, or a live auto-fight
+            // order in a battle of this war. An expired order, or one with no
+            // battle to fight, wears nothing.
+            let fighting = self.world.wars[index]
+                .battles
+                .iter()
+                .any(|b| b.attacker == side || b.defender == side);
             let idle = arsenal
-                && self.world.countries[side.0 as usize]
-                    .army
-                    .auto_fight
-                    .is_none();
+                && !(fighting
+                    && self.world.countries[side.0 as usize]
+                        .army
+                        .auto_fight
+                        .is_some_and(|a| a.active(day)));
             if divisions == 0 || idle {
                 continue;
             }
@@ -2348,7 +2396,9 @@ impl Simulation {
                 }
                 // Fighting at part power wears weapons in proportion.
                 let effort = if arsenal {
-                    army.auto_fight.map_or(1_000, |a| u64::from(a.permille))
+                    army.auto_fight
+                        .filter(|a| a.active(day))
+                        .map_or(1_000, |a| u64::from(a.permille))
                 } else {
                     1_000
                 };
@@ -2404,9 +2454,9 @@ impl Simulation {
         winner: CountryId,
         loser: CountryId,
     ) -> bool {
-        self.world.wars[index].siege = None;
+        // A won battle that cannot transfer yet stays at its goal, which is
+        // what besieges the province ([`World::besieged`]); nothing is stored.
         if self.world.assign_owner(province, winner).is_err() {
-            self.world.wars[index].siege = Some(province);
             return false;
         }
         self.award_capture(winner, province);
@@ -2427,6 +2477,7 @@ impl Simulation {
     }
     /// One combat round for every provincial battle, each game day.
     pub(crate) fn fight(&mut self) {
+        self.settle_capitals();
         let mut index = 0;
         while index < self.world.wars.len() {
             let (a, d) = (
@@ -2435,7 +2486,11 @@ impl Simulation {
             );
             self.update_capitals(a);
             self.update_capitals(d);
-            if self.surrender(index, a) || self.surrender(index, d) {
+            if let Some(before) = self
+                .surrender(index, a)
+                .or_else(|| self.surrender(index, d))
+            {
+                index -= before;
                 continue;
             }
             let day = self.world.day;
@@ -2562,8 +2617,7 @@ impl Simulation {
                     w.countries[loser.0 as usize].name, w.countries[winner.0 as usize].name
                 );
                 news(w, text);
-                w.wars
-                    .retain(|x| x.attacker != loser && x.defender != loser);
+                index -= self.end_wars(loser, index);
                 continue;
             }
             index += 1;

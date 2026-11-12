@@ -700,8 +700,9 @@ pub fn auto_backup(
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        if persistence::save_atomic(&path, world).is_ok() {
-            let _ = construction.layout.save(&path, world);
+        // The layout first: see `Layout::save`.
+        if construction.layout.save(&path, world).is_ok() {
+            let _ = persistence::save_atomic(&path, world);
         }
         return;
     }
@@ -717,8 +718,8 @@ pub fn auto_backup(
     let (world, layout) = (world.clone(), construction.layout.clone());
     let writing = state.writing.clone();
     std::thread::spawn(move || {
-        if persistence::save_atomic(&path, &world).is_ok() {
-            let _ = layout.save(&path, &world);
+        if layout.save(&path, &world).is_ok() {
+            let _ = persistence::save_atomic(&path, &world);
         }
         writing.store(false, Ordering::SeqCst);
     });
@@ -1714,15 +1715,18 @@ pub fn apply_intents(
                 }
                 .into();
             }
-            Action::Save => match persistence::save_atomic(&options.save, &game.sim.world) {
-                Ok(()) => {
-                    game.notice = match construction.layout.save(&options.save, &game.sim.world) {
-                        Ok(()) => format!("Checkpoint saved · {}", options.save.display()),
-                        Err(e) => format!("Checkpoint saved, but layout sidecar failed: {e}"),
-                    }
-                }
-                Err(error) => game.notice = format!("Save failed: {error}"),
-            },
+            Action::Save => {
+                // The layout first: see `Layout::save`.
+                let sidecar = construction.layout.save(&options.save, &game.sim.world);
+                game.notice = match (
+                    persistence::save_atomic(&options.save, &game.sim.world),
+                    sidecar,
+                ) {
+                    (Ok(()), Ok(())) => format!("Checkpoint saved · {}", options.save.display()),
+                    (Ok(()), Err(e)) => format!("Checkpoint saved, but layout sidecar failed: {e}"),
+                    (Err(error), _) => format!("Save failed: {error}"),
+                };
+            }
             action @ (Action::Load | Action::LoadBackup) => {
                 let source = if action == Action::LoadBackup {
                     backup_path(&options.save)
@@ -1766,11 +1770,14 @@ pub fn apply_intents(
             Action::NewGame => {
                 // The game being replaced is still recoverable from Load backup.
                 let backup = backup_path(&options.save);
-                let _ = persistence::save_atomic(&backup, &game.sim.world);
-                let _ = construction.layout.save(&backup, &game.sim.world);
+                if construction.layout.save(&backup, &game.sim.world).is_ok() {
+                    let _ = persistence::save_atomic(&backup, &game.sim.world);
+                }
                 let mut sim = starting_simulation(&options);
                 prepare_world(&options, &mut sim);
                 let selected = starting_selection(&sim, &options);
+                let sidecar =
+                    crate::construction::Layout::default().save(&options.save, &sim.world);
                 let saved = persistence::save_atomic(&options.save, &sim.world);
                 game.sim = sim;
                 game.selected = selected;
@@ -1780,7 +1787,6 @@ pub fn apply_intents(
                 game.scene_revision += 1;
                 navigation.trade_snapshot = None;
                 construction.reset(crate::construction::Layout::default());
-                let sidecar = construction.layout.save(&options.save, &game.sim.world);
                 if game.detail {
                     rig.focus(&game);
                 }

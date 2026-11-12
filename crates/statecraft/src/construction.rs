@@ -148,10 +148,13 @@ impl Layout {
     pub fn facility(&self, id: u64) -> Option<&Facility> {
         self.facilities.iter().find(|f| f.id == id)
     }
+    /// Writes the sidecar for `w`. Save it **before** the world it describes:
+    /// if the world write then fails or the app stops, the `previous.json`
+    /// sidecar still pairs with the world file left on disk. Both files go
+    /// through uniquely named temporaries, so two writers cannot interleave.
     pub fn save(&self, path: &Path, w: &World) -> Result<(), String> {
         let path = layout_path(path);
         let previous = path.with_extension("previous.json");
-        let temp = path.with_extension("tmp");
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
@@ -161,11 +164,10 @@ impl Layout {
             layout: self.clone(),
         })
         .map_err(|e| e.to_string())?;
-        fs::write(&temp, bytes).map_err(|e| e.to_string())?;
-        if path.exists() {
-            fs::copy(&path, previous).map_err(|e| e.to_string())?;
+        if let Ok(old) = fs::read(&path) {
+            statecraft_sim::persistence::write_atomic(&previous, &old)?;
         }
-        fs::rename(temp, path).map_err(|e| e.to_string())
+        statecraft_sim::persistence::write_atomic(&path, &bytes)
     }
     pub fn load(path: &Path, w: &World) -> Self {
         let checkpoint_path = path;
@@ -2105,6 +2107,13 @@ mod tests {
         let mut other = w.clone();
         other.day += 1;
         assert_eq!(Layout::load(&path, &other), Layout::default());
+        // Saved layout-first, a save cut short before its world is written
+        // leaves the previous sidecar, which still pairs with the world on disk.
+        let mut moved = layout.clone();
+        moved.facilities[0].point = Point { x: 99, z: 99 };
+        moved.save(&path, &other).unwrap();
+        assert_eq!(Layout::load(&path, &w), layout);
+        assert_eq!(Layout::load(&path, &other), moved);
         let _ = fs::remove_dir_all(dir);
     }
     #[test]

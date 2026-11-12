@@ -662,6 +662,33 @@ a 20-ship fleet and may put half its treasury toward its first warship. A defend
 that holds all its land and is 1.5 times stronger counter-invades, and once an
 enemy's Last Stand expires its foes fight the final battle whatever the odds.
 
+### War and save state fixes (12 November)
+
+From two read-only audits of implicit state machines:
+- A war is no longer skipped for a day when an earlier war ends by surrender or
+  conquest (`end_wars` moves the daily loop back by the wars removed before it).
+- Outside war no country keeps a fallen or foreign capital: `settle_capitals`
+  clears both, and the next war fixes a seat from the largest town. A stale mark
+  had let the player open several battles at once after a peace.
+- `AutoFight::active` is the one expiry test for battles, war-tick wear and the
+  war room. An arsenal wears only while a live order has a battle in that war;
+  before, an expired order, or a war with no battle, wore it every war tick. On
+  the day-17,620 save the player's army after 90 days is 490 divisions, not 183.
+- Sieges are derived only from open won battles. `War::siege` is retired, never
+  set, and cleared on load; a stored siege had outlived a called-off battle and
+  blocked a province's trade until the war ended.
+- The layout sidecar is written before its world, both through unique
+  temporaries, so an interrupted save leaves a `previous` sidecar that pairs
+  with the world on disk.
+- A factory cannot be upgraded while a new building of the same kind is under
+  construction in that province: the line would take the level number promised
+  to the new building, and their stores and freight would swap when it opened.
+
+Still open from those audits: a downgrade closes the newest building rather
+than the inspected one, demolished levels keep their annex mapping, a Last
+Stand protects within one war only, and the build tool's state is five loose
+fields.
+
 ### Surrender and supplied AI armies (12 November)
 
 An AI government whose capital an enemy at war with it has held for

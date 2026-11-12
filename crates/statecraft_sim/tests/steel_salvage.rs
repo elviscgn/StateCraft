@@ -233,6 +233,18 @@ fn upgrading_adds_a_line_to_the_same_building() {
     sim.command(upgrade(0)).unwrap();
     assert_eq!(sim.world.provinces[p.0 as usize].industries[index], 3);
     assert_eq!(sim.world.provinces[p.0 as usize].construction, Some(school));
+    // A new bakery under way here was promised the next level number, so an
+    // upgrade waits for it rather than taking that number.
+    let bakery = Construction {
+        build,
+        days_left: 9,
+        investor: None,
+    };
+    sim.world.provinces[p.0 as usize].construction = Some(bakery.clone());
+    let error = sim.command(upgrade(0)).unwrap_err();
+    assert!(error.contains("under construction"), "{error}");
+    assert_eq!(sim.world.provinces[p.0 as usize].industries[index], 3);
+    assert_eq!(sim.world.provinces[p.0 as usize].construction, Some(bakery));
 }
 
 #[test]

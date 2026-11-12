@@ -478,6 +478,19 @@ impl Simulation {
                 if anchor >= level {
                     return Err("That building is not finished yet".into());
                 }
+                // A new building of the same kind under way here was promised the
+                // next level number; a line added now would take it, and the two
+                // buildings' stores and freight would swap when it opened.
+                if self.world.provinces[index]
+                    .construction
+                    .as_ref()
+                    .is_some_and(|job| job.build == build)
+                {
+                    return Err(
+                        "A new building of this kind is under construction here. Upgrade once it opens"
+                            .into(),
+                    );
+                }
                 // It adds to a working building at once, so a project elsewhere
                 // in the province neither blocks it nor is disturbed by it.
                 self.install_now(actor, province, build)?;

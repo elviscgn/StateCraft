@@ -2992,7 +2992,7 @@ fn war_summary(
 /// Standing orders, so the army can fight while you do something else.
 fn auto_fight_row(parent: &mut ChildSpawnerCommands, w: &World, icons: &Icons) {
     let army = &w.countries[w.player().0 as usize].army;
-    let status = army.auto_fight.filter(|a| a.until > w.day).map_or_else(
+    let status = army.auto_fight.filter(|a| a.active(w.day)).map_or_else(
         || "Off. Your army only fights when you click.".to_string(),
         |a| {
             if a.until == u64::MAX {

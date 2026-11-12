@@ -609,6 +609,11 @@ pub fn decode(raw: &str) -> Result<World, String> {
         r.last_volume = v;
     }
     crate::natural::adopt_borrowed_ores(&mut save.world);
+    // Sieges are derived from open battles; a stored one could outlive its
+    // battle and block a province's trade until the war ended.
+    for war in &mut save.world.wars {
+        war.siege = None;
+    }
     validate(&save.world)?;
     // Regional rasters and deposits name provinces by bundled catalogue ID. A
     // checkpoint from a different province catalogue would silently mismatch them.
@@ -646,6 +651,11 @@ pub fn previous_path(path: &Path) -> PathBuf {
 }
 
 /// Flush a same-directory temporary file before atomically replacing its destination.
+/// Writes `bytes` to `path` through a uniquely named temporary file and a
+/// rename, so readers and concurrent writers never see a partial file.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    atomic_write(path, bytes)
+}
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)

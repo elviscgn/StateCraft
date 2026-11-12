@@ -734,6 +734,94 @@ fn an_auto_fight_budget_fights_until_it_runs_out() {
 }
 
 #[test]
+fn an_expired_or_idle_auto_fight_wears_out_nothing() {
+    let (mut sim, zanzibar, _) = invaded(100);
+    let rifles = |sim: &Simulation| {
+        sim.world.countries[zanzibar.0 as usize].army.equipment[Good::InfantryWeapons]
+    };
+    // An order that ended yesterday, and no battle: ten days pass, a war tick
+    // among them, and the arsenal is untouched. An empty treasury buys no
+    // rifles meanwhile, so only wear could change the count.
+    sim.world.countries[zanzibar.0 as usize].treasury = 0;
+    sim.world.wars[0].battles.clear();
+    // The first day turns the old divisions into arsenal rifles.
+    sim.step();
+    sim.world.countries[zanzibar.0 as usize].army.auto_fight = Some(geopolitics::AutoFight {
+        until: sim.world.day.saturating_sub(1),
+        permille: 1_000,
+    });
+    let before = rifles(&sim);
+    for _ in 0..geopolitics::WAR_TICK {
+        sim.step();
+    }
+    assert_eq!(rifles(&sim), before, "an expired order fights nothing");
+    // A live order with no battle to fight wears nothing either.
+    sim.world.countries[zanzibar.0 as usize].army.auto_fight = Some(geopolitics::AutoFight {
+        until: u64::MAX,
+        permille: 1_000,
+    });
+    for _ in 0..geopolitics::WAR_TICK {
+        sim.step();
+    }
+    assert_eq!(rifles(&sim), before, "no battle, no wear");
+    let order = sim.world.countries[zanzibar.0 as usize]
+        .army
+        .auto_fight
+        .unwrap();
+    assert!(
+        order.active(sim.world.day)
+            && !geopolitics::AutoFight {
+                until: 3,
+                permille: 1
+            }
+            .active(4)
+    );
+}
+
+#[test]
+fn a_stored_siege_without_its_battle_blocks_nothing_and_is_cleared_on_load() {
+    let (mut sim, _, home) = invaded(100);
+    sim.world.wars[0].battles.clear();
+    sim.world.wars[0].siege = Some(home);
+    assert!(
+        !sim.world.besieged(home),
+        "only an open won battle besieges"
+    );
+    let loaded = persistence::decode(&persistence::encode(&sim.world).unwrap()).unwrap();
+    assert_eq!(loaded.wars[0].siege, None);
+}
+
+#[test]
+fn peace_leaves_no_fallen_capital_behind() {
+    let (mut sim, _) = zanzibar_game();
+    let (a, b, _) = battle(&mut sim, 200, 100);
+    sim.step();
+    // b's seat is in a's hands, then the two make peace.
+    let lost = sim
+        .world
+        .provinces
+        .iter()
+        .find(|p| p.owner == a)
+        .unwrap()
+        .id;
+    sim.world.countries[b.0 as usize].army.capital = Some(lost);
+    sim.step();
+    assert!(
+        sim.world.countries[b.0 as usize]
+            .army
+            .capital_fell
+            .is_some()
+    );
+    sim.world
+        .wars
+        .retain(|w| w.attacker != b && w.defender != b);
+    sim.step();
+    let army = &sim.world.countries[b.0 as usize].army;
+    assert_eq!((army.capital, army.capital_fell), (None, None));
+    assert_eq!(geopolitics::surrender_day(&sim.world, b), None);
+}
+
+#[test]
 fn the_chosen_weapon_fires_and_wears_out() {
     let (mut sim, zanzibar, home) = invaded(100);
     sim.world.countries[zanzibar.0 as usize].army.equipment[Good::Missiles] = 2;
