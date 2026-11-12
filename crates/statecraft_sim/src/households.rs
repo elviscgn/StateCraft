@@ -76,6 +76,11 @@ pub fn is_food(g: Good) -> bool {
     FOOD.iter().any(|(f, _)| *f == g)
 }
 
+/// Whether households buy `g` from their discretionary budget.
+pub fn is_discretionary(g: Good) -> bool {
+    DISCRETIONARY.iter().any(|(d, _)| *d == g)
+}
+
 /// Days of income households aim to hold as savings.
 pub const SAVINGS_DAYS: Money = 30;
 

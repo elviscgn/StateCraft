@@ -623,3 +623,36 @@ against 816. Goods at the floor averaged 66.6. Total money was unchanged. All
 
 The Earth ruleset id was not changed. The recent rule changes on this branch,
 including fixes 2–4, did not change it either.
+
+## Where household money goes (12 November, later)
+
+A first step toward demand that rises with income was to measure what limits
+household goods purchases. Over 90 days from the save, per year:
+
+| Flow | USD |
+| --- | ---: |
+| Household income | $50.0T |
+| Spent on services | $35.4T |
+| Spent on goods | $8.1T |
+
+Services are already counted in value added (`services.rs`). The "GDP" note in
+`docs/campaign.md` is out of date.
+
+**Households want far more goods than they get.** Their purchase plans hold
+unspent intentions for clothing, furniture, petrol, bicycles and packaged meals,
+mostly in Zanzibar (households holding about $2.4T) and Eastasia (about $4.8T).
+The same goods are glutted elsewhere: Swahilia held 8,158 units of packaged
+meals, and world offers were 8,204 against bids of 4. So tastes are not the
+limit, and a basket that shifts with income would not raise output by itself.
+The limit is goods reaching the households who want them.
+
+**One cause was a bug.** Retailers skipped all food goods, so packaged meals
+bought from spare cash were never stocked. Fixing it raised real output from
+$103.6T to $120.0T a year over five years (see `docs/architecture.md`,
+"Discretionary meals reach the shelves").
+
+**Still to explain.** Zanzibar's households want about 2.3M units of clothing
+and receive about 30 a day, with no clothing works of their own and 33 open
+lanes. Per-province retail targets are capped at half a warehouse
+(`STOCK_CAPACITY / 2`), and imports are limited by firms' cash and lane and port
+capacity. Which of these binds has not been measured.

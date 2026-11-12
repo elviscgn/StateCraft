@@ -1687,8 +1687,12 @@ impl Simulation {
                     // days of its whole ration, with bread standing in for forms
                     // too small to stock. Adding households' bread substitutions
                     // again counted the shortfall twice and held bread bids above
-                    // any stock the world could hold.
-                    if crate::households::is_food(g) {
+                    // any stock the world could hold. Packaged meals are both a
+                    // food form and a discretionary purchase: what households buy
+                    // beyond their ration from spare cash must still be stocked,
+                    // or it never became an order and meal works stood idle
+                    // while Eastasia's households held millions of meals unbought.
+                    if crate::households::is_food(g) && !crate::households::is_discretionary(g) {
                         continue;
                     }
                     let extra =
@@ -3715,6 +3719,31 @@ mod procurement_tests {
             }
             persistence::validate(&sim.world).unwrap();
         }
+    }
+
+    #[test]
+    fn retailers_stock_discretionary_meals_beyond_the_ration() {
+        let target_with = |extra: u32| {
+            let mut w = crate::earth_world();
+            let nation = crate::projects::zanzibar(&w).unwrap().province;
+            let owner = w.provinces[nation.0 as usize].owner;
+            w.choose_nation(owner).unwrap();
+            let mut sim = Simulation::new(w);
+            sim.prepare();
+            sim.refresh_provincial_incoming();
+            let ci = owner.0 as usize;
+            let basic = crate::households::basic_needs(sim.scratch.population[ci]);
+            let meals = Good::PackagedMeals;
+            sim.world.countries[ci].demand[meals] = basic[meals] + extra;
+            sim.plan_targets();
+            (0..sim.world.provinces.len())
+                .filter(|p| sim.world.provinces[*p].owner == owner)
+                .map(|p| u64::from(sim.scratch.provincial_targets[p][meals]))
+                .sum::<u64>()
+        };
+        let ration = target_with(0);
+        // Ten units a day beyond the ration: four days of them are stocked.
+        assert_eq!(target_with(10), ration + 40);
     }
 
     #[test]

@@ -727,6 +727,24 @@ alone:
 
 See `docs/economics-review-2026-11-12.md`. One run on one save.
 
+### Discretionary meals reach the shelves (12 November)
+
+Retailers stock four days of what households want beyond basic needs, but the
+rule skipped every food good. Packaged meals are both a food form and one of the
+twelve discretionary goods (4% of that budget), so households' extra meal
+purchases never became a retail order:
+- meal works stood idle waiting for orders, 105 levels of them in Eastasia;
+- households kept the money, as purchase plans for millions of meals.
+
+Discretionary food is now stocked like other discretionary goods.
+
+On the day-16,778 save over five years, real value added averaged $120.0T a year
+at `USD_PER_CROWN`, against $103.6T. Goods at the floor averaged 56.4 against
+66.6, and total money was unchanged. Most of the gain is a step up in the first
+year, from savings that had been sitting idle now being spent; output is about
+level after that. Firms held less spare cash ($0.3–0.6T against $0.7–0.9T). One
+run on one save.
+
 ### Arms reach the market (12 November)
 
 Arms were made by almost nobody because nobody visibly wanted them. Governments
