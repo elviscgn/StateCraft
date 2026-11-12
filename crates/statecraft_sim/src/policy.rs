@@ -33,6 +33,10 @@ pub struct Policy {
     pub agreements: Vec<CountryId>,
     /// Defensive allies. Always held by both sides.
     pub allies: Vec<CountryId>,
+    /// Items its firms may not sell abroad: kept at home for its own plants and
+    /// construction. Left out of saves while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keep_home: Vec<Good>,
 }
 impl Default for Policy {
     /// The rules every world ran before policy existed: 20% tax, sixty-day pace.
@@ -46,6 +50,7 @@ impl Default for Policy {
             embargo: vec![],
             agreements: vec![],
             allies: vec![],
+            keep_home: vec![],
         }
     }
 }

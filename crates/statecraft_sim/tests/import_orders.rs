@@ -109,3 +109,42 @@ fn orders_merge_and_stay_within_limits() {
     assert_eq!(back.import_orders, sim.world.import_orders);
     persistence::validate(&back).unwrap();
 }
+
+#[test]
+fn a_country_keeping_an_item_at_home_does_not_sell_it_abroad() {
+    let (w, to, from) = fixture();
+    let actor = w.player();
+    let seller = w.provinces[from.0 as usize].owner;
+    let target = w.province_target(from)[Good::Steel];
+    let mut sim = Simulation::new(with_steel(w, from, target + 300));
+    assert!(sim.world.purchase_quote(actor, to, Good::Steel, 10).is_ok());
+    sim.command(Command::KeepHome {
+        actor: seller,
+        good: Good::Steel,
+        on: true,
+    })
+    .unwrap();
+    assert!(
+        sim.world
+            .purchase_quote(actor, to, Good::Steel, 10)
+            .is_err()
+    );
+    sim.step();
+    assert_eq!(
+        sim.world.countries[seller.0 as usize].report.exported[Good::Steel],
+        0
+    );
+    sim.command(Command::KeepHome {
+        actor: seller,
+        good: Good::Steel,
+        on: false,
+    })
+    .unwrap();
+    assert!(
+        sim.world.countries[seller.0 as usize]
+            .policy
+            .keep_home
+            .is_empty()
+    );
+    persistence::validate(&sim.world).unwrap();
+}

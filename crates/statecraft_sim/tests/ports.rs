@@ -90,7 +90,7 @@ fn earth_ports_follow_profiles_and_sea_lanes() {
     for r in &w.routes {
         assert_eq!(r.sea, w.sea_between(r.a, r.b));
         if r.sea && r.a != CountryId(0) && r.b != CountryId(0) {
-            assert_eq!(w.lane_capacity(r), r.capacity);
+            assert_eq!(w.lane_capacity(r), r.carries());
         }
     }
     persistence::validate(&w).unwrap();

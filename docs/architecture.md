@@ -347,7 +347,26 @@ Country land borders come from the stable province-adjacency graph. Routes betwe
 nonadjacent coastal countries require ports at both ends. Landlocked routes retain
 the existing abstract overland access; intervening transit treaties are not modelled.
 Each sea lane is capped by both national port capacities, separately per lane;
-ports do not yet share a single congestion budget across all lanes. Profiled nations
+ports do not yet share a single congestion budget across all lanes. Lanes and ports
+carry `LANE_SCALE` (10) times their stored size, applied where capacity is read so
+saves are unchanged. At one times lanes of about 150 a day, shared by every good,
+ran full for most buyer-seller pairs and heavy goods barely crossed borders. Each
+day a seller ships a good to a buyer through up to 16 warehouse pairs (its
+fullest warehouse to the buyer's emptiest, repeatedly), not one.
+
+Idle works stop counting as tomorrow's domestic supply (and so stop holding back
+imports) once their province holds output above its target that it cannot ship.
+Counting them had deadlocked steel chains: furnaces starved while stranded ore was
+exported. Central banks add `MONEY_GROWTH_PERMILLE` (2%) a year to each country's
+money, paid to its treasury monthly and recorded in `Ledger::issued`;
+`World::total_money` is net of it, so every other rule still conserves money.
+
+Plants stop only batches whose output is worth less than their materials. Between
+that and full profit they run the share of batches their margin over materials
+pays the crews for, so supply shrinks gradually as a price falls rather than every
+plant shutting on one day and restarting together. Output its own country is short
+of is valued at the import (priority, 2x spot) price, so a plant that costs less
+than importing keeps running. Investment still counts wages. Profiled nations
 start with enough port levels in their most populous coastal province for their
 initial sea lanes. Zanzibar starts with none. New Earth ports use paid 45-day
 construction; existing jobs keep their remaining timers.

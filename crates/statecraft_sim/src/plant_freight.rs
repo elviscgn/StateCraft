@@ -886,7 +886,7 @@ fn move_goods(
             h.stock[good] + h.reserve[good],
             w.province_incoming(to.province, good)
                 .min(u64::from(u32::MAX)) as u32,
-            h.capacity,
+            h.room(),
         )
     };
     // Inputs and output share finite physical storage, including every reserved

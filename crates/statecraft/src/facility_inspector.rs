@@ -1105,7 +1105,12 @@ fn port(parent: &mut ChildSpawnerCommands, icons: &Icons, w: &World, p: &Provinc
             icons,
             "trade",
             "THIS PORT · CAPACITY",
-            format!("{} / day", item_count(u64::from(statecraft_sim::PORT_STEP))),
+            format!(
+                "{} / day",
+                item_count(u64::from(
+                    statecraft_sim::PORT_STEP * statecraft_sim::LANE_SCALE
+                ))
+            ),
             "Added to each eligible sea lane".into(),
             None,
             ACCENT,

@@ -4165,7 +4165,7 @@ pub fn workspace(
                                                 Some(fuel) => format!("{needs} · burns {} daily; fuel shortages reduce output", fuel.name().to_lowercase()),
                                                 None => format!("{needs} · no fuel required"),
                                             },
-                                            Build::Port => format!("{needs} · {} of daily sea trade capacity per lane", statecraft_sim::calibration::item_count(u64::from(statecraft_sim::PORT_STEP))),
+                                            Build::Port => format!("{needs} · {} of daily sea trade capacity per lane", statecraft_sim::calibration::item_count(u64::from(statecraft_sim::PORT_STEP * statecraft_sim::LANE_SCALE))),
                                             Build::RoadAccess => format!("{needs} · connects this province's sites by road"),
                                             Build::MachineToolWorkshop => format!("{needs} · steel + ordinary tools → machine tools · 1 batch/day, 4 MW, 30% skills"),
                                             _ => needs,
@@ -5042,7 +5042,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
         &format!("{} warehouse", p.name),
         Some(format!(
             "{} per item · {} workers free · {} power free",
-            item_count(u64::from(warehouse.capacity)),
+            item_count(u64::from(warehouse.room())),
             w.workers(p.id).saturating_sub(p.workers_used),
             power(p.energy.saturating_sub(p.energy_used))
         )),
@@ -5075,7 +5075,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
             let state = u64::from(warehouse.reserve[g]);
             let market = u64::from(warehouse.stock[g]);
             let incoming = w.province_incoming(p.id, g);
-            let full = (state + market + incoming) * 100 / u64::from(warehouse.capacity.max(1));
+            let full = (state + market + incoming) * 100 / u64::from(warehouse.room().max(1));
             cells(
                 c,
                 &[
@@ -5922,6 +5922,7 @@ mod label_stability {
                             | Action::Purchase(..)
                             | Action::OrderImport(..)
                             | Action::CancelImport(..)
+                            | Action::KeepHome(..)
                             | Action::LocalDispatch(..)
                             | Action::LocalLink(..)
                             | Action::ExpandLink(_)

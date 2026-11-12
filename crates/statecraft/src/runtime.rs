@@ -447,6 +447,8 @@ pub enum Action {
     OrderImport(statecraft_sim::Good, u32),
     /// Cancel the standing import order for a good into a province.
     CancelImport(statecraft_sim::Good, statecraft_sim::ProvinceId),
+    /// Stop (`true`) or allow your firms selling a good abroad.
+    KeepHome(statecraft_sim::Good, bool),
     /// Item graphs: step to the next (`true`) or previous item.
     ChartGood(bool),
     /// Add or remove one chart line.
@@ -1404,6 +1406,20 @@ pub fn apply_intents(
                             statecraft_sim::calibration::item_count(owed),
                         )
                     }
+                    Err(e) => e,
+                };
+            }
+            Action::KeepHome(good, on) => {
+                let actor = game.sim.world.player();
+                game.notice = match game.sim.command(Command::KeepHome { actor, good, on }) {
+                    Ok(()) if on => format!(
+                        "{} is kept at home: your firms no longer sell it abroad.",
+                        good.name()
+                    ),
+                    Ok(()) => format!(
+                        "Your firms may export {} again.",
+                        good.name().to_lowercase()
+                    ),
                     Err(e) => e,
                 };
             }

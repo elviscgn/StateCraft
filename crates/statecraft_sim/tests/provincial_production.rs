@@ -181,7 +181,9 @@ fn labor_energy_and_inbound_reservations_restrict_output() {
     };
     let freight = FreightWorld::new(
         vec![
-            warehouse(0, [0, 0, 3, 0, 0].into()),
+            // Warehouses hold ten times their capacity: 27 t of steel leaves
+            // three tonnes of room, as the fixture always intended.
+            warehouse(0, [0, 0, 3, 27, 0].into()),
             warehouse(1, [0, 0, 3, 2, 0].into()),
         ],
         vec![link],
@@ -206,7 +208,7 @@ fn labor_energy_and_inbound_reservations_restrict_output() {
     assert_eq!(w.produce_day().unwrap(), vec![0]);
     w.freight_mut().step().unwrap();
     assert_eq!(w.produce_day().unwrap(), vec![0]);
-    assert_eq!(w.freight().total_goods()[Good::Steel.index()], 2);
+    assert_eq!(w.freight().total_goods()[Good::Steel.index()], 29);
 
     let freight = FreightWorld::new(vec![warehouse(0, [0, 0, 3, 0, 0].into())], vec![]).unwrap();
     let mut underpowered = ProductionWorld::new(

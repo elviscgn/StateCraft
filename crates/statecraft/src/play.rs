@@ -1459,7 +1459,7 @@ pub fn diplomacy(
                 if let Some(l) = lane {
                     tags.push(format!(
                         "lane {} a day",
-                        statecraft_sim::calibration::item_count(u64::from(w.routes[l].capacity))
+                        statecraft_sim::calibration::item_count(u64::from(w.routes[l].carries()))
                     ));
                 }
                 tags.push(power_text(w, c.id));
@@ -3781,7 +3781,7 @@ pub fn adviser(
     if let Some(r) = w
         .routes
         .iter()
-        .find(|r| (r.a == me || r.b == me) && r.last_volume >= r.capacity)
+        .find(|r| (r.a == me || r.b == me) && r.last_volume >= r.carries())
     {
         let other = if r.a == me { r.b } else { r.a };
         tips.push((

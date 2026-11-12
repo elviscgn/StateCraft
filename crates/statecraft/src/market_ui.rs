@@ -302,6 +302,34 @@ fn standing_orders(
     to: statecraft_sim::ProvinceId,
     good: Good,
 ) {
+    let kept = w.countries[w.player().0 as usize]
+        .policy
+        .keep_home
+        .contains(&good);
+    section(parent, "Exports", None);
+    label(
+        parent,
+        if kept {
+            "Kept at home: your firms do not sell this abroad. What they make stays for your own plants and construction."
+        } else {
+            "Your firms sell stock above their working needs abroad. Keep it at home to hold it for your own plants and construction (they still pay to store a large surplus). Items on a standing order are never exported."
+        },
+        11.,
+        MUTED,
+    );
+    control(
+        parent,
+        if kept {
+            "Allow exports again"
+        } else {
+            "Keep at home"
+        },
+        Action::KeepHome(good, !kept),
+        Val::Auto,
+        Style::Segment,
+        None,
+        None,
+    );
     section(parent, "Standing order", None);
     label(
         parent,

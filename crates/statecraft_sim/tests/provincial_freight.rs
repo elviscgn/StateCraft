@@ -87,7 +87,9 @@ fn route_capacity_is_shared_and_reservations_block_overbooking() {
         province: ProvinceId(1),
         owner: CountryId(0),
         capacity: 6,
-        stock: PerGood::splat(0),
+        // Room for sixty (ten times capacity): 54 held leaves six, so five
+        // booked and two more overbook it.
+        stock: [54, 0, 0, 0, 0].into(),
         reserve: PerGood::splat(0),
     };
     let link = Link {
@@ -125,7 +127,9 @@ fn exact_save_continuation_and_reject_invalid_data() {
     doc["cargo"][0]["to"] = 9.into();
     assert!(FreightWorld::decode(&serde_json::to_vec(&doc).unwrap()).is_err());
     let mut doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    doc["warehouses"][1]["capacity"] = 3.into();
+    // Warehouses hold ten times their capacity, so only no capacity at all is
+    // too small for this one.
+    doc["warehouses"][1]["capacity"] = 0.into();
     assert!(FreightWorld::decode(&serde_json::to_vec(&doc).unwrap()).is_err());
     assert!(
         a.dispatch(CountryId(1), ProvinceId(0), ProvinceId(1), Good::Wheat, 1)

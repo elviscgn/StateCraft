@@ -39,6 +39,19 @@ pub struct Warehouse {
     pub reserve: Inventory,
 }
 
+/// Warehouses hold this many times their stored capacity of each item
+/// (2026-11-12). At one times 2,000 of an item, shared between market stock and
+/// the state stockpile, filled as soon as a government armed for a war, and its
+/// orders could buy nothing more. Scaled where read, so saves are unchanged.
+pub const WAREHOUSE_SCALE: u32 = 10;
+impl Warehouse {
+    /// Units of each item the warehouse holds: market stock, the state's
+    /// stockpile and inbound cargo together.
+    pub fn room(&self) -> u32 {
+        self.capacity.saturating_mul(WAREHOUSE_SCALE)
+    }
+}
+
 pub(crate) fn is_empty(goods: &Inventory) -> bool {
     goods.iter().all(|g| *g == 0)
 }
@@ -358,7 +371,7 @@ impl FreightWorld {
             || quantity > self.warehouses[src].stock[good.index()]
             || self.cargo.len() >= 32768
             || u64::from(self.warehouses[dst].stock[good.index()]) + incoming + u64::from(quantity)
-                > u64::from(self.warehouses[dst].capacity)
+                > u64::from(self.warehouses[dst].room())
         {
             return Err("Stock, owner or destination reservation".into());
         }
@@ -473,7 +486,7 @@ impl FreightWorld {
             || u64::from(w.stock[output.index()] - inputs[output.index()])
                 + self.incoming(at, output)
                 + u64::from(amount)
-                > u64::from(w.capacity)
+                > u64::from(w.room())
         {
             return Ok(false);
         }
@@ -531,7 +544,7 @@ impl FreightWorld {
                 || w.stock
                     .iter()
                     .zip(w.reserve)
-                    .any(|(v, r)| u64::from(*v) + u64::from(r) > u64::from(w.capacity))
+                    .any(|(v, r)| u64::from(*v) + u64::from(r) > u64::from(w.room()))
                 || self.warehouses[..i]
                     .iter()
                     .any(|x| x.province == w.province)
@@ -628,8 +641,7 @@ impl FreightWorld {
         }
         for (w, inbound) in self.warehouses.iter().zip(incoming) {
             for good in Good::ALL {
-                if u64::from(w.stock[good.index()]) + inbound[good.index()] > u64::from(w.capacity)
-                {
+                if u64::from(w.stock[good.index()]) + inbound[good.index()] > u64::from(w.room()) {
                     return Err("destination reservation".into());
                 }
             }

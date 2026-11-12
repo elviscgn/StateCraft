@@ -47,6 +47,12 @@ pub enum Build {
 pub const SALVAGE_PERCENT: u32 = 80;
 /// Sea trade one port level handles a day, in kilotonnes (25,000 t).
 pub const PORT_STEP: u32 = 25;
+/// Lanes and ports carry ten times their stored size (2026-11-12). At one
+/// times, lanes of ~150 a day shared by every good ran full for 85% of
+/// buyer-seller pairs, so coal, ore, crude iron and steel barely crossed
+/// borders and steel chains broke everywhere. Scaled where read, so saves and
+/// their checksums are unchanged.
+pub const LANE_SCALE: u32 = 10;
 impl Build {
     /// Authored gameplay durations, in economic days (360 days/year). New Earth
     /// projects use these; an existing job's saved remainder is never rescaled.
@@ -480,6 +486,13 @@ pub struct TradeRoute {
     #[serde(default)]
     pub sea: bool,
 }
+impl TradeRoute {
+    /// What the lane carries a day before ports are considered: its stored
+    /// size times [`LANE_SCALE`].
+    pub fn carries(&self) -> u32 {
+        self.capacity.saturating_mul(LANE_SCALE)
+    }
+}
 
 /// An import the treasury keeps buying, a day at a time, until it is filled or
 /// cancelled. What is still owed counts as world demand, so foreign works make it.
@@ -555,6 +568,15 @@ pub struct Ledger {
     /// Food and grain spoiled in storage above twice the working buffer (Earth only).
     #[serde(default)]
     pub spoiled: PerGood<u64>,
+    /// Crowns central banks have created, in total (see
+    /// [`crate::economy::MONEY_GROWTH_PERMILLE`]). Left out of saves while zero, so
+    /// older checkpoints keep their checksum.
+    #[serde(default, skip_serializing_if = "crate::model::no_money")]
+    pub issued: Money,
+}
+
+pub(crate) fn no_money(m: &Money) -> bool {
+    *m == 0
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -821,8 +843,12 @@ impl World {
         target[Good::Tools] += 6;
         for i in Industry::ALL {
             // Firms do not stock inputs for plants that lose money at today's
-            // prices and wages (campaign rule): those plants are not running.
-            if self.map == MapKind::Earth && p.status[i.index()] == Bottleneck::Unprofitable {
+            // prices and wages (campaign rule) and so made nothing today. A plant
+            // cut back by a thin margin still runs and still needs its inputs.
+            if self.map == MapKind::Earth
+                && p.status[i.index()] == Bottleneck::Unprofitable
+                && p.last_batches[i.index()] == 0
+            {
                 continue;
             }
             let level = u32::from(p.industries[i.index()]);
@@ -863,7 +889,7 @@ impl World {
         self.provinces
             .iter()
             .filter(|p| p.owner == country)
-            .map(|p| u32::from(p.ports) * PORT_STEP)
+            .map(|p| u32::from(p.ports) * PORT_STEP * LANE_SCALE)
             .sum()
     }
     /// What a lane carries a day: its own capacity, and for a sea lane no more
@@ -872,10 +898,10 @@ impl World {
     /// a port serving several lanes is not divided between them.
     pub fn lane_capacity(&self, route: &TradeRoute) -> u32 {
         if !route.sea {
-            return route.capacity;
+            return route.carries();
         }
         route
-            .capacity
+            .carries()
             .min(self.port_capacity(route.a))
             .min(self.port_capacity(route.b))
     }
@@ -908,7 +934,13 @@ impl World {
     pub fn household_demand(&self, country: CountryId) -> Inventory {
         crate::households::basic_needs_on(self.population(country), self.map)
     }
+    /// Money held by every government, firm sector and household, less what
+    /// central banks have issued: no rule other than issuance changes it.
     pub fn total_money(&self) -> Money {
+        self.money_in_circulation() - self.ledger.issued
+    }
+    /// Every Crown held, central-bank issuance included.
+    pub fn money_in_circulation(&self) -> Money {
         self.countries
             .iter()
             .map(|c| c.treasury + c.industry_cash + c.household_cash)
@@ -1170,7 +1202,7 @@ impl World {
             let house = freight
                 .warehouse_mut(province)
                 .ok_or("No warehouse here to receive the steel")?;
-            if house.stock[g] + house.reserve[g] + amount > STOCK_CAPACITY {
+            if house.stock[g] + house.reserve[g] + amount > house.room() {
                 return Err("The warehouse has no room for the recovered steel".into());
             }
             house.reserve[g] += amount;
@@ -1236,6 +1268,12 @@ pub enum Command {
         good: Good,
         amount: u32,
         stockpile: bool,
+    },
+    /// Forbids (or allows again) the actor's firms selling a good abroad.
+    KeepHome {
+        actor: CountryId,
+        good: Good,
+        on: bool,
     },
     /// Cancels the standing import orders for a good into a province.
     CancelImport {

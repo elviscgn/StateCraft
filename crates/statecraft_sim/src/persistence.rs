@@ -298,7 +298,7 @@ pub fn validate(world: &World) -> Result<(), String> {
             || r.a.0 as usize >= world.countries.len()
             || r.b.0 as usize >= world.countries.len()
             || !(1..=2_000).contains(&r.capacity)
-            || r.last_volume > r.capacity
+            || r.last_volume > r.carries()
             || !(1..=30).contains(&r.travel_days)
             || world.routes[..index]
                 .iter()
@@ -316,7 +316,7 @@ pub fn validate(world: &World) -> Result<(), String> {
         };
         if !((s.from == route.a && s.to == route.b) || (s.from == route.b && s.to == route.a))
             || s.amount == 0
-            || s.good.lane_load(s.amount) > route.capacity
+            || s.good.lane_load(s.amount) > route.carries()
             || s.departed > world.day
             || s.arrives <= world.day
             || s.arrives != s.departed + u64::from(route.travel_days)
@@ -361,7 +361,7 @@ pub fn validate(world: &World) -> Result<(), String> {
                 if u64::from(*stock)
                     + u64::from(reserve)
                     + local_incoming[warehouse.province.0 as usize][g]
-                    > u64::from(warehouse.capacity)
+                    > u64::from(warehouse.room())
                 {
                     return fail("combined domestic/international reservation");
                 }

@@ -125,6 +125,12 @@ impl Default for Simulation {
     }
 }
 
+/// Yearly growth of each country's money, in thousandths: central banks aim for
+/// about 2% inflation.
+pub const MONEY_GROWTH_PERMILLE: Money = 20;
+/// Most warehouse pairs one seller ships one good to one buyer through in a day.
+const TRADE_PAIRS: usize = 16;
+
 impl Simulation {
     pub fn new(world: World) -> Self {
         Self {
@@ -159,6 +165,18 @@ impl Simulation {
                 amount,
                 stockpile,
             } => self.order_import(actor, province, good, amount, stockpile)?,
+            Command::KeepHome { actor, good, on } => {
+                let policy = &mut self
+                    .world
+                    .countries
+                    .get_mut(actor.0 as usize)
+                    .ok_or("Unknown country")?
+                    .policy;
+                policy.keep_home.retain(|g| *g != good);
+                if on {
+                    policy.keep_home.push(good);
+                }
+            }
             Command::CancelImport {
                 actor,
                 province,
@@ -549,7 +567,7 @@ impl Simulation {
                 |p| p.incoming,
             );
             if u64::from(warehouse.stock[good.index()]) + incoming + u64::from(amount)
-                > u64::from(warehouse.capacity)
+                > u64::from(warehouse.room())
             {
                 return Err(
                     "Destination storage reserved by domestic or international cargo".into(),
@@ -622,6 +640,25 @@ impl Simulation {
         for _ in 0..days {
             self.step();
         }
+    }
+
+    /// Each month every central bank creates new money worth a twelfth of
+    /// [`MONEY_GROWTH_PERMILLE`] of what its country holds, and pays it to its
+    /// government, which spends it like taxes. Real money supplies grow; with a
+    /// fixed stock of Crowns a growing world economy could only see prices fall.
+    /// The total issued is recorded in [`Ledger::issued`].
+    fn issue_money(&mut self) {
+        let mut issued = 0;
+        for c in &mut self.world.countries {
+            let held = c.treasury + c.industry_cash + c.household_cash;
+            if held <= 0 {
+                continue;
+            }
+            let new = held * MONEY_GROWTH_PERMILLE / 1_000 / 12;
+            c.treasury += new;
+            issued += new;
+        }
+        self.world.ledger.issued += issued;
     }
 
     /// One economic day. No wall clock, rendering state or random iteration order enters rules.
@@ -724,6 +761,9 @@ impl Simulation {
                 self.labour_market();
             }
             self.army_maintenance();
+            if earth && self.world.provincial_campaign() {
+                self.issue_money();
+            }
             self.relations_month();
             crate::history::snapshot(&mut self.world);
             self.award_progress();
@@ -1082,16 +1122,35 @@ impl Simulation {
                     limit(0, Bottleneck::Freight);
                 }
                 // Firms stop batches that lose money at world prices: output value
-                // below wages plus inputs valued at what they would sell for.
+                // below wages plus inputs valued at what they would sell for. In
+                // the campaign, output its own country is short of is worth what
+                // replacing it would cost: an import bought into suppliers' working
+                // stock at the priority price (twice spot). A chemical plant two
+                // Crowns under the world price otherwise stood idle while the
+                // country's pharmaceutical and wafer plants starved for chemicals.
                 let prices = &self.world.market.prices;
-                let margin = Money::from(r.output_amount) * prices[r.output.index()]
-                    - pay(r, level)
+                let short = campaign && self.scratch.orders[owner][r.output.index()] > 0;
+                let worth = prices[r.output.index()] * if short { 2 } else { 1 };
+                // Firms stop only batches whose output is worth less than their
+                // materials. Between that and full profit they run the share of
+                // their batches the margin over materials pays the crews for, so
+                // the dearest plants in the world cut back first and supply
+                // shrinks gradually as a price falls, instead of every plant
+                // shutting on the same day and restarting together (the swings).
+                // Every batch run still pays its crew in full.
+                let gross = Money::from(r.output_amount) * worth
                     - r.inputs
                         .iter()
                         .map(|&(g, q)| Money::from(q) * prices[g])
                         .sum::<Money>();
-                if margin < 0 && active_society {
+                let wages = pay(r, level);
+                if active_society && gross <= 0 {
                     limit(0, Bottleneck::Unprofitable);
+                } else if active_society && gross < wages {
+                    limit(
+                        (Money::from(installed) * gross / wages) as u32,
+                        Bottleneck::Unprofitable,
+                    );
                 }
                 for &(g, input) in r.inputs {
                     let stock = depot.map_or_else(
@@ -1143,7 +1202,7 @@ impl Simulation {
                                 f.incoming(p.id, r.output) as u32
                             }
                             + self.scratch.local_output[index][output],
-                        warehouse.capacity,
+                        warehouse.room(),
                     )
                 } else {
                     (
@@ -2189,7 +2248,7 @@ impl Simulation {
             to.province,
             available,
             self.scratch.provincial_targets[to.province.0 as usize][good].saturating_sub(committed),
-            to.capacity.saturating_sub(committed + to.reserve[good]),
+            to.room().saturating_sub(committed + to.reserve[good]),
         ))
     }
     /// State stockpiles on sale abroad fill real foreign orders before private
@@ -2354,7 +2413,20 @@ impl Simulation {
                     let bid = target.saturating_sub(
                         w.stock[g] + self.scratch.provincial_incoming[w.province.0 as usize][g],
                     );
-                    let offer = w.stock[g].saturating_sub(target);
+                    // Nothing it keeps at home or is still importing on a
+                    // standing order goes abroad: firms re-exported the steel
+                    // their own country was buying for its construction.
+                    let held = self.world.countries[ci].policy.keep_home.contains(&good)
+                        || self
+                            .world
+                            .import_orders
+                            .iter()
+                            .any(|o| o.actor.0 as usize == ci && o.good == good);
+                    let offer = if held {
+                        0
+                    } else {
+                        w.stock[g].saturating_sub(target)
+                    };
                     self.scratch.bids[ci][g] += bid;
                     self.scratch.offers[ci][g] += offer;
                     market.supply[g] += offer;
@@ -2367,13 +2439,24 @@ impl Simulation {
             // countries imported food while their own food works stood idle.
             if self.world.map == MapKind::Earth {
                 let mut spare = vec![PerGood::splat(0_u32); count];
+                let freight = self.world.local_freight.as_ref().expect("campaign");
                 for p in &self.world.provinces {
                     let capacity = self.world.countries[p.owner.0 as usize]
                         .society
                         .capacity_permille();
+                    let held = freight.warehouse_at(p.id).map(|h| h.stock);
                     for i in Industry::ALL {
-                        if p.status[i.index()] == Bottleneck::Demand {
-                            let r = i.recipe_on(self.world.map);
+                        let r = i.recipe_on(self.world.map);
+                        let o = r.output.index();
+                        // A plant idle beside output it cannot ship (no open
+                        // corridor, full links) stopped so it would not pile up
+                        // more: it will not supply tomorrow, so it must not hold
+                        // back imports. Counting it deadlocked whole industries:
+                        // furnaces starved while stranded ore was exported.
+                        let stranded = held.is_some_and(|h| {
+                            h[o] > self.scratch.provincial_targets[p.id.0 as usize][o]
+                        });
+                        if p.status[i.index()] == Bottleneck::Demand && !stranded {
                             let idle =
                                 (crate::society::batches_for(p.industries[i.index()], capacity)
                                     + if i.output() == Good::MachineTools {
@@ -2396,6 +2479,11 @@ impl Simulation {
                 for (total, bid) in market.demand.iter_mut().zip(bids) {
                     *total += bid;
                 }
+            }
+            // What standing import orders still want is demand prices must see,
+            // even on days no seller has any to offer.
+            for o in &self.world.import_orders {
+                market.demand[o.good] += o.remaining.min(crate::lanes::IMPORT_DAILY);
             }
         } else {
             for (ci, c) in self.world.countries.iter().enumerate() {
@@ -2478,107 +2566,117 @@ impl Simulation {
                     {
                         continue;
                     }
-                    let provincial = if campaign {
-                        self.trade_provinces(seller, buyer, gi)
-                    } else {
-                        None
-                    };
-                    let (available, needed, space) = if campaign {
-                        let Some((_, _, available, needed, space)) = provincial else {
-                            continue;
+                    // In the campaign each pass ships between one pair of warehouses:
+                    // the seller's with the most to spare and the buyer's with the
+                    // most missing. Stopping after one pair left a country's other
+                    // warehouses unsold while the world went short (coal: 57k
+                    // wanted, 19k offered, 3k traded a day).
+                    for _ in 0..if campaign { TRADE_PAIRS } else { 1 } {
+                        let route = &self.world.routes[route_index];
+                        let provincial = if campaign {
+                            self.trade_provinces(seller, buyer, gi)
+                        } else {
+                            None
                         };
-                        (available, needed, space)
-                    } else {
-                        (
-                            u32::MAX,
-                            u32::MAX,
-                            STOCK_CAPACITY.saturating_sub(
-                                self.world.countries[buyer].stock[gi]
-                                    + self.scratch.incoming[buyer][gi],
-                            ),
-                        )
-                    };
-                    let amount = self.scratch.bids[buyer][gi]
-                        .min(self.scratch.offers[seller][gi])
-                        .min(
-                            // The Logistics skill of either party lifts what the lane carries.
-                            Good::ALL[gi].fits_in_lane(
-                                (self.scratch.lane_capacities[route_index] * {
-                                    let p = |c: CountryId| {
-                                        self.world.countries[c.0 as usize]
-                                            .progress
-                                            .bonus(crate::progress::NationalSkill::Logistics)
-                                    };
-                                    p(route.a).max(p(route.b))
-                                } / 1_000
-                                    * crate::lanes::PRIVATE_LANE_SHARE
-                                    / 1_000)
-                                    .saturating_sub(route.last_volume),
-                            ),
-                        )
-                        .min(
-                            // Firms do not spend the payroll abroad: imports come
-                            // from cash above five days of wages, so a trade deficit
-                            // ends when that is gone instead of emptying the
-                            // country's money and stopping its domestic economy.
-                            ((self.world.countries[buyer].industry_cash
-                                - self.scratch.payroll.get(buyer).copied().unwrap_or(0))
-                            .max(0)
-                                / landed)
-                                .min(i64::from(u32::MAX)) as u32,
-                        )
-                        .min(available)
-                        .min(needed)
-                        .min(space);
-                    if amount == 0 {
-                        continue;
+                        let (available, needed, space) = if campaign {
+                            let Some((_, _, available, needed, space)) = provincial else {
+                                break;
+                            };
+                            (available, needed, space)
+                        } else {
+                            (
+                                u32::MAX,
+                                u32::MAX,
+                                STOCK_CAPACITY.saturating_sub(
+                                    self.world.countries[buyer].stock[gi]
+                                        + self.scratch.incoming[buyer][gi],
+                                ),
+                            )
+                        };
+                        let amount = self.scratch.bids[buyer][gi]
+                            .min(self.scratch.offers[seller][gi])
+                            .min(
+                                // The Logistics skill of either party lifts what the lane carries.
+                                Good::ALL[gi].fits_in_lane(
+                                    (self.scratch.lane_capacities[route_index] * {
+                                        let p = |c: CountryId| {
+                                            self.world.countries[c.0 as usize]
+                                                .progress
+                                                .bonus(crate::progress::NationalSkill::Logistics)
+                                        };
+                                        p(route.a).max(p(route.b))
+                                    } / 1_000
+                                        * crate::lanes::PRIVATE_LANE_SHARE
+                                        / 1_000)
+                                        .saturating_sub(route.last_volume),
+                                ),
+                            )
+                            .min(
+                                // Firms do not spend the payroll abroad: imports come
+                                // from cash above five days of wages, so a trade deficit
+                                // ends when that is gone instead of emptying the
+                                // country's money and stopping its domestic economy.
+                                ((self.world.countries[buyer].industry_cash
+                                    - self.scratch.payroll.get(buyer).copied().unwrap_or(0))
+                                .max(0)
+                                    / landed)
+                                    .min(i64::from(u32::MAX))
+                                    as u32,
+                            )
+                            .min(available)
+                            .min(needed)
+                            .min(space);
+                        if amount == 0 {
+                            break;
+                        }
+                        let paid = Money::from(amount) * price;
+                        let tariff = paid * tariff_rate / 1_000;
+                        let seller_country = &mut self.world.countries[seller];
+                        let tax = seller_country.policy.tax_on(paid);
+                        if !campaign {
+                            seller_country.stock[gi] -= amount;
+                        }
+                        seller_country.industry_cash += paid - tax;
+                        seller_country.treasury += tax;
+                        seller_country.report.tax += tax;
+                        seller_country.report.exports += paid;
+                        seller_country.report.exported[gi] += amount;
+                        let buyer_country = &mut self.world.countries[buyer];
+                        buyer_country.industry_cash -= paid + tariff;
+                        buyer_country.treasury += tariff;
+                        buyer_country.report.tariffs += tariff;
+                        buyer_country.report.imports += paid;
+                        buyer_country.report.imported[gi] += amount;
+                        self.world.shipments.push(Shipment {
+                            from_province: provincial.map(|p| p.0),
+                            to_province: provincial.map(|p| p.1),
+                            from: CountryId(seller as u16),
+                            to: CountryId(buyer as u16),
+                            route: route_index as u16,
+                            good: Good::ALL[gi],
+                            amount,
+                            departed: self.world.day,
+                            arrives: self.world.day + u64::from(route.travel_days),
+                            state: false,
+                        });
+                        if let Some((from, to, _, _, _)) = provincial {
+                            self.world
+                                .local_freight
+                                .as_mut()
+                                .expect("campaign")
+                                .warehouse_mut(from)
+                                .expect("seller")
+                                .stock[gi] -= amount;
+                            self.scratch.provincial_incoming[to.0 as usize][gi] += amount;
+                        }
+                        self.world.routes[route_index].last_volume +=
+                            Good::ALL[gi].lane_load(amount);
+                        self.scratch.incoming[buyer][gi] += amount;
+                        self.scratch.bids[buyer][gi] -= amount;
+                        self.scratch.offers[seller][gi] -= amount;
+                        self.world.market.traded[gi] += amount;
+                        self.world.ledger.traded[gi] += u64::from(amount);
                     }
-                    let paid = Money::from(amount) * price;
-                    let tariff = paid * tariff_rate / 1_000;
-                    let seller_country = &mut self.world.countries[seller];
-                    let tax = seller_country.policy.tax_on(paid);
-                    if !campaign {
-                        seller_country.stock[gi] -= amount;
-                    }
-                    seller_country.industry_cash += paid - tax;
-                    seller_country.treasury += tax;
-                    seller_country.report.tax += tax;
-                    seller_country.report.exports += paid;
-                    seller_country.report.exported[gi] += amount;
-                    let buyer_country = &mut self.world.countries[buyer];
-                    buyer_country.industry_cash -= paid + tariff;
-                    buyer_country.treasury += tariff;
-                    buyer_country.report.tariffs += tariff;
-                    buyer_country.report.imports += paid;
-                    buyer_country.report.imported[gi] += amount;
-                    self.world.shipments.push(Shipment {
-                        from_province: provincial.map(|p| p.0),
-                        to_province: provincial.map(|p| p.1),
-                        from: CountryId(seller as u16),
-                        to: CountryId(buyer as u16),
-                        route: route_index as u16,
-                        good: Good::ALL[gi],
-                        amount,
-                        departed: self.world.day,
-                        arrives: self.world.day + u64::from(route.travel_days),
-                        state: false,
-                    });
-                    if let Some((from, to, _, _, _)) = provincial {
-                        self.world
-                            .local_freight
-                            .as_mut()
-                            .expect("campaign")
-                            .warehouse_mut(from)
-                            .expect("seller")
-                            .stock[gi] -= amount;
-                        self.scratch.provincial_incoming[to.0 as usize][gi] += amount;
-                    }
-                    self.world.routes[route_index].last_volume += Good::ALL[gi].lane_load(amount);
-                    self.scratch.incoming[buyer][gi] += amount;
-                    self.scratch.bids[buyer][gi] -= amount;
-                    self.scratch.offers[seller][gi] -= amount;
-                    self.world.market.traded[gi] += amount;
-                    self.world.ledger.traded[gi] += u64::from(amount);
                 }
             }
             // Bounded, integer price discovery from submitted orders. No external price cycle.
@@ -2791,6 +2889,16 @@ impl Simulation {
                 } else {
                     None
                 };
+                let player = owner == w.player();
+                // The player's own state stockpile also maintains its works: the
+                // upkeep good often waits there, bought for construction.
+                if player && let Some(f) = &mut w.local_freight {
+                    let house = f.warehouse_mut(id).expect("warehouse");
+                    let short = need.saturating_sub(house.stock[tools]);
+                    let moved = short.min(house.reserve[tools]);
+                    house.reserve[tools] -= moved;
+                    house.stock[tools] += moved;
+                }
                 let stock = match &mut w.local_freight {
                     Some(f) => &mut f.warehouse_mut(id).expect("warehouse").stock,
                     None => &mut w.countries[owner.0 as usize].stock,
@@ -2814,8 +2922,21 @@ impl Simulation {
                 if p.industry_batches(i) > 0 || p.construction.is_some() {
                     continue;
                 }
-                p.neglected[i.index()] += 1;
+                p.neglected[i.index()] = p.neglected[i.index()].saturating_add(1);
                 if p.neglected[i.index()] < NEGLECT_ROUNDS {
+                    continue;
+                }
+                // The player's works are never torn down behind their back: an
+                // idle, unmaintained works waits for its upkeep, with a warning.
+                if player {
+                    p.neglected[i.index()] = NEGLECT_ROUNDS;
+                    let text = format!(
+                        "An idle {} in {} needs {} for maintenance",
+                        i.recipe().name.to_lowercase(),
+                        p.name,
+                        good.name().to_lowercase()
+                    );
+                    crate::geopolitics::news(w, text);
                     continue;
                 }
                 p.neglected[i.index()] = 0;

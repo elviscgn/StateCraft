@@ -220,7 +220,7 @@ fn corridor_capacity_is_shared_and_no_new_trades_pass_a_closed_border() {
     sim.world.countries[1].stock = PerGood::splat(100);
     sim.world.routes[0].capacity = 2;
     sim.step();
-    assert!(sim.world.routes[0].last_volume <= 2);
+    assert!(sim.world.routes[0].last_volume <= sim.world.routes[0].carries());
     let contracted: u32 = sim
         .world
         .shipments
@@ -228,7 +228,7 @@ fn corridor_capacity_is_shared_and_no_new_trades_pass_a_closed_border() {
         .filter(|s| s.route == 0)
         .map(|s| s.amount)
         .sum();
-    assert!(contracted > 0 && contracted <= 2);
+    assert!(contracted > 0 && contracted <= sim.world.routes[0].carries());
     sim.command(Command::SetTrade {
         actor: PLAYER,
         open: false,

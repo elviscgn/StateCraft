@@ -153,7 +153,7 @@ impl Simulation {
                 .filter(|(_, r)| {
                     (r.a == me || r.b == me)
                         && r.enabled
-                        && r.last_volume * 10 >= r.capacity * 9
+                        && r.last_volume * 10 >= r.carries() * 9
                         && r.capacity + LANE_STEP <= LANE_MAX
                 })
                 .max_by_key(|(i, r)| (r.last_volume, std::cmp::Reverse(*i)))
@@ -228,7 +228,7 @@ mod quote_regressions {
                 }
                 2 => {
                     for r in &mut w.routes {
-                        r.last_volume = r.capacity;
+                        r.last_volume = r.carries();
                     }
                 }
                 3 => {
@@ -337,7 +337,7 @@ impl World {
         let h = f
             .warehouse_at(province)
             .ok_or("This province has no warehouse.")?;
-        let space = u64::from(h.capacity).saturating_sub(
+        let space = u64::from(h.room()).saturating_sub(
             u64::from(h.stock[good])
                 + u64::from(h.reserve[good])
                 + self.province_incoming(province, good),
@@ -370,7 +370,7 @@ impl World {
                 population[s.province.0 as usize] += s.population;
             }
             for p in &self.provinces {
-                ports[p.owner.0 as usize] += u32::from(p.ports) * PORT_STEP;
+                ports[p.owner.0 as usize] += u32::from(p.ports) * PORT_STEP * LANE_SCALE;
             }
         }
         let mut capacities: Vec<_> = self
@@ -378,11 +378,11 @@ impl World {
             .iter()
             .map(|r| {
                 let capacity = if CACHED && r.sea {
-                    r.capacity
+                    r.carries()
                         .min(ports[r.a.0 as usize])
                         .min(ports[r.b.0 as usize])
                 } else if CACHED {
-                    r.capacity
+                    r.carries()
                 } else {
                     self.lane_capacity(r)
                 };
@@ -393,7 +393,10 @@ impl World {
             .countries
             .iter()
             .filter(|c| {
-                c.id != actor && c.trade_open && crate::policy::may_trade(self, actor, c.id)
+                c.id != actor
+                    && c.trade_open
+                    && !c.policy.keep_home.contains(&good)
+                    && crate::policy::may_trade(self, actor, c.id)
             })
             .map(|c| c.id)
             .collect();
@@ -425,11 +428,11 @@ impl World {
                         k.unwrap_or_else(|| {
                             let lane = new_lane(self, actor, seller);
                             capacities.push(if CACHED && lane.sea {
-                                lane.capacity
+                                lane.carries()
                                     .min(ports[lane.a.0 as usize])
                                     .min(ports[lane.b.0 as usize])
                             } else if CACHED {
-                                lane.capacity
+                                lane.carries()
                             } else {
                                 self.lane_capacity(&lane)
                             });
