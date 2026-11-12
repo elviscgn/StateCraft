@@ -8,6 +8,8 @@ pub const CEILING: i64 = 10;
 /// iron quotes swing two- to three-fold every few weeks; 3% cleared the crude
 /// iron shortage in about a month and kept quotes steady.
 pub const DAILY_DIVISOR: i64 = 33;
+/// The smallest quote the daily pace is worked out from.
+pub const MIN_PACE: i64 = 4;
 pub(crate) fn is_zero(values: &crate::PerGood<i64>) -> bool {
     values.iter().all(|q| *q == 0)
 }
@@ -22,10 +24,16 @@ pub(crate) fn discover(market: &mut Market, good: Good) {
     };
     let filtered = (market.quote_pressure[good] * 7 + pressure) / 8;
     market.quote_pressure[good] = filtered;
-    // No orders means no price discovery. Balanced/near-balanced markets also
-    // clear unearned momentum rather than spending a residue on a later jump.
-    if (demand + supply == 0) || pressure.abs() <= SCALE / 20 {
-        market.quote_remainder[good] = 0;
+    // No orders means no price discovery. A market balanced over the filter's
+    // eight days also clears unearned momentum rather than spending a residue on
+    // a later jump. One balanced day inside a long shortage does not: clearing
+    // then threw away a cheap good's progress, so coal stayed at 1 Crown while
+    // buyers wanted four times what sellers offered.
+    let deadband = SCALE / 20;
+    if demand + supply == 0 || pressure.abs() <= deadband {
+        if demand + supply == 0 || filtered.abs() <= deadband {
+            market.quote_remainder[good] = 0;
+        }
         return;
     }
     // Up to about 3% of the quote per economic day, in proportion to how one-sided
@@ -33,8 +41,14 @@ pub(crate) fn discover(market: &mut Market, good: Good) {
     // no sellers took months to make idle works profitable again. The filter
     // keeps one odd day from moving it, and opposite orders must reverse the
     // filtered pressure before the quote moves back.
+    // A quote far below its normal price moves at the normal price's pace:
+    // whole-Crown quotes near the floor would otherwise take months per Crown.
+    // At least about a tenth of a Crown a day under full pressure, so a 1-Crown
+    // good in short supply (coal at 1 while buyers wanted three times the offer)
+    // does not need two months per Crown.
+    let pace = market.prices[good].max(good.base_price()).max(MIN_PACE);
     let adjustment = if filtered.signum() == pressure.signum() {
-        market.prices[good] * filtered / DAILY_DIVISOR
+        pace * filtered / DAILY_DIVISOR
     } else {
         0
     };
