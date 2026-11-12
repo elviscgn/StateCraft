@@ -134,6 +134,16 @@ impl Simulation {
             adjacency: std::sync::OnceLock::new(),
         }
     }
+    /// A separate simulation of the same world, as if loaded from a save, that
+    /// keeps the province adjacency already computed: it is fixed geography and
+    /// never changes with ownership. Its continuation equals this one's.
+    pub fn snapshot(&self) -> Self {
+        let copy = Self::new(self.world.clone());
+        if let Some(adjacency) = self.adjacency.get() {
+            let _ = copy.adjacency.set(adjacency.clone());
+        }
+        copy
+    }
     pub(crate) fn adjacency(&self) -> &[Vec<ProvinceId>] {
         self.adjacency
             .get_or_init(|| crate::province_adjacency(&self.world.provinces))
@@ -1270,7 +1280,9 @@ impl Simulation {
                 .sum();
             let mut spare = workers_here.saturating_sub(hired);
             let mut best_paying: Vec<usize> = (0..work.len()).collect();
-            best_paying.sort_by_key(|&job| {
+            // Each key prices a recipe; compute it once per job, not per comparison.
+            // Keys end in the unique job index, so the order is the same.
+            best_paying.sort_by_cached_key(|&job| {
                 let r = work[job].3;
                 let prices = &self.world.market.prices;
                 let inputs: Money = r
@@ -3136,6 +3148,11 @@ impl Simulation {
         let materials = self.project_goods(province, build);
         let reserve = self.world.province_reserve(province);
         for good in Good::ALL {
+            // Nothing can be missing of a good the project does not use; skip the
+            // stock copy and the scans of every shipment in transit.
+            if materials[good] == 0 {
+                continue;
+            }
             let stock = self.world.province_stock(province)[good] + reserve[good];
             let incoming = self
                 .world
