@@ -651,8 +651,64 @@ bought from spare cash were never stocked. Fixing it raised real output from
 $103.6T to $120.0T a year over five years (see `docs/architecture.md`,
 "Discretionary meals reach the shelves").
 
-**Still to explain.** Zanzibar's households want about 2.3M units of clothing
-and receive about 30 a day, with no clothing works of their own and 33 open
-lanes. Per-province retail targets are capped at half a warehouse
-(`STOCK_CAPACITY / 2`), and imports are limited by firms' cash and lane and port
-capacity. Which of these binds has not been measured.
+**Clothing, measured (12 November, night).** The Zanzibar case was not a
+delivery failure. Zanzibar is one province of 220 people holding $2.4T.
+Purchase plans are set by money, not by headcount, so that cash turns into a
+"want" of 2.3M clothing a day. This also inflated the unmet-wants figure above.
+
+Eastasia (69 provinces) is the real case. Over 60 days its households wanted
+440,000 units of clothing and bought 190,000. Firms' cash was not the limit:
+they held about $575B. World supply was not the limit either: 25,000–63,000
+units a day were offered at the floor price. Imports came in lumps of about
+5,000 roughly every ten days. Shop targets were four days of one day's demand,
+which swings from 2,700 to 15,000 as purchase plans fill and empty. Sea trips
+take 6–13 days. On sampled days 14–30 provinces held no clothing.
+
+A prototype set shop targets from a 30-day average of demand, plus the mean
+import trip time. It filled the shelves: no Eastasian province ran out, and
+plans emptied. But households bought about the same amount (187,000 against
+190,000 units). Most of the "wanted" figure was plan backlog counted again
+every day, while actual spending stays bound by budget. Over five years, real
+output fell from $120.0T to $113.7T a year, ending at 174M against 201M Crowns a
+month. Money was conserved, and goods at the floor fell from 56.4 to 54.9. The
+larger stocks tie up firms' working capital. The prototype was not landed.
+
+So, after the meals bug, delivery is not what holds back goods spending.
+Household budgets are. The next gains are on the income side: lending idle
+savings, productivity, and population (fixes 6–9).
+
+**Lending savings, tested (12 November, night).** Household savings already buy
+projects at home (`enterprise.rs`, `invest_savings`), as shares rather than
+loans. Each country started at most one savings-funded and one firm-funded
+project a week, so a prototype let both spend their whole weekly budget, best
+project first. Over five years it built 456 more plant levels (51,842 against
+51,386). Real output was $117.8T a year against $120.0T, and households still
+ended holding more cash (190.4M against 186.2M Crowns). Funding is not the
+limit. Few projects pass the payback and demand tests, because about half of
+all levels already stand idle for want of buyers. The prototype was not landed.
+
+**Where demand leaks.** Over 60 days households planned to spend $63.1T a year
+(`households::spending`) but spent $44.8T: $35.1T on services and $9.7T on
+goods. Income was $49.2T, so about $18T a year of intended spending never
+happens. That missing demand is what leaves plants idle, and so what blocks
+investment. The next step is tracing where the goods budget goes unspent
+(`planned_needs`, `settle_plan`) and the 146 of 2,040 country-days on which
+services hit the workforce cap.
+
+**The leak, traced.** Over 60 days the goods budget was $24.0T a year. Households
+spent $8.8T of it beyond basic needs. $16.7T was refused outright, because
+purchase plans may never exceed the cash households hold, and in two countries
+they already did. Eastasia's households had set $4.8T, nearly all their cash,
+aside for packaged meals, at 55 Crowns ($2.75M) against a base of 32.
+Zanzibar's plans filled its $2.5T in the same way. A plan kept drawing a good's
+share every day it went unbought, with no limit, so one scarce good locked up
+the whole budget. Elsewhere goods budgets were spent in full, and services sold
+$35.2T of a $38.0T budget.
+
+A cap of 30 days of each good's share, or one unit's price if that is larger
+(`households::PLAN_DAYS`), cut the refused budget to $0.3T. Goods bought beyond
+basics rose to $19.1T a year over the same 60 days. Over five years real output
+was $122.1T a year against $120.0T (year five: $123.9T against $121.2T). Money
+was conserved, and goods at the floor fell from 56.4 to 55.2. The gain is much
+smaller than the jump in spending, because much of the extra spending cleared
+existing gluts at floor prices rather than calling for new output.

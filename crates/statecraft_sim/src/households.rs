@@ -146,6 +146,9 @@ pub fn needs(
     out
 }
 
+/// Days of a good's discretionary share a purchase plan can hold.
+pub const PLAN_DAYS: Money = 30;
+
 /// A purchase plan is an intention backed by existing savings, in hundredths of
 /// a Crown, not another money account. Rebase it against actual available cash
 /// daily; settlement still pays the real seller from household_cash.
@@ -172,7 +175,12 @@ pub fn planned_needs(
     let held: Money = plans.iter().sum();
     let daily = budget.max(0).min((capacity - held).max(0) / 100);
     for (g, share) in DISCRETIONARY {
-        plans[g] += daily * share;
+        // A plan saves up for one unit, or holds at most [`PLAN_DAYS`] of the
+        // good's share. Uncapped, a good that could not be had drew its share
+        // for years: Eastasia's households set $4.8T, nearly all their cash,
+        // aside for packaged meals, which left no room for any new budget.
+        let cap = (daily * share * PLAN_DAYS).max(prices[g].max(1) * 100);
+        plans[g] = (plans[g] + daily * share).min(cap);
         let units = (plans[g] / (prices[g].max(1) * 100)).min(Money::from(u32::MAX / 4)) as u32;
         if let Some((_, q)) = out.iter_mut().find(|(good, _)| *good == g) {
             *q += units;
@@ -232,6 +240,29 @@ mod purchase_plan_tests {
             plans.iter().all(|v| *v == 0),
             "lost cash cancels unfunded intentions"
         );
+    }
+    #[test]
+    fn a_good_nobody_sells_does_not_lock_up_the_whole_budget() {
+        let prices = *crate::goods::base_prices();
+        let mut plans = PerGood::default();
+        let (cash, budget) = (10_000_000, 10_000);
+        // Packaged meals are never found, so nothing is ever settled for them.
+        for _ in 0..3_000 {
+            let _ = planned_needs(100, cash, budget, &prices, true, &mut plans);
+        }
+        let share = DISCRETIONARY
+            .iter()
+            .find(|(g, _)| *g == Good::PackagedMeals)
+            .unwrap()
+            .1;
+        assert!(plans[Good::PackagedMeals] <= budget * share * PLAN_DAYS);
+        assert!(
+            plans.iter().sum::<Money>() < cash * 100 / 2,
+            "room is left for new spending"
+        );
+        // Clothing bought today still gets today's share.
+        let orders = planned_needs(100, cash, budget, &prices, true, &mut plans);
+        assert!(orders.iter().any(|(g, q)| *g == Good::Clothing && *q > 0));
     }
     #[test]
     fn planned_value_never_exceeds_available_cash_and_subcredits_are_kept() {

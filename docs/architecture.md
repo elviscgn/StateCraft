@@ -745,6 +745,23 @@ year, from savings that had been sitting idle now being spent; output is about
 level after that. Firms held less spare cash ($0.3–0.6T against $0.7–0.9T). One
 run on one save.
 
+### Purchase plans cannot lock up the budget (12 November)
+
+A purchase plan saves up a good's share of the discretionary budget until a
+unit can be bought. Plans may not exceed the cash households hold. A good that
+went unbought kept drawing its share every day with no limit, so one scarce good
+could fill the whole cash allowance and leave no room for any new spending.
+Eastasia's households had set $4.8T, nearly all their cash, aside for packaged
+meals. Over 60 days this refused $16.7T a year of a $24.0T goods budget.
+
+Each plan now holds at most `PLAN_DAYS` (30) days of its share, or one unit's
+price if that is larger, so expensive goods can still be saved for. Anything
+beyond the cap stays as cash, so no money moves. Over 60 days goods bought
+beyond basic needs rose from $8.8T to $19.1T a year. Over five years on the
+day-16,778 save, real value added averaged $122.1T a year against $120.0T, with
+money unchanged. Much of the extra spending cleared existing gluts at floor
+prices rather than calling for new output. One run on one save.
+
 ### Arms reach the market (12 November)
 
 Arms were made by almost nobody because nobody visibly wanted them. Governments
