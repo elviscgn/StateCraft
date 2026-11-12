@@ -82,6 +82,19 @@ impl ResourceFamily {
 pub fn resource_color(kind: ResourceType) -> Color {
     ResourceFamily::of(kind).color()
 }
+/// A deposit's mineral, with the ore it is worked as when it has no item of
+/// its own: "Gold, mined as copper".
+pub fn mined_label(kind: ResourceType) -> String {
+    if kind.borrowed() {
+        format!(
+            "{}, mined as {}",
+            resource_name(kind),
+            resource_name(kind.mined_as()).to_lowercase()
+        )
+    } else {
+        resource_name(kind).to_string()
+    }
+}
 pub fn resource_name(kind: ResourceType) -> &'static str {
     match kind {
         ResourceType::IronOre => "Iron ore",

@@ -2811,8 +2811,8 @@ fn provinces(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                             right,
                             &site.name,
                             format!(
-                                "{:?} · {}",
-                                site.resource_type,
+                                "{} · {}",
+                                crate::earth::mined_label(site.resource_type),
                                 statecraft_sim::calibration::item_count(site.quantity)
                             ),
                             INK,
@@ -4393,6 +4393,14 @@ fn world_summary(
             crate::earth::resource_name(site.resource_type).to_string(),
             INK,
         );
+        if site.resource_type.borrowed() {
+            ledger(
+                parent,
+                "Mined as",
+                crate::earth::resource_name(site.resource_type.mined_as()).to_string(),
+                INK,
+            );
+        }
         ledger(
             parent,
             "Size",
