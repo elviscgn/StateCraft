@@ -101,3 +101,21 @@ and may well be larger; measure it with the app before deciding.
   them directly. `provincial_battles` could share one prepared war world.
 - **Implicit state machines** (wars, battles, capitals, construction, the day
   worker) are covered by a separate read-only audit brief.
+
+## Done the same day: four hot paths
+
+Same save, same 30 days, identical checksum (`f1f41bc89e8db191`) after each step:
+
+| Change | Day p50 | Day p95 |
+| --- | --- | --- |
+| Before (audit start) | 108.6 ms | 174.2 ms |
+| Upkeep orders skip unneeded goods | 106.2 ms | 147.8 ms |
+| Trade reads each country's unbesieged warehouses, listed once per trade pass | 71.1 ms | 112.1 ms |
+| Domestic restocking checks each province's siege once, not per good and supplier | 62.3 ms | 111.5 ms |
+| Plant dispatch keeps warehouse-bound cargo in its transit table instead of scanning every shipment | 53.3 ms | 92.1 ms |
+| Plant route search: no search for terminals on no route; parent links instead of copied paths | 49.8 ms | 88.5 ms |
+
+About 2.2 times faster at the median. Remaining at the top of the profile:
+`invest_ai` (14%), plant freight `dispatch` and `warehouse_terminal` (route
+checks repeated per good), `within_reach_of` and `reach_table` (geopolitics),
+`depot_index` (a linear search over 767 depots). One machine, short runs.

@@ -255,13 +255,32 @@ impl PlantFreight {
         available: bool,
     ) -> Option<Vec<usize>> {
         let (from, to) = (self.site(from), self.site(to));
-        let mut queue = vec![(from, Vec::<usize>::new())];
-        let mut visited = vec![from];
+        if from == to {
+            return Some(Vec::new());
+        }
+        // Most terminals sit on no route at all: answer without searching.
+        let touches = |t: Terminal| {
+            self.routes
+                .iter()
+                .any(|r| r.owner == owner && (r.a == t || r.b == t))
+        };
+        if !touches(from) || !touches(to) {
+            return None;
+        }
+        // Breadth-first in route order; each entry keeps its parent entry and the
+        // route that reached it, so no partial path is copied.
+        let mut queue: Vec<(Terminal, usize, usize)> = vec![(from, usize::MAX, usize::MAX)];
         let mut cursor = 0;
         while cursor < queue.len() {
-            let (at, path) = queue[cursor].clone();
-            cursor += 1;
+            let at = queue[cursor].0;
             if at == to {
+                let mut path = Vec::new();
+                let mut entry = cursor;
+                while queue[entry].1 != usize::MAX {
+                    path.push(queue[entry].2);
+                    entry = queue[entry].1;
+                }
+                path.reverse();
                 return Some(path);
             }
             for (i, r) in self.routes.iter().enumerate() {
@@ -275,14 +294,12 @@ impl PlantFreight {
                 } else {
                     continue;
                 };
-                if visited.contains(&next) {
+                if queue.iter().any(|(seen, _, _)| *seen == next) {
                     continue;
                 }
-                visited.push(next);
-                let mut p = path.clone();
-                p.push(i);
-                queue.push((next, p));
+                queue.push((next, cursor, i));
             }
+            cursor += 1;
         }
         None
     }
@@ -644,19 +661,39 @@ pub fn target(w: &World, terminal: Terminal) -> Inventory {
 /// total. [`move_goods`] only appends cargo, so adding each new load keeps this
 /// equal to [`PlantFreight::incoming`] and the cargo part of
 /// [`PlantFreight::occupied`] without rescanning every shipment.
+///
+/// It also keeps, per province, what [`World::province_incoming`] would report
+/// for its warehouse: trade shipments, local freight and plant cargo. Dispatch
+/// adds only plant cargo, so the table stays equal to that scan.
 struct InTransit {
     goods: Vec<PerGood<u32>>,
     total: Vec<u64>,
+    warehouses: Vec<PerGood<u64>>,
 }
 impl InTransit {
-    fn new(f: &PlantFreight) -> Self {
+    fn new(w: &World) -> Self {
+        let f = &w.plant_freight;
         let mut out = Self {
             goods: vec![PerGood::splat(0); f.depots.len()],
             total: vec![0; f.depots.len()],
+            warehouses: vec![PerGood::splat(0); w.provinces.len()],
         };
         for c in &f.cargo {
             if let Some(d) = f.depot_index(c.to) {
                 out.add(d, c.good, c.amount);
+            }
+            if c.to.industry.is_none() {
+                out.warehouses[c.to.province.0 as usize][c.good] += u64::from(c.amount);
+            }
+        }
+        for s in &w.shipments {
+            if let Some(to) = s.to_province {
+                out.warehouses[to.0 as usize][s.good] += u64::from(s.amount);
+            }
+        }
+        if let Some(local) = &w.local_freight {
+            for c in local.cargo() {
+                out.warehouses[c.to.0 as usize][c.good] += u64::from(c.quantity);
             }
         }
         out
@@ -673,7 +710,7 @@ pub(crate) fn dispatch(w: &mut World) {
         return;
     }
     let mut fallback_used = vec![0_u32; count];
-    let mut transit = InTransit::new(&w.plant_freight);
+    let mut transit = InTransit::new(w);
     for offset in 0..count {
         let index = (offset + w.day as usize) % count;
         let terminal = w.plant_freight.depots[index].terminal;
@@ -884,8 +921,7 @@ fn move_goods(
         let h = f.warehouse_at(to.province).expect("warehouse");
         (
             h.stock[good] + h.reserve[good],
-            w.province_incoming(to.province, good)
-                .min(u64::from(u32::MAX)) as u32,
+            transit.warehouses[to.province.0 as usize][good].min(u64::from(u32::MAX)) as u32,
             h.room(),
         )
     };
@@ -931,6 +967,8 @@ fn move_goods(
     }
     if let Some(d) = to_depot {
         transit.add(d, good, amount);
+    } else {
+        transit.warehouses[to.province.0 as usize][good] += u64::from(amount);
     }
     w.plant_freight.cargo.push(Cargo {
         from,

@@ -100,6 +100,9 @@ pub(crate) struct Scratch {
     pub(crate) routes: Vec<Option<usize>>,
     /// Stable depot indices grouped by province, rebuilt before production.
     plant_depots: Vec<Vec<usize>>,
+    /// Each country's unbesieged warehouses (indices, in warehouse order),
+    /// rebuilt when trade starts. Sieges and owners do not change during trade.
+    trade_houses: Vec<Vec<usize>>,
     freight_path: crate::provincial_freight::PathSearch,
 }
 
@@ -2124,6 +2127,10 @@ impl Simulation {
     fn replenish_provinces<const CACHED: bool>(&mut self) {
         let n = self.world.provinces.len();
         let graph = self.siege_free_graph();
+        // Dispatching changes no siege, so each province is checked once.
+        let besieged: Vec<bool> = (0..n)
+            .map(|p| self.world.besieged(ProvinceId(p as u16)))
+            .collect();
         // Preserve the rotated global priority within each owner while avoiding
         // a full world scan for every good and destination.
         let mut suppliers = vec![Vec::new(); self.world.countries.len()];
@@ -2149,14 +2156,13 @@ impl Simulation {
                 let stock = self.world.province_stock_ref(to)[g];
                 let mut need = self.scratch.provincial_targets[to.0 as usize][g]
                     .saturating_sub(stock + self.scratch.provincial_incoming[to.0 as usize][g]);
-                if need == 0 {
+                if need == 0 || besieged[to.0 as usize] {
                     continue;
                 }
                 for &from in &suppliers[owner.0 as usize] {
                     if from == to
                         || self.world.provinces[from.0 as usize].owner != owner
-                        || self.world.besieged(from)
-                        || self.world.besieged(to)
+                        || besieged[from.0 as usize]
                     {
                         continue;
                     }
@@ -2222,23 +2228,17 @@ impl Simulation {
         good: usize,
     ) -> Option<(ProvinceId, ProvinceId, u32, u32, u32)> {
         let f = self.world.local_freight.as_ref()?;
-        let from = f
-            .warehouses()
-            .iter()
-            .filter(|w| w.owner.0 as usize == seller && !self.world.besieged(w.province))
-            .max_by_key(|w| {
-                w.stock[good]
-                    .saturating_sub(self.scratch.provincial_targets[w.province.0 as usize][good])
-            })?;
-        let to = f
-            .warehouses()
-            .iter()
-            .filter(|w| w.owner.0 as usize == buyer && !self.world.besieged(w.province))
-            .max_by_key(|w| {
-                self.scratch.provincial_targets[w.province.0 as usize][good].saturating_sub(
-                    w.stock[good] + self.scratch.provincial_incoming[w.province.0 as usize][good],
-                )
-            })?;
+        let all = f.warehouses();
+        let houses = |c: usize| self.scratch.trade_houses[c].iter().map(move |&i| &all[i]);
+        let from = houses(seller).max_by_key(|w| {
+            w.stock[good]
+                .saturating_sub(self.scratch.provincial_targets[w.province.0 as usize][good])
+        })?;
+        let to = houses(buyer).max_by_key(|w| {
+            self.scratch.provincial_targets[w.province.0 as usize][good].saturating_sub(
+                w.stock[good] + self.scratch.provincial_incoming[w.province.0 as usize][good],
+            )
+        })?;
         let available = from.stock[good]
             .saturating_sub(self.scratch.provincial_targets[from.province.0 as usize][good]);
         let committed =
@@ -2389,6 +2389,19 @@ impl Simulation {
         );
         let campaign = self.world.provincial_campaign();
         let count = self.world.countries.len();
+        self.scratch.trade_houses.resize(count, Vec::new());
+        for houses in &mut self.scratch.trade_houses {
+            houses.clear();
+        }
+        if let Some(f) = &self.world.local_freight {
+            for (i, w) in f.warehouses().iter().enumerate() {
+                if let Some(houses) = self.scratch.trade_houses.get_mut(w.owner.0 as usize)
+                    && !self.world.besieged(w.province)
+                {
+                    houses.push(i);
+                }
+            }
+        }
         let market = &mut self.world.market;
         market.supply.fill(0);
         market.demand.fill(0);
