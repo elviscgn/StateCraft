@@ -662,6 +662,29 @@ a 20-ship fleet and may put half its treasury toward its first warship. A defend
 that holds all its land and is 1.5 times stronger counter-invades, and once an
 enemy's Last Stand expires its foes fight the final battle whatever the odds.
 
+### Investment on expected prices and world demand (12 November)
+
+Fixes 2 and 3 of `docs/economics-review-2026-11-12.md` (not in this branch's
+docs; written by a separate review):
+- Investors (private projects, AI public projects, AI upgrades) value output at
+  `enterprise::expected_prices`: the lower of today's quote and its mean over the
+  last twelve monthly closes. A works is no longer started for a spike.
+- AI public projects count world demand as private investors do: unfilled orders
+  and other countries' standing orders, at an eighth weight. Before, they saw only
+  their own provinces' shortfalls.
+- A works that would pay and has buyers but cannot reach an input passes four
+  batches of that input on as demand for the works that would make it.
+
+On the day-17,620 save over five years, world real value added averaged 180.1M a
+month against 169.6M without the change (+6%), with 6–25% of levels unprofitable
+against 9–16%, but it stayed flat: no growth, 62–69 goods at the floor and coal
+at its ceiling throughout. `examples/flow-probe` shows why coal stays dear: mines
+offered about 17,900 t a day against 22,900 wanted, but only about 5,800 traded.
+524 mine levels stood with full buffers while the works waiting for coal were in
+broke countries (Meso-Cariba, Mekong, Swahilia) whose Earth bids are not limited
+by cash. Unpayable bids hold coal at the ceiling and make steel unprofitable
+elsewhere. One run on one save.
+
 ### Arms reach the market (12 November)
 
 Arms were made by almost nobody because nobody visibly wanted them. Governments

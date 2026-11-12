@@ -2021,6 +2021,7 @@ impl Simulation {
             return;
         }
         let w = &self.world;
+        let expected = crate::enterprise::expected_prices(w);
         let mut best: Vec<Option<(Money, ProvinceId, Industry)>> = vec![None; w.countries.len()];
         for p in &w.provinces {
             let owner = p.owner.0 as usize;
@@ -2033,13 +2034,13 @@ impl Simulation {
                 let energy = i.recipe_on(w.map).energy;
                 if p.industries[i.index()] == 0
                     || p.status[i.index()] != Bottleneck::Operating
-                    || w.market.prices[i.output()] < i.output().base_price()
+                    || expected[i.output()] < i.output().base_price()
                     || p.energy_used + energy * 4 > p.power_output
                     || w.province_stock(p.id)[Good::Steel] < next[Good::Steel]
                 {
                     continue;
                 }
-                let margin = crate::enterprise::batch_margin(w, i, p.owner);
+                let margin = crate::enterprise::expected_margin(w, i, p.owner, &expected);
                 if margin > 0 && best[owner].is_none_or(|b| margin > b.0) {
                     best[owner] = Some((margin, p.id, i));
                 }
@@ -3327,6 +3328,8 @@ impl Simulation {
     }
 
     fn invest_ai(&mut self) {
+        // Works are judged at the prices investors expect, not a passing spike.
+        let expected = crate::enterprise::expected_prices(&self.world);
         // Observe actual surplus goods before scoring start-up inputs. A new
         // plant need not already own inputs nobody had reason to send there.
         let mut surplus = vec![PerGood::splat(0_u64); self.world.countries.len()];
@@ -3372,6 +3375,32 @@ impl Simulation {
                     }
                 }
             }
+            // World demand the government can see, as private investors do: unfilled
+            // orders and other countries' standing orders, at an eighth weight.
+            let backlog = self.import_backlog(actor);
+            let market = &self.world.market;
+            let mut world_gap = PerGood::splat(0_u64);
+            for g in Good::ALL {
+                world_gap[g] =
+                    (u64::from(market.demand[g].saturating_sub(market.traded[g])) + backlog[g]) / 8;
+            }
+            // A works that would pay and has buyers, but whose inputs nobody here
+            // can supply, passes four batches of each missing input on as demand
+            // for the works that would make it: chains get built from the end.
+            let mut chain = PerGood::splat(0_u64);
+            for i in Industry::ALL {
+                let r = i.recipe_on(self.world.map);
+                if world_gap[r.output] == 0
+                    || crate::enterprise::expected_margin(&self.world, i, actor, &expected) <= 0
+                {
+                    continue;
+                }
+                for &(g, q) in r.inputs {
+                    if accessible[g] < u64::from(q) * 4 {
+                        chain[g] += u64::from(q) * 4;
+                    }
+                }
+            }
             let previous = c.public_project;
             let mut viable_previous = None;
             let mut best: Option<(Money, ProvinceId, Build)> = None;
@@ -3409,7 +3438,8 @@ impl Simulation {
                         | Build::RoadAccess
                         | Build::MilitaryBase => true,
                         Build::Industry(i) => {
-                            crate::enterprise::batch_margin(&self.world, i, actor) <= 0
+                            crate::enterprise::expected_margin(&self.world, i, actor, &expected)
+                                <= 0
                         }
                         Build::Grid | Build::PowerPlant(_) => {
                             !p.status.contains(&Bottleneck::Power)
@@ -3482,7 +3512,7 @@ impl Simulation {
                             let r = i.recipe_on(self.world.map);
                             let g = r.output.index();
                             // Invest only into genuine national shortages with input/power access.
-                            let shortage = if self.world.provincial_campaign() {
+                            let local = if self.world.provincial_campaign() {
                                 self.scratch.provincial_targets[p.id.0 as usize][g].saturating_sub(
                                     stock[g] + self.scratch.provincial_incoming[p.id.0 as usize][g],
                                 )
@@ -3490,7 +3520,14 @@ impl Simulation {
                                 self.scratch.targets[ci][g]
                                     .saturating_sub(c.stock[g] + self.scratch.incoming[ci][g])
                             };
-                            let viable = crate::enterprise::batch_margin(&self.world, i, actor) > 0
+                            let shortage = (u64::from(local) + world_gap[g] + chain[g])
+                                .min(u64::from(r.output_amount) * 4);
+                            let viable = crate::enterprise::expected_margin(
+                                &self.world,
+                                i,
+                                actor,
+                                &expected,
+                            ) > 0
                                 && r.inputs.iter().all(|&(g, input)| {
                                     u64::from(stock[g])
                                         + u64::from(
@@ -3500,10 +3537,7 @@ impl Simulation {
                                         >= u64::from(input) * 4
                                 });
                             if viable && p.energy_used + r.energy * 4 <= p.energy {
-                                Money::from(shortage.min(r.output_amount * 4))
-                                    * self.world.market.prices[g]
-                                    * 10
-                                    / cost
+                                shortage as Money * self.world.market.prices[g] * 10 / cost
                             } else {
                                 0
                             }

@@ -68,6 +68,41 @@ pub fn batch_margin(w: &World, industry: Industry, owner: CountryId) -> Money {
             .map(|&(g, q)| Money::from(q) * prices[g])
             .sum::<Money>()
 }
+/// Months of closing quotes an investor averages over.
+pub const EXPECTATION_MONTHS: usize = 12;
+/// The price an investor counts on for each good: today's quote or its average
+/// over the last [`EXPECTATION_MONTHS`] monthly closes (today included),
+/// whichever is lower. A works takes months to years to build, so one built for
+/// a spike would open into the glut that followed it.
+pub fn expected_prices(w: &World) -> PerGood<Money> {
+    let mut out = w.market.prices;
+    let months: Vec<&PerGood<Money>> = w
+        .history
+        .iter()
+        .rev()
+        .take(EXPECTATION_MONTHS)
+        .map(|m| &m.prices)
+        .collect();
+    for g in Good::ALL {
+        let sum: Money = months.iter().map(|p| p[g]).sum::<Money>() + w.market.prices[g];
+        let mean = sum / (months.len() as Money + 1);
+        out[g] = out[g].min(mean);
+    }
+    out
+}
+/// [`batch_margin`] with the output at its expected price ([`expected_prices`])
+/// and inputs at today's quotes: what investment decisions use.
+pub fn expected_margin(
+    w: &World,
+    industry: Industry,
+    owner: CountryId,
+    expected: &PerGood<Money>,
+) -> Money {
+    let r = industry.recipe_on(w.map);
+    let out = r.output.index();
+    batch_margin(w, industry, owner)
+        - Money::from(r.output_amount) * (w.market.prices[out] - expected[out])
+}
 /// Removes materials from the first warehouse of `owner` that holds them all, or
 /// from the national stock without provincial inventory.
 pub(crate) fn take_materials(w: &mut World, owner: CountryId, need: Inventory) -> bool {
@@ -104,11 +139,17 @@ pub(crate) fn take_materials(w: &mut World, owner: CountryId, need: Inventory) -
 
 impl Simulation {
     /// Scores a private project by margin, demand and idle labour; 0 if not viable.
-    pub(crate) fn private_score(&self, p: &Province, industry: Industry, cost: Money) -> Money {
+    pub(crate) fn private_score(
+        &self,
+        p: &Province,
+        industry: Industry,
+        cost: Money,
+        expected: &PerGood<Money>,
+    ) -> Money {
         let w = &self.world;
         let r = industry.recipe_on(w.map);
         let g = r.output.index();
-        let margin = batch_margin(w, industry, p.owner);
+        let margin = expected_margin(w, industry, p.owner, expected);
         if margin <= 0 {
             return 0;
         }
@@ -247,6 +288,7 @@ impl Simulation {
     /// what [`Self::private_score`] rates them. Computed once per
     /// weekly pass instead of once per investor, which made the scan quadratic.
     pub(crate) fn project_candidates(&self) -> Vec<Candidates> {
+        let expected = expected_prices(&self.world);
         self.world
             .provinces
             .iter()
@@ -254,14 +296,16 @@ impl Simulation {
                 Industry::ALL.map(|i| {
                     // These projects cannot score positively; do not format a
                     // construction/materials rejection for each ineligible site.
-                    if p.construction.is_some() || batch_margin(&self.world, i, p.owner) <= 0 {
+                    if p.construction.is_some()
+                        || expected_margin(&self.world, i, p.owner, &expected) <= 0
+                    {
                         return None;
                     }
                     let cost = self
                         .world
                         .build_check(p.owner, p.id, Build::Industry(i))
                         .ok()?;
-                    let score = self.private_score(p, i, cost);
+                    let score = self.private_score(p, i, cost, &expected);
                     (score > 0).then_some((cost, score))
                 })
             })
@@ -487,6 +531,47 @@ impl World {
 }
 
 #[cfg(test)]
+mod expectation_tests {
+    use super::*;
+    #[test]
+    fn investors_count_on_the_lower_of_a_spike_and_its_year() {
+        let mut w = crate::small_world();
+        let g = Good::Steel;
+        // A year at 10, then a spike to 100: investors expect about the year.
+        for day in 0..12 {
+            let mut prices = w.market.prices;
+            prices[g] = 10;
+            w.history.push(crate::history::Snapshot {
+                day,
+                prices,
+                produced: vec![],
+                exported: vec![],
+                output: vec![],
+                value_added: vec![],
+                real_value_added: vec![],
+                population: vec![],
+                treasury: vec![],
+            });
+        }
+        w.market.prices[g] = 100;
+        assert_eq!(expected_prices(&w)[g], (10 * 12 + 100) / 13);
+        // A slump is taken at today's quote, not the better past.
+        w.market.prices[g] = 5;
+        assert_eq!(expected_prices(&w)[g], 5);
+        // The margin moves by exactly the output priced lower.
+        let i = Industry(g);
+        let owner = w.countries[0].id;
+        w.market.prices[g] = 100;
+        let expected = expected_prices(&w);
+        let out = Money::from(i.recipe_on(w.map).output_amount);
+        assert_eq!(
+            expected_margin(&w, i, owner, &expected),
+            batch_margin(&w, i, owner) - out * (100 - expected[g])
+        );
+    }
+}
+
+#[cfg(test)]
 mod park_tests {
     use super::*;
     #[test]
@@ -509,7 +594,7 @@ mod park_tests {
                 .into_iter()
                 .filter(|i| i.source() == Source::Works)
             {
-                let score = s.private_score(p, i, 1);
+                let score = s.private_score(p, i, 1, &expected_prices(&s.world));
                 if score > 0 {
                     candidate = Some((p.id, i, score));
                     break;
@@ -524,7 +609,12 @@ mod park_tests {
         let installed = s.world.provinces[id.0 as usize].industries;
         s.world.provinces[id.0 as usize].industrial_parks = 1;
         assert_eq!(
-            s.private_score(&s.world.provinces[id.0 as usize], industry, 1),
+            s.private_score(
+                &s.world.provinces[id.0 as usize],
+                industry,
+                1,
+                &expected_prices(&s.world)
+            ),
             bare * 2
         );
         assert_eq!(s.world.provinces[id.0 as usize].industries, installed);
