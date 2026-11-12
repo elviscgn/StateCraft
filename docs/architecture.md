@@ -685,6 +685,19 @@ broke countries (Meso-Cariba, Mekong, Swahilia) whose Earth bids are not limited
 by cash. Unpayable bids hold coal at the ceiling and make steel unprofitable
 elsewhere. One run on one save.
 
+### Bids limited to what buyers can pay (12 November)
+
+On Earth a country's import bids are now capped, good by good, by what its firms
+can pay at today's quote beyond five days' wages, as the prototype maps always
+did. Unpayable bids from broke countries had counted as world demand, holding coal
+at its ceiling while 524 mine levels stood with full buffers. On the day-17,620
+save over a year, world real value added reached 189–194M a month (against 182–188M
+with only the investment changes, and 174–178M before either), and semiconductor
+and sensor quotes fell by a third or more. Coal still sits at its ceiling: demand
+and supply now nearly balance (5,811 against 5,673 t), inside the ±5% deadband in
+which `pricing::discover` leaves a quote where it is. Moving quotes toward cost
+inside that band is fix 1 of the economics review. One run on one save.
+
 ### Arms reach the market (12 November)
 
 Arms were made by almost nobody because nobody visibly wanted them. Governments

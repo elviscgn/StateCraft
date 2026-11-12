@@ -155,3 +155,34 @@ fn generators_burn_fuel_held_in_the_state_stockpile() {
     assert!(sim.world.province_reserve(province)[Good::NaturalGas] < 100);
     assert!(before > 0);
 }
+
+#[test]
+fn a_broke_country_bids_nothing_it_cannot_pay_for() {
+    let w = earth_world();
+    let east = w
+        .countries
+        .iter()
+        .find(|c| c.name == "Eastasia")
+        .unwrap()
+        .id;
+    let mut paying = Simulation::new(w.clone());
+    paying.step();
+    let mut broke = Simulation::new(w);
+    // Far deeper in debt than a day of sales can repay.
+    broke.world.countries[east.0 as usize].industry_cash = -1_000_000_000;
+    broke.step();
+    let total = |s: &Simulation| {
+        s.world
+            .market
+            .demand
+            .iter()
+            .map(|q| u64::from(*q))
+            .sum::<u64>()
+    };
+    assert!(
+        total(&broke) < total(&paying),
+        "a broke country's wants are not world demand: {} vs {}",
+        total(&broke),
+        total(&paying)
+    );
+}

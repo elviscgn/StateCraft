@@ -2502,6 +2502,20 @@ impl Simulation {
                     }
                 }
             }
+            // A country's firms pay for what it imports, so it bids only what
+            // they can pay for at today's quotes, beyond five days' wages, as on
+            // the prototype maps. Unpayable bids from broke countries held coal
+            // at its ceiling for years while mines elsewhere sat full and steel
+            // works lost money on coal nobody could sell to those bidders.
+            for (ci, bids) in self.scratch.bids.iter_mut().enumerate() {
+                let cash = (self.world.countries[ci].industry_cash
+                    - self.scratch.payroll.get(ci).copied().unwrap_or(0))
+                .max(0);
+                for g in Good::ALL {
+                    let afford = (cash / market.prices[g].max(1)).min(i64::from(u32::MAX)) as u32;
+                    bids[g] = bids[g].min(afford);
+                }
+            }
             for bids in &self.scratch.bids {
                 for (total, bid) in market.demand.iter_mut().zip(bids) {
                     *total += bid;
