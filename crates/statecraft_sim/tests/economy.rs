@@ -120,33 +120,32 @@ fn production_cannot_consume_same_day_upstream_output() {
 }
 
 #[test]
-fn production_requires_real_workers_and_electricity() {
+fn production_requires_electricity_but_not_a_resident_workforce() {
     let mut sim = controlled();
     sim.world.countries[0].stock[Good::Wheat.index()] = 0;
     sim.world.countries[0].stock[Good::Tools.index()] = 0;
     sim.world.provinces[0].energy = 0;
     sim.world.settlements[1].population = 0;
     sim.step();
-    assert_eq!(sim.world.countries[0].report.produced, PerGood::splat(0));
     assert_eq!(
         sim.world.provinces[0].status[Industry::ToolWorks.index()],
         Bottleneck::Power
     );
-    assert_eq!(
+    // Plants hire the crews they run; residents are not a cap.
+    assert_ne!(
         sim.world.provinces[1].status[Industry::Farm.index()],
         Bottleneck::Labour
     );
+    assert!(sim.world.provinces[1].last_batches[Industry::Farm.index()] > 0);
 }
 
 #[test]
-fn scarce_labour_and_power_are_shared_within_province() {
+fn scarce_power_is_shared_within_province() {
     let mut sim = controlled();
     sim.world.settlements[0].population = 40;
     sim.world.provinces[0].energy = 12;
     sim.step();
-    let p = &sim.world.provinces[0];
-    assert!(p.workers_used <= 20);
-    assert!(p.energy_used <= 12);
+    assert!(sim.world.provinces[0].energy_used <= 12);
 }
 
 #[test]
