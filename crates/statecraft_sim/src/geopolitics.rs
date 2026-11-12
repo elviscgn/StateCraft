@@ -1558,13 +1558,15 @@ impl Simulation {
         };
         let mut budget = self.world.countries[c.0 as usize].treasury.max(0) / 2;
         for good in Good::ALL {
+            if need[good] == 0 {
+                continue;
+            }
+            let held = need[good].saturating_sub(army_available(&self.world, c, good));
             let incoming = self
                 .world
                 .province_incoming(port, good)
                 .min(u64::from(u32::MAX)) as u32;
-            let short = need[good]
-                .saturating_sub(army_available(&self.world, c, good))
-                .saturating_sub(incoming);
+            let short = held.saturating_sub(incoming);
             let price = self.world.market.prices[good].max(1);
             // Large needs take several purchases, up to a standing order's
             // daily limit, each paying only for what sellers could supply.
