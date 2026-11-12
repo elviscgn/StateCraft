@@ -763,6 +763,26 @@ day-16,778 save, real value added averaged $122.1T a year against $120.0T, with
 money unchanged. Much of the extra spending cleared existing gluts at floor
 prices rather than calling for new output. One run on one save.
 
+### Money that follows growth and prices (12 November)
+
+New money used to be a flat 2% a year of what each country held. Now the
+yearly rate is world real growth over the last year plus a quarter of the gap
+between consumer prices and normal, between 0% and 6%
+(`economy::money_growth_permille`). It is paid to treasuries by their share of
+world real output, not of money held. Issuance is still recorded in
+`Ledger::issued`, so `total_money` reconciles.
+
+The world's shortfall of a good is also no longer shared with mines on
+worked-out deposits, which cannot fill an order (476 of 843 crude-oil levels).
+This was neutral over five years ($129.7T against $129.3T). Fuels still sit at
+the ceiling, because coal piles up at inland mines and is not shipped out.
+
+On the day-16,778 save over five years, real value added averaged $131.0T a
+year against $129.7T ($134.0T against $130.9T in year five). Goods at the floor
+averaged 52.9 against 56.5. Consumer prices start far below normal, so money
+grew at the 6% cap throughout: 35% over five years against 10.5%. One run on
+one save.
+
 ### A lower price ceiling (12 November)
 
 Quotes now stop at four times normal instead of ten (`pricing::CEILING`).

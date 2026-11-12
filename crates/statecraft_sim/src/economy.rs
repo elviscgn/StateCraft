@@ -131,6 +131,34 @@ impl Default for Simulation {
 /// Yearly growth of each country's money, in thousandths: central banks aim for
 /// about 2% inflation.
 pub const MONEY_GROWTH_PERMILLE: Money = 20;
+/// Most and least the money stock can grow in a year, permille.
+pub const MONEY_GROWTH_RANGE: (Money, Money) = (0, 60);
+
+/// This year's money growth, permille: world real growth over the last year
+/// plus a quarter of the gap between normal consumer prices and today's, within
+/// [`MONEY_GROWTH_RANGE`]. Without a year of history it is
+/// [`MONEY_GROWTH_PERMILLE`]. A flat 2% of holdings let prices sit at their
+/// floor for years while real output stood still.
+pub fn money_growth_permille(w: &World) -> Money {
+    let n = w.history.len();
+    if n < 24 {
+        return MONEY_GROWTH_PERMILLE;
+    }
+    let year = |from: usize| -> Money {
+        w.history[from..from + 12]
+            .iter()
+            .map(|s| s.real_value_added.iter().sum::<Money>())
+            .sum()
+    };
+    let (last, before) = (year(n - 12), year(n - 24));
+    let growth = if before > 0 {
+        (last - before) * 1_000 / before
+    } else {
+        0
+    };
+    let gap = 1_000 - consumer_prices(&w.market.prices);
+    (growth + gap / 4).clamp(MONEY_GROWTH_RANGE.0, MONEY_GROWTH_RANGE.1)
+}
 /// Most warehouse pairs one seller ships one good to one buyer through in a day.
 const TRADE_PAIRS: usize = 16;
 
@@ -670,19 +698,28 @@ impl Simulation {
         }
     }
 
-    /// Each month every central bank creates new money worth a twelfth of
-    /// [`MONEY_GROWTH_PERMILLE`] of what its country holds, and pays it to its
-    /// government, which spends it like taxes. Real money supplies grow; with a
-    /// fixed stock of Crowns a growing world economy could only see prices fall.
-    /// The total issued is recorded in [`Ledger::issued`].
+    /// Each month central banks create a twelfth of [`money_growth_permille`] of
+    /// the world's money and pay it to governments by their share of world real
+    /// output over the last year; they spend it like taxes. With a fixed stock
+    /// of Crowns a growing world economy could only see prices fall. The total
+    /// issued is recorded in [`Ledger::issued`].
     fn issue_money(&mut self) {
+        let w = &self.world;
+        let money: Money = w
+            .countries
+            .iter()
+            .map(|c| (c.treasury + c.industry_cash + c.household_cash).max(0))
+            .sum();
+        let rate = money_growth_permille(w);
+        let total = money * rate / 1_000 / 12;
+        // Shared by each country's real output over the last year.
+        let output: Vec<Money> = (0..w.countries.len())
+            .map(|ci| crate::history::yearly_real_gdp(w, CountryId(ci as u16)).max(0))
+            .collect();
+        let all: Money = output.iter().sum();
         let mut issued = 0;
-        for c in &mut self.world.countries {
-            let held = c.treasury + c.industry_cash + c.household_cash;
-            if held <= 0 {
-                continue;
-            }
-            let new = held * MONEY_GROWTH_PERMILLE / 1_000 / 12;
+        for (c, out) in self.world.countries.iter_mut().zip(output) {
+            let new = if all > 0 { total * out / all } else { 0 };
             c.treasury += new;
             issued += new;
         }
@@ -1917,6 +1954,13 @@ impl Simulation {
         for p in &self.world.provinces {
             let owner = p.owner.0 as usize;
             for i in Industry::ALL {
+                // A mine on a worked-out deposit cannot fill an order: sharing
+                // the world's shortfall with it lost that share (476 of 843
+                // crude-oil levels were on spent deposits while oil sat at its
+                // ceiling).
+                if p.status[i.index()] == Bottleneck::Deposit {
+                    continue;
+                }
                 let installed = u64::from(p.industries[i.index()]);
                 let g = i.output().index();
                 levels[owner][g] += installed;
