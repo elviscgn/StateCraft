@@ -118,14 +118,14 @@ at runtime.
 
 ## Reference images
 
-Official Steam screenshots of shipped games, saved locally (not in git; they
-are other studios' copyrighted images, for reference only):
+In `docs/overhaul/references/`, on the owner's Mac only (ignored by git):
 
-- `artifacts/local/visual-references/BOARD.jpg`: the 16 closest to the target
-  look, full size in `visual-references/best/`.
-- `artifacts/local/visual-references/boards/`: one board per subject, uncurated: world
-  map, cities, towns and villages, industry, transport and ports, terrain, war.
-- `artifacts/local/visual-references/steam/`: every screenshot, named by game.
+- `target-board.jpg`: the 16 store screenshots closest to the target look, full
+  size in `target-best/`.
+- `by-subject/`: one board per subject, uncurated: world map, cities, towns and
+  villages, industry, transport and ports, terrain, war.
+- `current-game/`: how StateCraft looks now, the "before" for every step.
+- All 427 store screenshots are in `artifacts/local/visual-references/steam/`.
 - Generated concept images and AI art were dropped (13 November): the target
   is what shipped games actually achieve, as in the screenshots above.
 

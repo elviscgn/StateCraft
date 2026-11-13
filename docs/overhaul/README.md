@@ -17,8 +17,8 @@ these places, so nothing gets lost in old worktrees again.
 
 | Path | What goes there |
 | --- | --- |
-| `artifacts/local/visual-references/` | Screenshots of shipped games used as the visual target. Other studios' images: never commit or ship them. |
-| `artifacts/local/asset-scouting/` | Boards of free models found on Sketchfab, with links (`sketchfab-finds.json`). |
+| `docs/overhaul/references/` | The pictures, ignored by git: `target-board.jpg` and `target-best/` (the 16 store screenshots closest to the target look), `by-subject/` (boards for world map, cities, towns, industry, transport and ports, terrain, war), `current-game/` (StateCraft today, the "before") and `asset-scouting/` (free Sketchfab models with links). |
+| `artifacts/local/visual-references/steam/` | All 427 store screenshots from 24 games, named by game. |
 | `artifacts/local/asset-candidates/` | Downloaded packs under evaluation, with a `PROVENANCE.md` (licence, source, SHA-256). Empty for now: the cartoon CC0 packs tried on 13 November were set aside. |
 | `artifacts/local/overhaul-captures/` | Before and after captures of the game for each step. |
 

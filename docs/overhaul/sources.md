@@ -6,7 +6,7 @@ asset came from (`provenance.json` beside it: URL, author, licence label, date),
 as `AGENTS.md` requires, so the project could be cleaned up if that ever changed.
 
 Researched 13 November 2026. Scouting boards of real free models are in
-`artifacts/local/asset-scouting/` (local only): `board-industry.jpg`,
+`docs/overhaul/references/asset-scouting/` (local only): `board-industry.jpg`,
 `board-cities.jpg`, `board-transport-war.jpg`, with links in
 `sketchfab-finds.json`.
 

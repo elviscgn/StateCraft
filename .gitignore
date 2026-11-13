@@ -7,3 +7,6 @@
 
 /.cache/
 /.venv-geography/
+
+# Overhaul reference images: local only, never committed
+/docs/overhaul/references/

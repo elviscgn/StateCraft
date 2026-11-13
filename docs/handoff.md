@@ -13,9 +13,10 @@ agent needs; older notes below are history.
 2. `docs/ground-visual-plan.md`: the visual target, what is wrong now, and the
    plan in order (lighting and post-processing, one realistic art family, cities
    as density fields, ground under everything, then life and detail).
-3. Reference images, local only (not in git), in the owner's main checkout:
-   `artifacts/local/visual-references/` (`BOARD.jpg`, `best/`, subject
-   `boards/`, and a `README.md`). Generated concept images and item art were
+3. Reference images in `docs/overhaul/references/`, on the owner's Mac only
+   (ignored by git): `target-board.jpg`, `target-best/`, `by-subject/`,
+   `current-game/` (the "before") and `asset-scouting/`. See
+   `docs/overhaul/README.md`. Generated concept images and item art were
    dropped on 13 November. The owner chose a realistic target: Workers & Resources,
    Victoria 3, Transport Fever 2, Cities: Skylines II and Anno 1800, not
    Townscaper-style toys.
