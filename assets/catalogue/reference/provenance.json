@@ -1,0 +1,26 @@
+{
+  "origin": "Owner attachment: StateCraft_catalogue_reference_pack.zip",
+  "status": "Historical design references, not final 104-item specification",
+  "files": [
+    {
+      "path": "README.txt",
+      "sha256": "87afed40404b304810b865bdd3a41aa7f99fc9ebe2eec7c3af6ce52647454768",
+      "bytes": 1531
+    },
+    {
+      "path": "statecraft_catalogue_119_draft.json",
+      "sha256": "bc4d8385beeaa1303a58bbb2b32d3cc0aaf9b51c558d45136e12b49fdce6c915",
+      "bytes": 117247
+    },
+    {
+      "path": "statecraft_goods_120.json",
+      "sha256": "7ac4426f97e500373cf1397f7e6b103c83bff1d2fe436737c1351a32f2b16d24",
+      "bytes": 47621
+    },
+    {
+      "path": "statecraft_production_atlas_v3.html",
+      "sha256": "0dc27de59d76af7995c8b7715137873feef07566a6da87d04160630e6a9d2c49",
+      "bytes": 119989
+    }
+  ]
+}

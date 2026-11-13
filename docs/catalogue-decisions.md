@@ -37,5 +37,5 @@ contains Air defence systems, Crude iron, Electronic scrap, Industrial chemicals
 Jet engines, Mechanical components and Missiles. Treat these as historical
 version differences, not evidence of the unexported final ten cuts.
 
-Art status is machine-readable in `assets/art/coverage.json`. Excluded and held
-entries are always visible; a placeholder is never counted as generated artwork.
+The generated goods and portrait art was removed on 13 November 2026 ahead of
+the visual overhaul; goods have no illustrations until new art is chosen.

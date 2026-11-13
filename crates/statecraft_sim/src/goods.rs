@@ -1,7 +1,7 @@
 //! The goods catalogue: every tradable good, the one facility that makes it, its
 //! recipe and its industrial tier.
 //!
-//! Goods come from the reconciled 119-item production atlas (`assets/art/catalogue.json`,
+//! Goods come from the reconciled 119-item production atlas (`assets/catalogue/catalogue.json`,
 //! `docs/catalogue-economy.md`). Each good has exactly one industry, so an
 //! [`Industry`] is identified by the good it makes and shares its index.
 //!
@@ -135,7 +135,7 @@ pub enum Source {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Spec {
-    /// Catalogue identifier, as in `assets/art/catalogue.json`.
+    /// Catalogue identifier, as in `assets/catalogue/catalogue.json`.
     pub id: &'static str,
     pub name: &'static str,
     pub tier: Tier,

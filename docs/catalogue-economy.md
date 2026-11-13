@@ -2,8 +2,9 @@
 
 `crates/statecraft_sim/src/goods.rs` is the single source of truth: every tradable
 good, its industry (exactly one per good, sharing the good's index), recipe, tier,
-category and strategic flag. The art catalogue (`assets/art/catalogue.json`) remains
-the historical atlas; this document records how it was reconciled.
+category and strategic flag. The goods catalogue (`assets/catalogue/catalogue.json`, with
+the supplied atlas in `assets/catalogue/reference/`) remains the historical atlas;
+this document records how it was reconciled.
 
 ## Reconciliation (112 goods)
 

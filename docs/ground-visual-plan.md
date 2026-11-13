@@ -122,14 +122,11 @@ are other studios' copyrighted images, for reference only):
 
 - `artifacts/local/visual-references/BOARD.jpg`: the 16 closest to the target
   look, full size in `visual-references/best/`.
-- `artifacts/local/visual-references/boards/`: one board per subject, uncurated (cities,
-  industry, ports, farming, terrain, war, world map, interface).
+- `artifacts/local/visual-references/boards/`: one board per subject, uncurated: world
+  map, cities, towns and villages, industry, transport and ports, terrain, war.
 - `artifacts/local/visual-references/steam/`: every screenshot, named by game.
-- The owner's concept renders (AI images of the intended look and interface)
-  are in `art/concepts/` in the owner's main checkout: Ground views of the
-  Andean coast, central Europe, New Zealand, North Africa, Southeast Asia,
-  southern Africa and an industrial site, plus an economy dashboard and a world
-  resource map. They are untracked; ask the owner before committing them.
+- Generated concept images and AI art were dropped (13 November): the target
+  is what shipped games actually achieve, as in the screenshots above.
 
 What the best references share: real terrain relief with rock, soil and grass
 variation; hundreds of small, realistically proportioned buildings per city;

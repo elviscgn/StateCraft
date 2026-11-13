@@ -15,8 +15,8 @@ agent needs; older notes below are history.
    as density fields, ground under everything, then life and detail).
 3. Reference images, local only (not in git), in the owner's main checkout:
    `artifacts/local/visual-references/` (`BOARD.jpg`, `best/`, subject
-   `boards/`, and a `README.md`) and the owner's concept renders in
-   `art/concepts/`. The owner chose a realistic target: Workers & Resources,
+   `boards/`, and a `README.md`). Generated concept images and item art were
+   dropped on 13 November. The owner chose a realistic target: Workers & Resources,
    Victoria 3, Transport Fever 2, Cities: Skylines II and Anno 1800, not
    Townscaper-style toys.
 4. `docs/architecture.md`: every simulation rule, with measured results.
