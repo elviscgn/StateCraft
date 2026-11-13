@@ -724,3 +724,33 @@ Borrowing would raise output only if the state bought goods with it: public
 works or procurement that calls on idle plants. That needs a rule for what a
 government buys and is the natural next step, before business loans and
 international lending.
+
+## Every proposed fix, tried (13 November)
+
+All on the day-16,778 save over five years; real output in USD a year.
+
+| Fix | Result | Output |
+| --- | --- | ---: |
+| 9. Population growth | Landed (`demography.rs`), with state food sales to the hungry. Population is about flat: hunger in Eastasia offsets births. | $121.6T → $122.3T |
+| 10. Narrower bounds | Landed: ceiling 4× normal (saves keep 10×). | $122.3T → $129.3T |
+| 3. Fuels | Landed: spent mines get no share of world orders. Neutral; fuels stay at the ceiling because coal piles up at inland mines (freight). Retiring dead levels was not done. | $129.3T → $129.7T |
+| 7. Issuance | Landed: money grows by real growth plus a quarter of the price gap, 0–6%, paid by real output. | $129.7T → $131.0T |
+| 5. Frontier access | Landed: qualified AI countries build a university. 1 → 23 universities; no new frontier works yet. | $131.0T → $134.2T |
+| 4. Sellers withhold below cost | Rejected. | −1.2% |
+| 6/8. Debt-funded public works | Rejected: borrowed money built more of the industry already in glut. | −2.5% |
+| 8. Fuller GDP | Already done: services are counted (`services.rs`); the history comment was stale and is fixed. | — |
+| 8. Productivity | Already exists: skills and health from public services cut workers per batch. Universities now add seats. | — |
+| 2. Persistent-shortage test | Not added: investors already use the lower of spot and the 12-month mean (`expected_prices`), which covers spikes. | — |
+| 1. Cost floor | Rejected earlier (−13.6%); settling landed. | — |
+
+Overall, real output rose from $97.4T (old rules) to $134.2T a year. Most of
+it is a level shift in the first year or two. Year-to-year growth is still
+small: population is flat and spending is bound by household budgets.
+
+The next real limits, measured but not fixed:
+
+- **Freight inside countries.** Bread and clothing do not reach many of
+  Eastasia's provinces, and coal piles up at inland mines while it sits at its
+  price ceiling.
+- **Demand-limited industry.** About half of all levels idle for want of
+  buyers.
