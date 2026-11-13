@@ -1669,8 +1669,9 @@ fn terrain(
         batch.triangle([q[0], q[1], q[2]], Color::srgb_u8(150, 132, 96));
         batch.triangle([q[0], q[2], q[3]], Color::srgb_u8(150, 132, 96));
     }
+    // A narrow damp-sand lip; a wide bright one outlined every scallop of the coast.
     for (a, b) in &land.coast {
-        batch.line(*a, *b, 0.03, 0.181, Color::srgb_u8(206, 192, 146));
+        batch.line(*a, *b, 0.014, 0.181, Color::srgb_u8(170, 156, 118));
     }
     // Administrative boundaries are overlays on the landscape, never changes in height.
     let mut glow = Batch::default();
@@ -1729,11 +1730,13 @@ fn terrain(
         }
     }
     // Foam where sea meets land, just outside the lip.
+    // Soft and faint: a solid white band read as a cartoon frill.
     for (i, (a, b)) in land.coast.iter().enumerate() {
-        glow.line(*a, *b, 0.05, 0.1795, Color::srgba(0.86, 0.97, 0.95, 0.3));
+        glow.line(*a, *b, 0.08, 0.1793, Color::srgba(0.80, 0.92, 0.92, 0.05));
+        glow.line(*a, *b, 0.04, 0.1795, Color::srgba(0.86, 0.96, 0.95, 0.08));
         // Country-coloured halo straddling the coast, like a painted territorial edge.
         let t = land.coast_tint[i].map(|v| f32::from(v) / 255. * 0.6 + 0.4);
-        glow.line(*a, *b, 0.035, 0.1797, Color::srgba(t[0], t[1], t[2], 0.3));
+        glow.line(*a, *b, 0.03, 0.1797, Color::srgba(t[0], t[1], t[2], 0.14));
     }
     parent.spawn((
         Mesh3d(meshes.add(glow.mesh())),
@@ -1881,37 +1884,21 @@ fn district_scenery(
         |p: Vec2, salt: u32| crate::scatter::hash((p.x * 613.) as i32, (p.y * 619.) as i32, salt);
     for lot in &district.lots {
         if lot.park {
-            if clearing.is_some_and(|c| c.contains(lot.at)) {
-                continue;
-            }
-            models.get("oak").spawn(
-                parent,
-                Transform::from_xyz(lot.at.x, land.height(lot.at) + 0.004, lot.at.y)
-                    .with_scale(Vec3::splat(0.027)),
-            );
-            // A low fence round the park and a ring of street trees round its oak.
-            let ground = land.height(lot.at) + 0.004;
-            for k in 0..4 {
-                let edge = Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_2);
-                put(
-                    parent,
-                    "suburban/fence-low",
-                    lot.at + edge * 0.03,
-                    ground,
-                    edge.x.atan2(edge.y) + std::f32::consts::FRAC_PI_2,
-                    0.045,
-                );
-            }
-            for k in 0..4 {
-                let at = lot.at + Vec2::from_angle(k as f32 * 1.571 + 0.4) * 0.024;
-                let key = ["suburban/tree-large", "suburban/tree-small"][k % 2];
+            // Parks and the capital's plaza are painted into the ground; a few
+            // street trees stand round their edge, with no loose fence pieces.
+            let plaza = town.is_some_and(|t| t.capital)
+                && lot.at.distance(district.centre) < crate::towns::CELL * 1.7;
+            let corners = if plaza { 2 } else { 4 };
+            for k in 0..corners {
+                let angle = k as f32 * std::f32::consts::TAU / corners as f32 + 0.785;
+                let at = lot.at + Vec2::from_angle(angle) * 0.04;
                 if clearing.is_some_and(|c| c.contains(at)) {
                     continue;
                 }
+                let key = ["suburban/tree-large", "suburban/tree-small"][k % 2];
                 kit.get(key).spawn(
                     parent,
-                    Transform::from_xyz(at.x, land.height(at) + 0.004, at.y)
-                        .with_scale(Vec3::splat(0.05)),
+                    Transform::from_xyz(at.x, land.height(at), at.y).with_scale(Vec3::splat(0.054)),
                 );
             }
         } else {
@@ -2045,9 +2032,10 @@ fn district_scenery(
         }
         let dir = (next.at - tile.at).normalize_or_zero();
         let side = if roll < 0.22 { 1. } else { -1. };
-        let at = tile.at.lerp(next.at, 0.3 + roll) + dir.perp() * side * 0.008;
+        let at = tile.at.lerp(next.at, 0.3 + roll) + dir.perp() * side * 0.012;
         let yaw = dir.x.atan2(dir.y);
-        let street = land.height(at) + 0.014;
+        // Streets are part of the terrain texture now, so vehicles sit on the ground.
+        let street = land.height(at) + 0.001;
         // Big cities run trams down the middle of some streets, on embedded rails.
         if people >= 1_000_000 && tier >= 2 && roll < 0.06 {
             let mid = tile.at.lerp(next.at, 0.5);
@@ -2081,15 +2069,15 @@ fn district_scenery(
             13 | 14 => "car/hatchback-sports",
             _ => "car/sedan",
         };
-        // Car origins sit 0.3 above the wheels' lowest point.
-        put(parent, key, at, street + 0.3 * 0.0055, yaw, 0.0055);
+        // Car origins sit 0.3 above the wheels' lowest point. At 0.009 a sedan is
+        // about a third of a house front, matching the 0.11 street-grid scale.
+        put(parent, key, at, street + 0.3 * 0.009, yaw, 0.009);
     }
 }
 
 fn scenery(
     parent: &mut ChildSpawnerCommands,
     land: &Land,
-    models: &Models,
     materials: &mut Assets<StandardMaterial>,
     meshes: &mut Assets<Mesh>,
     material: &Handle<StandardMaterial>,
@@ -2142,62 +2130,24 @@ fn scenery(
         let village = land.towns.get(index).is_some_and(|t| t.village);
         let mut coarse = Batch::default();
         let mut local_roads = Batch::default();
-        for tile in &district.roads {
-            for step in [IVec2::X, IVec2::Y] {
-                if let Some(next) = district.roads.iter().find(|r| r.cell == tile.cell + step) {
-                    // Pavement either side of a grey asphalt street.
-                    local_roads.line_on(
-                        land,
-                        tile.at,
-                        next.at,
-                        0.036,
-                        0.013,
-                        Color::srgb_u8(182, 180, 172),
-                    );
-                    local_roads.line_on(
-                        land,
-                        tile.at,
-                        next.at,
-                        0.025,
-                        0.014,
-                        Color::srgb_u8(92, 95, 100),
-                    );
-                }
+        // Streets, pavements and yards are baked into the terrain texture
+        // (`townground`). Only a plinth remains where a slope would show a gap
+        // under a building; it matches the paving and fades with the town detail.
+        for lot in district.lots.iter().filter(|l| !village && !l.park) {
+            if lot.base - lot.bottom < 0.003 {
+                continue;
             }
+            let side = lot.front.perp() * 0.026;
+            local_roads.cuboid(
+                lot.at - side,
+                lot.at + side,
+                0.052,
+                lot.bottom - 0.004,
+                lot.base + 0.001,
+                Color::srgb_u8(150, 144, 132),
+                Color::srgb_u8(122, 116, 106),
+            );
         }
-        for lot in district.lots.iter().filter(|_| !village) {
-            if !lot.park {
-                local_roads.line_on(
-                    land,
-                    lot.at,
-                    lot.entrance,
-                    0.009,
-                    0.015,
-                    Color::srgb_u8(170, 167, 158),
-                );
-                // Gardens round houses, paving round urban blocks.
-                let paved = lot.model.starts_with("urban-")
-                    || lot.model.starts_with("kit:commercial/")
-                    || lot.model.starts_with("shop-");
-                let (top, side_color) = if paved {
-                    (Color::srgb_u8(128, 127, 121), Color::srgb_u8(112, 111, 106))
-                } else {
-                    (Color::srgb_u8(84, 116, 60), Color::srgb_u8(74, 102, 54))
-                };
-                let side = lot.front.perp() * 0.033;
-                // Pads fade with the minor streets so far zoom shows no paving grid.
-                local_roads.cuboid(
-                    lot.at - side,
-                    lot.at + side,
-                    0.064,
-                    lot.bottom - 0.004,
-                    lot.base + 0.003,
-                    top,
-                    side_color,
-                );
-            }
-        }
-
         parent.spawn((
             Mesh3d(meshes.add(local_roads.mesh())),
             MeshMaterial3d(local_material.clone()),
@@ -2260,31 +2210,6 @@ fn scenery(
             CoarseDistrict(index),
         ));
     }
-    // Civic squares and a bounded landmark distinguish the derived national capitals.
-    for town in land.towns.iter().filter(|t| t.capital) {
-        let c = town.centre;
-        let corners = [
-            Vec2::new(-0.075, -0.075),
-            Vec2::new(-0.075, 0.075),
-            Vec2::new(0.075, 0.075),
-            Vec2::new(0.075, -0.075),
-        ]
-        .map(|p| c + p);
-        if corners
-            .iter()
-            .all(|p| land.belongs(*p, town.owner) && !land.wet(*p))
-        {
-            let v = corners.map(|p| Vec3::new(p.x, land.height(p) + 0.008, p.y));
-            let paving = Color::srgb_u8(172, 158, 130);
-            streets.triangle([v[0], v[1], v[2]], paving);
-            streets.triangle([v[0], v[2], v[3]], paving);
-            let h = land.height(c) + 0.01;
-            models.get("shop-a").spawn(
-                parent,
-                Transform::from_xyz(c.x, h, c.y).with_scale(Vec3::splat(0.075)),
-            );
-        }
-    }
     // Harbours are drawn by `props` (quay, ships, cranes, container yard).
     // Timber bridges where a road crosses a river: deck, side rails and posts.
     for bridge in &land.bridges {
@@ -2338,23 +2263,24 @@ fn scenery(
         MeshMaterial3d(material.clone()),
     ));
 }
+/// Where a province's works gather: just beyond its main town's streets, on the
+/// side facing the province's middle, so a first factory or a building site reads
+/// as part of that town rather than a lone building in the fields.
+pub fn works_centre(w: &World, land: &Land, province: ProvinceId) -> Vec2 {
+    let at = camera::ground_position(w, province);
+    let center = land.nearest(Vec2::new(at.x, at.z), province, 0.3);
+    match main_town(land, province) {
+        Some(town) => {
+            let away = (center - town.centre).normalize_or(Vec2::X);
+            land.nearest(town.centre + away * (town.reach() + 0.15), province, 0.3)
+        }
+        None => center,
+    }
+}
 pub fn facility_sites(w: &World, land: &Land) -> Vec<(ProvinceId, Build, Vec2)> {
     let mut result = Vec::new();
     for p in w.provinces.iter().filter(|p| p.owner == w.player()) {
-        let at = camera::ground_position(w, p.id);
-        let mut center = land.nearest(Vec2::new(at.x, at.z), p.id, 0.3);
-        // Works sit beyond the province's largest built-up area, not inside its streets.
-        if let Some(town) = land
-            .towns
-            .iter()
-            .filter(|t| {
-                t.province == p.id && !t.village && t.centre.distance(center) < t.reach() + 0.65
-            })
-            .max_by_key(|t| t.people)
-        {
-            let away = (center - town.centre).normalize_or(Vec2::X);
-            center = land.nearest(town.centre + away * (town.reach() + 0.15), p.id, 0.3);
-        }
+        let center = works_centre(w, land, p.id);
         let mut index = 0;
         for industry in Industry::ALL {
             for _ in 0..p.industries[industry.index()].min(12) {
@@ -2398,7 +2324,8 @@ pub fn model_key(build: Build) -> &'static str {
         Build::Industry(Industry::SteelWorks) => "steel-works",
         Build::Industry(Industry::ToolWorks) => "tools-works",
         Build::MachineToolWorkshop | Build::Port | Build::IndustrialPark => "tools-works",
-        Build::RoadAccess => "urban-building-f",
+        // A low depot, not an apartment tower standing alone in the fields.
+        Build::RoadAccess => "shop-c",
         Build::MilitaryBase => "urban-building-f",
         Build::Grid | Build::PowerPlant(_) => "power",
         Build::School => "urban-building-f",
@@ -2418,7 +2345,6 @@ pub fn setup(
     mut commands: Commands,
     game: Res<Game>,
     ocean: Res<crate::ocean::OceanSurface>,
-    models: Res<Models>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
@@ -2450,7 +2376,7 @@ pub fn setup(
                 None,
             );
             let t = std::time::Instant::now();
-            scenery(root, &land, &models, &mut materials, &mut meshes, &material);
+            scenery(root, &land, &mut materials, &mut meshes, &material);
             info!(ms = t.elapsed().as_millis() as u64, "ground: scenery built");
         });
     let t = std::time::Instant::now();
@@ -2465,6 +2391,50 @@ pub fn setup(
     commands.init_resource::<GroundCache>();
     commands.init_resource::<crate::scatter::Streamed>();
 }
+/// A province's main settlement: its largest town, else its largest village.
+pub fn main_town(land: &Land, province: ProvinceId) -> Option<&Town> {
+    land.towns
+        .iter()
+        .filter(|t| t.province == province)
+        .max_by_key(|t| (!t.village, t.capital, t.people))
+}
+/// How close the camera comes when it frames a town on opening Ground.
+const TOWN_VIEW: f32 = 2.4;
+/// Opening Ground (or Home) centres the focused province's main town once its
+/// board is ready, rather than the geometric middle of the province.
+pub fn frame_town(game: Res<Game>, land: Option<Res<Land>>, mut rig: ResMut<camera::Rig>) {
+    let Some(province) = rig.frame_town else {
+        return;
+    };
+    if !game.detail {
+        rig.frame_town = None;
+        return;
+    }
+    let Some(land) = land else {
+        return;
+    };
+    // Wait for the board that belongs to this nation and focus.
+    if land.viewed != Some(game.ground_country)
+        || land.frame != camera::ground_frame(&game.sim.world, game.ground_country)
+    {
+        return;
+    }
+    if let Some(town) = main_town(&land, province) {
+        rig.target = Vec3::new(town.centre.x, land.height(town.centre), town.centre.y);
+        rig.distance = rig.distance.min(TOWN_VIEW);
+    }
+    rig.frame_town = None;
+}
+/// One shared look for every building, vehicle and prop model: Kenney's flat
+/// colormap, fully matte, under a faint warm grade. Glossy defaults made white walls
+/// glare beside the matte houses, and the old brown multiply muddied whole blocks.
+fn building_grade(mat: &mut StandardMaterial) {
+    mat.base_color = Color::srgb(1.0, 0.965, 0.92);
+    mat.metallic = 0.;
+    mat.perceptual_roughness = 0.94;
+    mat.reflectance = 0.2;
+    mat.unlit = false;
+}
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync(
     mut commands: Commands,
@@ -2472,6 +2442,7 @@ pub fn sync(
     land: Option<Res<Land>>,
     ocean: Res<crate::ocean::OceanSurface>,
     models: Res<Models>,
+    kit: Res<crate::kit::Kit>,
     mut cache: ResMut<GroundCache>,
     mut roots: Query<(Entity, Has<Facilities>, &mut Visibility), With<GroundRoot>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -2514,7 +2485,7 @@ pub fn sync(
                     Some(sea),
                     bake,
                 );
-                scenery(root, &next, &models, &mut materials, &mut meshes, &material);
+                scenery(root, &next, &mut materials, &mut meshes, &material);
             });
         game.scene_revision += 1;
         crate::scatter::install(&mut commands, scatter, game.scene_revision);
@@ -2571,6 +2542,14 @@ pub fn sync(
     }
     cache.signature = signature;
     // Recolour only presentation materials; the original CC0 files remain unchanged.
+    for part in kit.models.values().flat_map(|m| &m.parts) {
+        if !tinted.contains(&part.material.id())
+            && let Some(mut mat) = materials.get_mut(&part.material)
+        {
+            building_grade(&mut mat);
+            tinted.insert(part.material.id());
+        }
+    }
     for (key, model) in &models.entries {
         for (part, (_, handle)) in model.parts.iter().enumerate() {
             if tinted.contains(&handle.id()) {
@@ -2580,10 +2559,11 @@ pub fn sync(
                 mat.metallic = 0.;
                 mat.perceptual_roughness = 1.;
                 mat.unlit = false;
-                // Buildings keep their original Kenney colormap (roofs, walls, windows);
-                // only nature models are repainted to match the terrain palette.
+                // Buildings keep their original Kenney colormap (roofs, walls, windows)
+                // under the same matte grade as the kit models, so every town shares
+                // one palette; only nature models are repainted to match the terrain.
                 if !matches!(*key, "oak" | "palm" | "wheat" | "rock") {
-                    mat.base_color = Color::srgb(0.82, 0.70, 0.54);
+                    building_grade(&mut mat);
                     tinted.insert(handle.id());
                     continue;
                 }

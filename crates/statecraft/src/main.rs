@@ -35,6 +35,7 @@ mod scatter;
 mod scene;
 mod settlements;
 mod surface;
+mod townground;
 mod towns;
 mod ui;
 mod ui_review;
@@ -64,6 +65,7 @@ fn main() {
     if let Some([x, z, distance]) = options.capture_view {
         rig.target = Vec3::new(x, 0., z);
         rig.distance = distance;
+        rig.frame_town = None;
     }
     let measure_run = options.measure;
     let title = if options.provincial_slice {
@@ -288,6 +290,13 @@ fn main() {
             measure.after(drive_simulation).before(camera::control),
         )
         .add_systems(Update, worldtiles::drift_world_clouds)
+        .add_systems(
+            Update,
+            ground::frame_town
+                .after(capture_still)
+                .after(apply_intents)
+                .before(camera::control),
+        )
         .add_systems(
             PostUpdate,
             input::collect.after(bevy::ui::UiSystems::PostLayout),

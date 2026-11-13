@@ -63,7 +63,8 @@ over its perimeter to prevent abrupt height jumps. Peak exaggeration is compress
 `ocean.rs` registers two embedded materials:
 
 - `ocean.wesl`: fixed-topology mesh with travelling displaced swells, multiple fine
-  wave scales with derivative-based resolution fading, analytic normals, procedural
+  wave scales (a wide spread of directions and gentle steepness, so crests do not
+  line up into white streaks) with derivative-based resolution fading, analytic normals, procedural
   sky reflection and coastal colour variation. No offshore point-glitter/foam
   overlay is used. It is not an FFT ocean, scene refraction or surveyed bathymetry.
 - `river.wesl`: continuous ribbons follow the existing flow-accumulation drainage
@@ -71,6 +72,11 @@ over its perimeter to prevent abrupt height jumps. Peak exaggeration is compress
   joins; source widths taper. Upstream-distance UVs animate subtle ripples downstream.
   Baked bank tint replaces the former individually stamped blue segment caps.
   Mouths, confluences, terrain incision and coarse drainage still need refinement.
+
+The coastal lip is a narrow damp-sand line with faint, wide foam; the earlier wide
+bright lip outlined every scallop of the coarse coastline. Open ground carries fine
+grass tufts in the bake, and cultivated ribbons and field patches stay close to the
+grass tone so they no longer read as yellow blotches.
 
 Animation uses real time and remains cosmetic while the economy is paused. Ground
 therefore targets 30 Hz while paused; paused World/unfocused idle use lower-frequency
@@ -81,19 +87,43 @@ presentation overlays and do not model weather or affect production.
 
 `towns.rs` and `ground.rs` share road plans between coarse and detailed settlements.
 Road-facing houses vary in size; district/plot footprint checks constrain scenery
-to its owner, including the built-up texture and capital paving. Foundations and
-footprint checks keep houses on dry,
-reasonably graded ground. Town-wide flat green pads and textured street lattices
-were removed. Near districts instantiate bounded shared Kenney models; distant
+to its owner. Foundations and footprint checks keep houses on dry, reasonably
+graded ground. Near districts instantiate bounded shared Kenney models; distant
 ones use batched geometry. Street grids remain visibly schematic and LOD transitions
 still need broader human review.
 
-Each owner's largest existing settlement is its presentation capital. A larger
-core, plaza and low civic model distinguish it; midrise centres require population
-of at least 2,000. Capital decorative counts are capped at 320, so small Zanzibar
-no longer receives the same huge core as a populous town. The oversized obelisk was
-removed. A nearby coast can receive a stone quay, timber pier and shore building.
-These are decorative port cues, not paid ports, shipping access or new capacity.
+Town ground (`townground.rs`, 13 November 2026) is baked into the lit terrain
+texture rather than drawn as separate meshes: asphalt streets with pavements in
+sealed cores, earth streets in poorer outskirts and villages, packed earth or paving
+between buildings, inset garden and courtyard plots, parks with paths and the
+capital's paved plaza. Dead-end streets continue as dirt tracks that narrow and fade
+over about two street blocks, stopping at water or a border. Each district's bent
+grid is inverted per texel (`District::grid`), so the town ground matches the lots
+exactly. The per-lot grey pads and floating street ribbons are gone; a small plinth
+remains only under buildings on a slope. Detail depends on the streamed close tiles;
+the region-wide fallback texture shows the same plan more softly.
+
+One palette and scale: every Kenney building, vehicle and prop shares a matte
+material grade (no metallic gloss, a faint warm tint) over its unchanged CC0
+colormap. The former brown multiply on the older city-kit blocks and Kenney's
+untextured "low-detail" white towers are no longer used in towns. Scatter trees are
+roughly 1.2–1.6 times a two-storey house; parked cars are about a third of a house
+front (scale 0.009); service buildings use the town-building scale. Park lots get
+a few street trees and no loose fence pieces.
+
+Each owner's largest existing settlement is its presentation capital, with a
+paved plaza at its centre; midrise centres require population of at least 2,000.
+Capital decorative counts are capped at 320. A nearby coast can receive a stone
+quay, timber pier and shore building. These are decorative port cues, not paid
+ports, shipping access or new capacity. The port compound's hand-placed pieces
+(containers, cranes, ship) are still larger than the town scale.
+
+Ground opens on the led nation's seat of government (else its largest town): the
+starting selection is that province, and `ground::frame_town` centres the camera
+on the province's main town at distance 2.4 once its board is ready (also on Home).
+Province names, including "· Capital", sit just below their main town on screen.
+Works, depots and ports seed from the main town's edge (`ground::works_centre`)
+instead of the province's geometric anchor, so a first factory joins its town.
 
 Inter-town road trees connect same-owner settlements only. Samples stop at sea or
 foreign land; international travel is not represented by a cross-country road.

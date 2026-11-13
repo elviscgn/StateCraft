@@ -4720,7 +4720,17 @@ pub fn refresh_labels(
                 set_display(&mut node, false);
                 continue;
             };
-            Vec3::new(near.x, 0.25, near.y + 0.5)
+            // The name (and "Capital") sits just below the province's main town,
+            // so it marks the place people live rather than an empty middle.
+            match crate::ground::main_town(&land, p.id) {
+                Some(town) => {
+                    // Toward the camera on the ground is straight down the screen.
+                    let below = Vec2::new(rig.yaw.sin(), rig.yaw.cos()) * (town.reach() + 0.1);
+                    let q = town.centre + below;
+                    Vec3::new(q.x, land.height(q), q.y)
+                }
+                None => Vec3::new(near.x, 0.25, near.y + 0.5),
+            }
         };
         if let Ok(mut screen) = camera.0.world_to_viewport(camera.1, at) {
             let width = if label.small {

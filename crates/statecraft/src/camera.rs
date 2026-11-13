@@ -84,6 +84,8 @@ pub struct Rig {
     active_until: f64,
     pub unlimited: bool,
     zoom_cursor: Option<Vec2>,
+    /// Province whose main town `ground::frame_town` centres once its board is ready.
+    pub frame_town: Option<statecraft_sim::ProvinceId>,
 }
 impl Default for Rig {
     fn default() -> Self {
@@ -96,6 +98,7 @@ impl Default for Rig {
             active_until: 0.0,
             unlimited: false,
             zoom_cursor: None,
+            frame_town: None,
         }
     }
 }
@@ -190,6 +193,8 @@ impl Rig {
             let mut hi = Vec2::splat(f32::MIN);
             // Frame the province the board is centred on, not the whole nation.
             let focus = ground_focus(&game.sim.world, game.ground_country);
+            // The town, not the empty middle of the province, is what opens on screen.
+            self.frame_town = focus;
             let owned = |i: &&crate::ground::Island| Some(i.province) == focus;
             // Frame the main cluster: islands near the country's largest landmass, so a
             // distant outlying province does not leave the view mostly empty sea.

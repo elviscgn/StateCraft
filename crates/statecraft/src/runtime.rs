@@ -293,26 +293,40 @@ fn prepare_world(options: &Options, sim: &mut Simulation) {
     }
 }
 
+/// Opens on the chosen nation's seat of government (else its largest town), so
+/// Ground starts on the capital rather than whichever province is listed first.
 fn starting_selection(sim: &Simulation, options: &Options) -> ProvinceId {
-    options
+    let w = &sim.world;
+    let Some(c) = options
         .focus_country
         .as_ref()
         .or(options.lead.as_ref())
         .map(|name| {
-            let c = sim
-                .world
-                .countries
+            w.countries
                 .iter()
                 .find(|c| c.name.eq_ignore_ascii_case(name))
-                .unwrap_or_else(|| panic!("Unknown country: {name}"));
-            sim.world
-                .provinces
-                .iter()
-                .find(|p| p.owner == c.id)
-                .expect("selected country has territory")
-                .id
+                .unwrap_or_else(|| panic!("Unknown country: {name}"))
         })
-        .unwrap_or(ProvinceId(0))
+    else {
+        return ProvinceId(0);
+    };
+    let first = w
+        .provinces
+        .iter()
+        .find(|p| p.owner == c.id)
+        .expect("selected country has territory")
+        .id;
+    c.army
+        .capital
+        .filter(|p| w.provinces[p.0 as usize].owner == c.id)
+        .or_else(|| {
+            w.settlements
+                .iter()
+                .filter(|s| !s.rural && w.provinces[s.province.0 as usize].owner == c.id)
+                .max_by_key(|s| (s.population, std::cmp::Reverse(s.id.0)))
+                .map(|s| s.province)
+        })
+        .unwrap_or(first)
 }
 
 impl Game {
@@ -2293,6 +2307,7 @@ pub fn frame_settlement(
             .expect("settlement in ground region");
         rig.target = Vec3::new(town.centre.x, land.height(town.centre), town.centre.y);
         rig.distance = options.capture_view.map_or(1.2, |v| v[2]);
+        rig.frame_town = None;
     }
 }
 
@@ -2324,8 +2339,10 @@ pub fn capture_still(
     if let Some([x, z, distance]) = options.capture_view {
         rig.target = Vec3::new(x, 0., z);
         rig.distance = distance;
+        rig.frame_town = None;
     }
     if let Some(name) = &options.capture_town {
+        rig.frame_town = None;
         let site = game
             .sim
             .world

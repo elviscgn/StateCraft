@@ -217,9 +217,11 @@ pub fn generate(land: &Land) -> Scatter {
                 } else {
                     0
                 };
+                // Trees about 1.2 to 1.6 times a two-storey house (0.045 tall), so
+                // woods frame towns instead of towering over them.
                 let scale = match model {
                     2 => 0.025 + hash(x, y, 23) * 0.018,
-                    _ => 0.052 + hash(x, y, 23) * 0.025 + patch * 0.012,
+                    _ => 0.04 + hash(x, y, 23) * 0.016 + patch * 0.008,
                 };
                 let key = ((at.x / CHUNK).floor() as i32, (at.y / CHUNK).floor() as i32);
                 scatter.chunks.entry(key).or_default().push(Placement {

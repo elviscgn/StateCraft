@@ -115,7 +115,7 @@ pub(crate) fn grade(c: [f32; 3]) -> [f32; 3] {
         saturated[2] * 0.92,
     ]
 }
-fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
+fn texel(land: &Land, relief: &Relief, towns: &crate::townground::TownGround, p: Vec2) -> [f32; 3] {
     let geo = land.geo(p) * 4.;
     let (lon, lat) = (f64::from(geo.x), f64::from(-geo.y));
     // Land cover is a categorical raster: warp the lookup and average four taps so cell
@@ -145,17 +145,21 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
     let patch = ((fbm(p * 0.55) - 0.32) * 3.2).clamp(0., 1.);
     let treeness = b.density * (0.5 + 0.6 * patch);
     // Open ground: streaked grass, dry speckle, or field patches.
-    let streak = 0.9 + 0.2 * noise(Vec2::new(p.x * 55., p.y * 18.));
-    let speckle = 0.92 + 0.16 * noise(p * 70.);
+    let streak = 0.94 + 0.12 * noise(Vec2::new(p.x * 55., p.y * 18.));
+    let speckle = 0.95 + 0.1 * noise(p * 70.);
+    // Fine grass detail: tufts and clumps a few metres across, resolved by the
+    // streamed close tiles and averaged away by mips further out.
+    let tufts = 0.93 + 0.14 * noise(p * 230.) * (0.6 + 0.4 * noise(p * 47. + Vec2::splat(3.)));
     let mut open = b.color;
     if b.density < 0.16 {
         // Soft cultivated ribbons follow a warped landscape instead of square parcels.
+        // Kept close to the grass tone: strong yellow ribbons read as blotches.
         let bend = noise(p * 1.8) * 1.4;
         let crop = noise(Vec2::new(p.x * 3. + bend, p.y * 1.7));
-        let tone = mix([0.45, 0.48, 0.29], [0.58, 0.54, 0.34], crop);
-        open = mix(open, tone, 0.38 * smooth(0.3, 0.65, noise(p * 2.3)));
+        let tone = mix([0.43, 0.47, 0.28], [0.52, 0.51, 0.31], crop);
+        open = mix(open, tone, 0.2 * smooth(0.3, 0.65, noise(p * 2.3)));
     }
-    let mut color = open.map(|c| c * streak * speckle);
+    let mut color = open.map(|c| c * streak * speckle * tufts);
     let forest = smooth(0.22, 0.46, treeness);
     // Ground is soil and undergrowth, not a photograph of tree crowns. The
     // streamed tree models supply canopy without magnifying baked blobs.
@@ -178,8 +182,8 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
         * (1. - smooth(0.18, 0.3, slope));
     if field > 0. && !b.wet {
         let crop = noise(p * 3. + Vec2::splat(noise(p * 1.2)));
-        let tone = mix([0.49, 0.47, 0.30], [0.64, 0.59, 0.37], crop);
-        color = mix(color, tone, field * 0.42);
+        let tone = mix([0.46, 0.47, 0.29], [0.56, 0.54, 0.34], crop);
+        color = mix(color, tone, field * 0.26);
     }
     // Bare rock on steep ground and snow high up.
     let rock = smooth(0.3, 0.62, slope);
@@ -196,18 +200,8 @@ fn texel(land: &Land, relief: &Relief, p: Vec2) -> [f32; 3] {
         * smooth(0.25, 0.45, rise))
     .max(smooth(64., 76., lat.abs() as f32) * 0.8);
     color = mix(color, [0.93, 0.95, 0.98], snow);
-    // Built-up ground under towns, so villages read as places from far away.
-    for t in land.towns.iter().filter(|t| !t.village) {
-        let d = p.distance(t.centre) / t.reach();
-        if d < 1. && land.belongs(p, t.owner) {
-            // Paved grey downtown fading to green suburban gardens, not bare earth.
-            let n = 0.9 + 0.2 * noise(p * 30.);
-            let urban = [0.56 * n, 0.56 * n, 0.53 * n];
-            let garden = [0.36 * n, 0.48 * n, 0.26 * n];
-            let ground = mix(urban, garden, smooth(0.25, 0.7, d));
-            color = mix(color, ground, (1. - d * d) * 0.55);
-        }
-    }
+    // Streets, pavements, yards and plazas under every town and village.
+    color = towns.paint(p, color);
     // Beach: a sand band along the shoreline.
     let sand = 1. - smooth(0.03, 0.09, land.shore(p));
     color = mix(color, [0.80, 0.74, 0.55], sand * 0.9);
@@ -378,11 +372,13 @@ pub(crate) fn roads(land: &Land) -> Vec<Vec<Vec2>> {
 pub struct Bake {
     relief: Relief,
     rivers: Vec<(Vec2, Vec2, f32)>,
+    towns: crate::townground::TownGround,
 }
 impl Bake {
     pub fn new(land: &Land, low: Vec2, extent: Vec2) -> Self {
         Self {
             relief: Relief::new(land, low, extent),
+            towns: crate::townground::TownGround::new(land),
             rivers: if land.water.is_empty() {
                 rivers(land, low, extent)
             } else {
@@ -406,6 +402,7 @@ impl Bake {
         std::thread::scope(|scope| {
             for (k, chunk) in data.chunks_mut(rows * w * 4).enumerate() {
                 let relief = &self.relief;
+                let towns = &self.towns;
                 scope.spawn(move || {
                     for (j, px) in chunk.chunks_exact_mut(4).enumerate() {
                         let (x, y) = (j % w, k * rows + j / w);
@@ -414,7 +411,7 @@ impl Bake {
                                 (x as f32 + 0.5) / w as f32 * extent.x,
                                 (y as f32 + 0.5) / h as f32 * extent.y,
                             );
-                        let c = texel(land, relief, p);
+                        let c = texel(land, relief, towns, p);
                         for i in 0..3 {
                             px[i] = (c[i] * 255.).round() as u8;
                         }
