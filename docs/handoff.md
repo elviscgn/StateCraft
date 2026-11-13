@@ -7,6 +7,8 @@ agent needs; older notes below are history.
 
 ## Read first
 
+**Starting the overhaul? Begin with `docs/overhaul/briefs/00-start-here.md`.**
+
 1. `AGENTS.md`: project rules (deterministic, Bevy-free simulation; conserve
    goods and money; licence and provenance for assets; no runtime network; how
    to check and bundle).
@@ -14,7 +16,8 @@ agent needs; older notes below are history.
    plan in order (lighting and post-processing, one realistic art family, cities
    as density fields, ground under everything, then life and detail).
 3. Reference images in `docs/overhaul/references/`, on the owner's Mac only
-   (ignored by git): `target-board.jpg`, `target-best/`, `by-subject/`,
+   (ignored by git): `target-board.jpg`, `target-best/`, `ui-board.jpg`,
+   `ui-best/`, `by-subject/`,
    `current-game/` (the "before") and `asset-scouting/`. See
    `docs/overhaul/README.md`. Generated concept images and item art were
    dropped on 13 November. The owner chose a realistic target: Workers & Resources,

@@ -17,9 +17,10 @@ these places, so nothing gets lost in old worktrees again.
 
 | Path | What goes there |
 | --- | --- |
-| `docs/overhaul/references/` | The pictures, ignored by git: `target-board.jpg` and `target-best/` (the 16 store screenshots closest to the target look), `by-subject/` (boards for world map, cities, towns, industry, transport and ports, terrain, war), `current-game/` (StateCraft today, the "before") and `asset-scouting/` (free Sketchfab models with links). |
+| `docs/overhaul/references/` | The pictures, ignored by git: `target-board.jpg` and `target-best/` (the 16 store screenshots closest to the target look), `ui-board.jpg` and `ui-best/` (30 interface screens from 15 strategy games), `by-subject/` (boards for world map, cities, towns, industry, transport and ports, terrain, war), `current-game/` (StateCraft today, the "before") and `asset-scouting/` (free Sketchfab models with links). |
 | `artifacts/local/visual-references/steam/` | All 427 store screenshots from 24 games, named by game. |
 | `artifacts/local/asset-candidates/` | Downloaded packs under evaluation, with a `PROVENANCE.md` (licence, source, SHA-256). Empty for now: the cartoon CC0 packs tried on 13 November were set aside. |
+| `artifacts/local/overhaul-baseline/` | The day-16,778 save used for the benchmark in `baseline.md`. |
 | `artifacts/local/overhaul-captures/` | Before and after captures of the game for each step. |
 
 `artifacts/local/` is ignored by git and exists only on the owner's Mac.
