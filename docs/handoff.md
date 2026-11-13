@@ -85,8 +85,8 @@ unless asked, and one heavy job at a time on the owner's M1.
 # Previous handoff — 5 November 2026
 
 Review the provincial industrial slice and selection-based foreign inspection.
-Start with `docs/provincial-playable-slice.md`, `docs/architecture.md`,
-`docs/verification.md` and the four new simulation regressions in
+Start with `docs/archive/provincial-playable-slice.md`, `docs/architecture.md`,
+`docs/archive/verification.md` and the four new simulation regressions in
 `crates/statecraft_sim/tests/playable_provincial_slice.rs`. Native inspector
 regressions live in `ui.rs` and `runtime.rs`.
 
@@ -123,7 +123,7 @@ Ground view and has repeatedly rejected flat, cartoonish water and crude settlem
 ## Start here
 
 Read `AGENTS.md`, `docs/architecture.md`, `docs/industrialise-audit.md`,
-`docs/world-rendering.md` and `docs/ground-visual-review.md`. Inspect current source
+`docs/world-rendering.md` and `docs/archive/ground-visual-review.md`. Inspect current source
 before changing anything. Industrialise at `../Industrialise` is read-only, including
 its caches/dependencies/saves. The React prototype is a visual reference, not the app.
 Keep `statecraft_sim` Bevy-free and deterministic. Do not invent income, stock,

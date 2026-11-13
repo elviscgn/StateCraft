@@ -1,7 +1,7 @@
 # Next development slices
 
 Updated 5 November 2026. Current native presentation is described in
-[world-rendering.md](world-rendering.md); implemented features are not future tasks.
+[world-rendering.md](../world-rendering.md); implemented features are not future tasks.
 
 ## Immediate native priorities
 

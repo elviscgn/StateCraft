@@ -3,7 +3,7 @@
 Current presentation guide, 5 November 2026, including river revision `a0ada7f`.
 Visuals never grant population, inventory, money, production or transport capacity.
 Historical implementation experiments are recorded in
-[ground-visual-review.md](ground-visual-review.md), not current specifications.
+[ground-visual-review.md](archive/ground-visual-review.md), not current specifications.
 
 ## Scene and camera
 
@@ -146,7 +146,7 @@ stability, military and company mechanics remain explicitly unavailable.
 
 ## Validation and limits
 
-See [verification.md](verification.md) for current checks and historical measurements.
+See [verification.md](archive/verification.md) for current checks and historical measurements.
 Native captures demonstrate specific scenes only. They cannot prove smooth
 animation, absence of all flicker, minimum FPS, energy efficiency, thermal stability
 or long-session memory behaviour. Ground generation/uploads can hitch. Art is still

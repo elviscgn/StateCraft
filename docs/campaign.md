@@ -84,7 +84,7 @@ for installed levels; unowned levels are state-owned.
 
 Steel works need 30% national skills and tool works 45%. Foreign companies need 10
 points less, because they bring managers. Existing plants keep running. Skills come
-from education spending (see `world-development.md`).
+from education spending (see `archive/world-development.md`).
 
 ## Shipping lanes (`lanes.rs`)
 

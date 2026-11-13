@@ -1,5 +1,5 @@
 > Historical island rendering record. The current Earth campaign and regional
-> data foundation are described in [geographical-data.md](geographical-data.md).
+> data foundation are described in [geographical-data.md](../geographical-data.md).
 
 # Visual world foundation
 

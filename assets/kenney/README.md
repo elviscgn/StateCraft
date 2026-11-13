@@ -21,7 +21,7 @@ create simulation stock, population or installed production capacity.
 
 `../kenney-kit/` holds a wider, unchanged CC0 selection from the same packs plus the
 car and train kits, with per-pack licences and `models.json` provenance. See
-docs/world-development.md.
+docs/archive/world-development.md.
 
 `../kenney-kit/watercraft/` holds ten unchanged models and the colour map from Kenney
 Watercraft Kit 2.1 (CC0), downloaded from https://kenney.nl/assets/watercraft-kit on

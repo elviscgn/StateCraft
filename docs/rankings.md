@@ -29,7 +29,7 @@ nation holds the largest deposits. Ties keep country order. A province that chan
 hands takes its deposits and people with it.
 
 Limits:
-- **Population** starts from the calibration profiles (`docs/world-development.md`).
+- **Population** starts from the calibration profiles (`docs/archive/world-development.md`).
   One simulated resident stands for 10,000 people.
 - **Resources** treats every resource equally. A small share of oil counts the same
   as a small share of fluorspar. Quantities follow `docs/resource-atlas.md`.
@@ -49,7 +49,7 @@ The last tab lists statistics that are shown without a number, and what each nee
   public services) are needed too. This is roadmap step 3. Gross output, sales or
   treasury are not GDP, and none of them stands in for it.
 - **GDP per capita** needs GDP. Starting populations are already calibrated. The
-  proposed GDP targets size the starting economy (`docs/world-development.md`), but
+  proposed GDP targets size the starting economy (`docs/archive/world-development.md`), but
   they are never written into the world as GDP.
 - **Damage dealt** (in total and this week) needs a running record per nation.
   Battles exist and each war records its losses, but damage dealt is not totalled.

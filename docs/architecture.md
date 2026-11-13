@@ -60,7 +60,7 @@ foundation for replay, not a shipped replay file format or a cryptographic check
 2. Deliver due cargo and count all remaining destination reservations.
 3. Finish funded construction jobs when their saved timer expires. New Earth
    projects use `Build::days_on`; prototypes retain their five-day timer (see
-   [construction pacing](zanzibar-project-and-pacing.md)).
+   [construction pacing](archive/zanzibar-project-and-pacing.md)).
 4. Plan national working buffers from installed recipes and actual population;
    owners can fund limited enterprise working capital from household savings.
 5. Produce: allocate proportional local workforce and energy shares, limit batches
@@ -108,7 +108,7 @@ disburse 1/60 of held treasury cash per day to households, rather than minting i
 or letting every tax receipt disappear into an indefinitely growing idle balance.
 Policy shares of that disbursement pay for education, healthcare and governance
 (still household income), building skills, health and institutions that set workers
-per batch and batches per level (`society.rs`, see `world-development.md`).
+per batch and batches per level (`society.rs`, see `archive/world-development.md`).
 
 These are explicit initial budget rules, not a model of wages, banks, social
 services or private company balance sheets. **Total world money is conserved**
@@ -123,7 +123,7 @@ Earth keeps one market warehouse and state stockpile per province, with paid,
 capacity-limited domestic and international freight. The led country's individual
 factories now have their own input/output stores and automatic last-mile delivery.
 Drawn paid roads/rails connect terminals within a province; other countries retain
-production from provincial warehouse pools. See [plant freight](plant-freight.md)
+production from provincial warehouse pools. See [plant freight](archive/plant-freight.md)
 for reservations, rollout, commissioning costs and the remaining abstractions.
 
 The price board is one global spot quote per good. Submitted orders are bounded by
@@ -160,7 +160,7 @@ the small scene inexpensive. Province meshes are created on load; town geometry
 rebuilds only when installed capacity or construction visibility changes. Strategic
 arcs are presentation, not a simulated geometry route. Settlement view now enters a separate local stage keyed to the selected province;
 it is not a second economic simulation. The visual map milestone in
-`map-milestone.md` supersedes the original flat-board renderer description. UI economic
+`archive/map-milestone.md` supersedes the original flat-board renderer description. UI economic
 text publishes up to 4 Hz and changes only when values differ. Camera movement
 uses a 60 Hz update timer with VSync; watching a running world also uses 60 Hz. After
 camera motion settles, paused Ground, paused World and menus use a one-second
@@ -184,7 +184,7 @@ checksums. The native footer shows update cadence, last/peak simulation time and
 backlog deferrals. Timing includes no render work in headless mode. Neither update
 FPS nor a short run measures GPU present latency, thermal behavior, power draw or
 long-session comfort; use Instruments/Metal System Trace on a developed world for
-those questions. The [verification record](verification.md) reports actual checks.
+those questions. The [verification record](archive/verification.md) reports actual checks.
 
 Management panels now retain their live UI trees. Existing builders describe a
 staging tree; a presentation-only adapter patches changed authored properties and
@@ -193,7 +193,7 @@ place. Hidden views skip publication and refresh when reopened. This adapter sti
 allocates staging entities and formatted strings; it is not allocation-free data
 binding. Unchanged visibility/colours avoid invalidating live layout every frame.
 Freight pathfinding reuses transient BFS buffers without changing stable search
-order or saved state. The [6 November measurements](performance-2026-11-06.md)
+order or saved state. The [6 November measurements](archive/performance-2026-11-06.md)
 record entity churn, wall-time variability, remaining simulation hitches and an
 exactly matching twenty-year continuation.
 
@@ -204,7 +204,7 @@ path, congestion, arrival-date and storage checks remain in force; no reservatio
 cache is saved. Supplier scans borrow inventories instead of copying the full
 catalogue for each good. Ground freight reuses the loaded region's projection
 frame and leaves unchanged transforms and visibility alone. See the
-[8 November performance record](performance-2026-11-08.md) for measurements and limits.
+[8 November performance record](archive/performance-2026-11-08.md) for measurements and limits.
 
 ## Saves, assets and dependency choices
 
@@ -228,7 +228,7 @@ physics, a plugin stack or an asset processor. References:
 [Bevy release/package](https://docs.rs/crate/bevy/0.20.1),
 [feature definitions](https://github.com/bevyengine/bevy/blob/v0.20.1/Cargo.toml).
 
-Remaining deliberate limits are listed in the [roadmap](roadmap.md). Avoid scaling
+Remaining deliberate limits are listed in the [roadmap](archive/roadmap.md). Avoid scaling
 these initial five-good constants to 104 goods before local transport, actor
 budgets, richer recipes and a versioned content registry have been validated.
 
@@ -275,7 +275,7 @@ frame rate, energy use or thermal behavior.
 
 Earth starts unequal: populations from Natural Earth places scaled to calibration
 profiles, and industry, grid, freight, stocks and cash sized from development
-(`statecraft_sim::development`, `docs/world-development.md`). The rules run once at
+(`statecraft_sim::development`, `docs/archive/world-development.md`). The rules run once at
 world construction. Nothing recurring is added, GDP is not set, and world money is
 conserved from day one. One resident stands for 10,000 people. The Ground draws
 installed industry, geological scenery and military scenery as separate prop kinds,
@@ -312,7 +312,7 @@ state, independent of camera and economy.
 
 ## Opt-in playable provincial chain
 
-The [native provincial slice](provincial-playable-slice.md) extends the existing
+The [native provincial slice](archive/provincial-playable-slice.md) extends the existing
 local-freight campaign authority with native inventory/recipe/cargo inspection,
 manual dispatch, reversible corridor closure and material-backed paid expansion.
 It launches explicitly with `--provincial-slice --save-dir DIRECTORY` on the
@@ -595,7 +595,7 @@ captures of isolated /tmp save copies.
 ## Industrial progression and country entry (8 November)
 
 The current rules and limits are documented in
-[industrial progression](industrial-progression-2026-11-08.md). Earth provincial
+[industrial progression](archive/industrial-progression-2026-11-08.md). Earth provincial
 ruleset `earth-provincial-8` accepts earlier saves without altering their initial
 checksum or adding inventories. New advanced/frontier construction adds saved
 production-experience and local infrastructure requirements. New player factories

@@ -1,7 +1,7 @@
 //! Ground props that make a nation look inhabited, developed and unequal.
 //!
 //! Presentation only. Three kinds are kept apart so scenery is never mistaken for
-//! capacity (`docs/world-development.md`):
+//! capacity (`docs/archive/world-development.md`):
 //! - **Installed**: one cluster per installed industry level and grid level of the
 //!   viewed nation, read from the simulation. They change when its capital changes.
 //!   The led nation's own facilities are drawn by `ground::facility_sites` instead.

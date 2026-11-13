@@ -50,7 +50,7 @@
 
 Local logs and inspected images are in
 `artifacts/local/ports-power-parks-2026-11-06/` (ignored generated artifacts).
-See [architecture](architecture.md#ports) for model limits and
+See [architecture](../architecture.md#ports) for model limits and
 [build storage](build-storage.md) for the debugger/rebuild tradeoff.
 
 ## Retained UI and twenty-year campaign — 6 November 2026

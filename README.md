@@ -112,7 +112,8 @@ every change must follow.
 | [State-machine audit](docs/state-machine-audit-2026-11-12.md) | Ranked risks in war, construction and saving |
 | [World rendering](docs/world-rendering.md) | How terrain, water and towns are drawn |
 | [Geographic data](docs/geographical-data.md) | Map sources, accuracy and limits |
-| [Roadmap](docs/roadmap.md) | Next steps |
+| [Overhaul workspace](docs/overhaul/README.md) | Where overhaul briefs, decisions and assets live |
+| [Archive](docs/archive/README.md) | Finished milestones, old logs and superseded plans |
 
 ## Credits and licences
 

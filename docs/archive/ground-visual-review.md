@@ -1,7 +1,7 @@
 # Ground visual review log — 4–5 November 2026
 
 This is a chronological log: later revisions supersede earlier descriptions and
-captures. Current rendering is consolidated in [world-rendering.md](world-rendering.md).
+captures. Current rendering is consolidated in [world-rendering.md](../world-rendering.md).
 The latest code checkpoint is `a0ada7f`: continuous curved river ribbons with
 animated downstream ripples, following population-scaled capitals/harbours, domestic
 roads, fixed foreign labels and the macOS logo icon. The original civic tower and
