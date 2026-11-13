@@ -10,7 +10,8 @@ these places, so nothing gets lost in old worktrees again.
 | --- | --- |
 | `docs/overhaul/briefs/` | Prompts and briefs handed to agents (Fable, Opus, Codex), one file per task, named `NN-topic.md`. Each says the goal, the files involved, the references to match and what done looks like. Keep them after the task: they record why things were built. |
 | `docs/overhaul/decisions.md` | Short dated entries: art style, asset packs chosen or rejected, licences, anything a later agent must not undo. |
-| `assets/<pack>/` | Only assets the game actually ships, optimised for runtime (glTF/GLB models, compressed textures). Each pack has its licence file and a `provenance.json` with the source URL, archive SHA-256 and download date, as `assets/kenney/source-archives.json` does. |
+| `assets/overhaul/<pack>/` | Only assets the game actually ships, optimised for runtime (glTF/GLB models, compressed textures). Each pack has its licence file and a `provenance.json` with the source URL, archive SHA-256 and download date, as `assets/kenney/source-archives.json` does. Stored with Git LFS. |
+| `source-art/` | Editable sources: `.blend`, `.psd`, `.fbx`, raw texture sets, full pack archives. Stored with Git LFS. |
 
 ## Outside git (local only)
 
@@ -18,12 +19,19 @@ these places, so nothing gets lost in old worktrees again.
 | --- | --- |
 | `artifacts/local/visual-references/` | Screenshots of shipped games used as the visual target. Other studios' images: never commit or ship them. |
 | `artifacts/local/asset-candidates/` | Downloaded packs under evaluation, with `PROVENANCE.md`. |
-| `artifacts/local/overhaul-sources/` | Large editable sources (`.blend` files, raw texture sets, full archives) that are too big for git. |
 | `artifacts/local/overhaul-captures/` | Before and after captures of the game for each step. |
 
 `artifacts/local/` is ignored by git and exists only on the owner's Mac.
-Git LFS is not installed; if large sources must be shared, install it and
-track them under `assets/` rather than committing raw files.
+
+## Git LFS
+
+Binary files under `assets/overhaul/` and `source-art/` (models, textures,
+`.blend`, `.psd`, audio) are stored with Git LFS; see `.gitattributes`. Run
+`git lfs install` once on any machine before cloning. LFS covers only those two
+folders: older assets (Kenney models, UI icons, map data) stay ordinary git
+files. GitHub's free plan includes 10 GiB of LFS storage and 10 GiB of
+download a month; check usage in the repository settings before adding large
+packs.
 
 ## Rules
 
