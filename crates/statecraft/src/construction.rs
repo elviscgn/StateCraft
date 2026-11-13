@@ -915,7 +915,17 @@ pub fn reconcile(
                     .filter(|(province, b, _)| *province == p.id && *b == build)
                     .nth(existing)
                     .map(|s| s.2)
-                    .unwrap_or_else(|| land.anchor(p.id));
+                    .unwrap_or_else(|| match build {
+                        // A port needs a quay: search outward from the main town.
+                        Build::Port => crate::ground::main_town(&land, p.id)
+                            .map_or(land.anchor(p.id), |t| t.centre),
+                        // Other services join the works at the main town's edge,
+                        // never standing alone at the province's geometric middle.
+                        _ => {
+                            crate::ground::works_centre(w, &land, p.id)
+                                + Vec2::new(-0.3 - 0.3 * existing as f32, 0.1)
+                        }
+                    });
                 let Some(candidate) = state.free_site(w, &land, candidate, p.id, build) else {
                     break;
                 };
@@ -938,7 +948,11 @@ pub fn reconcile(
                 .iter()
                 .any(|f| f.province == p.id && f.ready_day > w.day)
         {
-            let desired = land.nearest_open(land.anchor(p.id) + Vec2::new(0.8, 1.8), p.id, 0.23);
+            let desired = land.nearest_open(
+                crate::ground::works_centre(w, &land, p.id) + Vec2::new(-0.45, 0.35),
+                p.id,
+                0.23,
+            );
             let Some(at) = state.free_site(w, &land, desired, p.id, project.build) else {
                 continue;
             };
@@ -1480,7 +1494,8 @@ pub fn visuals(
                                 .with_rotation(Quat::from_rotation_y(
                                     f32::from(f.rotation) * std::f32::consts::FRAC_PI_2,
                                 ))
-                                .with_scale(Vec3::splat(0.075)),
+                                // The same scale as town buildings (`towns::pick`).
+                                .with_scale(Vec3::splat(0.058)),
                         );
                     }
                     if state.selection == Some(Selection::Facility(f.id)) {

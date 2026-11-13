@@ -255,3 +255,31 @@ specific fixes do not establish that all geography is correct or performance sta
 
 Final isolated Earth smoke passed `STATECRAFT_SMOKE_OK day=5 checksum=3943df352b24701f`
 (`/tmp/sc-gen-smoke-final.log`), after focusing the test process.
+
+### Ground close-view coherence pass (13 November 2026)
+
+Review finding: the close Ground view read as a placeholder diorama: mixed art
+styles, inconsistent scale, buildings on separate grey pads, abrupt rigid streets,
+blotchy terrain, a cartoon coast frill, streaky sea, and an opening camera on empty
+fields with a "Capital" label beside a lone factory away from the town.
+
+Changes (presentation only; `statecraft_sim` untouched): baked town ground with
+fading dead-end tracks (`townground.rs`); one matte grade for all Kenney models and
+no brown multiply or untextured towers; trees, cars and service buildings rescaled
+to the street grid; plazas without loose fences; calmer cultivated tones plus fine
+grass detail; narrower coast lip and fainter foam; wider ocean wave directions and
+weaker reflection; opening on the capital's town, labels below their main town, and
+works, depots and ports seeded at the main town's edge.
+
+Native captures, before and after, in `artifacts/local/ground-look/`:
+`before-wete.png` / `after-wete.png` (Zanzibar capital, distance 1.2),
+`before-wete-far.png` / `after-wete-far.png` (distance 3.5),
+`before-sahelia.png` / `after-sahelia.png` (default `--lead Sahelia` opening) and
+`after-zanzibar.png` (default `--lead Zanzibar` opening). Note that `--capture-town
+Wete` frames the Zanzibar province's capital town, the first town in that province.
+
+Remaining limits: city-kit apartment blocks and suburban houses are still two
+Kenney families (now one palette); street plans are still a bent grid; the port
+compound is oversized; the coastline geometry itself is still scalloped; town ground
+is soft on the region-wide fallback texture until close tiles stream in. Still
+captures do not establish frame rate, power, thermal or long-session behaviour.

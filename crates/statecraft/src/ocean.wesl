@@ -75,9 +75,11 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
         let f = f32(i);
         let wavelength = 0.62*pow(0.81,f);
         if wavelength <= footprint*2.0 { break; }
-        let angle = 0.32+(hash(vec2<f32>(f,19.0))-0.5)*1.15;
+        // A wide spread of directions and gentle steepness: narrow spreads lined
+        // the crests up into long parallel white streaks at national zoom.
+        let angle = 0.32+(hash(vec2<f32>(f,19.0))-0.5)*2.3;
         let dir = vec2<f32>(cos(angle),sin(angle));
-        let steepness = 0.052*pow(0.97,f);
+        let steepness = 0.034*pow(0.97,f);
         let amplitude = steepness*wavelength/6.2831853;
         let phase = hash(vec2<f32>(f,37.0))*6.2831853;
         let resolved = 1.0-smoothstep(wavelength*0.16,wavelength*0.5,footprint);
@@ -88,7 +90,7 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     let v = normalize(view.world_from_view[2].xyz);
     let nv = clamp(dot(n,v),0.001,1.0);
     let fresnel = 0.0204+0.9796*pow(1.0-nv,5.0);
-    let reflected = sky(reflect(-v,n))*3.4;
+    let reflected = sky(reflect(-v,n))*2.5;
     let depth = 0.65+coast*11.0;
     let attenuation = exp(-vec3<f32>(0.38,0.13,0.065)*depth);
     let water = vec3<f32>(0.10,0.23,0.24)*attenuation

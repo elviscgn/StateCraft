@@ -14,7 +14,7 @@ pub struct Bridge {
     pub dir: Vec2,
     pub length: f32,
 }
-fn dry(land: &Land, p: Vec2) -> bool {
+pub(crate) fn dry(land: &Land, p: Vec2) -> bool {
     land.land_at(p).is_some() && land.shore(p) > 0.06 && !land.wet(p)
 }
 fn segment_hit(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> Option<Vec2> {
@@ -146,9 +146,35 @@ pub struct District {
     /// One built-up slab per street block, drawn in place of buildings beyond close range.
     pub blocks: Vec<Block>,
     pub centre: Vec2,
+    /// The street grid's main axis (unit length); its perpendicular is the cross axis.
+    pub dir: Vec2,
     pub half: f32,
     pub lots: Vec<Lot>,
     pub roads: Vec<RoadTile>,
+}
+/// The gentle bend applied to every street grid, so plans are not ruler-straight.
+fn bend(q: Vec2) -> Vec2 {
+    Vec2::new((q.y * 3.).sin(), (q.x * 2.4).sin()) * 0.025
+}
+impl District {
+    /// Ground position of fractional grid coordinates (`RoadTile::cell` units).
+    pub fn world(&self, g: Vec2) -> Vec2 {
+        let q = (self.dir * g.x + self.dir.perp() * g.y) * CELL;
+        self.centre + q + bend(q)
+    }
+    /// Fractional grid coordinates of a ground point: the inverse of `world`.
+    pub fn grid(&self, p: Vec2) -> Vec2 {
+        grid_of(self.centre, self.dir, p)
+    }
+}
+/// Grid coordinates of `p` for a plan centred at `centre` with main axis `dir`.
+pub fn grid_of(centre: Vec2, dir: Vec2, p: Vec2) -> Vec2 {
+    // The bend is a small contraction, so a few fixed-point steps converge.
+    let mut q = p - centre;
+    for _ in 0..3 {
+        q = p - centre - bend(q);
+    }
+    Vec2::new(q.dot(dir), q.dot(dir.perp())) / CELL
 }
 /// A street block as seen from afar: the strip from `a` to `b`, `width` across.
 #[derive(Clone)]
@@ -160,31 +186,16 @@ pub struct Block {
     pub urban: f32,
     pub tall: bool,
 }
-/// High-rise towers, including every Kenney low-detail commercial tower.
-const TOWERS: [&str; 19] = [
+/// High-rise towers. Kenney's untextured "low-detail" towers are left out: they
+/// rendered as bare white boxes beside the textured colormap buildings.
+const TOWERS: [&str; 5] = [
     "urban-building-skyscraper-a",
     "urban-building-skyscraper-c",
     "kit:commercial/building-skyscraper-b",
     "kit:commercial/building-skyscraper-d",
     "kit:commercial/building-skyscraper-e",
-    "kit:commercial/low-detail-building-a",
-    "kit:commercial/low-detail-building-c",
-    "kit:commercial/low-detail-building-h",
-    "kit:commercial/low-detail-building-b",
-    "kit:commercial/low-detail-building-d",
-    "kit:commercial/low-detail-building-e",
-    "kit:commercial/low-detail-building-f",
-    "kit:commercial/low-detail-building-g",
-    "kit:commercial/low-detail-building-i",
-    "kit:commercial/low-detail-building-j",
-    "kit:commercial/low-detail-building-k",
-    "kit:commercial/low-detail-building-l",
-    "kit:commercial/low-detail-building-m",
-    "kit:commercial/low-detail-building-n",
 ];
-const MIDRISE: [&str; 13] = [
-    "kit:commercial/low-detail-building-wide-a",
-    "kit:commercial/low-detail-building-wide-b",
+const MIDRISE: [&str; 11] = [
     "urban-building-d",
     "urban-building-f",
     "urban-building-h",
@@ -359,7 +370,7 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
     let dir = Vec2::new(angle.cos(), angle.sin());
     let world = |p: IVec2| {
         let q = (dir * p.x as f32 + dir.perp() * p.y as f32) * CELL;
-        town.centre + q + Vec2::new((q.y * 3.).sin(), (q.x * 2.4).sin()) * 0.025
+        town.centre + q + bend(q)
     };
     let valid = |p: IVec2| {
         let at = world(p);
@@ -534,7 +545,7 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
     }
     let worldf = |x: f32, z: f32| {
         let q = (dir * x + dir.perp() * z) * CELL;
-        town.centre + q + Vec2::new((q.y * 3.).sin(), (q.x * 2.4).sin()) * 0.025
+        town.centre + q + bend(q)
     };
     let blocks = block_lots
         .into_iter()
@@ -554,6 +565,7 @@ fn district(land: &Land, town: &crate::ground::Town) -> District {
     District {
         blocks,
         centre: town.centre,
+        dir,
         half: (span as f32 + 0.5) * CELL,
         lots,
         roads,
