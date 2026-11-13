@@ -26,6 +26,9 @@ agent needs; older notes below are history.
    fixed or re-checked against current `main`; triage them before building on
    war, construction or saving.
 
+Where overhaul work is stored (briefs, decisions, assets, local sources) is in
+`docs/overhaul/README.md`. Name branches `overhaul/<what-it-does>`.
+
 ## State of the game
 
 - Native Rust 1.97.1 and Bevy 0.20.1, offline, macOS on Apple Silicon. Earth

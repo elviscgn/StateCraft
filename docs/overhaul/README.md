@@ -1,0 +1,35 @@
+# Visual overhaul: where things live
+
+The overhaul replaces StateCraft's look with a realistic one (see
+`docs/ground-visual-plan.md` and `docs/handoff.md`). Keep everything for it in
+these places, so nothing gets lost in old worktrees again.
+
+## In git
+
+| Path | What goes there |
+| --- | --- |
+| `docs/overhaul/briefs/` | Prompts and briefs handed to agents (Fable, Opus, Codex), one file per task, named `NN-topic.md`. Each says the goal, the files involved, the references to match and what done looks like. Keep them after the task: they record why things were built. |
+| `docs/overhaul/decisions.md` | Short dated entries: art style, asset packs chosen or rejected, licences, anything a later agent must not undo. |
+| `assets/<pack>/` | Only assets the game actually ships, optimised for runtime (glTF/GLB models, compressed textures). Each pack has its licence file and a `provenance.json` with the source URL, archive SHA-256 and download date, as `assets/kenney/source-archives.json` does. |
+
+## Outside git (local only)
+
+| Path | What goes there |
+| --- | --- |
+| `artifacts/local/visual-references/` | Screenshots of shipped games used as the visual target. Other studios' images: never commit or ship them. |
+| `artifacts/local/asset-candidates/` | Downloaded packs under evaluation, with `PROVENANCE.md`. |
+| `artifacts/local/overhaul-sources/` | Large editable sources (`.blend` files, raw texture sets, full archives) that are too big for git. |
+| `artifacts/local/overhaul-captures/` | Before and after captures of the game for each step. |
+
+`artifacts/local/` is ignored by git and exists only on the owner's Mac.
+Git LFS is not installed; if large sources must be shared, install it and
+track them under `assets/` rather than committing raw files.
+
+## Rules
+
+- Branches are named `overhaul/<what-it-does>`, for example
+  `overhaul/realistic-lighting`.
+- No generated (AI) images in the game: the generated icons and portraits were
+  removed on 13 November 2026 for looking far below the references.
+- Every asset needs a licence that allows it in a public repository.
+- The game must not download anything at runtime.
