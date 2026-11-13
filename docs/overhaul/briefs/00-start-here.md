@@ -21,6 +21,12 @@ management games, in steps the owner can see and approve.
    - `by-subject/`: more per subject, including `ui-all-games.jpg`.
    - `current-game/`: StateCraft today, the "before".
    - `asset-scouting/`: free models already found, with links.
+
+   The boards are small overviews (about 500 px per image). Study the
+   full-size files: `target-best/`, `ui-best/` and `current-game/` are
+   1920×1080, and every image on the subject boards is full size in
+   `artifacts/local/visual-references/steam/`, named by game. Open UI screens
+   at full size before copying a layout, colour or type size from them.
 6. `docs/overhaul/baseline.md`: the "before" frame-time numbers.
 
 ## The target
