@@ -18,7 +18,7 @@ these places, so nothing gets lost in old worktrees again.
 | Path | What goes there |
 | --- | --- |
 | `artifacts/local/visual-references/` | Screenshots of shipped games used as the visual target. Other studios' images: never commit or ship them. |
-| `artifacts/local/asset-candidates/` | Downloaded packs under evaluation, with `PROVENANCE.md`. |
+| `artifacts/local/asset-candidates/` | Downloaded packs under evaluation, with a `PROVENANCE.md` (licence, source, SHA-256). Empty for now: the cartoon CC0 packs tried on 13 November were set aside. |
 | `artifacts/local/overhaul-captures/` | Before and after captures of the game for each step. |
 
 `artifacts/local/` is ignored by git and exists only on the owner's Mac.
@@ -30,8 +30,10 @@ Binary files under `assets/overhaul/` and `source-art/` (models, textures,
 `git lfs install` once on any machine before cloning. LFS covers only those two
 folders: older assets (Kenney models, UI icons, map data) stay ordinary git
 files. GitHub's free plan includes 10 GiB of LFS storage and 10 GiB of
-download a month; check usage in the repository settings before adding large
-packs.
+download a month ([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)).
+Without a payment method on file, going over the download allowance disables
+LFS for the account until the next month, and going over storage blocks new
+pushes. Check usage in the account's billing settings before adding large packs.
 
 ## Rules
 
