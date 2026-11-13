@@ -1,194 +1,123 @@
-# StateCraft
+<p align="center">
+  <img src="assets/branding/statecraft-dark.png" alt="StateCraft" width="140">
+</p>
 
-A native, offline economic strategy foundation for Apple Silicon macOS. The
-current campaign uses real Earth geography with **34 fictional starting nations**,
-1,418 provinces drawn from real state/province borders and 112 goods, from
-wheat and iron ore to semiconductors, warships and fighter jets. Select and lead any
-nation, including independent Zanzibar and Madagascar; southern Africa is Azania.
-Inspect any selected country without leading it: panels follow the selected
-province owner while the top account bar and command authority stay with your nation.
-Countries share the same production, account, AI and paid-trade rules.
+<h1 align="center">StateCraft</h1>
 
-The map combines global relief with a higher-resolution East African terrain and
-resource slice. The simulation covers provincial production and freight, world
-trade over sea lanes, companies and private investment, households, money,
-government bonds and private credit, population, education, diplomacy, wars and
-provincial battles. See [architecture](docs/architecture.md) for the rules and
-[geographical data and limits](docs/geographical-data.md).
+<p align="center">
+  A grand strategy game about running a country's economy, on the real map of Earth.<br>
+  Native, offline, built in Rust and Bevy for Apple Silicon Macs.
+</p>
 
-The presentation is due a full overhaul toward a realistic look; see
-[the handoff](docs/handoff.md) and [the Ground view plan](docs/ground-visual-plan.md).
+---
 
-## Run
+## What it is
 
-Install Rust through [rustup](https://rustup.rs/) and Xcode Command Line Tools
-(`xcode-select --install`) if needed. The repository pins Rust 1.97.1 and Bevy
-0.20.1; Cargo.lock is committed. The first build downloads the toolchain and crates
-and can take several minutes on an M1.
+Lead one of **34 fictional nations** across **1,418 real provinces**. Build mines,
+farms, plants and ports; move goods by road, rail and sea; trade with the world;
+borrow, invest, educate your people and go to war. Every country, the player's
+included, runs on the same rules.
+
+The economy is a real simulation, not a set of modifiers:
+
+| System | What happens |
+| --- | --- |
+| **Production** | 112 goods, from wheat and iron ore to semiconductors and fighter jets, made by plants that need workers, power, inputs and upkeep. |
+| **Freight** | Goods physically move between provinces over links with daily capacity, and between countries over sea lanes. |
+| **Markets** | Prices move with supply and demand between a floor and a ceiling; firms invest where they expect profit. |
+| **Households** | People earn wages, keep savings, buy food and necessities, then spend on goods and services as they grow richer. |
+| **Money and credit** | A central bank issues money as the economy grows. Governments sell bonds at home and abroad; firms and households borrow. Defaults have consequences. |
+| **Population** | Births and deaths follow health; hunger kills. Education and universities raise skills and unlock frontier industry. |
+| **War** | Armies need equipment and supplies, fight province by province, and can force a surrender. |
+
+Money and goods are conserved: nothing appears from nowhere, and every
+transfer has a real counterparty. Runs are deterministic, so a save continues
+exactly the same way every time.
+
+> **Status:** the simulation is deep and well tested. The look is not there yet:
+> a full visual overhaul toward a realistic style is next. See
+> [the handoff](docs/handoff.md) and [the Ground view plan](docs/ground-visual-plan.md).
+
+## Run it
+
+You need [Rust](https://rustup.rs/) and the Xcode Command Line Tools
+(`xcode-select --install`). The repository pins Rust 1.97.1 and Bevy 0.20.1.
+The first build downloads crates and takes a few minutes.
 
 ```sh
 cargo run --locked
 ```
 
-The branded menu opens first. Choose **Enter world** (or press Enter), then
-press Space or click Begin to advance the paused simulation. Once dependencies are
-cached, `cargo run --locked --offline` works. The built application needs no
-network access, service, API key, browser, external asset directory or account.
-
-To create a double-clickable application:
+Or build a double-clickable app:
 
 ```sh
-./scripts/bundle-macos.sh           # release build → dist/StateCraft.app
-./scripts/bundle-macos.sh --debug   # faster iteration, optimized dependencies
+./scripts/bundle-macos.sh --debug   # quick build → dist/StateCraft.app
+./scripts/bundle-macos.sh           # release build
 open dist/StateCraft.app
 ```
 
-The bundle includes the supplied StateCraft logo as its multi-resolution macOS
-app icon and is locally ad hoc signed; distribution signing/notarization is deferred.
-The native build has been exercised on Apple M1 / 16 GB / macOS 15.7.4 / Metal.
+The built app needs no network, account or external files. Choose
+**Enter world**, then press **Space** to start time.
 
-## Play the foundation
+## Controls
 
-Ground opens by default. Click a province to inspect it; use the Ground/World
-buttons or **G** to change scene. **J** focuses the selected nation and **B** leads
-it without resetting its assets. Management panels overlay the scene and preserve
-the camera. The World country card has an **×** close button; selecting again
-reopens it.
-
-An isolated physical industrial chain is available with
-`--provincial-slice --save-dir /tmp/statecraft-my-chain`. It has provincial stocks,
-paid construction, delayed manual freight, link closure and paid expansion.
-See [play instructions and experimental limits](docs/provincial-playable-slice.md).
-
-On the **World** map, choose **Resources** in the bottom-left map-mode
-toolbar for a plain political-style resource map: flat blue ocean, opaque
-coloured provinces, clear borders, and **no** satellite imagery, terrain
-detail or drifting clouds. Each province uses its dominant *mapped* resource.
-Use the right-side filters to tint only provinces with iron, copper, coal, oil,
-gas, etc. Stronger shades indicate a larger estimated reserve **relative to
-other provinces of the same resource**. Provinces with no mapped deposits stay
-neutral; this does not prove they are geologically barren. Click a province
-to see all mapped resource types and totals in its World inspection card.
-Zoom in to see smaller exact deposit markers. Country markers and trade lanes
-are suppressed in this mode to keep the resource map readable.
-The estimates come from geographically fixed district sites, **not** operating
-mines or authenticated reserves. The initial atlas is selective rather than
-exhaustive; see [resource atlas](docs/resource-atlas.md).
-
-Construction tools place facilities on the ground; confirmation spends real
-materials and treasury cash through the simulation validator. Projects take five
-economic days. Road, rail and power drawings are saved **route plans**, with no
-transport capacity or economic effect. Coastal harbour scenery is decorative;
-physical maritime routing and paid port mechanics remain future work.
-
-| Control | Action |
+| Key | Action |
 | --- | --- |
-| Left click / Tab | Select territory / next province |
-| Left or right drag / WASD or arrows | Pan; Shift accelerates keyboard movement |
-| Q/E / middle drag | Orbit; middle drag also tilts |
-| Wheel / two-finger vertical scroll / pinch | Zoom; cursor position is preserved during zoom |
-| Home / A | Frame the current country |
-| G | Toggle Ground/World |
-| Escape / H | Close tool, catalogue or panel / peek at the scene |
-| Space / `.` | Pause/resume / advance exactly one day |
-| 1 / 2 / 3 | 1× / 4× / 12× (base speed: two days per second) |
-| F / M / C / L / T | Choose farm / mine / food / steel / tools placement tool |
-| R / Enter | Rotate placement / finish a route plan |
+| Click / Tab | Select a province / next province |
+| Drag, WASD or arrows | Pan (Shift for faster) |
+| Wheel, pinch | Zoom |
+| Q / E, middle drag | Orbit and tilt |
+| G | Switch Ground and World view |
+| Home / A | Frame your country |
 | B / J | Lead / focus the selected nation |
+| Space / `.` | Pause or resume / advance one day |
+| 1 / 2 / 3 | Speed 1× / 4× / 12× |
+| F / M / C / L / T | Place a farm, mine, food plant, steel works, tool works |
+| R / Enter | Rotate placement / finish a route |
 | P | Cycle map presentation |
-| Alt+1–9 | Open management destinations |
-| F1 / F8 / F3 | Menu / light–dark theme / diagnostics |
-| F10 | Toggle continuous uncapped rendering for measurement |
-| F5 / F9 | Save / load checkpoint |
-| F1 → New game | Start a fresh campaign and replace the current checkpoint |
+| Alt+1–9 | Open management panels |
+| Escape / H | Close a tool or panel / peek at the map |
+| F5 / F9 | Save / load |
+| F1 / F8 / F3 | Menu / light or dark theme / diagnostics |
 
-Use **Trade → Open borders / Close borders** to change automatic imports and
-exports. The sidebar shows **Trade · Open** or **Trade · Closed**; pressing O
-no longer changes border policy.
+Saves live in `~/Library/Application Support/StateCraft/`. Use
+`--save-dir /tmp/somewhere` to keep experiments separate.
 
-Ground movement stays within the **country being viewed** plus a small margin,
-with a maximum camera distance of 24. Select another country's province in World
-view and click **Go to the ground** in Provinces to visit its physical terrain.
-Foreign Ground visits are inspection only: the top bar, construction authority and
-simulation commands remain with the led nation. Neighbouring terrain remains visible,
-darker than the visited country, with borders and geographically anchored country
-names and flags. Switching back to World frames the inspected nation rather than
-automatically snapping to the led nation's capital. This is camera framing, not
-a fog-of-war or diplomatic-access rule.
-
-When a UI button has keyboard focus, Enter/Space activate that button; clicking
-the map restores the global shortcuts.
-
-The simulation stops advancing when the window loses focus. Sleep and slow frames
-do not accumulate hours of catch-up. Running views target 30 updates/second and
-camera movement targets 60 with VSync. Paused Ground, paused World, menus and
-background idle use a one-second update timer; input still wakes the game
-immediately. Water and cloud animation stop while paused or unfocused. See the
-[performance record](docs/performance-2026-11-08.md) for measurements and limits.
-These are pacing targets, not a guarantee of minimum FPS.
-
-Checkpoints default to `~/Library/Application Support/StateCraft/earth-checkpoint.json`.
-Loading restores paused. Writes atomically replace the current file and preserve
-the previous valid checkpoint. A damaged current save falls back to that previous
-file. Use `--save-dir /tmp/statecraft-test` for isolated experiments. Saves are
-manual; there is no autosave or exit overwrite in this milestone.
-
-## Test and measure
+## Develop
 
 ```sh
-cargo test -p statecraft_sim --locked       # no Bevy/window/GPU required
-./scripts/check.sh                        # formatting, workspace tests, strict Clippy
+./scripts/check.sh    # formatting, all tests, strict Clippy
+cargo test -p statecraft_sim --locked                       # simulation only, no window
+cargo run --locked -- --smoke --save-dir /tmp/sc-smoke       # native smoke test
 cargo run -p statecraft_sim --release --bin statecraft-headless -- --days 3650 --runs 5
-cargo run -p statecraft_sim --release --bin statecraft-headless -- --copies 32 --days 365 --runs 5
-cargo run --locked --offline -- --smoke --save-dir /tmp/statecraft-smoke
-cargo run --locked --offline -- --earth-smoke --save-dir /tmp/statecraft-earth-smoke
 ```
 
-The headless runner prints tick p50/p95/max and exact repeated-run checksums.
-`--copies 32` creates 96 countries and 192 provinces, with all real economies
-executing and AI enabled. `--closed`, `--no-ai`, `--load FILE` and `--save FILE`
-support reproducible experiments. The FPS overlay counts acquired-surface render
-frames over wall time; it is separate from simulation tick timing. F3 shows tick
-time and deferred work. `--smoke --capture /absolute/path.png` optionally records
-a native frame after checking construction, view/camera changes, borders and saves.
-Bring the smoke-test window to the foreground; its visual check waits for focus.
+The project is two crates:
 
-See the [visual map milestone](docs/map-milestone.md), the [Industrialise audit](docs/industrialise-audit.md),
-[architecture and trade-offs](docs/architecture.md),
-[verification record](docs/verification.md) and [next steps](docs/roadmap.md).
+- **`crates/statecraft_sim`**: the whole simulation. Pure Rust, no Bevy,
+  integer quantities, deterministic.
+- **`crates/statecraft`**: the Bevy app: rendering, camera, interface and input.
 
-The original supplied factory-and-sun logos are preserved byte-for-byte. The app
-icon is a resized derivative with export margins removed; provenance is recorded
-in `assets/branding/provenance.json`. Work Sans is embedded under its
-[OFL licence](assets/fonts/worksans-OFL.txt). Geographic assets and processed data
-carry [attribution and licences](assets/world/ATTRIBUTION.md). Industrialise source,
-campaigns, dependencies and caches remain untouched.
+Read [`AGENTS.md`](AGENTS.md) before changing anything. It holds the rules
+every change must follow.
 
-## Current visual state and captures
+## Documentation
 
-Ground has continuous relief, terrain-following settlement streets, population-based
-capital scenery, domestic connecting roads and decorative coastal quays/piers.
-Ocean water uses displaced travelling swells and fine analytic wave normals;
-rivers use joined curved meshes with downstream ripple animation. Both are cosmetic
-shaders, independent of the simulation clock and checksum. Neither is a fluid,
-bathymetry or navigable transport simulation.
+| Doc | About |
+| --- | --- |
+| [Handoff](docs/handoff.md) | Where the project stands and what to read first |
+| [Architecture](docs/architecture.md) | Every simulation rule, with measured results |
+| [Ground view plan](docs/ground-visual-plan.md) | The visual overhaul: target, problems, plan |
+| [Economics review](docs/economics-review-2026-11-12.md) | How the economy was audited and fixed |
+| [State-machine audit](docs/state-machine-audit-2026-11-12.md) | Ranked risks in war, construction and saving |
+| [World rendering](docs/world-rendering.md) | How terrain, water and towns are drawn |
+| [Geographic data](docs/geographical-data.md) | Map sources, accuracy and limits |
+| [Roadmap](docs/roadmap.md) | Next steps |
 
-The art remains provisional: street grids, shoreline edging, river mouths/junctions,
-coarse drainage and some terrain transitions still need work. Victoria 3 is visual
-inspiration only; no assets or mappings were copied.
+## Credits and licences
 
-Current screenshot paths and validation are in [the visual review](docs/ground-visual-review.md).
-A local screenshot pack is `artifacts/local/current-state/statecraft-current-screenshots.zip`;
-it predates the latest river revision. Latest river captures are in
-`artifacts/local/world-fix/river-sahelia-final.png` and `river-close-final.png`.
-Local captures are development artifacts and may not exist in a fresh checkout.
-
-
-Country controls: click **Your country** or your name in the top bar for the home
-dashboard. **Budget & education** funds workforce training. **Development** explains
-industrial requirements, **Production** shows operating plants, and **Upgrades**
-contains optional earned-point bonuses. Upgrade points do not replace education.
-The opening guide is opt-in. New factories require a road or railway drawn to the
-port/warehouse; existing completed plants retain their prior service. See
-[industrial progression](docs/industrial-progression-2026-11-08.md) for stage gates,
-paid priority supply, saved-route timing and remaining transport limits.
+Geographic data and processed map assets carry their
+[attributions and licences](assets/world/ATTRIBUTION.md). 3D models are from
+[Kenney](https://kenney.nl) (CC0), with provenance in `assets/kenney*`. The
+Work Sans font is under the [OFL](assets/fonts/worksans-OFL.txt). The logo and
+app icon provenance is in `assets/branding/provenance.json`.

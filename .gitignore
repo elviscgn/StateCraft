@@ -7,3 +7,6 @@
 
 /.cache/
 /.venv-geography/
+
+# Owner concept art and exports (large, local only)
+/art/
