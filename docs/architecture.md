@@ -679,7 +679,7 @@ docs; written by a separate review):
 On the day-17,620 save over five years, world real value added averaged 180.1M a
 month against 169.6M without the change (+6%), with 6–25% of levels unprofitable
 against 9–16%, but it stayed flat: no growth, 62–69 goods at the floor and coal
-at its ceiling throughout. `examples/flow-probe` shows why coal stays dear: mines
+at its ceiling throughout. A flow probe (since removed) showed why coal stayed dear: mines
 offered about 17,900 t a day against 22,900 wanted, but only about 5,800 traded.
 524 mine levels stood with full buffers while the works waiting for coal were in
 broke countries (Meso-Cariba, Mekong, Swahilia) whose Earth bids are not limited
