@@ -2,6 +2,11 @@
 
 Newest first. Each entry: date, decision, reason.
 
+- **13 November 2026: any free asset is allowed.** The repository is private and
+  the game is personal, never sold, so licences do not limit sources: Fab
+  (including the now-free Quixel Megascans), Sketchfab, Poly Haven, CGTrader and
+  others. Provenance is still recorded. See `sources.md`.
+
 - **13 November 2026: realistic target.** Match shipped games such as Workers &
   Resources, Victoria 3, Transport Fever 2, Cities: Skylines II and Anno 1800,
   not cartoon or toy styles. Reason: the owner compared them with the current

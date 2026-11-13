@@ -62,15 +62,16 @@ simulation.
 ### 2. One art family: realistic, not toy-like
 The owner chose a **realistic** target (13 November): Workers & Resources:
 Soviet Republic, Victoria 3, Transport Fever 2, Cities: Skylines II and
-Anno 1800, not Townscaper. See "Reference images" below. That rules out the
-cartoon CC0 packs (Kenney, KayKit, the free Quaternius kits) as the main style:
+Anno 1800, not Townscaper. See "Reference images" below.
+- Free realistic models exist in quantity: Quixel Megascans (free again on Fab
+  since 5 November 2026) for rock, ground, plants and surfaces; Sketchfab, Fab
+  and CGTrader for buildings, industry, vehicles and ships. The repository is
+  private and personal, so any free download may be used. See
+  `docs/overhaul/sources.md`.
 - Buildings need realistic proportions, materials and roofs, and many small
-  buildings per city rather than a few big blocks. That likely means a paid
-  realistic pack or custom models. Check every licence allows the files in a
-  public repository before adding them.
-- Whatever is chosen, use one family and one palette; retire or recolour the
-  rest so nothing clashes.
-- The downloaded CC0 packs stay available for props, trees or placeholders.
+  buildings per city rather than a few big blocks.
+- Use one consistent look and palette; retire the cartoon Kenney models as
+  realistic replacements arrive.
 
 ### 3. Cities as a density field
 - For each settlement, compute density from population and development, falling

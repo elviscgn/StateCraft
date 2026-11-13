@@ -18,6 +18,7 @@ these places, so nothing gets lost in old worktrees again.
 | Path | What goes there |
 | --- | --- |
 | `artifacts/local/visual-references/` | Screenshots of shipped games used as the visual target. Other studios' images: never commit or ship them. |
+| `artifacts/local/asset-scouting/` | Boards of free models found on Sketchfab, with links (`sketchfab-finds.json`). |
 | `artifacts/local/asset-candidates/` | Downloaded packs under evaluation, with a `PROVENANCE.md` (licence, source, SHA-256). Empty for now: the cartoon CC0 packs tried on 13 November were set aside. |
 | `artifacts/local/overhaul-captures/` | Before and after captures of the game for each step. |
 
@@ -41,5 +42,6 @@ pushes. Check usage in the account's billing settings before adding large packs.
   `overhaul/realistic-lighting`.
 - No generated (AI) images in the game: the generated icons and portraits were
   removed on 13 November 2026 for looking far below the references.
-- Every asset needs a licence that allows it in a public repository.
+- The repository is private and the game is for personal use only, so any free
+  download may be used; record its source and licence anyway. See `sources.md`.
 - The game must not download anything at runtime.

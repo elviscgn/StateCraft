@@ -52,9 +52,11 @@ Where overhaul work is stored (briefs, decisions, assets, local sources) is in
   anti-aliasing and post-processing are not enabled in
   `crates/statecraft/Cargo.toml`.
 - **Assets:** six Kenney CC0 kits in `assets/kenney*`. Four more CC0 packs
-  (KayKit and Quaternius) are staged, unused, in
-  `artifacts/local/asset-candidates/` with `PROVENANCE.md`; they are cartoon
-  style and do not fit the realistic target except as props.
+  (KayKit and Quaternius)
+  were tried and set aside: they are cartoon style. Realistic free sources
+  (Megascans, Sketchfab, Fab, Poly Haven) are listed in
+  `docs/overhaul/sources.md`; the repository is private, so any free asset may
+  be used.
 - **Economy:** fuels sit at their price ceiling because about a third of coal
   mines lack power, which coal fuels; about half of all plant levels idle for
   want of buyers. See the end of `docs/economics-review-2026-11-12.md`.
