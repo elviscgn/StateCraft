@@ -229,43 +229,7 @@ impl Simulation {
                     .set_link_open(actor, link, open)?;
             }
             Command::UpgradeLocalLink { actor, link } => {
-                // A small direct-corridor expansion: paid immediately at endpoint A.
-                // No geometry, vehicles or automatic routing is implied.
-                let freight = self
-                    .world
-                    .local_freight
-                    .as_ref()
-                    .ok_or("Local logistics is not enabled")?;
-                let route = freight.owned_link(actor, link)?;
-                if route.capacity > 998 {
-                    return Err("Freight expansion limit reached".into());
-                }
-                let at = route.a;
-                let stock = freight
-                    .warehouses()
-                    .iter()
-                    .find(|w| w.province == at)
-                    .expect("endpoint")
-                    .stock;
-                let country = self
-                    .world
-                    .countries
-                    .get_mut(actor.0 as usize)
-                    .ok_or("Unknown country")?;
-                if country.treasury < 300
-                    || stock[Good::Steel.index()] < 2
-                    || stock[Good::Tools.index()] < 1
-                {
-                    return Err("Expansion needs $15.00M, 2 steel and 1 tool at endpoint A".into());
-                }
-                country.treasury -= 300;
-                country.industry_cash += 300;
-                let freight = self.world.local_freight.as_mut().expect("local");
-                for (good, amount) in [(Good::Steel, 2), (Good::Tools, 1)] {
-                    freight.warehouse_mut(at).expect("endpoint").stock[good.index()] -= amount;
-                    self.world.ledger.construction[good.index()] += u64::from(amount);
-                }
-                freight.expand_link(link);
+                crate::corridors::expand(&mut self.world, actor, link)?;
             }
 
             Command::SetPublicServices {
@@ -867,6 +831,8 @@ impl Simulation {
             if earth && self.world.provincial_campaign() {
                 self.issue_money();
                 self.debt_month();
+                crate::credit::month(&mut self.world);
+                crate::corridors::month(&mut self.world);
                 if self.world.day.is_multiple_of(crate::demography::YEAR) {
                     crate::demography::year(&mut self.world);
                 }
@@ -3126,6 +3092,22 @@ impl Simulation {
                 if levels == 0 {
                     continue;
                 }
+                // A mine or well on a worked-out deposit can never run again,
+                // yet took its upkeep every round. AI governments and companies
+                // scrap it (state levels give their steel back); the player's
+                // stands idle, without upkeep, until they decide.
+                if let Source::Deposit(kind) = i.recipe_on(w.map).source
+                    && w.reserve(id, kind) < u64::from(i.recipe_on(w.map).output_amount)
+                    && w.map == MapKind::Earth
+                {
+                    if owner != w.player() {
+                        for _ in 0..levels {
+                            scrap_level(w, pi, i);
+                        }
+                        w.provinces[pi].neglected[i.index()] = 0;
+                    }
+                    continue;
+                }
                 // Earth plants use their tier's upkeep good; the prototype maps keep
                 // their original rule (a tool per level).
                 let (good, per) = if w.map == MapKind::Earth {
@@ -3191,22 +3173,7 @@ impl Simulation {
                     continue;
                 }
                 p.neglected[i.index()] = 0;
-                let private = crate::enterprise::private_levels(w, id, i);
-                if levels <= private
-                    && let Some(co) = w
-                        .companies
-                        .iter_mut()
-                        .filter(|c| c.province == id && c.industry == i && c.levels > 0)
-                        .max_by_key(|c| (c.levels, std::cmp::Reverse(c.home.0)))
-                {
-                    co.levels -= 1;
-                }
-                // State works give their steel back; a company's goes with the company.
-                if levels > private {
-                    let recovered = Build::Industry(i).salvage_on(w.map, levels);
-                    let _ = w.store_salvage(id, recovered);
-                }
-                w.provinces[pi].industries[i.index()] -= 1;
+                scrap_level(w, pi, i);
                 if owner == w.player() {
                     let text = format!(
                         "An idle {} in {} was scrapped: no {} to maintain it",
@@ -3814,6 +3781,29 @@ impl Simulation {
             }
         }
     }
+}
+
+/// Removes one level of `i` in province `pi`: from a company when only company
+/// levels remain, otherwise a state level, whose steel goes back to the
+/// province's stockpile. A company's levels go with the company.
+fn scrap_level(w: &mut World, pi: usize, i: Industry) {
+    let id = w.provinces[pi].id;
+    let levels = w.provinces[pi].industries[i.index()];
+    let private = crate::enterprise::private_levels(w, id, i);
+    if levels <= private
+        && let Some(co) = w
+            .companies
+            .iter_mut()
+            .filter(|c| c.province == id && c.industry == i && c.levels > 0)
+            .max_by_key(|c| (c.levels, std::cmp::Reverse(c.home.0)))
+    {
+        co.levels -= 1;
+    }
+    if levels > private {
+        let recovered = Build::Industry(i).salvage_on(w.map, levels);
+        let _ = w.store_salvage(id, recovered);
+    }
+    w.provinces[pi].industries[i.index()] -= 1;
 }
 
 #[cfg(test)]

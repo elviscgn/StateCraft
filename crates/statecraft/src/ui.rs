@@ -5253,6 +5253,12 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                 if !mine {
                     return;
                 }
+                let units = statecraft_sim::corridors::step(link.capacity);
+                let [(_, steel), (_, tools)] = statecraft_sim::corridors::materials(units);
+                let expand = format!(
+                    "Expand +{units} a day · {} + {steel} steel, {tools} tools",
+                    money(i64::from(units) * statecraft_sim::corridors::LABOUR)
+                );
                 chips(c, |row| {
                     control(
                         row,
@@ -5265,7 +5271,7 @@ fn logistics(parent: &mut ChildSpawnerCommands, w: &World, game: &Game) {
                     );
                     control(
                         row,
-                        "Expand +2 a day · $15M + steel, tools",
+                        &expand,
                         Action::ExpandLink(index),
                         Val::Auto,
                         Style::Segment,

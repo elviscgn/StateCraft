@@ -783,13 +783,66 @@ a target of 4,608. A tenth of its households' food went unbought, and 47 of its
 
 Over 60 days Eastasia's unbought food fell from 10% to 6%, provinces without
 bread from 47 to 23, and its bread stockpile from 58,000 to 18,000. Domestic
-link capacity (at most 998 a day per link for expansions, shared by all goods)
-still limits the busiest provinces. It also keeps coal at inland mines.
+link capacity, shared by all goods, still limited the busiest provinces and kept
+coal at inland mines; see the next section.
 
 On the day-16,778 save over five years, world population rose to 659,021
 residents from 657,060, against 655,024 before. Real value added averaged
 $131.7T a year against $134.2T ($135.6T against $136.2T in year five). Less food
 is now made only to be stockpiled. One run on one save.
+
+### Wider links, retired mines and private credit (13 November)
+
+**Links.** A domestic link carries every good, both ways, within one daily
+capacity. On the day-16,778 save 377 of 1,384 links were at least nine tenths
+full every day for 60 days, the median link carried 29 a day, and expansions
+added 2 a day up to 998, which no AI ever bought. Coal stayed at inland mines
+at its price ceiling. An expansion now adds a fifth of the link's capacity (at
+least 2, at most 100,000 a day in all) for one steel per unit and a tool per two,
+from either end: the state stockpile first, then market stock bought from firms
+at the market price, plus 120 Crowns ($6M) a unit for the work
+(`corridors.rs`). The freight world records how many days each link was nine
+tenths full; each month an AI government widens links busy on 20 or more days,
+busiest first, spending at most a quarter of its treasury above its bond service.
+After a year coal held at mining provinces fell from 13,000 to 5,000 units, and
+the median link carried 40 a day. Busy links still fill as fast as they grow,
+because freight ships any surplus above target.
+
+**Spent mines.** 1,169 of 4,820 mine and well levels (24%) stood on worked-out
+deposits and still took upkeep every round. Maintenance now scraps AI and
+company levels that cannot produce one more batch (state levels return their
+steel); the player's stand idle without upkeep.
+
+**Private credit** (`credit.rs`). Firms borrow households' spare savings (the
+pool bonds draw on) for a project that passes the private investment test but
+costs more than they hold, over five years. Households below their savings
+cushion borrow firms' spare cash (half of it beyond 60 days of wages) for a
+year. Each kind is capped at a quarter of national income, priced at the bond
+base rate plus 2 points (firms) or 4 (households) plus a point per 10% of that
+debt to income, and refused above 12%. Loans are repaid in monthly instalments
+with interest; a borrower that cannot pay or refinance defaults, as governments
+do. Loans are claims, so `total_money` never changes.
+
+**Lending abroad** (`debt.rs`). Bonds households at home will not buy can be
+sold to households in countries that trade with the borrower and are not at war
+with it: each puts up to a quarter of its lendable savings into a foreign
+government's bonds, at one point above the home rate. The player's households
+do not lend abroad: in a first run they bought $2.9T of foreign bonds, which
+drained the player's economy without the player's say. At peace an AI
+government now also repays while its debt is above 60% of income or its rate
+above 8%; before, war debt stayed at up to 70% of income after the wars ended,
+its coupons flowing abroad.
+
+On the day-16,778 save over five years, real value added averaged $133.9T a
+year against $131.7T before these changes ($139.1T against $135.6T in year
+five); wider links alone gave $133.1T. Money was conserved to the Crown. No
+borrower defaulted. Government debt ended at $3.4T, two thirds held abroad,
+mostly Amazonia and Pampasia at war and Andesia paying down its war debt.
+Business loans stayed near zero: most firms hold less than their working
+reserve, so the private investment test, not funding, is what stops projects.
+Household credit peaked at $21B in the first half-year and was repaid.
+Fuels stay at their ceiling: 240 of 634 coal-mine levels stood idle for want of
+power, which coal itself fuels. One run on one save.
 
 ### AI universities (12 November)
 
@@ -882,7 +935,9 @@ carry `World::bonds` and `Country::defaulted` only when they are used, so older
 checkpoints keep their checksum.
 
 - **Lenders.** Households lend at most half their savings above the cushion
-  they already keep (30 days of income) and their purchase plans.
+  they already keep (30 days of income) and their purchase plans. Since
+  13 November, households abroad lend what those at home will not (see "Wider
+  links, retired mines and private credit").
 - **Rate.** 3% a year, plus 1 point for every 10% of debt to national income
   (households' usual income × 360), plus 5 points for five years after a
   default, up to 25%. Each bond keeps the rate it was sold at, over a five-year
@@ -896,7 +951,8 @@ checkpoints keep their checksum.
 - **Player.** `Command::IssueBonds` and `Command::RepayBonds` work in steps of
   a month of national income, from Country › Budget.
 - **AI.** Governments borrow only at war, up to 100% of national income and
-  at most 8% a year, and repay once at peace with little idle industry. An AI
+  at most 8% a year. At peace they repay once idle industry has gone, or while
+  debt is above 60% of income or dearer than 8% (13 November). An AI
   that also borrowed whenever 30% of its levels were idle for want of buyers
   cut five-year real output by 2.7%. It spent the borrowed money as transfers,
   which only handed households back their own savings. Early versions that
@@ -906,8 +962,8 @@ checkpoints keep their checksum.
 On the day-16,778 save over five years, real value added averaged $121.6T a
 year against $122.1T without bonds, which is within run-to-run variation. The
 world's debt was $1.2T, mostly Eastasia borrowing in its war, with one default
-(Angola, at 3% of income). Money was conserved. Lending abroad, business loans
-and spending borrowed money on goods are not modelled yet. One run on one save.
+(Angola, at 3% of income). Money was conserved. Spending borrowed money on goods is not modelled
+yet; lending abroad and private loans came later (13 November). One run on one save.
 
 ### Arms reach the market (12 November)
 

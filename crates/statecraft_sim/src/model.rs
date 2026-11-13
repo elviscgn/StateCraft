@@ -648,6 +648,12 @@ pub struct World {
     /// out of saves while empty, so older checkpoints keep their checksum.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bonds: Vec<crate::debt::Bond>,
+    /// Business loans and household credit ([`crate::credit`]). Claims, not money.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loans: Vec<crate::credit::Loan>,
+    /// The latest default of each country's firms and households.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub credit_defaults: Vec<crate::credit::CreditDefault>,
     /// Symmetric relations, -100 to 100, `relations[a * n + b]`. Empty in legacy saves.
     #[serde(default)]
     pub relations: Vec<i8>,

@@ -265,6 +265,8 @@ pub fn small_world() -> World {
         nation_chosen: false,
         companies: vec![],
         bonds: vec![],
+        loans: vec![],
+        credit_defaults: vec![],
         relations: vec![],
         wars: vec![],
         truces: vec![],

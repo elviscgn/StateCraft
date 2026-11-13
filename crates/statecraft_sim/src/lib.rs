@@ -44,9 +44,12 @@ pub use society::Society;
 pub mod policy;
 pub use policy::{Policy, may_trade};
 
+pub mod corridors;
+pub mod credit;
 pub mod debt;
 pub mod demography;
 pub mod enterprise;
+pub use credit::LoanKind;
 pub use enterprise::Company;
 
 pub mod geopolitics;

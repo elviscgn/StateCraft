@@ -322,10 +322,23 @@ impl Simulation {
             let c = &self.world.countries[ci];
             let reserve = self.scratch.capital_target.get(ci).copied().unwrap_or(0) * 2;
             let budget = c.industry_cash - reserve;
-            if budget < 600 {
+            // A project that passes the test but costs more than firms hold
+            // may be part-funded by a business loan from households' savings.
+            // Firms in overdraft or below their reserve do not borrow: the loan
+            // would cover the shortfall, not the project.
+            let credit = if budget >= 0
+                && self.world.map == MapKind::Earth
+                && self.world.provincial_campaign()
+            {
+                crate::credit::room(&self.world, CountryId(ci as u16), LoanKind::Business)
+            } else {
+                0
+            };
+            let c = &self.world.countries[ci];
+            if budget.max(0) + credit < 600 {
                 continue;
             }
-            let mut best: Option<(Money, ProvinceId, Industry)> = None;
+            let mut best: Option<(Money, ProvinceId, Industry, Money)> = None;
             for p in self
                 .world
                 .provinces
@@ -336,18 +349,30 @@ impl Simulation {
                     let Some((cost, mut score)) = home[p.id.0 as usize][i.index()] else {
                         continue;
                     };
-                    if cost > budget {
+                    if cost > budget.max(0) + credit {
                         continue;
                     }
                     if c.policy.priority == Some(i) {
                         score = score * 3 / 2;
                     }
                     if best.is_none_or(|b| score > b.0) {
-                        best = Some((score, p.id, i));
+                        best = Some((score, p.id, i, cost));
                     }
                 }
             }
-            if let Some((_, province, industry)) = best {
+            if let Some((_, province, industry, cost)) = best {
+                let short = cost - budget.max(0);
+                if short > 0
+                    && crate::credit::borrow(
+                        &mut self.world,
+                        CountryId(ci as u16),
+                        LoanKind::Business,
+                        short.max(crate::credit::MIN_LOAN),
+                    )
+                    .is_err()
+                {
+                    continue;
+                }
                 self.start_private(CountryId(ci as u16), province, industry, false);
                 home[province.0 as usize] = [None; INDUSTRY_COUNT];
             }

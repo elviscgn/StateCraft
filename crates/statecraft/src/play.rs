@@ -178,8 +178,24 @@ fn debt(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::Countr
         format!("{} / month", money(debt::monthly_interest(w, c.id))),
         INK,
     );
-    let lendable = debt::lendable(w, c.id);
-    ledger(parent, "Households would lend", money(lendable), INK);
+    let abroad = debt::foreign_debt(w, c.id);
+    if abroad > 0 {
+        ledger(parent, "Owed abroad", money(abroad), INK);
+    }
+    let home = debt::lendable(w, c.id);
+    ledger(parent, "Households would lend", money(home), INK);
+    let foreign = debt::lendable_anywhere(w, c.id) - home;
+    ledger(
+        parent,
+        "Lenders abroad would add",
+        format!(
+            "{} at +{}.{}%",
+            money(foreign),
+            debt::FOREIGN_PREMIUM_PERMILLE / 10,
+            debt::FOREIGN_PREMIUM_PERMILLE % 10
+        ),
+        INK,
+    );
     if let Some(day) = c.defaulted.filter(|_| debt::excluded(w, c.id)) {
         label(
             parent,
@@ -193,7 +209,7 @@ fn debt(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::Countr
     }
     label(
         parent,
-        "Bonds borrow households' spare savings for five years. Coupons are paid monthly before the budget; a treasury that cannot pay or refinance defaults, halving what it owes and losing lenders for two years.",
+        "Bonds borrow households' spare savings for five years, then savings abroad from trading partners not at war with you. Coupons are paid monthly before the budget; a treasury that cannot pay or refinance defaults, halving what it owes and losing lenders for two years.",
         11.,
         MUTED,
     );
@@ -204,6 +220,28 @@ fn debt(parent: &mut ChildSpawnerCommands, w: &World, c: &statecraft_sim::Countr
             button(r, "Repay", Action::Bonds(false), px(80), None);
         });
     }
+    use statecraft_sim::credit;
+    section(parent, "Private credit", None);
+    for kind in statecraft_sim::LoanKind::ALL {
+        let owed = credit::owed(w, c.id, kind);
+        let rate = credit::rate(w, c.id, kind);
+        ledger(
+            parent,
+            kind.name(),
+            format!("{} at {}.{}%", money(owed), rate / 10, rate % 10),
+            if credit::excluded(w, c.id, kind) {
+                WARM
+            } else {
+                INK
+            },
+        );
+    }
+    label(
+        parent,
+        "Firms borrow households' savings for projects they cannot fund from cash; households short of their savings cushion borrow firms' spare cash for a year. Each is capped at a quarter of national income.",
+        11.,
+        MUTED,
+    );
 }
 
 /// Economy › Companies: who owns what, here and abroad.

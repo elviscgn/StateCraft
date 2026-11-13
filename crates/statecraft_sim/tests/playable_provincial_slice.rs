@@ -136,12 +136,16 @@ fn corridor_commands_validate_ownership_funds_and_local_materials_atomically() {
     );
     assert_eq!(before, sim.world);
     sim.world.countries[0].treasury = 8000;
-    sim.command(Command::Build {
-        actor: OWNER,
-        province: SOURCE,
-        build: Build::Industry(Industry::SteelWorks),
-    })
-    .unwrap();
+    // Building works at both ends uses the steel and tools either end could
+    // have supplied to the corridor.
+    for (province, industry) in [(SOURCE, Industry::SteelWorks), (DEST, Industry::ToolWorks)] {
+        sim.command(Command::Build {
+            actor: OWNER,
+            province,
+            build: Build::Industry(industry),
+        })
+        .unwrap();
+    }
     let before = sim.world.clone();
     assert!(
         sim.command(Command::UpgradeLocalLink {

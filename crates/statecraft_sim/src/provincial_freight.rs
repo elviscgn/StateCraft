@@ -92,6 +92,11 @@ pub struct FreightWorld {
     campaign: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     manual_countries: Vec<CountryId>,
+    /// Days this month each link left at least nine tenths of its capacity
+    /// used, by link index. Empty means none yet; cleared monthly once
+    /// governments have reviewed their corridors.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    busy: Vec<u16>,
 }
 
 impl FreightWorld {
@@ -106,6 +111,7 @@ impl FreightWorld {
             closed_links: vec![],
             campaign: false,
             manual_countries: vec![],
+            busy: vec![],
         };
         world.validate()?;
         Ok(world)
@@ -153,8 +159,17 @@ impl FreightWorld {
         }
         Ok(())
     }
-    pub(crate) fn expand_link(&mut self, index: usize) {
-        self.links[index].capacity += 2;
+    /// Adds daily capacity to a link, never beyond the saved limit.
+    pub(crate) fn expand_link(&mut self, index: usize, units: u32) {
+        let link = &mut self.links[index];
+        link.capacity = link.capacity.saturating_add(units).min(LIMIT);
+    }
+    /// Days this month the link was at least nine tenths full.
+    pub fn busy_days(&self, index: usize) -> u16 {
+        self.busy.get(index).copied().unwrap_or(0)
+    }
+    pub(crate) fn clear_busy(&mut self) {
+        self.busy.clear();
     }
     fn warehouse(&self, id: ProvinceId) -> Option<usize> {
         if self
@@ -434,6 +449,14 @@ impl FreightWorld {
             return Err("day limit".into());
         }
         self.day += 1;
+        if self.campaign {
+            self.busy.resize(self.links.len(), 0);
+            for (busy, l) in self.busy.iter_mut().zip(&self.links) {
+                if l.used > 0 && u64::from(l.used) * 10 >= u64::from(l.capacity) * 9 {
+                    *busy = busy.saturating_add(1);
+                }
+            }
+        }
         for l in &mut self.links {
             l.used = 0;
         }
@@ -551,6 +574,9 @@ impl FreightWorld {
             {
                 return Err("warehouse".into());
             }
+        }
+        if !self.busy.is_empty() && self.busy.len() != self.links.len() {
+            return Err("link busy record".into());
         }
         for (i, l) in self.links.iter().enumerate() {
             if l.a == l.b

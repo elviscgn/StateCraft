@@ -441,6 +441,7 @@ fn validate_statecraft(w: &World) -> Result<(), String> {
         return Err("relations".into());
     }
     crate::debt::validate(w)?;
+    crate::credit::validate(w)?;
     if w.companies.len() > 65_536 {
         return Err("too many companies".into());
     }

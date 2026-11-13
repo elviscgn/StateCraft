@@ -1271,8 +1271,18 @@ pub fn apply_intents(
             }
             Action::ExpandLink(link) => {
                 let actor = game.sim.world.player();
+                let before = game
+                    .sim
+                    .world
+                    .local_freight
+                    .as_ref()
+                    .and_then(|f| f.links().get(link))
+                    .map_or(0, |l| l.capacity);
                 game.notice = match game.sim.command(Command::UpgradeLocalLink { actor, link }) {
-                    Ok(()) => "Paid corridor expansion complete: +2 a day.".into(),
+                    Ok(()) => format!(
+                        "Corridor widened: +{} a day.",
+                        statecraft_sim::corridors::step(before)
+                    ),
                     Err(e) => e,
                 };
             }

@@ -6,10 +6,16 @@
 //! any of it. A default writes claims down: lenders lose what was promised,
 //! but no money disappears, because the borrowed money was already spent.
 //!
-//! - **Lenders.** Only a country's own households lend to it (domestic debt).
-//!   They lend at most half their savings above the cushion households keep
-//!   anyway ([`crate::households::SAVINGS_DAYS`] of income) and their saved-up
-//!   purchase plans.
+//! - **Lenders.** A country's own households lend first. They lend at most half
+//!   their savings above the cushion households keep anyway
+//!   ([`crate::households::SAVINGS_DAYS`] of income) and their saved-up purchase
+//!   plans. What they will not lend, households abroad may: any country that
+//!   trades with the borrower and is not at war with it (other than the
+//!   player's, whose savings stay at home) puts up to
+//!   [`FOREIGN_SHARE_PERMILLE`] of its own lendable savings into its bonds, at
+//!   [`FOREIGN_PREMIUM_PERMILLE`] above the home rate. Coupons and repayment go
+//!   back to those households, so money moves between countries but the world
+//!   total is unchanged.
 //! - **Price.** The yearly rate is [`BASE_RATE_PERMILLE`] plus a premium that
 //!   grows with debt against national income, plus [`DEFAULT_PREMIUM_PERMILLE`]
 //!   for [`DEFAULT_MEMORY_DAYS`] after a default.
@@ -18,9 +24,10 @@
 //!   if households will lend; otherwise it defaults: every bond it owes is cut
 //!   by [`HAIRCUT_PERMILLE`] and pushed back a full term, and households will not
 //!   lend to it again for [`EXCLUSION_DAYS`].
-//! - **AI.** A government borrows when much of its industry stands idle for
-//!   want of buyers or when it is at war, up to [`AI_DEBT_LIMIT_PERMILLE`] of
-//!   national income, and repays when the slack has gone.
+//! - **AI.** A government borrows at war, up to [`AI_WAR_DEBT_LIMIT_PERMILLE`]
+//!   of national income. At peace it repays once idle industry has gone, or
+//!   while its debt is above [`AI_DEBT_LIMIT_PERMILLE`] or its rate above
+//!   [`AI_MAX_RATE_PERMILLE`].
 //!
 //! National income is households' usual daily income ([`Country::income`])
 //! times 360: a record, not an account.
@@ -54,6 +61,11 @@ pub const AI_MAX_RATE_PERMILLE: Money = 80;
 pub const AI_SLACK_PERMILLE: u64 = 300;
 /// And below which it repays.
 pub const AI_REPAY_SLACK_PERMILLE: u64 = 150;
+/// Share of a country's lendable savings its households put into one foreign
+/// government's bonds, permille.
+pub const FOREIGN_SHARE_PERMILLE: Money = 250;
+/// Extra yearly rate foreign lenders ask, permille.
+pub const FOREIGN_PREMIUM_PERMILLE: Money = 10;
 /// Most saves have no debt; bonds are capped so a checkpoint stays bounded.
 pub const MAX_BONDS: usize = 16_384;
 
@@ -132,6 +144,45 @@ pub fn lendable(w: &World, country: CountryId) -> Money {
     (spare.max(0) * LEND_SHARE_PERMILLE / 1_000).min(c.household_cash.max(0))
 }
 
+/// What households abroad would lend `country`, by lending country, largest
+/// first: a share of each trading partner's lendable savings.
+pub fn foreign_lenders(w: &World, country: CountryId) -> Vec<(CountryId, Money)> {
+    if excluded(w, country) {
+        return vec![];
+    }
+    let mut out: Vec<(CountryId, Money)> = w
+        .countries
+        .iter()
+        // The player's households keep their savings at home: lending them
+        // abroad would drain the player's economy without the player's say.
+        .filter(|c| {
+            c.id != country && c.id != w.player() && crate::policy::may_trade(w, country, c.id)
+        })
+        .map(|c| (c.id, lendable(w, c.id) * FOREIGN_SHARE_PERMILLE / 1_000))
+        .filter(|(_, amount)| *amount > 0)
+        .collect();
+    out.sort_by_key(|(id, amount)| (std::cmp::Reverse(*amount), id.0));
+    out
+}
+
+/// Everything `country` could borrow today, at home and abroad.
+pub fn lendable_anywhere(w: &World, country: CountryId) -> Money {
+    lendable(w, country)
+        + foreign_lenders(w, country)
+            .iter()
+            .map(|(_, amount)| amount)
+            .sum::<Money>()
+}
+
+/// Bonds `country` owes to households abroad.
+pub fn foreign_debt(w: &World, country: CountryId) -> Money {
+    w.bonds
+        .iter()
+        .filter(|b| b.issuer == country && b.holder != country)
+        .map(|b| b.principal)
+        .sum()
+}
+
 /// What a month's coupons on today's debt cost.
 pub fn monthly_interest(w: &World, country: CountryId) -> Money {
     w.bonds
@@ -162,7 +213,8 @@ fn coupon(b: &Bond) -> Money {
     b.principal * b.rate_permille / 12_000
 }
 
-/// Sells `amount` of new bonds to `country`'s own households.
+/// Sells `amount` of new bonds: to `country`'s own households first, then to
+/// households abroad ([`foreign_lenders`]).
 pub(crate) fn issue(w: &mut World, country: CountryId, amount: Money) -> Result<(), String> {
     let ci = country.0 as usize;
     if ci >= w.countries.len() {
@@ -174,25 +226,45 @@ pub(crate) fn issue(w: &mut World, country: CountryId, amount: Money) -> Result<
     if excluded(w, country) {
         return Err("Lenders refuse new bonds after a default".into());
     }
-    if amount > lendable(w, country) {
-        return Err("Households will not lend that much".into());
+    let home = lendable(w, country).min(amount);
+    let abroad = foreign_lenders(w, country);
+    if amount - home > abroad.iter().map(|(_, a)| a).sum::<Money>() {
+        return Err("Lenders will not lend that much".into());
     }
-    if w.bonds.len() >= MAX_BONDS {
+    let sales = 1 + abroad.len().min(MAX_BONDS);
+    if w.bonds.len() + sales > MAX_BONDS {
         return Err("Too many bonds outstanding".into());
     }
     let rate_permille = rate(w, country);
-    let c = &mut w.countries[ci];
-    c.household_cash -= amount;
-    c.treasury += amount;
+    sell(w, country, country, home, rate_permille);
+    let mut left = amount - home;
+    for (lender, can) in abroad {
+        if left == 0 {
+            break;
+        }
+        let take = left.min(can);
+        let foreign = (rate_permille + FOREIGN_PREMIUM_PERMILLE).min(MAX_RATE_PERMILLE);
+        sell(w, country, lender, take, foreign);
+        left -= take;
+    }
+    Ok(())
+}
+
+/// One sale: `holder`'s households pay `issuer`'s treasury for a new bond.
+fn sell(w: &mut World, issuer: CountryId, holder: CountryId, amount: Money, rate_permille: Money) {
+    if amount <= 0 {
+        return;
+    }
+    w.countries[holder.0 as usize].household_cash -= amount;
+    w.countries[issuer.0 as usize].treasury += amount;
     w.bonds.push(Bond {
-        issuer: country,
-        holder: country,
+        issuer,
+        holder,
         principal: amount,
         rate_permille,
         issued: w.day,
         matures: w.day + BOND_DAYS,
     });
-    Ok(())
 }
 
 /// Buys back up to `amount` of `country`'s bonds, soonest due first.
@@ -325,11 +397,20 @@ fn borrow_ai(w: &mut World, country: CountryId, at_war: bool, slack: u64) {
     if at_war && rate(w, country) <= AI_MAX_RATE_PERMILLE && income > 0 {
         let room = income * limit / 1_000 - owed;
         // At most a month of national income at a time.
-        let amount = room.min(lendable(w, country)).min(income / 12);
+        let amount = room.min(lendable_anywhere(w, country)).min(income / 12);
         if amount > 0 {
             let _ = issue(w, country, amount);
         }
-    } else if owed > 0 && !at_war && slack < AI_REPAY_SLACK_PERMILLE {
+    } else if owed > 0
+        && !at_war
+        && (slack < AI_REPAY_SLACK_PERMILLE
+            || debt_ratio(w, country) > AI_DEBT_LIMIT_PERMILLE
+            || rate(w, country) > AI_MAX_RATE_PERMILLE)
+    {
+        // At peace a government repays once idle industry is gone, and in any
+        // case while its debt is above its peacetime limit or dearer than it
+        // would borrow at: war debt otherwise stayed at 70% of income, its
+        // coupons flowing abroad.
         // Keep three months of coupons in hand, then repay from a quarter of
         // the rest.
         let keep = monthly_interest(w, country) * 3;
@@ -455,6 +536,55 @@ mod tests {
         assert_eq!(service_reserve(&w, c), 60_000 * BASE_RATE_PERMILLE / 12_000);
         w.day += BOND_DAYS - 10;
         assert!(service_reserve(&w, c) > 60_000, "maturing principal too");
+    }
+
+    #[test]
+    fn households_abroad_lend_what_those_at_home_will_not() {
+        let (mut w, c) = lender();
+        let partner = CountryId(1);
+        w.countries[1].income = 1_000;
+        w.countries[1].household_cash = 1_000 * crate::households::SAVINGS_DAYS + 400_000;
+        w.countries[1].purchase_plans = PerGood::splat(0);
+        let abroad = foreign_lenders(&w, c);
+        let from_partner = abroad.iter().find(|(id, _)| *id == partner).unwrap().1;
+        assert_eq!(from_partner, 200_000 * FOREIGN_SHARE_PERMILLE / 1_000);
+        let money = w.total_money();
+        let partner_cash = w.countries[1].household_cash;
+        // Home households lend 100,000; the rest comes from abroad.
+        issue(&mut w, c, 100_000 + from_partner).unwrap();
+        assert!(foreign_debt(&w, c) >= from_partner);
+        assert!(w.countries[1].household_cash < partner_cash);
+        assert!(
+            w.bonds
+                .iter()
+                .filter(|b| b.holder != c)
+                .all(|b| b.rate_permille > BASE_RATE_PERMILLE)
+        );
+        assert_eq!(w.total_money(), money);
+        // The player's households keep their savings at home.
+        let player = w.player();
+        assert!(foreign_lenders(&w, c).iter().all(|(id, _)| *id != player));
+        // An embargo (or a war) closes the partner's purse.
+        w.countries[0].policy.embargo.push(partner);
+        assert!(foreign_lenders(&w, c).iter().all(|(id, _)| *id != partner));
+        persistence::validate(&w).unwrap();
+    }
+
+    #[test]
+    fn at_peace_ai_governments_pay_down_dear_war_debt_despite_idle_industry() {
+        let (mut w, c) = lender();
+        w.countries[0].ai = true;
+        issue(&mut w, c, 100_000).unwrap();
+        // A default two years ago pushes the rate above the AI's limit.
+        w.day += EXCLUSION_DAYS;
+        w.countries[0].defaulted = Some(w.day - EXCLUSION_DAYS);
+        assert!(rate(&w, c) > AI_MAX_RATE_PERMILLE);
+        w.countries[0].treasury = 200_000;
+        let owed = debt(&w, c);
+        let n = w.countries.len();
+        // Half the industry idle: before, that alone kept the debt in place.
+        month(&mut w, &vec![false; n], &vec![500; n]);
+        assert!(debt(&w, c) < owed);
     }
 
     #[test]

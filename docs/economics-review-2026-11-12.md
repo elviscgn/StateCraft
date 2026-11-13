@@ -754,3 +754,17 @@ The next real limits, measured but not fixed:
   price ceiling.
 - **Demand-limited industry.** About half of all levels idle for want of
   buyers.
+
+### Freight, mines and private credit (13 November)
+
+| Change | Result | Output |
+| --- | --- | ---: |
+| Food from state stockpiles to provinces | Landed. Eastasia's unbought food 10% → 6%. | $134.2T → $131.7T |
+| Links widen by a fifth; AI widens busy links monthly | Landed (`corridors.rs`). Coal held at mines 13,000 → 5,000 after a year. | $131.7T → $133.1T |
+| Spent mines scrapped | Landed. 1,169 of 4,820 extraction levels stood on worked-out deposits. | within noise |
+| Business loans, household credit | Landed (`credit.rs`). Barely used: funding is not the limit. | — |
+| Bonds sold abroad; AI repays dear war debt at peace | Landed. Player's households do not lend abroad. | — |
+| All together | | $131.7T → $133.9T |
+
+Still limiting: fuels at the ceiling because a third of coal mines lack power,
+which coal fuels; and about half of all levels idle for want of buyers.
