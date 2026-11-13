@@ -3587,6 +3587,30 @@ impl Simulation {
                 .sum();
             let wants_port = ports == 0
                 || (ports < AI_PORTS && shipped * 4 >= self.world.port_capacity(actor) * 3);
+            // A country with the engineering and electronics experience for
+            // frontier works, and the skills to staff one, builds a university
+            // in its most populous province: frontier works need one, and no AI
+            // country ever built one, so only Eastasia's industry could make
+            // frontier goods.
+            let experience = crate::industrialisation::experience(&self.world, actor);
+            let university_site = (experience.engineering_days
+                >= crate::industrialisation::FRONTIER_DAYS
+                && experience.electronics_days >= crate::industrialisation::ELECTRONICS_DAYS
+                && c.society.skills >= crate::society::UNIVERSITY_SKILLS
+                && !self
+                    .world
+                    .provinces
+                    .iter()
+                    .any(|p| p.owner == actor && p.universities > 0))
+            .then(|| {
+                self.world
+                    .provinces
+                    .iter()
+                    .filter(|p| p.owner == actor)
+                    .max_by_key(|p| (self.scratch.local_population[p.id.0 as usize], p.id.0))
+                    .map(|p| p.id)
+            })
+            .flatten();
             for p in &self.world.provinces {
                 if p.owner != actor || p.construction.is_some() {
                     continue;
@@ -3597,8 +3621,8 @@ impl Simulation {
                     // Quoting them cannot affect project selection or settlement.
                     if match build {
                         Build::Port => !wants_port || !p.coastal,
+                        Build::University => university_site != Some(p.id),
                         Build::School
-                        | Build::University
                         | Build::IndustrialPark
                         | Build::RoadAccess
                         | Build::MilitaryBase => true,
@@ -3642,10 +3666,12 @@ impl Simulation {
                             PORT_PRIORITY
                                 + Money::from(self.scratch.local_population[p.id.0 as usize])
                         }
+                        // One per qualified country, right after ports (see
+                        // `university_site`).
+                        Build::University => PORT_PRIORITY / 2,
                         // The planner funds teachers through the budget; it does
                         // not yet weigh classrooms against industry.
                         Build::School
-                        | Build::University
                         | Build::IndustrialPark
                         | Build::RoadAccess
                         | Build::MilitaryBase => 0,

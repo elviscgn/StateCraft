@@ -763,6 +763,21 @@ day-16,778 save, real value added averaged $122.1T a year against $120.0T, with
 money unchanged. Much of the extra spending cleared existing gluts at floor
 prices rather than calling for new output. One run on one save.
 
+### AI universities (12 November)
+
+Frontier works need a university in their province, and no AI country ever
+built one: the AI's project ranking skipped them. On the day-16,778 save more
+than twenty AI countries had all the engineering and electronics experience
+frontier works need, and only Zanzibar (the player) had a university. Now an AI
+country with that experience, and skills enough to staff one, builds a
+university in its most populous province, ranked just after ports.
+
+Over five years universities went from 1 to 23. No new frontier works followed:
+they are now limited by demand and margin, not by universities. Real value added
+averaged $134.2T a year against $131.0T ($136.2T against $134.0T in year five),
+from the construction and the seats' effect on skills. Missiles spent 1,003 days
+at their ceiling against 1,266. One run on one save.
+
 ### Money that follows growth and prices (12 November)
 
 New money used to be a flat 2% a year of what each country held. Now the
