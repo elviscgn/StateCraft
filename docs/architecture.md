@@ -763,6 +763,34 @@ day-16,778 save, real value added averaged $122.1T a year against $120.0T, with
 money unchanged. Much of the extra spending cleared existing gluts at floor
 prices rather than calling for new output. One run on one save.
 
+### Food reaches the provinces (13 November)
+
+Eastasia's state stockpile held 56,549 bread while its shops held 1,261 against
+a target of 4,608. A tenth of its households' food went unbought, and 47 of its
+69 provinces had no bread in the shops. Four rules kept it there:
+
+- AI governments buy whatever the world has too much of into their stockpile,
+  and bread sat at its floor price. They now buy no food while their own people
+  go short of it.
+- Plants counted the stockpile as output waiting for a buyer, so bakeries stood
+  idle beside empty shops. They now count it only as space used.
+- Freight moves only market stock, so stockpiled food fed only its own province.
+  AI governments now sell stockpiled food to their firms each day, at the market
+  price paid to the treasury, until a warehouse holds twice its working target.
+  From there freight ships it like any other stock.
+- Links carry every good within one daily capacity, and bread often found it
+  already taken by steel and coal. Food now ships first each day.
+
+Over 60 days Eastasia's unbought food fell from 10% to 6%, provinces without
+bread from 47 to 23, and its bread stockpile from 58,000 to 18,000. Domestic
+link capacity (at most 998 a day per link for expansions, shared by all goods)
+still limits the busiest provinces. It also keeps coal at inland mines.
+
+On the day-16,778 save over five years, world population rose to 659,021
+residents from 657,060, against 655,024 before. Real value added averaged
+$131.7T a year against $134.2T ($135.6T against $136.2T in year five). Less food
+is now made only to be stockpiled. One run on one save.
+
 ### AI universities (12 November)
 
 Frontier works need a university in their province, and no AI country ever

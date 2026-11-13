@@ -799,6 +799,7 @@ impl Simulation {
         self.working_capital();
         let production = Instant::now();
         self.release_stockpile_to_plants();
+        self.sell_food_reserves();
         self.produce();
         crate::plant_freight::dispatch(&mut self.world);
         self.refresh_provincial_incoming();
@@ -1288,10 +1289,13 @@ impl Simulation {
                     _ => {}
                 }
                 let output = r.output.index();
-                let (committed, capacity) = if let Some(d) = depot {
+                // `reserved`: the state stockpile of the output in this
+                // warehouse. It takes space but is not for sale.
+                let (committed, capacity, reserved) = if let Some(d) = depot {
                     (
                         self.world.plant_freight.depots[d].stock[r.output],
                         crate::plant_freight::CAPACITY,
+                        0,
                     )
                 } else if let Some(f) = freight.as_ref() {
                     let warehouse = f
@@ -1309,6 +1313,7 @@ impl Simulation {
                             }
                             + self.scratch.local_output[index][output],
                         warehouse.room(),
+                        warehouse.reserve[output],
                     )
                 } else {
                     (
@@ -1316,6 +1321,7 @@ impl Simulation {
                             + self.scratch.incoming[owner][output]
                             + self.scratch.output[owner][output],
                         STOCK_CAPACITY,
+                        0,
                     )
                 };
                 limit(
@@ -1390,7 +1396,9 @@ impl Simulation {
                                 + warehouse.stock[output]
                                 + self.scratch.local_output[index][output]
                         }
-                        _ => committed,
+                        // A state stockpile is not waiting for a buyer: counting
+                        // it left Eastasia's bakeries idle beside empty shops.
+                        _ => committed - reserved,
                     };
                     // Two weeks gives a factory room to start above an opening
                     // stock of its own product, while still ending a glut early.
@@ -2039,6 +2047,49 @@ impl Simulation {
         }
     }
 
+    /// Daily: an AI government sells stockpiled food to its firms, at the
+    /// market price paid to the treasury, until the warehouse holds twice its
+    /// working target. Shoppers buy only from their own province and freight
+    /// moves only market stock, so food in the stockpile fed nobody beyond its
+    /// own province: Eastasia's state held 58,000 bread while 37 of its 69
+    /// provinces had none in the shops.
+    fn sell_food_reserves(&mut self) {
+        if self.world.map != MapKind::Earth || !self.world.provincial_campaign() {
+            return;
+        }
+        let prices = self.world.market.prices;
+        let n = self.world.provinces.len();
+        for i in 0..n {
+            let province = ProvinceId(i as u16);
+            let owner = self.world.provinces[i].owner.0 as usize;
+            if !self.world.countries[owner].ai {
+                continue;
+            }
+            let target = self.scratch.provincial_targets[i];
+            for good in crate::households::FOOD.map(|(g, _)| g) {
+                let g = good.index();
+                let price = prices[g].max(1);
+                let freight = self.world.local_freight.as_mut().expect("campaign");
+                let Some(house) = freight.warehouse_mut(province) else {
+                    break;
+                };
+                let cash = self.world.countries[owner].industry_cash.max(0);
+                let moved = (target[g] * 2)
+                    .saturating_sub(house.stock[g])
+                    .min(house.reserve[g])
+                    .min((cash / price).min(i64::from(u32::MAX)) as u32);
+                if moved == 0 {
+                    continue;
+                }
+                house.reserve[g] -= moved;
+                house.stock[g] += moved;
+                let c = &mut self.world.countries[owner];
+                c.industry_cash -= Money::from(moved) * price;
+                c.treasury += Money::from(moved) * price;
+            }
+        }
+    }
+
     /// On its review day each AI government with money to spare buys into its
     /// state stockpile whatever the world has too much of. The goods are paid for
     /// from the treasury and leave the market, so makers always find a buyer.
@@ -2064,8 +2115,13 @@ impl Simulation {
                 continue;
             };
             let market = &self.world.market;
+            // No food into the stockpile while its own people go short of it:
+            // Eastasia's state held 56,549 bread, its bakeries counted it as
+            // stock and stopped, and a tenth of its households went hungry.
+            let hungry = c.report.unmet_food > 0;
             let mut gluts: Vec<(Money, Good, u32)> = Good::ALL
                 .into_iter()
+                .filter(|g| !(hungry && crate::households::is_food(*g)))
                 .filter_map(|g| {
                     let surplus = market.supply[g].saturating_sub(market.demand[g]);
                     let price = market.prices[g];
@@ -2271,8 +2327,17 @@ impl Simulation {
             let id = ProvinceId(((offset + self.world.day as usize) % n) as u16);
             suppliers[self.world.provinces[id.0 as usize].owner.0 as usize].push(id);
         }
-        for go in 0..GOOD_COUNT {
-            let good = Good::ALL[(go + self.world.day as usize) % GOOD_COUNT];
+        // Food first, then the rest in a daily rotation: links are shared by
+        // every good, and on the busiest ones bread found the day's capacity
+        // already taken by steel and coal while whole provinces went hungry.
+        let rotated =
+            (0..GOOD_COUNT).map(|go| Good::ALL[(go + self.world.day as usize) % GOOD_COUNT]);
+        let order: Vec<Good> = rotated
+            .clone()
+            .filter(|g| crate::households::is_food(*g))
+            .chain(rotated.filter(|g| !crate::households::is_food(*g)))
+            .collect();
+        for good in order {
             let g = good.index();
             for offset in 0..n {
                 let to = ProvinceId(((offset + self.world.day as usize) % n) as u16);
