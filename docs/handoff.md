@@ -1,4 +1,85 @@
-# Current review handoff — 5 November 2026
+# Overhaul handoff — 13 November 2026
+
+`main` is the single source of truth: every finished branch is merged, and no
+open pull request or unmerged work remains. The next phase is a **radical
+presentation overhaul** toward a realistic look. This section is what a new
+agent needs; older notes below are history.
+
+## Read first
+
+1. `AGENTS.md`: project rules (deterministic, Bevy-free simulation; conserve
+   goods and money; licence and provenance for assets; no runtime network; how
+   to check and bundle).
+2. `docs/ground-visual-plan.md`: the visual target, what is wrong now, and the
+   plan in order (lighting and post-processing, one realistic art family, cities
+   as density fields, ground under everything, then life and detail).
+3. Reference images, local only (not in git), in the owner's main checkout:
+   `artifacts/local/visual-references/` (`BOARD.jpg`, `best/`, subject
+   `boards/`, and a `README.md`) and the owner's concept renders in
+   `art/concepts/`. The owner chose a realistic target: Workers & Resources,
+   Victoria 3, Transport Fever 2, Cities: Skylines II and Anno 1800, not
+   Townscaper-style toys.
+4. `docs/architecture.md`: every simulation rule, with measured results.
+5. `docs/state-machine-audit-2026-11-12.md`: 15 ranked game-state risks found by
+   reading code at `db98269` (layout ordinals after upgrades, capital flags
+   outside war, save/layout races, stale sieges and others). They are not yet
+   fixed or re-checked against current `main`; triage them before building on
+   war, construction or saving.
+
+## State of the game
+
+- Native Rust 1.97.1 and Bevy 0.20.1, offline, macOS on Apple Silicon. Earth
+  campaign: 34 fictional nations, 1,418 provinces, 112 goods.
+- Simulation (`crates/statecraft_sim`): provincial production and freight,
+  world trade over sea lanes, companies and private investment, households and
+  purchase plans, money issuance, government bonds (sold at home and abroad),
+  business loans and household credit, births and deaths, education and
+  universities, diplomacy, wars and provincial battles. Five-year runs on the
+  day-16,778 save average $133.9T a year of real output with money conserved.
+- Presentation (`crates/statecraft`): Ground and World views, construction
+  tools and management panels. The Ground view had a first visual pass
+  (towns on baked streets and paving, one palette, calmer coast, opens on the
+  capital), but it is still low-poly and nowhere near the target.
+
+## Known limits worth knowing before the overhaul
+
+- **Renderer set flat:** the world camera uses `Tonemapping::None`, MSAA, no
+  ambient occlusion, fog or colour grading, and strong blue ambient light
+  (`crates/statecraft/src/scene.rs`). Bevy features for tonemapping LUTs,
+  anti-aliasing and post-processing are not enabled in
+  `crates/statecraft/Cargo.toml`.
+- **Assets:** six Kenney CC0 kits in `assets/kenney*`. Four more CC0 packs
+  (KayKit and Quaternius) are staged, unused, in
+  `artifacts/local/asset-candidates/` with `PROVENANCE.md`; they are cartoon
+  style and do not fit the realistic target except as props.
+- **Economy:** fuels sit at their price ceiling because about a third of coal
+  mines lack power, which coal fuels; about half of all plant levels idle for
+  want of buyers. See the end of `docs/economics-review-2026-11-12.md`.
+
+## Checks
+
+```sh
+cargo +1.97.1 fmt --all --check
+cargo +1.97.1 clippy -j 2 --workspace --all-targets --locked -- -D warnings
+cargo +1.97.1 test -j 2 --workspace --locked
+./scripts/bundle-macos.sh --debug
+```
+
+Captures for visual review (isolated saves):
+
+```sh
+dist/StateCraft.app/Contents/MacOS/statecraft --lead Zanzibar \
+  --capture-town Wete --capture-view 100,100,1.2 --capture-size 1920x1080 \
+  --capture out.png --save-dir /tmp/sc-capture
+```
+
+`--capture-town` needs a settlement that exists in a new game (Wete, Lagos and
+Furth do). Map modes do not change the Ground view. Use `-j 2`, no `--release`
+unless asked, and one heavy job at a time on the owner's M1.
+
+---
+
+# Previous handoff — 5 November 2026
 
 Review the provincial industrial slice and selection-based foreign inspection.
 Start with `docs/provincial-playable-slice.md`, `docs/architecture.md`,

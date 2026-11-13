@@ -2,17 +2,22 @@
 
 A native, offline economic strategy foundation for Apple Silicon macOS. The
 current campaign uses real Earth geography with **34 fictional starting nations**,
-1,418 provinces drawn from real state/province borders and five working
-economic goods. Select and lead any
+1,418 provinces drawn from real state/province borders and 112 goods, from
+wheat and iron ore to semiconductors, warships and fighter jets. Select and lead any
 nation, including independent Zanzibar and Madagascar; southern Africa is Azania.
 Inspect any selected country without leading it: panels follow the selected
 province owner while the top account bar and command authority stay with your nation.
 Countries share the same production, account, AI and paid-trade rules.
 
 The map combines global relief with a higher-resolution East African terrain and
-resource slice. Borders, settlements and the construction stage remain foundations
-for a larger game. Diplomacy, warfare, companies and physical maritime routing are
-future work. See [geographical data and limits](docs/geographical-data.md).
+resource slice. The simulation covers provincial production and freight, world
+trade over sea lanes, companies and private investment, households, money,
+government bonds and private credit, population, education, diplomacy, wars and
+provincial battles. See [architecture](docs/architecture.md) for the rules and
+[geographical data and limits](docs/geographical-data.md).
+
+The presentation is due a full overhaul toward a realistic look; see
+[the handoff](docs/handoff.md) and [the Ground view plan](docs/ground-visual-plan.md).
 
 ## Run
 
